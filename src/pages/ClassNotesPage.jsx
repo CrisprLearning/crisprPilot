@@ -29,6 +29,7 @@ import {
 import { CLASS_NOTES_DEMO, CLASS_NOTES_DEMO_BATCHES, CLASS_NOTES_DEMO_COURSES } from '../data/classNotesDemo';
 import Icon from '../components/Icon';
 import { COMPRESSION_LEVELS, DEFAULT_COMPRESSION_LEVEL, compressPdf, previewPdf } from '../lib/pdfCompress';
+import { watermarkPdf } from '../lib/pdfWatermark';
 
 // Standard 7-slot pagination window with '…' ellipsis, shared across pages.
 function getPageNumbers(currentPage, totalPages) {
@@ -257,7 +258,9 @@ export default function ClassNotesPage() {
   // compressed copy when compression made it smaller, else the original.
   const [original, setOriginal] = useState(null);
   const [compressionLevel, setCompressionLevel] = useState(DEFAULT_COMPRESSION_LEVEL);
-  // { status: 'busy' | 'done' | 'skipped' | 'failed', done, total, result, message }
+  const [addWatermark, setAddWatermark] = useState(false);
+  // { status: 'busy' | 'done' | 'skipped' | 'failed', done, total, result, message,
+  //   watermark: 'busy' | 'done', tooLarge, blocked }
   const [compression, setCompression] = useState(null);
   const compressionRunRef = useRef(0);
   const [file, setFile] = useState(null);
@@ -377,9 +380,10 @@ export default function ClassNotesPage() {
     }
   }, [isDemo, notes, showToast]);
 
-  // Compress the picked PDF at `level` ('none' uploads it as it is), then
-  // probe whichever copy will be uploaded. A newer run supersedes an older one.
-  const prepareUpload = useCallback(async (picked, level) => {
+  // Compress the picked PDF at `level` ('none' uploads it as it is), add the
+  // watermark when asked, then probe whichever copy will be uploaded. A newer
+  // run supersedes an older one.
+  const prepareUpload = useCallback(async (picked, level, watermark) => {
     const run = ++compressionRunRef.current;
     setFile(null);
     setChecksum('');
@@ -410,6 +414,23 @@ export default function ClassNotesPage() {
     }
     if (run !== compressionRunRef.current) return;
 
+    if (watermark) {
+      setCompression((current) => ({ ...current, watermark: 'busy' }));
+      try {
+        output = new File([await watermarkPdf(output)], picked.name, { type: 'application/pdf' });
+      } catch (err) {
+        if (run !== compressionRunRef.current) return;
+        const blocked = err?.name === 'EncryptedPDFError'
+          ? 'This PDF is password-protected, so the watermark can’t be added. Untick “Add watermark” or use an unprotected copy.'
+          : 'The watermark couldn’t be added to this PDF. Untick “Add watermark” to upload it without one.';
+        setCompression((current) => ({ ...current, watermark: null, blocked }));
+        showToast('error', 'Watermark failed', blocked);
+        return;
+      }
+      if (run !== compressionRunRef.current) return;
+      setCompression((current) => ({ ...current, watermark: 'done' }));
+    }
+
     if (output.size > MAX_PDF_BYTES) {
       const advice = level === 'none' ? 'pick a compression level'
         : level === 'extreme' ? 'split the PDF into parts'
@@ -430,13 +451,18 @@ export default function ClassNotesPage() {
     }
     setOriginal(picked);
     setTitle(defaultTitleFromFileName(picked.name));
-    prepareUpload(picked, compressionLevel);
-  }, [compressionLevel, prepareUpload, showToast]);
+    prepareUpload(picked, compressionLevel, addWatermark);
+  }, [compressionLevel, addWatermark, prepareUpload, showToast]);
 
   const changeCompressionLevel = useCallback((level) => {
     setCompressionLevel(level);
-    if (original) prepareUpload(original, level);
-  }, [original, prepareUpload]);
+    if (original) prepareUpload(original, level, addWatermark);
+  }, [original, addWatermark, prepareUpload]);
+
+  const changeWatermark = useCallback((enabled) => {
+    setAddWatermark(enabled);
+    if (original) prepareUpload(original, compressionLevel, enabled);
+  }, [original, compressionLevel, prepareUpload]);
 
   const openPreview = useCallback((blob) => {
     if (!previewPdf(blob)) showToast('error', 'Preview blocked', 'Allow pop-ups for this site to preview the PDF in a new tab.');
@@ -454,7 +480,7 @@ export default function ClassNotesPage() {
   }, []);
 
   // ── Upload ──────────────────────────────────────────────────────────
-  const canSubmit = !!file && !!title && !!formChapterId && formCourseIds.length > 0 && !!checksum && !checksumBusy && !duplicateOf && !uploading && compression?.status !== 'busy';
+  const canSubmit = !!file && !!title && !!formChapterId && formCourseIds.length > 0 && !!checksum && !checksumBusy && !duplicateOf && !uploading && compression?.status !== 'busy' && compression?.watermark !== 'busy';
 
   const handleUpload = useCallback(async () => {
     if (!file || !title || !formChapterId || formCourseIds.length === 0) {
@@ -771,13 +797,23 @@ export default function ClassNotesPage() {
                           aria-checked={compressionLevel === l.id}
                           className={`cn-compress-level${compressionLevel === l.id ? ' is-active' : ''}`}
                           onClick={() => changeCompressionLevel(l.id)}
-                          disabled={uploading || compression?.status === 'busy'}
+                          disabled={uploading || compression?.status === 'busy' || compression?.watermark === 'busy'}
                           title={l.hint}
                         >
                           {l.label}
                         </button>
                       ))}
                     </div>
+                    <label className="cn-watermark-toggle">
+                      <input
+                        type="checkbox"
+                        checked={addWatermark}
+                        onChange={(e) => changeWatermark(e.target.checked)}
+                        disabled={uploading || compression?.status === 'busy' || compression?.watermark === 'busy'}
+                      />
+                      <span>Add watermark</span>
+                      <span className="cn-field-hint">A faint Crispr Learning logo and name on every page.</span>
+                    </label>
                     <span className="cn-compress-status">
                       {compression?.status === 'busy' ? (
                         compression.total ? `Compressing… image ${compression.done} of ${compression.total}` : 'Compressing…'
@@ -788,11 +824,13 @@ export default function ClassNotesPage() {
                       ) : compression?.status === 'failed' ? (
                         `${compression.message} The original will be uploaded.`
                       ) : null}
+                      {compression?.watermark === 'busy' ? ' Adding watermark…' : compression?.watermark === 'done' ? ' Watermark added to every page.' : ''}
                     </span>
+                    {compression?.blocked ? <span className="cn-file-size is-blocked">{compression.blocked}</span> : null}
                     <div className="cn-compress-previews">
                       {file && file !== original ? (
                         <button type="button" className="cn-compress-preview" onClick={() => openPreview(file)}>
-                          <Icon className="ti ti-eye" /> Preview compressed PDF
+                          <Icon className="ti ti-eye" /> Preview PDF to upload
                         </button>
                       ) : null}
                       <button type="button" className="cn-compress-preview is-secondary" onClick={() => openPreview(original)}>
