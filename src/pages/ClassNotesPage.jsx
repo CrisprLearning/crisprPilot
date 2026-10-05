@@ -8,6 +8,7 @@ import { PERMS } from '../lib/permissions';
 import { apiError, apiErrorMessage } from '../lib/api';
 import {
   IDEAL_SIZE_TIERS,
+  MAX_ORIGINAL_PDF_BYTES,
   MAX_PDF_BYTES,
   defaultTitleFromFileName,
   deleteClassNote,
@@ -27,6 +28,7 @@ import {
 } from '../lib/classNotesApi';
 import { CLASS_NOTES_DEMO, CLASS_NOTES_DEMO_BATCHES, CLASS_NOTES_DEMO_COURSES } from '../data/classNotesDemo';
 import Icon from '../components/Icon';
+import { COMPRESSION_LEVELS, DEFAULT_COMPRESSION_LEVEL, compressPdf, previewPdf } from '../lib/pdfCompress';
 
 // Standard 7-slot pagination window with '…' ellipsis, shared across pages.
 function getPageNumbers(currentPage, totalPages) {
@@ -251,6 +253,13 @@ export default function ClassNotesPage() {
   const [formChapterId, setFormChapterId] = useState('');
   const [formCourseIds, setFormCourseIds] = useState([]);
   const [formBatchIds, setFormBatchIds] = useState([]);
+  // `original` is the picked PDF; `file` is what will be uploaded — the
+  // compressed copy when compression made it smaller, else the original.
+  const [original, setOriginal] = useState(null);
+  const [compressionLevel, setCompressionLevel] = useState(DEFAULT_COMPRESSION_LEVEL);
+  // { status: 'busy' | 'done' | 'skipped' | 'failed', done, total, result, message }
+  const [compression, setCompression] = useState(null);
+  const compressionRunRef = useRef(0);
   const [file, setFile] = useState(null);
   const [title, setTitle] = useState('');
   const [checksum, setChecksum] = useState('');
@@ -340,15 +349,9 @@ export default function ClassNotesPage() {
   useEffect(() => { setPage(1); }, [debouncedSearch, filterChapter, filterCourse, filterBatch, filterHidden]);
 
   // ── File selection + checksum + duplicate probe ─────────────────────
-  const acceptFile = useCallback(async (picked) => {
-    if (!picked) return;
-    const error = validateClassNotePdf(picked);
-    if (error) {
-      showToast('error', 'Cannot use this file', error);
-      return;
-    }
+  // Checksum + duplicate probe of the file that will be uploaded.
+  const probeUpload = useCallback(async (picked) => {
     setFile(picked);
-    setTitle(defaultTitleFromFileName(picked.name));
     setChecksum('');
     setDuplicateOf(null);
     setChecksumBusy(true);
@@ -374,7 +377,75 @@ export default function ClassNotesPage() {
     }
   }, [isDemo, notes, showToast]);
 
+  // Compress the picked PDF at `level` ('none' uploads it as it is), then
+  // probe whichever copy will be uploaded. A newer run supersedes an older one.
+  const prepareUpload = useCallback(async (picked, level) => {
+    const run = ++compressionRunRef.current;
+    setFile(null);
+    setChecksum('');
+    setDuplicateOf(null);
+
+    let output = picked;
+    if (level === 'none') {
+      setCompression({ status: 'skipped' });
+    } else {
+      setCompression({ status: 'busy', done: 0, total: 0 });
+      try {
+        const result = await compressPdf(picked, {
+          level,
+          onProgress: (done, total) => {
+            if (run === compressionRunRef.current) setCompression({ status: 'busy', done, total });
+          },
+        });
+        if (run !== compressionRunRef.current) return;
+        if (result.size < picked.size) {
+          output = new File([result.blob], picked.name, { type: 'application/pdf' });
+        }
+        setCompression({ status: 'done', result });
+      } catch (err) {
+        if (run !== compressionRunRef.current) return;
+        // Encrypted or unusual PDFs: upload the original if it fits.
+        setCompression({ status: 'failed', message: err?.name === 'EncryptedPDFError' ? 'This PDF is password-protected, so it can’t be compressed here.' : 'This PDF couldn’t be compressed.' });
+      }
+    }
+    if (run !== compressionRunRef.current) return;
+
+    if (output.size > MAX_PDF_BYTES) {
+      const advice = level === 'none' ? 'pick a compression level'
+        : level === 'extreme' ? 'split the PDF into parts'
+          : 'try Extreme compression';
+      setCompression((current) => ({ ...current, tooLarge: { size: output.size, advice } }));
+      showToast('error', 'Still too large', `${formatBytes(output.size)} is over the 15 MB limit — ${advice}.`);
+      return;
+    }
+    await probeUpload(output);
+  }, [probeUpload, showToast]);
+
+  const acceptFile = useCallback((picked) => {
+    if (!picked) return;
+    const error = validateClassNotePdf(picked, { maxBytes: MAX_ORIGINAL_PDF_BYTES });
+    if (error) {
+      showToast('error', 'Cannot use this file', error);
+      return;
+    }
+    setOriginal(picked);
+    setTitle(defaultTitleFromFileName(picked.name));
+    prepareUpload(picked, compressionLevel);
+  }, [compressionLevel, prepareUpload, showToast]);
+
+  const changeCompressionLevel = useCallback((level) => {
+    setCompressionLevel(level);
+    if (original) prepareUpload(original, level);
+  }, [original, prepareUpload]);
+
+  const openPreview = useCallback((blob) => {
+    if (!previewPdf(blob)) showToast('error', 'Preview blocked', 'Allow pop-ups for this site to preview the PDF in a new tab.');
+  }, [showToast]);
+
   const clearFile = useCallback(() => {
+    compressionRunRef.current += 1;
+    setOriginal(null);
+    setCompression(null);
     setFile(null);
     setTitle('');
     setChecksum('');
@@ -383,7 +454,7 @@ export default function ClassNotesPage() {
   }, []);
 
   // ── Upload ──────────────────────────────────────────────────────────
-  const canSubmit = !!file && !!title && !!formChapterId && formCourseIds.length > 0 && !!checksum && !checksumBusy && !duplicateOf && !uploading;
+  const canSubmit = !!file && !!title && !!formChapterId && formCourseIds.length > 0 && !!checksum && !checksumBusy && !duplicateOf && !uploading && compression?.status !== 'busy';
 
   const handleUpload = useCallback(async () => {
     if (!file || !title || !formChapterId || formCourseIds.length === 0) {
@@ -663,19 +734,19 @@ export default function ClassNotesPage() {
               style={{ display: 'none' }}
               onChange={(e) => acceptFile(e.target.files?.[0])}
             />
-            {!file ? (
+            {!original ? (
               <>
                 <Icon className="ti ti-cloud-up" />
                 <h4>Drop a PDF here or click to browse</h4>
                 <p>
-                  PDF only, up to <strong>15 MB</strong>. Ideal size: {IDEAL_SIZE_TIERS.map((t) => `${t.size} for ${t.pages}`).join(' · ')}.
+                  PDF only, up to <strong>15 MB</strong> after compression (pick up to 100 MB; it’s compressed in your browser first). Ideal size: {IDEAL_SIZE_TIERS.map((t) => `${t.size} for ${t.pages}`).join(' · ')}.
                 </p>
               </>
             ) : (
               <div className="cn-file-summary" onClick={(e) => e.stopPropagation()}>
                 <Icon className="fa fa-file-pdf-o" />
                 <div className="cn-file-meta">
-                  <span className="cn-file-name" title={file.name}>{file.name}</span>
+                  <span className="cn-file-name" title={original.name}>{original.name}</span>
                   <div className="cn-title-field">
                     <label htmlFor="cn-title-input">Title <span className="cn-required">*</span></label>
                     <input
@@ -690,10 +761,55 @@ export default function ClassNotesPage() {
                     />
                     <span className="cn-field-hint">Shown to students in the app. Letters, numbers, “-” and “_” only.</span>
                   </div>
-                  <span className={`cn-file-size is-${tone}`}>
-                    {formatBytes(file.size)}
-                    {tone === 'heavy' ? ' — heavier than the 5 MB ideal for 20–25 pages; consider compressing' : ''}
-                  </span>
+                  <div className="cn-compress">
+                    <div className="cn-compress-levels" role="radiogroup" aria-label="Compression">
+                      {[...COMPRESSION_LEVELS, { id: 'none', label: 'No compression', hint: 'Upload the original as it is' }].map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={compressionLevel === l.id}
+                          className={`cn-compress-level${compressionLevel === l.id ? ' is-active' : ''}`}
+                          onClick={() => changeCompressionLevel(l.id)}
+                          disabled={uploading || compression?.status === 'busy'}
+                          title={l.hint}
+                        >
+                          {l.label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="cn-compress-status">
+                      {compression?.status === 'busy' ? (
+                        compression.total ? `Compressing… image ${compression.done} of ${compression.total}` : 'Compressing…'
+                      ) : compression?.status === 'done' ? (
+                        compression.result.size < compression.result.originalSize
+                          ? `${formatBytes(compression.result.originalSize)} → ${formatBytes(compression.result.size)} (−${Math.round((1 - compression.result.size / compression.result.originalSize) * 100)}%), ${compression.result.imagesCompressed} of ${compression.result.imagesTotal} images recompressed`
+                          : 'Already well compressed — the original will be uploaded.'
+                      ) : compression?.status === 'failed' ? (
+                        `${compression.message} The original will be uploaded.`
+                      ) : null}
+                    </span>
+                    <div className="cn-compress-previews">
+                      {file && file !== original ? (
+                        <button type="button" className="cn-compress-preview" onClick={() => openPreview(file)}>
+                          <Icon className="ti ti-eye" /> Preview compressed PDF
+                        </button>
+                      ) : null}
+                      <button type="button" className="cn-compress-preview is-secondary" onClick={() => openPreview(original)}>
+                        <Icon className="ti ti-new-window" /> Preview original
+                      </button>
+                    </div>
+                  </div>
+                  {file ? (
+                    <span className={`cn-file-size is-${tone}`}>
+                      Will upload {formatBytes(file.size)}
+                      {tone === 'heavy' ? ' — heavier than the 5 MB ideal for 20–25 pages; try a stronger compression' : ''}
+                    </span>
+                  ) : compression?.tooLarge ? (
+                    <span className="cn-file-size is-blocked">
+                      {formatBytes(compression.tooLarge.size)} is over the 15 MB limit — {compression.tooLarge.advice}.
+                    </span>
+                  ) : null}
                   <span className="cn-file-checksum" title={checksum || undefined}>
                     {checksumBusy ? 'Computing SHA-256 checksum…' : checksum ? `SHA-256 ${checksum.slice(0, 16)}…` : ''}
                   </span>

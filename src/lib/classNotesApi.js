@@ -40,12 +40,16 @@ export function formatBytes(bytes) {
 }
 
 // PDF-only + ≤15 MB. Returns an error string, or null when valid.
-export function validateClassNotePdf(file) {
+// The largest original the page accepts for in-browser compression; what is
+// uploaded must still fit MAX_PDF_BYTES.
+export const MAX_ORIGINAL_PDF_BYTES = 100 * 1024 * 1024; // 100 MB
+
+export function validateClassNotePdf(file, { maxBytes = MAX_PDF_BYTES } = {}) {
   if (!file) return 'Pick a PDF to upload.';
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
   if (!isPdf) return 'Only PDF files are allowed for class notes.';
-  if (file.size > MAX_PDF_BYTES) {
-    return `File is ${formatBytes(file.size)} — the maximum allowed is 15 MB. Compress the PDF and try again.`;
+  if (file.size > maxBytes) {
+    return `File is ${formatBytes(file.size)} — the maximum allowed is ${formatBytes(maxBytes)}. Compress the PDF and try again.`;
   }
   return null;
 }
