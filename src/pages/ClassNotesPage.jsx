@@ -259,7 +259,6 @@ function VisibilityModal({ note, chapterGroups, courses, courseById, batches, ba
                 chipClassName="cn-course-chip"
                 disabled={saving}
               />
-              <span className="cn-field-hint">Every course the note is published under — at least one.</span>
             </div>
             <div className="cn-field">
               <label>Visible to batches</label>
@@ -280,7 +279,6 @@ function VisibilityModal({ note, chapterGroups, courses, courseById, batches, ba
                 onRemove={(id) => setBatchIds((cur) => cur.filter((x) => x !== id))}
                 disabled={saving}
               />
-              <span className="cn-field-hint">Leave empty to make the note visible to every batch.</span>
             </div>
           </div>
           <div className="crispr-modal-footer">
@@ -805,7 +803,7 @@ export default function ClassNotesPage() {
           <span className="page-header-icon-box"><Icon className="fa fa-file-pdf-o" /></span>
           <div>
             <h2>Class Notes</h2>
-            <p>Upload chapter-wise PDF notes for students. Files appear in the Resources section of the chapter in the mobile app, for the batches you pick.</p>
+            <p>Chapter-wise PDF notes, shown under Resources in the app.</p>
           </div>
         </div>
       </div>
@@ -816,7 +814,6 @@ export default function ClassNotesPage() {
         <div className="cn-upload-card">
           <div className="cn-upload-head">
             <h3>Upload a class note</h3>
-            <span>Pick the PDF, then say where it goes. Students find it under Resources in the chapter.</span>
           </div>
 
           <div className="cn-upload-grid">
@@ -849,8 +846,7 @@ export default function ClassNotesPage() {
                 >
                   <Icon className="ti ti-cloud-up" />
                   <h4>Drop a PDF here or click to browse</h4>
-                  <p>Up to 100 MB — it’s compressed in your browser to 15 MB or less before upload.</p>
-                  <p className="cn-dropzone-ideal">Ideal: {IDEAL_SIZE_TIERS.map((t) => `${t.size} for ${t.pages}`).join(' · ')}</p>
+                  <p>PDF, up to 100 MB</p>
                 </div>
               ) : (
                 <div className="cn-file-panel">
@@ -878,25 +874,22 @@ export default function ClassNotesPage() {
                           className={`cn-segment${compressionLevel === l.id ? ' is-active' : ''}`}
                           onClick={() => changeCompressionLevel(l.id)}
                           disabled={uploading || preparing}
+                          title={l.hint}
                         >
                           {l.label.replace(' compression', '')}
                         </button>
                       ))}
                     </div>
-                    <span className="cn-field-hint">{levelOptions.find((l) => l.id === compressionLevel)?.hint}.</span>
                   </div>
 
-                  <label className="cn-check">
+                  <label className="cn-check" title="A faint Crispr Learning logo and name on every page">
                     <input
                       type="checkbox"
                       checked={addWatermark}
                       onChange={(e) => changeWatermark(e.target.checked)}
                       disabled={uploading || preparing}
                     />
-                    <span>
-                      <strong>Add watermark</strong>
-                      <small>A faint Crispr Learning logo and name on every page.</small>
-                    </span>
+                    <span><strong>Add watermark</strong></span>
                   </label>
 
                   {preparing ? (
@@ -975,7 +968,6 @@ export default function ClassNotesPage() {
                   onChange={(e) => setTitle(sanitizeTitle(e.target.value.replace(/\s+/g, '_')))}
                   disabled={uploading}
                 />
-                <span className="cn-field-hint">Shown to students. Letters, numbers, “-” and “_”; spaces become “_”.</span>
               </div>
               <div className="cn-field">
                 <label htmlFor="cn-chapter-picker">Chapter <span className="cn-required">*</span></label>
@@ -1001,7 +993,6 @@ export default function ClassNotesPage() {
                   chipClassName="cn-course-chip"
                   disabled={uploading}
                 />
-                <span className="cn-field-hint">Every course with this chapter that should show the note.</span>
               </div>
               <div className="cn-field">
                 <label>Visible to batches</label>
@@ -1022,7 +1013,6 @@ export default function ClassNotesPage() {
                   onRemove={(id) => setFormBatchIds((cur) => cur.filter((x) => x !== id))}
                   disabled={uploading}
                 />
-                <span className="cn-field-hint">Leave empty for every batch in those courses.</span>
               </div>
             </div>
           </div>
