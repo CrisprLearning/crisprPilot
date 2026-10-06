@@ -19397,3 +19397,4 @@ input {
 .cn-size-line.is-error .cn-size-verdict, .cn-size-line.is-error .cn-size-icon { color: var(--danger); }
 .cn-size-line.is-busy .cn-size-verdict { color: var(--muted); }
 .cn-size-line .cn-preview-btn { margin-left: 6px; padding: 5px 12px; }
+.cn-size-line.is-warn .cn-size-value { color: #d97706; }
