@@ -946,9 +946,6 @@ export default function ClassNotesPage() {
                     <span className="cn-size-verdict">{sizeVerdict.text}</span>
                     {sizeVerdict.showSize ? <strong className="cn-size-value">{formatBytes(finalSize)}</strong> : null}
                     {sizeVerdict.icon ? <Icon className={`cn-size-icon ti ${sizeVerdict.icon}`} /> : null}
-                    {compression?.watermark === 'done' && !preparing && file ? (
-                      <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page" aria-label="Watermarked">W</span>
-                    ) : null}
                     {file && !preparing ? (
                       <>
                         <button type="button" className="cn-preview-btn" onClick={() => openPreview(file)} title="Open the file students will get">

@@ -19366,7 +19366,6 @@ input {
 .cn-step.is-locked .cn-step-num { background: var(--muted); }
 
 .cn-options-row { display: flex; flex-wrap: wrap; gap: 14px 24px; }
-.cn-final-mark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 4px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; cursor: help; }
 .cn-meter { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .cn-meter-track { position: relative; display: flex; height: 8px; border-radius: 4px; overflow: visible; }
 .cn-meter-zone { height: 100%; }
@@ -19397,4 +19396,6 @@ input {
 .cn-size-line.is-error .cn-size-verdict, .cn-size-line.is-error .cn-size-icon { color: var(--danger); }
 .cn-size-line.is-busy .cn-size-verdict { color: var(--muted); }
 .cn-size-line .cn-preview-btn { margin-left: 6px; padding: 5px 12px; }
+.cn-size-line.is-ok .cn-size-value { color: #059669; }
 .cn-size-line.is-warn .cn-size-value { color: #d97706; }
+.cn-size-line.is-error .cn-size-value { color: var(--danger); }
