@@ -775,16 +775,6 @@ export default function ClassNotesPage() {
   const tone = file ? sizeTone(file.size) : null;
   const preparing = compression?.status === 'busy' || compression?.watermark === 'busy' || checksumBusy;
   const selectedChapter = formChapterId ? chapterById.get(String(formChapterId)) : null;
-  // What still stands between the admin and the Upload button, in form order.
-  const missing = [
-    !original && 'add a PDF',
-    compression?.tooLarge && 'make the PDF smaller than 15 MB',
-    compression?.blocked && 'untick “Add watermark” or use another PDF',
-    duplicateOf && 'pick a PDF that isn’t uploaded yet',
-    original && !title && 'give it a title',
-    !formChapterId && 'pick the chapter',
-    formCourseIds.length === 0 && 'pick at least one course',
-  ].filter(Boolean);
   const courseNames = formCourseIds.map((id) => courseById.get(String(id))?.title || id);
   const batchNames = formBatchIds.map((id) => batchById.get(String(id))?.name || id);
   const listNames = (names, max = 2) => (names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} +${names.length - max} more`);
@@ -1017,7 +1007,7 @@ export default function ClassNotesPage() {
             </div>
           </div>
 
-          {/* ── Footer: what's missing, or what will happen ─────────────── */}
+          {/* ── Footer: upload progress, or a summary once everything is set ── */}
           <div className="cn-upload-footer">
             {uploading ? (
               <div className="cn-progress" role="status">
@@ -1026,12 +1016,8 @@ export default function ClassNotesPage() {
                 </div>
                 <span>{uploadPhase === 'saving' ? 'Saving details…' : progress > 0 ? `Uploading… ${progress}%` : 'Uploading…'}</span>
               </div>
-            ) : missing.length ? (
-              <span className="cn-footer-todo">
-                <Icon className="ti ti-info-alt" /> To upload: {missing.join(' · ')}.
-              </span>
-            ) : preparing ? (
-              <span className="cn-footer-todo">{busyLabel}</span>
+            ) : !canSubmit ? (
+              <span />
             ) : (
               <span className="cn-footer-summary">
                 <Icon className="ti ti-check" />

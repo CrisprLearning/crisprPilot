@@ -19378,8 +19378,7 @@ input {
 .cn-chapter-empty { padding: 12px; font-size: 13px; color: var(--muted); }
 
 .cn-upload-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); }
-.cn-footer-todo, .cn-footer-summary { font-size: 13px; display: inline-flex; align-items: flex-start; gap: 6px; flex: 1; min-width: 220px; }
-.cn-footer-todo { color: var(--muted); }
+.cn-footer-summary { font-size: 13px; display: inline-flex; align-items: flex-start; gap: 6px; flex: 1; min-width: 220px; }
 .cn-footer-summary { color: var(--ink); }
 .cn-footer-summary > i { color: #059669; margin-top: 2px; }
 .cn-result .cn-progress-bar { flex: none; width: 100%; }
