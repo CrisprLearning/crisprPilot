@@ -133,7 +133,8 @@ function canvasToJpeg(canvas, quality) {
  * Compress a PDF File/Blob in the browser.
  *
  * @param {File|Blob} file
- * @param {{ level?: string, onProgress?: (done: number, total: number) => void }} options
+ * @param {{ level?: string, onProgress?: (done: number, total: number, estimatedSize: number) => void }} options
+ *   `estimatedSize` is the original size less what the images re-encoded so far saved.
  * @returns {Promise<{ blob: Blob, originalSize: number, size: number, imagesTotal: number, imagesCompressed: number }>}
  */
 export async function compressPdf(file, { level = DEFAULT_COMPRESSION_LEVEL, onProgress } = {}) {
@@ -158,8 +159,9 @@ export async function compressPdf(file, { level = DEFAULT_COMPRESSION_LEVEL, onP
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   let compressed = 0;
+  let saved = 0;
   let done = 0;
-  onProgress?.(0, images.length);
+  onProgress?.(0, images.length, original.length);
 
   for (const [ref, stream] of images) {
     done += 1;
@@ -201,10 +203,11 @@ export async function compressPdf(file, { level = DEFAULT_COMPRESSION_LEVEL, onP
           }
           context.assign(ref, replacement);
           compressed += 1;
+          saved += stream.contents.length - jpeg.length;
         }
       }
     }
-    onProgress?.(done, images.length);
+    onProgress?.(done, images.length, original.length - saved);
     // Let the page repaint between images on long documents.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }

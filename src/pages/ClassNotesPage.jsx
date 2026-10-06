@@ -72,6 +72,10 @@ function sizeTone(bytes) {
   return 'ok';
 }
 
+// The "Final file" ring (viewBox 48×48).
+const RING_R = 20;
+const RING_C = 2 * Math.PI * RING_R;
+
 // Selected multi-select values rendered as removable chips under the field —
 // the trigger alone only says "2 courses", the chips show which ones.
 function SelectedChips({ ids, getLabel, onRemove, chipClassName = '', disabled = false }) {
@@ -504,12 +508,12 @@ export default function ClassNotesPage() {
     if (level === 'none') {
       setCompression({ status: 'skipped' });
     } else {
-      setCompression({ status: 'busy', done: 0, total: 0 });
+      setCompression({ status: 'busy', done: 0, total: 0, estimate: picked.size });
       try {
         const result = await compressPdf(picked, {
           level,
-          onProgress: (done, total) => {
-            if (run === compressionRunRef.current) setCompression({ status: 'busy', done, total });
+          onProgress: (done, total, estimate) => {
+            if (run === compressionRunRef.current) setCompression({ status: 'busy', done, total, estimate });
           },
         });
         if (run !== compressionRunRef.current) return;
@@ -786,6 +790,17 @@ export default function ClassNotesPage() {
   if (compression?.status === 'busy') busyLabel = compression.total ? `Compressing… image ${compression.done} of ${compression.total}` : 'Compressing…';
   else if (compression?.watermark === 'busy') busyLabel = 'Adding the watermark…';
   else if (checksumBusy) busyLabel = 'Checking it isn’t uploaded already…';
+  // "Final file" ring: the upload's size as a share of the original. While
+  // compressing it follows the running estimate down from 100%.
+  let finalSize = original?.size || 0;
+  if (compression?.status === 'busy') finalSize = compression.estimate ?? finalSize;
+  else if (file) finalSize = file.size;
+  else if (compression?.tooLarge) finalSize = compression.tooLarge.size;
+  else if (compression?.status === 'done') finalSize = Math.min(compression.result.size, finalSize);
+  const finalShare = original?.size ? Math.min(1, finalSize / original.size) : 1;
+  const finalTone = preparing ? 'busy'
+    : compression?.blocked || compression?.tooLarge || duplicateOf ? 'error'
+      : tone === 'heavy' ? 'warn' : 'ok';
   const levelOptions = [...COMPRESSION_LEVELS, { id: 'none', label: 'None', hint: 'Upload the original as it is' }];
 
   return (
@@ -856,82 +871,81 @@ export default function ClassNotesPage() {
                     </button>
                   </div>
 
-                  <div className="cn-option">
-                    <span className="cn-option-label" id="cn-compression-label">Compression</span>
-                    <div className="cn-segmented" role="radiogroup" aria-labelledby="cn-compression-label">
-                      {levelOptions.map((l) => (
-                        <button
-                          key={l.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={compressionLevel === l.id}
-                          className={`cn-segment${compressionLevel === l.id ? ' is-active' : ''}`}
-                          onClick={() => changeCompressionLevel(l.id)}
-                          disabled={uploading || preparing}
-                          title={l.hint}
-                        >
-                          {l.label.replace(' compression', '')}
-                        </button>
-                      ))}
+                  <div className="cn-options-row">
+                    <div className="cn-option">
+                      <span className="cn-option-label" id="cn-compression-label">Compression</span>
+                      <div className="cn-segmented" role="radiogroup" aria-labelledby="cn-compression-label">
+                        {levelOptions.map((l) => (
+                          <button
+                            key={l.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={compressionLevel === l.id}
+                            className={`cn-segment${compressionLevel === l.id ? ' is-active' : ''}`}
+                            onClick={() => changeCompressionLevel(l.id)}
+                            disabled={uploading || preparing}
+                            title={l.hint}
+                          >
+                            {l.label.replace(' compression', '')}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="cn-option">
+                      <span className="cn-option-label" id="cn-watermark-label">Watermark</span>
+                      <div className="cn-segmented" role="radiogroup" aria-labelledby="cn-watermark-label" title="A faint Crispr Learning logo and name on every page">
+                        {[{ value: false, label: 'No' }, { value: true, label: 'Yes' }].map((o) => (
+                          <button
+                            key={o.label}
+                            type="button"
+                            role="radio"
+                            aria-checked={addWatermark === o.value}
+                            className={`cn-segment${addWatermark === o.value ? ' is-active' : ''}`}
+                            onClick={() => { if (addWatermark !== o.value) changeWatermark(o.value); }}
+                            disabled={uploading || preparing}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
 
-                  <label className="cn-check" title="A faint Crispr Learning logo and name on every page">
-                    <input
-                      type="checkbox"
-                      checked={addWatermark}
-                      onChange={(e) => changeWatermark(e.target.checked)}
-                      disabled={uploading || preparing}
-                    />
-                    <span><strong>Add watermark</strong></span>
-                  </label>
-
-                  {preparing ? (
-                    <div className="cn-result is-busy" role="status">
-                      <div className="cn-progress-bar">
-                        <div
-                          className={`cn-progress-fill${compression?.status === 'busy' && compression.total ? '' : ' is-indeterminate'}`}
-                          style={compression?.status === 'busy' && compression.total ? { width: `${Math.round((compression.done / compression.total) * 100)}%` } : undefined}
+                  <div className="cn-option">
+                    <span className="cn-option-label">Final file</span>
+                    <div className={`cn-final is-${finalTone}`} role={preparing ? 'status' : undefined}>
+                      <svg className="cn-ring" viewBox="0 0 48 48" aria-hidden="true">
+                        <circle className="cn-ring-track" cx="24" cy="24" r={RING_R} />
+                        <circle
+                          className="cn-ring-fill"
+                          cx="24"
+                          cy="24"
+                          r={RING_R}
+                          strokeDasharray={RING_C}
+                          strokeDashoffset={RING_C * (1 - finalShare)}
+                          transform="rotate(-90 24 24)"
                         />
-                      </div>
-                      <span className="cn-result-sub">{busyLabel}</span>
-                    </div>
-                  ) : compression?.tooLarge || compression?.blocked ? (
-                    <div className="cn-result is-error" role="alert">
-                      <span className="cn-result-main">
-                        <Icon className="ti ti-alert" />{' '}
-                        {compression.blocked || `${formatBytes(compression.tooLarge.size)} is over the 15 MB limit — ${compression.tooLarge.advice}.`}
-                      </span>
-                    </div>
-                  ) : file ? (
-                    <div className={`cn-result${duplicateOf ? ' is-error' : tone === 'heavy' ? ' is-warn' : ' is-ok'}`}>
-                      {file.size < original.size ? (
-                        <div className="cn-size-compare" aria-hidden="true">
-                          <span className="cn-size-bar" style={{ width: `${Math.max(2, Math.round((file.size / original.size) * 100))}%` }} />
-                        </div>
-                      ) : null}
-                      <span className="cn-result-main">
-                        Uploads <strong>{formatBytes(file.size)}</strong>
-                        {file.size < original.size ? ` — ${Math.round((1 - file.size / original.size) * 100)}% smaller than the original` : ''}
-                      </span>
-                      <span className="cn-result-sub">
-                        {[
-                          compression?.status === 'done' && compression.result.imagesTotal > 0 && `${compression.result.imagesCompressed} of ${compression.result.imagesTotal} images recompressed`,
-                          compression?.status === 'done' && compression.result.size >= compression.result.originalSize && 'already well compressed',
-                          compression?.status === 'failed' && compression.message,
-                          compression?.watermark === 'done' && 'watermarked',
-                          tone === 'heavy' && 'heavier than the 5 MB ideal — try a stronger level',
-                        ].filter(Boolean).join(' · ')}
-                      </span>
-                      {duplicateOf ? (
-                        <span className="cn-result-dup" role="alert">
-                          <Icon className="ti ti-alert" /> Already uploaded as “{duplicateOf.displayName}”{duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}.
+                        <text x="24" y="24" className="cn-ring-text">{Math.round(finalShare * 100)}%</text>
+                      </svg>
+                      <div className="cn-final-text">
+                        <span className="cn-final-size">
+                          {formatBytes(finalSize)}
+                          {compression?.watermark === 'done' && !preparing ? (
+                            <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page">
+                              <Icon className="ti ti-check" />
+                            </span>
+                          ) : null}
                         </span>
-                      ) : checksum ? (
-                        <span className="cn-result-check" title={`SHA-256 ${checksum}`}><Icon className="ti ti-check" /> Not uploaded before</span>
-                      ) : null}
+                        <span className="cn-final-sub">
+                          {preparing ? busyLabel
+                            : compression?.blocked ? compression.blocked
+                              : compression?.tooLarge ? `Over the 15 MB limit — ${compression.tooLarge.advice}.`
+                                : duplicateOf ? `Already uploaded as “${duplicateOf.displayName}”${duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}.`
+                                  : `of ${formatBytes(original.size)}`}
+                        </span>
+                      </div>
                     </div>
-                  ) : null}
+                  </div>
 
                   <div className="cn-preview-row">
                     <button type="button" className="cn-preview-btn" onClick={() => openPreview(file)} disabled={!file || preparing}>
