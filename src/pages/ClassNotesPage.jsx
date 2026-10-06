@@ -77,10 +77,6 @@ const IDEAL_PDF_BYTES = 5 * 1024 * 1024;
 const METER_MAX_BYTES = 20 * 1024 * 1024;
 const meterPos = (bytes) => `${Math.min(100, Math.max(0, (bytes / METER_MAX_BYTES) * 100))}%`;
 
-// The "Final file" ring (viewBox 48×48).
-const RING_R = 20;
-const RING_C = 2 * Math.PI * RING_R;
-
 // Selected multi-select values rendered as removable chips under the field —
 // the trigger alone only says "2 courses", the chips show which ones.
 function SelectedChips({ ids, getLabel, onRemove, chipClassName = '', disabled = false }) {
@@ -804,14 +800,13 @@ export default function ClassNotesPage() {
   if (compression?.status === 'busy') busyLabel = compression.total ? `Compressing… image ${compression.done} of ${compression.total}` : 'Compressing…';
   else if (compression?.watermark === 'busy') busyLabel = 'Adding the watermark…';
   else if (checksumBusy) busyLabel = 'Checking it isn’t uploaded already…';
-  // "Final file" ring: the upload's size as a share of the original. While
-  // compressing it follows the running estimate down from 100%.
+  // The size the upload will have. While compressing it follows the running
+  // estimate down from the original size.
   let finalSize = original?.size || 0;
   if (compression?.status === 'busy') finalSize = compression.estimate ?? finalSize;
   else if (file) finalSize = file.size;
   else if (compression?.tooLarge) finalSize = compression.tooLarge.size;
   else if (compression?.status === 'done') finalSize = Math.min(compression.result.size, finalSize);
-  const finalShare = original?.size ? Math.min(1, finalSize / original.size) : 1;
   const meterTone = finalSize <= IDEAL_PDF_BYTES ? 'ok' : finalSize <= MAX_PDF_BYTES ? 'warn' : 'error';
   const finalTone = preparing ? 'busy'
     : compression?.blocked || compression?.tooLarge || duplicateOf ? 'error'
@@ -889,22 +884,53 @@ export default function ClassNotesPage() {
                   <div className="cn-options-row">
                     <div className="cn-option">
                       <span className="cn-option-label" id="cn-compression-label">Compression</span>
-                      <div className="cn-segmented" role="radiogroup" aria-labelledby="cn-compression-label">
-                        {levelOptions.map((l) => (
-                          <button
-                            key={l.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={compressionLevel === l.id}
-                            className={`cn-segment${compressionLevel === l.id ? ' is-active' : ''}`}
-                            onClick={() => changeCompressionLevel(l.id)}
-                            disabled={uploading || preparing}
-                            title={l.hint}
-                          >
-                            {l.label.replace(' compression', '')}
-                          </button>
-                        ))}
+                      {/* The meter under the buttons is exactly as wide as they are. */}
+                      <div className="cn-compress-box">
+                        <div className="cn-segmented" role="radiogroup" aria-labelledby="cn-compression-label">
+                          {levelOptions.map((l) => (
+                            <button
+                              key={l.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={compressionLevel === l.id}
+                              className={`cn-segment${compressionLevel === l.id ? ' is-active' : ''}`}
+                              onClick={() => changeCompressionLevel(l.id)}
+                              disabled={uploading || preparing}
+                              title={l.hint}
+                            >
+                              {l.label.replace(' compression', '')}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="cn-meter" aria-hidden="true">
+                          <div className="cn-meter-track">
+                            <span className="cn-meter-zone is-ideal" style={{ width: meterPos(IDEAL_PDF_BYTES) }} />
+                            <span className="cn-meter-zone is-ok" style={{ width: `calc(${meterPos(MAX_PDF_BYTES)} - ${meterPos(IDEAL_PDF_BYTES)})` }} />
+                            <span className="cn-meter-zone is-over" />
+                            {finalSize < original.size ? <span className="cn-meter-marker is-start" style={{ left: meterPos(original.size) }} title={`Original ${formatBytes(original.size)}`} /> : null}
+                            <span className={`cn-meter-marker is-now is-${meterTone}`} style={{ left: meterPos(finalSize) }} />
+                          </div>
+                          <div className="cn-meter-scale">
+                            <span style={{ left: meterPos(IDEAL_PDF_BYTES) }}>5 MB ideal</span>
+                            <span style={{ left: meterPos(MAX_PDF_BYTES) }}>15 MB max</span>
+                          </div>
+                        </div>
                       </div>
+                      <span className={`cn-size-status is-${finalTone}`} role={preparing ? 'status' : undefined}>
+                        <strong>{formatBytes(finalSize)}</strong>
+                        {compression?.watermark === 'done' && !preparing ? (
+                          <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page" aria-label="Watermarked">W</span>
+                        ) : null}
+                        <span>
+                          {' · '}
+                          {preparing ? busyLabel
+                            : compression?.blocked ? compression.blocked
+                              : compression?.tooLarge ? `Over the 15 MB limit — ${compression.tooLarge.advice}.`
+                                : duplicateOf ? `Already uploaded as “${duplicateOf.displayName}”${duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}.`
+                                  : finalSize <= IDEAL_PDF_BYTES ? 'Ideal size'
+                                    : 'Above the 5 MB ideal — try a stronger level'}
+                        </span>
+                      </span>
                     </div>
                     <div className="cn-option">
                       <span className="cn-option-label" id="cn-watermark-label">Watermark</span>
@@ -922,56 +948,6 @@ export default function ClassNotesPage() {
                             {o.label}
                           </button>
                         ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="cn-option">
-                    <span className="cn-option-label">Final file</span>
-                    <div className={`cn-final is-${finalTone}`} role={preparing ? 'status' : undefined}>
-                      <svg className="cn-ring" viewBox="0 0 48 48" aria-hidden="true">
-                        <circle className="cn-ring-track" cx="24" cy="24" r={RING_R} />
-                        <circle
-                          className="cn-ring-fill"
-                          cx="24"
-                          cy="24"
-                          r={RING_R}
-                          strokeDasharray={RING_C}
-                          strokeDashoffset={RING_C * (1 - finalShare)}
-                          transform="rotate(-90 24 24)"
-                        />
-                        <text x="24" y="24" className="cn-ring-text">{Math.round(finalShare * 100)}%</text>
-                      </svg>
-                      <div className="cn-final-text">
-                        <span className="cn-final-size">
-                          {formatBytes(finalSize)}
-                          {compression?.watermark === 'done' && !preparing ? (
-                            <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page" aria-label="Watermarked">W</span>
-                          ) : null}
-                        </span>
-                        <span className="cn-final-sub">
-                          {preparing ? busyLabel
-                            : compression?.blocked ? compression.blocked
-                              : compression?.tooLarge ? `Over the 15 MB limit — ${compression.tooLarge.advice}.`
-                                : duplicateOf ? `Already uploaded as “${duplicateOf.displayName}”${duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}.`
-                                  : finalSize <= IDEAL_PDF_BYTES ? 'Ideal size'
-                                    : 'Above the 5 MB ideal — try a stronger level'}
-                        </span>
-                      </div>
-                    </div>
-                    {/* Where the size sits against the 5 MB ideal and the 15 MB limit; the
-                        marker moves left as compression runs. */}
-                    <div className="cn-meter" aria-hidden="true">
-                      <div className="cn-meter-track">
-                        <span className="cn-meter-zone is-ideal" style={{ width: meterPos(IDEAL_PDF_BYTES) }} />
-                        <span className="cn-meter-zone is-ok" style={{ width: `calc(${meterPos(MAX_PDF_BYTES)} - ${meterPos(IDEAL_PDF_BYTES)})` }} />
-                        <span className="cn-meter-zone is-over" />
-                        {finalSize < original.size ? <span className="cn-meter-marker is-start" style={{ left: meterPos(original.size) }} title={`Original ${formatBytes(original.size)}`} /> : null}
-                        <span className={`cn-meter-marker is-now is-${meterTone}`} style={{ left: meterPos(finalSize) }} />
-                      </div>
-                      <div className="cn-meter-scale">
-                        <span style={{ left: meterPos(IDEAL_PDF_BYTES) }}>5 MB ideal</span>
-                        <span style={{ left: meterPos(MAX_PDF_BYTES) }}>15 MB max</span>
                       </div>
                     </div>
                   </div>

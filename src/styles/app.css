@@ -19321,7 +19321,7 @@ input {
 
 .cn-option { display: flex; flex-direction: column; gap: 6px; }
 .cn-option-label { font-size: 13px; font-weight: 600; color: var(--ink); }
-.cn-segmented { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 2px; gap: 2px; flex-wrap: wrap; }
+.cn-segmented { display: inline-flex; align-self: flex-start; justify-self: start; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 2px; gap: 2px; flex-wrap: wrap; }
 .cn-segment { border: 0; background: transparent; color: var(--ink); font-size: 13px; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
 .cn-segment:hover:not(:disabled):not(.is-active) { background: var(--panel-soft); }
 .cn-segment.is-active { background: var(--brand); color: #fff; font-weight: 600; }
@@ -19367,20 +19367,7 @@ input {
 .cn-step.is-locked .cn-step-num { background: var(--muted); }
 
 .cn-options-row { display: flex; flex-wrap: wrap; gap: 14px 24px; }
-.cn-final { display: flex; align-items: center; gap: 12px; }
-.cn-ring { width: 56px; height: 56px; flex: none; }
-.cn-ring-track { fill: none; stroke: var(--line); stroke-width: 5; }
-.cn-ring-fill { fill: none; stroke: #10b981; stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset .35s ease, stroke .2s ease; }
-.cn-final.is-busy .cn-ring-fill { stroke: var(--brand); }
-.cn-final.is-warn .cn-ring-fill { stroke: #f59e0b; }
-.cn-final.is-error .cn-ring-fill { stroke: var(--danger); }
-.cn-ring-text { font-size: 11px; font-weight: 700; fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
-.cn-final-text { display: flex; flex-direction: column; min-width: 0; }
-.cn-final-size { font-size: 18px; font-weight: 700; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; }
 .cn-final-mark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 4px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; line-height: 1; cursor: help; }
-.cn-final-sub { font-size: 12.5px; color: var(--muted); }
-.cn-final.is-error .cn-final-sub { color: var(--danger); }
-.cn-final.is-warn .cn-final-sub { color: #b45309; }
 .cn-meter { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .cn-meter-track { position: relative; display: flex; height: 8px; border-radius: 4px; overflow: visible; }
 .cn-meter-zone { height: 100%; }
@@ -19395,3 +19382,13 @@ input {
 .cn-meter-scale { position: relative; height: 14px; font-size: 11px; color: var(--muted); }
 .cn-meter-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .cn-meter-scale span:last-child { transform: translateX(-70%); }
+
+/* Compression: buttons with the size meter under them, exactly as wide. */
+.cn-compress-box { display: inline-grid; align-self: flex-start; row-gap: 8px; }
+.cn-compress-box .cn-segmented { justify-self: stretch; }
+.cn-compress-box .cn-meter { margin-top: 0; }
+.cn-size-status { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cn-size-status strong { color: var(--ink); font-size: 13.5px; }
+.cn-size-status > span:last-child { display: inline; }
+.cn-size-status.is-warn > span:last-child { color: #b45309; }
+.cn-size-status.is-error > span:last-child { color: var(--danger); }
