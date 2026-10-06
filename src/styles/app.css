@@ -19392,3 +19392,6 @@ input {
 .cn-size-status > span:last-child { display: inline; }
 .cn-size-status.is-warn > span:last-child { color: #b45309; }
 .cn-size-status.is-error > span:last-child { color: var(--danger); }
+.cn-preview-row { gap: 10px; }
+.cn-preview-btn.is-secondary { border-color: var(--line); color: var(--ink); }
+.cn-preview-btn.is-secondary:hover:not(:disabled) { background: var(--panel-soft); }

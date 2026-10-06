@@ -917,12 +917,7 @@ export default function ClassNotesPage() {
                         </div>
                       </div>
                       <span className={`cn-size-status is-${finalTone}`} role={preparing ? 'status' : undefined}>
-                        <strong>{formatBytes(finalSize)}</strong>
-                        {compression?.watermark === 'done' && !preparing ? (
-                          <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page" aria-label="Watermarked">W</span>
-                        ) : null}
                         <span>
-                          {' · '}
                           {preparing ? busyLabel
                             : compression?.blocked ? compression.blocked
                               : compression?.tooLarge ? `Over the 15 MB limit — ${compression.tooLarge.advice}.`
@@ -953,14 +948,16 @@ export default function ClassNotesPage() {
                   </div>
 
                   <div className="cn-preview-row">
-                    <button type="button" className="cn-preview-btn" onClick={() => openPreview(file)} disabled={!file || preparing}>
-                      <Icon className="ti ti-eye" /> Preview what students get
+                    <span className="cn-option-label">Final file:</span>
+                    <button type="button" className="cn-preview-btn" onClick={() => openPreview(file)} disabled={!file || preparing} title="Open the file students will get">
+                      <Icon className="ti ti-eye" /> Preview {formatBytes(finalSize)}
                     </button>
-                    {file && file !== original ? (
-                      <button type="button" className="cn-link-btn" onClick={() => openPreview(original)}>
-                        <Icon className="ti ti-new-window" /> Open original
-                      </button>
+                    {compression?.watermark === 'done' && !preparing ? (
+                      <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page" aria-label="Watermarked">W</span>
                     ) : null}
+                    <button type="button" className="cn-preview-btn is-secondary" onClick={() => openPreview(original)} title={`Open the file you picked (${formatBytes(original.size)})`}>
+                      <Icon className="ti ti-new-window" /> Open original
+                    </button>
                   </div>
                 </div>
               )}
