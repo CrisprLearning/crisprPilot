@@ -19382,3 +19382,5 @@ input {
 .cn-footer-summary { color: var(--ink); }
 .cn-footer-summary > i { color: #059669; margin-top: 2px; }
 .cn-result .cn-progress-bar { flex: none; width: 100%; }
+.cn-step.is-locked { opacity: .5; }
+.cn-step.is-locked .cn-step-num { background: var(--muted); }

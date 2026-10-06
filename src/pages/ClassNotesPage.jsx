@@ -775,6 +775,10 @@ export default function ClassNotesPage() {
   const tone = file ? sizeTone(file.size) : null;
   const preparing = compression?.status === 'busy' || compression?.watermark === 'busy' || checksumBusy;
   const selectedChapter = formChapterId ? chapterById.get(String(formChapterId)) : null;
+  // Step 2 opens once step 1 has a PDF ready to upload: processed, within the
+  // size limit and not a duplicate.
+  const pdfReady = !!file && !!checksum && !preparing && !duplicateOf;
+  const detailsLocked = uploading || !pdfReady;
   const courseNames = formCourseIds.map((id) => courseById.get(String(id))?.title || id);
   const batchNames = formBatchIds.map((id) => batchById.get(String(id))?.name || id);
   const listNames = (names, max = 2) => (names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} +${names.length - max} more`);
@@ -944,7 +948,7 @@ export default function ClassNotesPage() {
             </div>
 
             {/* ── Step 2: where it goes ───────────────────────────────── */}
-            <div className="cn-step">
+            <div className={`cn-step${pdfReady ? '' : ' is-locked'}`} aria-disabled={!pdfReady}>
               <div className="cn-step-title"><span className="cn-step-num">2</span> Details</div>
               <div className="cn-field">
                 <label htmlFor="cn-title-input">Title <span className="cn-required">*</span></label>
@@ -956,12 +960,12 @@ export default function ClassNotesPage() {
                   maxLength={120}
                   placeholder={original ? 'Title shown to students' : 'Filled in from the file name'}
                   onChange={(e) => setTitle(sanitizeTitle(e.target.value.replace(/\s+/g, '_')))}
-                  disabled={uploading}
+                  disabled={detailsLocked}
                 />
               </div>
               <div className="cn-field">
                 <label htmlFor="cn-chapter-picker">Chapter <span className="cn-required">*</span></label>
-                <ChapterPicker id="cn-chapter-picker" chapters={chapters} value={formChapterId} onChange={setFormChapterId} disabled={uploading} />
+                <ChapterPicker id="cn-chapter-picker" chapters={chapters} value={formChapterId} onChange={setFormChapterId} disabled={detailsLocked} />
               </div>
               <div className="cn-field">
                 <label>Courses <span className="cn-required">*</span></label>
@@ -973,7 +977,7 @@ export default function ClassNotesPage() {
                   allLabel="Select courses…"
                   plural="courses"
                   searchPlaceholder="Search courses…"
-                  disabled={uploading}
+                  disabled={detailsLocked}
                   buttonClassName={formCourseIds.length ? '' : 'is-placeholder'}
                 />
                 <SelectedChips
@@ -981,7 +985,7 @@ export default function ClassNotesPage() {
                   getLabel={(id) => courseById.get(String(id))?.title || id}
                   onRemove={(id) => setFormCourseIds((cur) => cur.filter((x) => x !== id))}
                   chipClassName="cn-course-chip"
-                  disabled={uploading}
+                  disabled={detailsLocked}
                 />
               </div>
               <div className="cn-field">
@@ -994,14 +998,14 @@ export default function ClassNotesPage() {
                   allLabel="All batches"
                   plural="batches"
                   searchPlaceholder="Search batches…"
-                  disabled={uploading}
+                  disabled={detailsLocked}
                   buttonClassName={formBatchIds.length ? '' : 'is-placeholder'}
                 />
                 <SelectedChips
                   ids={formBatchIds}
                   getLabel={(id) => batchById.get(String(id))?.name || id}
                   onRemove={(id) => setFormBatchIds((cur) => cur.filter((x) => x !== id))}
-                  disabled={uploading}
+                  disabled={detailsLocked}
                 />
               </div>
             </div>
