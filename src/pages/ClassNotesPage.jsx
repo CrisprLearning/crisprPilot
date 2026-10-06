@@ -946,9 +946,7 @@ export default function ClassNotesPage() {
                         <span className="cn-final-size">
                           {formatBytes(finalSize)}
                           {compression?.watermark === 'done' && !preparing ? (
-                            <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page">
-                              <Icon className="ti ti-check" />
-                            </span>
+                            <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page" aria-label="Watermarked">W</span>
                           ) : null}
                         </span>
                         <span className="cn-final-sub">
