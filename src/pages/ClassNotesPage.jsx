@@ -95,6 +95,117 @@ function SelectedChips({ ids, getLabel, onRemove, chipClassName = '', disabled =
  * published under, and the batches it is visible to. The file itself is
  * immutable — re-upload to replace the PDF.
  */
+// Searchable chapter picker: type a chapter number, title or subject. The
+// syllabus has hundreds of chapters, which a plain <select> makes hard to find.
+function ChapterPicker({ chapters, value, onChange, disabled = false, id }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const rootRef = useRef(null);
+  const listRef = useRef(null);
+  const selected = chapters.find((c) => String(c.id) === String(value)) || null;
+
+  const matches = useMemo(() => {
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return chapters;
+    return chapters.filter((c) => {
+      const hay = `${c.chapterNumber} ${c.title} ${c.subject} ${c.segment}`.toLowerCase();
+      return terms.every((t) => hay.includes(t));
+    });
+  }, [chapters, query]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  useEffect(() => { setActive(0); }, [query]);
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
+  const openMenu = () => {
+    if (disabled) return;
+    setQuery('');
+    setOpen(true);
+  };
+  const choose = (chapter) => {
+    onChange(String(chapter.id));
+    setOpen(false);
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(matches.length - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (matches[active]) choose(matches[active]); }
+    else if (e.key === 'Escape') { setOpen(false); }
+  };
+
+  let lastGroup = null;
+  return (
+    <div className={`cn-chapter-picker${open ? ' is-open' : ''}`} ref={rootRef}>
+      <button
+        type="button"
+        id={id}
+        className={`cn-chapter-trigger${selected ? '' : ' is-placeholder'}`}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        {selected ? (
+          <span className="cn-chapter-trigger-text">
+            <strong>Ch {selected.chapterNumber} — {selected.title}</strong>
+            <small>{selected.subject} · {selected.segment}</small>
+          </span>
+        ) : (
+          <span className="cn-chapter-trigger-text">Search for the chapter…</span>
+        )}
+        <Icon className="ti ti-angle-down" />
+      </button>
+      {open ? (
+        <div className="cn-chapter-menu">
+          <div className="msd-search">
+            <Icon className="ti ti-search" />
+            <input
+              autoFocus
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder="Chapter number, title or subject…"
+              aria-label="Search chapters"
+            />
+          </div>
+          <ul className="cn-chapter-list" role="listbox" ref={listRef}>
+            {matches.length === 0 ? <li className="cn-chapter-empty">No chapter matches “{query}”.</li> : null}
+            {matches.map((c, index) => {
+              const header = c.group !== lastGroup ? c.group : null;
+              lastGroup = c.group;
+              return (
+                <React.Fragment key={c.id}>
+                  {header ? <li className="cn-chapter-group" aria-hidden="true">{header}</li> : null}
+                  <li
+                    role="option"
+                    data-index={index}
+                    aria-selected={String(c.id) === String(value)}
+                    className={`cn-chapter-option${index === active ? ' is-active' : ''}${String(c.id) === String(value) ? ' is-selected' : ''}`}
+                    onMouseEnter={() => setActive(index)}
+                    onMouseDown={(e) => { e.preventDefault(); choose(c); }}
+                  >
+                    <span className="cn-chapter-num">Ch {c.chapterNumber}</span> {c.title}
+                  </li>
+                </React.Fragment>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function VisibilityModal({ note, chapterGroups, courses, courseById, batches, batchById, saving, onClose, onSave }) {
   const [chapterId, setChapterId] = useState(String(note.chapterId ?? ''));
   const [courseIds, setCourseIds] = useState(() => (note.courses || []).map((c) => String(c.id)));
@@ -271,6 +382,8 @@ export default function ClassNotesPage() {
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  // 'uploading' while the PDF goes to storage, 'saving' while its details are saved.
+  const [uploadPhase, setUploadPhase] = useState('uploading');
   const fileInputRef = useRef(null);
 
   // ── List ────────────────────────────────────────────────────────────
@@ -498,6 +611,7 @@ export default function ClassNotesPage() {
     }
     const chapter = chapterById.get(String(formChapterId));
     setUploading(true);
+    setUploadPhase('uploading');
     setProgress(0);
     try {
       if (isDemo) {
@@ -522,6 +636,7 @@ export default function ClassNotesPage() {
           checksumSha256: checksum,
           onProgress: setProgress,
         });
+        setUploadPhase('saving');
         await saveClassNoteMetadata({
           chapterId: Number(formChapterId),
           courseIds: formCourseIds,
@@ -532,11 +647,10 @@ export default function ClassNotesPage() {
           checksumSha256: checksum,
           batchIds: formBatchIds,
         });
-        showToast('success', 'Class note uploaded', `“${title}” is now attached to ${chapter?.title || 'the chapter'}.`);
+        showToast('success', 'Class note uploaded', `“${title}” is now in ${chapter?.title || 'the chapter'}. The chapter, courses and batches are kept for your next note.`);
       }
+      // Keep chapter, courses and batches: notes usually go up several at a time for the same class.
       clearFile();
-      setFormCourseIds([]);
-      setFormBatchIds([]);
       setPage(1);
       loadNotes();
     } catch (err) {
@@ -661,6 +775,26 @@ export default function ClassNotesPage() {
 
   const start = total === 0 ? 0 : (page - 1) * pageSize;
   const tone = file ? sizeTone(file.size) : null;
+  const preparing = compression?.status === 'busy' || compression?.watermark === 'busy' || checksumBusy;
+  const selectedChapter = formChapterId ? chapterById.get(String(formChapterId)) : null;
+  // What still stands between the admin and the Upload button, in form order.
+  const missing = [
+    !original && 'add a PDF',
+    compression?.tooLarge && 'make the PDF smaller than 15 MB',
+    compression?.blocked && 'untick “Add watermark” or use another PDF',
+    duplicateOf && 'pick a PDF that isn’t uploaded yet',
+    original && !title && 'give it a title',
+    !formChapterId && 'pick the chapter',
+    formCourseIds.length === 0 && 'pick at least one course',
+  ].filter(Boolean);
+  const courseNames = formCourseIds.map((id) => courseById.get(String(id))?.title || id);
+  const batchNames = formBatchIds.map((id) => batchById.get(String(id))?.name || id);
+  const listNames = (names, max = 2) => (names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} +${names.length - max} more`);
+  let busyLabel = '';
+  if (compression?.status === 'busy') busyLabel = compression.total ? `Compressing… image ${compression.done} of ${compression.total}` : 'Compressing…';
+  else if (compression?.watermark === 'busy') busyLabel = 'Adding the watermark…';
+  else if (checksumBusy) busyLabel = 'Checking it isn’t uploaded already…';
+  const levelOptions = [...COMPRESSION_LEVELS, { id: 'none', label: 'None', hint: 'Upload the original as it is' }];
 
   return (
     <section className="class-notes-page data-table-page">
@@ -680,201 +814,245 @@ export default function ClassNotesPage() {
 
       <Can permission={PERMS.CLASS_NOTES_EDIT}>
         <div className="cn-upload-card">
-          <div className="cn-upload-fields">
-            <div className="cn-field">
-              <label>Chapter <span className="cn-required">*</span></label>
-              <select
-                className="cn-select"
-                value={formChapterId}
-                onChange={(e) => setFormChapterId(e.target.value)}
-                disabled={uploading}
-              >
-                <option value="">Select the chapter…</option>
-                {chapterGroups.map((g) => (
-                  <optgroup key={g.group} label={g.group}>
-                    {g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-            <div className="cn-field">
-              <label>Courses <span className="cn-required">*</span></label>
-              <MultiSelectDropdown
-                value={formCourseIds}
-                onChange={setFormCourseIds}
-                options={courses.map((c) => String(c.id))}
-                getLabel={(id) => courseById.get(String(id))?.title || id}
-                allLabel="Select courses…"
-                plural="courses"
-                searchPlaceholder="Search courses…"
-                disabled={uploading}
-                buttonClassName={formCourseIds.length ? '' : 'is-placeholder'}
-              />
-              <SelectedChips
-                ids={formCourseIds}
-                getLabel={(id) => courseById.get(String(id))?.title || id}
-                onRemove={(id) => setFormCourseIds((cur) => cur.filter((x) => x !== id))}
-                chipClassName="cn-course-chip"
-                disabled={uploading}
-              />
-              <span className="cn-field-hint">The chapter can be part of more than one course — pick every course the note is published under.</span>
-            </div>
-            <div className="cn-field">
-              <label>Visible to batches</label>
-              <MultiSelectDropdown
-                value={formBatchIds}
-                onChange={setFormBatchIds}
-                options={batches.map((b) => String(b.id))}
-                getLabel={(id) => batchById.get(String(id))?.name || id}
-                allLabel="All batches"
-                plural="batches"
-                searchPlaceholder="Search batches…"
-                disabled={uploading}
-                buttonClassName={formBatchIds.length ? '' : 'is-placeholder'}
-              />
-              <SelectedChips
-                ids={formBatchIds}
-                getLabel={(id) => batchById.get(String(id))?.name || id}
-                onRemove={(id) => setFormBatchIds((cur) => cur.filter((x) => x !== id))}
-                disabled={uploading}
-              />
-              <span className="cn-field-hint">Leave empty to make the note visible to every batch.</span>
-            </div>
+          <div className="cn-upload-head">
+            <h3>Upload a class note</h3>
+            <span>Pick the PDF, then say where it goes. Students find it under Resources in the chapter.</span>
           </div>
 
-          <div
-            className={`cn-dropzone ${dragOver ? 'is-dragover' : ''} ${file ? 'has-file' : ''}`}
-            onClick={() => !uploading && fileInputRef.current?.click()}
-            onDragOver={(e) => { e.preventDefault(); if (!uploading) setDragOver(true); }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              if (!uploading) acceptFile(e.dataTransfer.files?.[0]);
-            }}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/pdf,.pdf"
-              style={{ display: 'none' }}
-              onChange={(e) => acceptFile(e.target.files?.[0])}
-            />
-            {!original ? (
-              <>
-                <Icon className="ti ti-cloud-up" />
-                <h4>Drop a PDF here or click to browse</h4>
-                <p>
-                  PDF only, up to <strong>15 MB</strong> after compression (pick up to 100 MB; it’s compressed in your browser first). Ideal size: {IDEAL_SIZE_TIERS.map((t) => `${t.size} for ${t.pages}`).join(' · ')}.
-                </p>
-              </>
-            ) : (
-              <div className="cn-file-summary" onClick={(e) => e.stopPropagation()}>
-                <Icon className="fa fa-file-pdf-o" />
-                <div className="cn-file-meta">
-                  <span className="cn-file-name" title={original.name}>{original.name}</span>
-                  <div className="cn-title-field">
-                    <label htmlFor="cn-title-input">Title <span className="cn-required">*</span></label>
-                    <input
-                      id="cn-title-input"
-                      type="text"
-                      className="cn-title-input"
-                      value={title}
-                      maxLength={120}
-                      placeholder="Title shown to students"
-                      onChange={(e) => setTitle(sanitizeTitle(e.target.value))}
-                      disabled={uploading}
-                    />
-                    <span className="cn-field-hint">Shown to students in the app. Letters, numbers, “-” and “_” only.</span>
+          <div className="cn-upload-grid">
+            {/* ── Step 1: the PDF ─────────────────────────────────────── */}
+            <div
+              className={`cn-step cn-step-file${dragOver ? ' is-dragover' : ''}`}
+              onDragOver={(e) => { e.preventDefault(); if (!uploading) setDragOver(true); }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false); }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                if (!uploading) acceptFile(e.dataTransfer.files?.[0]);
+              }}
+            >
+              <div className="cn-step-title"><span className="cn-step-num">1</span> PDF</div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                style={{ display: 'none' }}
+                onChange={(e) => { acceptFile(e.target.files?.[0]); e.target.value = ''; }}
+              />
+              {!original ? (
+                <div
+                  className={`cn-dropzone${dragOver ? ' is-dragover' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => !uploading && fileInputRef.current?.click()}
+                  onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !uploading) { e.preventDefault(); fileInputRef.current?.click(); } }}
+                >
+                  <Icon className="ti ti-cloud-up" />
+                  <h4>Drop a PDF here or click to browse</h4>
+                  <p>Up to 100 MB — it’s compressed in your browser to 15 MB or less before upload.</p>
+                  <p className="cn-dropzone-ideal">Ideal: {IDEAL_SIZE_TIERS.map((t) => `${t.size} for ${t.pages}`).join(' · ')}</p>
+                </div>
+              ) : (
+                <div className="cn-file-panel">
+                  <div className="cn-file-row">
+                    <Icon className="fa fa-file-pdf-o" />
+                    <div className="cn-file-row-text">
+                      <span className="cn-file-name" title={original.name}>{original.name}</span>
+                      <span className="cn-file-sub">Original · {formatBytes(original.size)}</span>
+                    </div>
+                    <button type="button" className="cn-link-btn" onClick={() => fileInputRef.current?.click()} disabled={uploading}>Replace</button>
+                    <button type="button" className="cn-file-remove" onClick={clearFile} disabled={uploading} title="Remove file" aria-label="Remove file">
+                      <Icon className="ti ti-close" />
+                    </button>
                   </div>
-                  <div className="cn-compress">
-                    <div className="cn-compress-levels" role="radiogroup" aria-label="Compression">
-                      {[...COMPRESSION_LEVELS, { id: 'none', label: 'No compression', hint: 'Upload the original as it is' }].map((l) => (
+
+                  <div className="cn-option">
+                    <span className="cn-option-label" id="cn-compression-label">Compression</span>
+                    <div className="cn-segmented" role="radiogroup" aria-labelledby="cn-compression-label">
+                      {levelOptions.map((l) => (
                         <button
                           key={l.id}
                           type="button"
                           role="radio"
                           aria-checked={compressionLevel === l.id}
-                          className={`cn-compress-level${compressionLevel === l.id ? ' is-active' : ''}`}
+                          className={`cn-segment${compressionLevel === l.id ? ' is-active' : ''}`}
                           onClick={() => changeCompressionLevel(l.id)}
-                          disabled={uploading || compression?.status === 'busy' || compression?.watermark === 'busy'}
-                          title={l.hint}
+                          disabled={uploading || preparing}
                         >
-                          {l.label}
+                          {l.label.replace(' compression', '')}
                         </button>
                       ))}
                     </div>
-                    <label className="cn-watermark-toggle">
-                      <input
-                        type="checkbox"
-                        checked={addWatermark}
-                        onChange={(e) => changeWatermark(e.target.checked)}
-                        disabled={uploading || compression?.status === 'busy' || compression?.watermark === 'busy'}
-                      />
-                      <span>Add watermark</span>
-                      <span className="cn-field-hint">A faint Crispr Learning logo and name on every page.</span>
-                    </label>
-                    <span className="cn-compress-status">
-                      {compression?.status === 'busy' ? (
-                        compression.total ? `Compressing… image ${compression.done} of ${compression.total}` : 'Compressing…'
-                      ) : compression?.status === 'done' ? (
-                        compression.result.size < compression.result.originalSize
-                          ? `${formatBytes(compression.result.originalSize)} → ${formatBytes(compression.result.size)} (−${Math.round((1 - compression.result.size / compression.result.originalSize) * 100)}%), ${compression.result.imagesCompressed} of ${compression.result.imagesTotal} images recompressed`
-                          : 'Already well compressed — the original will be uploaded.'
-                      ) : compression?.status === 'failed' ? (
-                        `${compression.message} The original will be uploaded.`
-                      ) : null}
-                      {compression?.watermark === 'busy' ? ' Adding watermark…' : compression?.watermark === 'done' ? ' Watermark added to every page.' : ''}
-                    </span>
-                    {compression?.blocked ? <span className="cn-file-size is-blocked">{compression.blocked}</span> : null}
-                    <div className="cn-compress-previews">
-                      {file && file !== original ? (
-                        <button type="button" className="cn-compress-preview" onClick={() => openPreview(file)}>
-                          <Icon className="ti ti-eye" /> Preview PDF to upload
-                        </button>
-                      ) : null}
-                      <button type="button" className="cn-compress-preview is-secondary" onClick={() => openPreview(original)}>
-                        <Icon className="ti ti-new-window" /> Preview original
-                      </button>
-                    </div>
+                    <span className="cn-field-hint">{levelOptions.find((l) => l.id === compressionLevel)?.hint}.</span>
                   </div>
-                  {file ? (
-                    <span className={`cn-file-size is-${tone}`}>
-                      Will upload {formatBytes(file.size)}
-                      {tone === 'heavy' ? ' — heavier than the 5 MB ideal for 20–25 pages; try a stronger compression' : ''}
+
+                  <label className="cn-check">
+                    <input
+                      type="checkbox"
+                      checked={addWatermark}
+                      onChange={(e) => changeWatermark(e.target.checked)}
+                      disabled={uploading || preparing}
+                    />
+                    <span>
+                      <strong>Add watermark</strong>
+                      <small>A faint Crispr Learning logo and name on every page.</small>
                     </span>
-                  ) : compression?.tooLarge ? (
-                    <span className="cn-file-size is-blocked">
-                      {formatBytes(compression.tooLarge.size)} is over the 15 MB limit — {compression.tooLarge.advice}.
-                    </span>
+                  </label>
+
+                  {preparing ? (
+                    <div className="cn-result is-busy" role="status">
+                      <div className="cn-progress-bar">
+                        <div
+                          className={`cn-progress-fill${compression?.status === 'busy' && compression.total ? '' : ' is-indeterminate'}`}
+                          style={compression?.status === 'busy' && compression.total ? { width: `${Math.round((compression.done / compression.total) * 100)}%` } : undefined}
+                        />
+                      </div>
+                      <span className="cn-result-sub">{busyLabel}</span>
+                    </div>
+                  ) : compression?.tooLarge || compression?.blocked ? (
+                    <div className="cn-result is-error" role="alert">
+                      <span className="cn-result-main">
+                        <Icon className="ti ti-alert" />{' '}
+                        {compression.blocked || `${formatBytes(compression.tooLarge.size)} is over the 15 MB limit — ${compression.tooLarge.advice}.`}
+                      </span>
+                    </div>
+                  ) : file ? (
+                    <div className={`cn-result${duplicateOf ? ' is-error' : tone === 'heavy' ? ' is-warn' : ' is-ok'}`}>
+                      {file.size < original.size ? (
+                        <div className="cn-size-compare" aria-hidden="true">
+                          <span className="cn-size-bar" style={{ width: `${Math.max(2, Math.round((file.size / original.size) * 100))}%` }} />
+                        </div>
+                      ) : null}
+                      <span className="cn-result-main">
+                        Uploads <strong>{formatBytes(file.size)}</strong>
+                        {file.size < original.size ? ` — ${Math.round((1 - file.size / original.size) * 100)}% smaller than the original` : ''}
+                      </span>
+                      <span className="cn-result-sub">
+                        {[
+                          compression?.status === 'done' && compression.result.imagesTotal > 0 && `${compression.result.imagesCompressed} of ${compression.result.imagesTotal} images recompressed`,
+                          compression?.status === 'done' && compression.result.size >= compression.result.originalSize && 'already well compressed',
+                          compression?.status === 'failed' && compression.message,
+                          compression?.watermark === 'done' && 'watermarked',
+                          tone === 'heavy' && 'heavier than the 5 MB ideal — try a stronger level',
+                        ].filter(Boolean).join(' · ')}
+                      </span>
+                      {duplicateOf ? (
+                        <span className="cn-result-dup" role="alert">
+                          <Icon className="ti ti-alert" /> Already uploaded as “{duplicateOf.displayName}”{duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}.
+                        </span>
+                      ) : checksum ? (
+                        <span className="cn-result-check" title={`SHA-256 ${checksum}`}><Icon className="ti ti-check" /> Not uploaded before</span>
+                      ) : null}
+                    </div>
                   ) : null}
-                  <span className="cn-file-checksum" title={checksum || undefined}>
-                    {checksumBusy ? 'Computing SHA-256 checksum…' : checksum ? `SHA-256 ${checksum.slice(0, 16)}…` : ''}
-                  </span>
-                  {duplicateOf ? (
-                    <span className="cn-file-duplicate">
-                      <Icon className="ti ti-alert" /> Already uploaded as “{duplicateOf.displayName}”{duplicateOf.chapterTitle ? ` under ${duplicateOf.chapterTitle}` : ''}.
-                    </span>
-                  ) : null}
+
+                  <div className="cn-preview-row">
+                    <button type="button" className="cn-preview-btn" onClick={() => openPreview(file)} disabled={!file || preparing}>
+                      <Icon className="ti ti-eye" /> Preview what students get
+                    </button>
+                    {file && file !== original ? (
+                      <button type="button" className="cn-link-btn" onClick={() => openPreview(original)}>
+                        <Icon className="ti ti-new-window" /> Open original
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <button type="button" className="cn-file-remove" onClick={clearFile} disabled={uploading} title="Remove file">
-                  <Icon className="ti ti-close" />
-                </button>
+              )}
+            </div>
+
+            {/* ── Step 2: where it goes ───────────────────────────────── */}
+            <div className="cn-step">
+              <div className="cn-step-title"><span className="cn-step-num">2</span> Details</div>
+              <div className="cn-field">
+                <label htmlFor="cn-title-input">Title <span className="cn-required">*</span></label>
+                <input
+                  id="cn-title-input"
+                  type="text"
+                  className="cn-title-input"
+                  value={title}
+                  maxLength={120}
+                  placeholder={original ? 'Title shown to students' : 'Filled in from the file name'}
+                  onChange={(e) => setTitle(sanitizeTitle(e.target.value.replace(/\s+/g, '_')))}
+                  disabled={uploading}
+                />
+                <span className="cn-field-hint">Shown to students. Letters, numbers, “-” and “_”; spaces become “_”.</span>
               </div>
-            )}
+              <div className="cn-field">
+                <label htmlFor="cn-chapter-picker">Chapter <span className="cn-required">*</span></label>
+                <ChapterPicker id="cn-chapter-picker" chapters={chapters} value={formChapterId} onChange={setFormChapterId} disabled={uploading} />
+              </div>
+              <div className="cn-field">
+                <label>Courses <span className="cn-required">*</span></label>
+                <MultiSelectDropdown
+                  value={formCourseIds}
+                  onChange={setFormCourseIds}
+                  options={courses.map((c) => String(c.id))}
+                  getLabel={(id) => courseById.get(String(id))?.title || id}
+                  allLabel="Select courses…"
+                  plural="courses"
+                  searchPlaceholder="Search courses…"
+                  disabled={uploading}
+                  buttonClassName={formCourseIds.length ? '' : 'is-placeholder'}
+                />
+                <SelectedChips
+                  ids={formCourseIds}
+                  getLabel={(id) => courseById.get(String(id))?.title || id}
+                  onRemove={(id) => setFormCourseIds((cur) => cur.filter((x) => x !== id))}
+                  chipClassName="cn-course-chip"
+                  disabled={uploading}
+                />
+                <span className="cn-field-hint">Every course with this chapter that should show the note.</span>
+              </div>
+              <div className="cn-field">
+                <label>Visible to batches</label>
+                <MultiSelectDropdown
+                  value={formBatchIds}
+                  onChange={setFormBatchIds}
+                  options={batches.map((b) => String(b.id))}
+                  getLabel={(id) => batchById.get(String(id))?.name || id}
+                  allLabel="All batches"
+                  plural="batches"
+                  searchPlaceholder="Search batches…"
+                  disabled={uploading}
+                  buttonClassName={formBatchIds.length ? '' : 'is-placeholder'}
+                />
+                <SelectedChips
+                  ids={formBatchIds}
+                  getLabel={(id) => batchById.get(String(id))?.name || id}
+                  onRemove={(id) => setFormBatchIds((cur) => cur.filter((x) => x !== id))}
+                  disabled={uploading}
+                />
+                <span className="cn-field-hint">Leave empty for every batch in those courses.</span>
+              </div>
+            </div>
           </div>
 
-          <div className="cn-upload-actions">
+          {/* ── Footer: what's missing, or what will happen ─────────────── */}
+          <div className="cn-upload-footer">
             {uploading ? (
-              <div className="cn-progress">
-                <div className="cn-progress-bar"><div className="cn-progress-fill" style={{ width: `${progress}%` }} /></div>
-                <span>{progress > 0 ? `Uploading… ${progress}%` : 'Uploading…'}</span>
+              <div className="cn-progress" role="status">
+                <div className="cn-progress-bar">
+                  <div className={`cn-progress-fill${uploadPhase === 'saving' ? ' is-indeterminate' : ''}`} style={uploadPhase === 'saving' ? undefined : { width: `${progress}%` }} />
+                </div>
+                <span>{uploadPhase === 'saving' ? 'Saving details…' : progress > 0 ? `Uploading… ${progress}%` : 'Uploading…'}</span>
               </div>
+            ) : missing.length ? (
+              <span className="cn-footer-todo">
+                <Icon className="ti ti-info-alt" /> To upload: {missing.join(' · ')}.
+              </span>
+            ) : preparing ? (
+              <span className="cn-footer-todo">{busyLabel}</span>
             ) : (
-              <span className="cn-upload-note">Duplicate uploads are blocked automatically using the file&apos;s SHA-256 checksum.</span>
+              <span className="cn-footer-summary">
+                <Icon className="ti ti-check" />
+                <span>
+                  <strong>{title}</strong> goes to <strong>Ch {selectedChapter?.chapterNumber} — {selectedChapter?.title}</strong>
+                  {' '}in {listNames(courseNames)}, visible to {formBatchIds.length ? listNames(batchNames) : 'all batches'}.
+                </span>
+              </span>
             )}
             <button type="button" className="cn-upload-btn" disabled={!canSubmit} onClick={handleUpload}>
-              <Icon className="ti ti-upload" /> Upload class note
+              <Icon className="ti ti-upload" /> {uploading ? 'Uploading…' : 'Upload class note'}
             </button>
           </div>
         </div>
