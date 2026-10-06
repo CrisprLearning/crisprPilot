@@ -786,7 +786,6 @@ export default function ClassNotesPage() {
   }, []);
 
   const start = total === 0 ? 0 : (page - 1) * pageSize;
-  const tone = file ? sizeTone(file.size) : null;
   const preparing = compression?.status === 'busy' || compression?.watermark === 'busy' || checksumBusy;
   const selectedChapter = formChapterId ? chapterById.get(String(formChapterId)) : null;
   // Step 2 opens once step 1 has a PDF ready to upload: processed, within the
@@ -807,10 +806,15 @@ export default function ClassNotesPage() {
   else if (file) finalSize = file.size;
   else if (compression?.tooLarge) finalSize = compression.tooLarge.size;
   else if (compression?.status === 'done') finalSize = Math.min(compression.result.size, finalSize);
+  // The line under the meter: what the size means, with its icon.
+  let sizeVerdict;
+  if (preparing) sizeVerdict = { tone: 'busy', text: busyLabel, showSize: true, icon: null };
+  else if (compression?.blocked) sizeVerdict = { tone: 'error', text: compression.blocked, showSize: false, icon: 'ti-alert' };
+  else if (compression?.tooLarge || finalSize > MAX_PDF_BYTES) sizeVerdict = { tone: 'error', text: 'Over sized', showSize: true, icon: 'ti-alert' };
+  else if (duplicateOf) sizeVerdict = { tone: 'error', text: `Already uploaded as “${duplicateOf.displayName}”${duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}`, showSize: false, icon: 'ti-alert' };
+  else if (finalSize <= IDEAL_PDF_BYTES) sizeVerdict = { tone: 'ok', text: 'Ideal size', showSize: true, icon: 'ti-check' };
+  else sizeVerdict = { tone: 'warn', text: 'Above ideal size', showSize: true, icon: 'ti-check' };
   const meterTone = finalSize <= IDEAL_PDF_BYTES ? 'ok' : finalSize <= MAX_PDF_BYTES ? 'warn' : 'error';
-  const finalTone = preparing ? 'busy'
-    : compression?.blocked || compression?.tooLarge || duplicateOf ? 'error'
-      : tone === 'heavy' ? 'warn' : 'ok';
   const levelOptions = [...COMPRESSION_LEVELS, { id: 'none', label: 'None', hint: 'Upload the original as it is' }];
 
   return (
@@ -916,16 +920,6 @@ export default function ClassNotesPage() {
                           </div>
                         </div>
                       </div>
-                      <span className={`cn-size-status is-${finalTone}`} role={preparing ? 'status' : undefined}>
-                        <span>
-                          {preparing ? busyLabel
-                            : compression?.blocked ? compression.blocked
-                              : compression?.tooLarge ? `Over the 15 MB limit — ${compression.tooLarge.advice}.`
-                                : duplicateOf ? `Already uploaded as “${duplicateOf.displayName}”${duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}.`
-                                  : finalSize <= IDEAL_PDF_BYTES ? 'Ideal size'
-                                    : 'Above the 5 MB ideal — try a stronger level'}
-                        </span>
-                      </span>
                     </div>
                     <div className="cn-option">
                       <span className="cn-option-label" id="cn-watermark-label">Watermark</span>
@@ -947,17 +941,24 @@ export default function ClassNotesPage() {
                     </div>
                   </div>
 
-                  <div className="cn-preview-row">
-                    <span className="cn-option-label">Final file:</span>
-                    <button type="button" className="cn-preview-btn" onClick={() => openPreview(file)} disabled={!file || preparing} title="Open the file students will get">
-                      <Icon className="ti ti-eye" /> Preview {formatBytes(finalSize)}
-                    </button>
-                    {compression?.watermark === 'done' && !preparing ? (
+                  {/* One line under the meter: verdict, size, and the files to open. */}
+                  <div className={`cn-size-line is-${sizeVerdict.tone}`} role={preparing ? 'status' : undefined}>
+                    <span className="cn-size-verdict">{sizeVerdict.text}</span>
+                    {sizeVerdict.showSize ? <strong className="cn-size-value">{formatBytes(finalSize)}</strong> : null}
+                    {sizeVerdict.icon ? <Icon className={`cn-size-icon ti ${sizeVerdict.icon}`} /> : null}
+                    {compression?.watermark === 'done' && !preparing && file ? (
                       <span className="cn-final-mark" title="Watermarked: a faint Crispr Learning logo and name on every page" aria-label="Watermarked">W</span>
                     ) : null}
-                    <button type="button" className="cn-preview-btn is-secondary" onClick={() => openPreview(original)} title={`Open the file you picked (${formatBytes(original.size)})`}>
-                      <Icon className="ti ti-new-window" /> Open original
-                    </button>
+                    {file && !preparing ? (
+                      <>
+                        <button type="button" className="cn-preview-btn" onClick={() => openPreview(file)} title="Open the file students will get">
+                          View File
+                        </button>
+                        <button type="button" className="cn-link-btn" onClick={() => openPreview(original)} title={`Open the file you picked (${formatBytes(original.size)})`}>
+                          See Original
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 </div>
               )}

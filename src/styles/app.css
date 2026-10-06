@@ -19330,7 +19330,6 @@ input {
 
 
 
-.cn-preview-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .cn-preview-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--brand); color: var(--brand); background: var(--panel); border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .cn-preview-btn:hover:not(:disabled) { background: #e7f1f3; }
 .cn-preview-btn:disabled { opacity: .45; cursor: default; }
@@ -19387,11 +19386,14 @@ input {
 .cn-compress-box { display: inline-grid; align-self: flex-start; row-gap: 8px; }
 .cn-compress-box .cn-segmented { justify-self: stretch; }
 .cn-compress-box .cn-meter { margin-top: 0; }
-.cn-size-status { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.cn-size-status strong { color: var(--ink); font-size: 13.5px; }
-.cn-size-status > span:last-child { display: inline; }
-.cn-size-status.is-warn > span:last-child { color: #b45309; }
-.cn-size-status.is-error > span:last-child { color: var(--danger); }
-.cn-preview-row { gap: 10px; }
-.cn-preview-btn.is-secondary { border-color: var(--line); color: var(--ink); }
-.cn-preview-btn.is-secondary:hover:not(:disabled) { background: var(--panel-soft); }
+
+/* The line under the size meter: verdict, size, icon, then the files. */
+.cn-size-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 13px; color: var(--muted); }
+.cn-size-verdict { color: var(--ink); }
+.cn-size-value { color: var(--ink); font-size: 14px; }
+.cn-size-icon { font-size: 15px; }
+.cn-size-line.is-ok .cn-size-icon { color: #059669; }
+.cn-size-line.is-warn .cn-size-icon { color: #d97706; }
+.cn-size-line.is-error .cn-size-verdict, .cn-size-line.is-error .cn-size-icon { color: var(--danger); }
+.cn-size-line.is-busy .cn-size-verdict { color: var(--muted); }
+.cn-size-line .cn-preview-btn { margin-left: 6px; padding: 5px 12px; }
