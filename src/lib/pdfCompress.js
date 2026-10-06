@@ -231,3 +231,10 @@ export function previewPdf(blob) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return tab !== null;
 }
+
+// How many pages a PDF has. Password-protected files are counted too.
+export async function countPdfPages(file) {
+  const lib = await import('pdf-lib');
+  const doc = await lib.PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false });
+  return doc.getPageCount();
+}

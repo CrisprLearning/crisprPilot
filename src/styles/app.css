@@ -19381,3 +19381,17 @@ input {
 .cn-final-sub { font-size: 12.5px; color: var(--muted); }
 .cn-final.is-error .cn-final-sub { color: var(--danger); }
 .cn-final.is-warn .cn-final-sub { color: #b45309; }
+.cn-meter { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.cn-meter-track { position: relative; display: flex; height: 8px; border-radius: 4px; overflow: visible; }
+.cn-meter-zone { height: 100%; }
+.cn-meter-zone.is-ideal { background: #bbf7d0; border-radius: 4px 0 0 4px; }
+.cn-meter-zone.is-ok { background: #fde68a; }
+.cn-meter-zone.is-over { flex: 1; background: #fecaca; border-radius: 0 4px 4px 0; }
+.cn-meter-marker { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(22, 53, 60, .35); transition: left .35s ease, background .2s ease; }
+.cn-meter-marker.is-now.is-ok { background: #059669; }
+.cn-meter-marker.is-now.is-warn { background: #d97706; }
+.cn-meter-marker.is-now.is-error { background: var(--danger); }
+.cn-meter-marker.is-start { width: 10px; height: 10px; background: var(--muted); opacity: .45; box-shadow: none; }
+.cn-meter-scale { position: relative; height: 14px; font-size: 11px; color: var(--muted); }
+.cn-meter-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.cn-meter-scale span:last-child { transform: translateX(-70%); }

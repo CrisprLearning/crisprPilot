@@ -28,7 +28,7 @@ import {
 } from '../lib/classNotesApi';
 import { CLASS_NOTES_DEMO, CLASS_NOTES_DEMO_BATCHES, CLASS_NOTES_DEMO_COURSES } from '../data/classNotesDemo';
 import Icon from '../components/Icon';
-import { COMPRESSION_LEVELS, DEFAULT_COMPRESSION_LEVEL, compressPdf, previewPdf } from '../lib/pdfCompress';
+import { COMPRESSION_LEVELS, DEFAULT_COMPRESSION_LEVEL, compressPdf, countPdfPages, previewPdf } from '../lib/pdfCompress';
 import { watermarkPdf } from '../lib/pdfWatermark';
 
 // Standard 7-slot pagination window with '…' ellipsis, shared across pages.
@@ -71,6 +71,11 @@ function sizeTone(bytes) {
   if (bytes > IDEAL_SIZE_TIERS[IDEAL_SIZE_TIERS.length - 1].bytes) return 'heavy';
   return 'ok';
 }
+
+// Size meter: 0 → 20 MB, with the ideal (under 5 MB) and the 15 MB limit marked.
+const IDEAL_PDF_BYTES = 5 * 1024 * 1024;
+const METER_MAX_BYTES = 20 * 1024 * 1024;
+const meterPos = (bytes) => `${Math.min(100, Math.max(0, (bytes / METER_MAX_BYTES) * 100))}%`;
 
 // The "Final file" ring (viewBox 48×48).
 const RING_R = 20;
@@ -370,6 +375,8 @@ export default function ClassNotesPage() {
   // `original` is the picked PDF; `file` is what will be uploaded — the
   // compressed copy when compression made it smaller, else the original.
   const [original, setOriginal] = useState(null);
+  const [pageCount, setPageCount] = useState(null);
+  const originalRef = useRef(null);
   const [compressionLevel, setCompressionLevel] = useState(DEFAULT_COMPRESSION_LEVEL);
   const [addWatermark, setAddWatermark] = useState(false);
   // { status: 'busy' | 'done' | 'skipped' | 'failed', done, total, result, message,
@@ -565,6 +572,11 @@ export default function ClassNotesPage() {
       return;
     }
     setOriginal(picked);
+    originalRef.current = picked;
+    setPageCount(null);
+    countPdfPages(picked)
+      .then((n) => { if (originalRef.current === picked) setPageCount(n); })
+      .catch(() => {});
     setTitle(defaultTitleFromFileName(picked.name));
     prepareUpload(picked, compressionLevel, addWatermark);
   }, [compressionLevel, addWatermark, prepareUpload, showToast]);
@@ -586,6 +598,8 @@ export default function ClassNotesPage() {
   const clearFile = useCallback(() => {
     compressionRunRef.current += 1;
     setOriginal(null);
+    originalRef.current = null;
+    setPageCount(null);
     setCompression(null);
     setFile(null);
     setTitle('');
@@ -798,6 +812,7 @@ export default function ClassNotesPage() {
   else if (compression?.tooLarge) finalSize = compression.tooLarge.size;
   else if (compression?.status === 'done') finalSize = Math.min(compression.result.size, finalSize);
   const finalShare = original?.size ? Math.min(1, finalSize / original.size) : 1;
+  const meterTone = finalSize <= IDEAL_PDF_BYTES ? 'ok' : finalSize <= MAX_PDF_BYTES ? 'warn' : 'error';
   const finalTone = preparing ? 'busy'
     : compression?.blocked || compression?.tooLarge || duplicateOf ? 'error'
       : tone === 'heavy' ? 'warn' : 'ok';
@@ -863,7 +878,7 @@ export default function ClassNotesPage() {
                     <Icon className="fa fa-file-pdf-o" />
                     <div className="cn-file-row-text">
                       <span className="cn-file-name" title={original.name}>{original.name}</span>
-                      <span className="cn-file-sub">Original · {formatBytes(original.size)}</span>
+                      <span className="cn-file-sub">Original · {formatBytes(original.size)}{pageCount ? ` · ${pageCount} page${pageCount === 1 ? '' : 's'}` : ''}</span>
                     </div>
                     <button type="button" className="cn-link-btn" onClick={() => fileInputRef.current?.click()} disabled={uploading}>Replace</button>
                     <button type="button" className="cn-file-remove" onClick={clearFile} disabled={uploading} title="Remove file" aria-label="Remove file">
@@ -941,8 +956,24 @@ export default function ClassNotesPage() {
                             : compression?.blocked ? compression.blocked
                               : compression?.tooLarge ? `Over the 15 MB limit — ${compression.tooLarge.advice}.`
                                 : duplicateOf ? `Already uploaded as “${duplicateOf.displayName}”${duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}.`
-                                  : `of ${formatBytes(original.size)}`}
+                                  : finalSize <= IDEAL_PDF_BYTES ? 'Ideal size'
+                                    : 'Above the 5 MB ideal — try a stronger level'}
                         </span>
+                      </div>
+                    </div>
+                    {/* Where the size sits against the 5 MB ideal and the 15 MB limit; the
+                        marker moves left as compression runs. */}
+                    <div className="cn-meter" aria-hidden="true">
+                      <div className="cn-meter-track">
+                        <span className="cn-meter-zone is-ideal" style={{ width: meterPos(IDEAL_PDF_BYTES) }} />
+                        <span className="cn-meter-zone is-ok" style={{ width: `calc(${meterPos(MAX_PDF_BYTES)} - ${meterPos(IDEAL_PDF_BYTES)})` }} />
+                        <span className="cn-meter-zone is-over" />
+                        {finalSize < original.size ? <span className="cn-meter-marker is-start" style={{ left: meterPos(original.size) }} title={`Original ${formatBytes(original.size)}`} /> : null}
+                        <span className={`cn-meter-marker is-now is-${meterTone}`} style={{ left: meterPos(finalSize) }} />
+                      </div>
+                      <div className="cn-meter-scale">
+                        <span style={{ left: meterPos(IDEAL_PDF_BYTES) }}>5 MB ideal</span>
+                        <span style={{ left: meterPos(MAX_PDF_BYTES) }}>15 MB max</span>
                       </div>
                     </div>
                   </div>
