@@ -13,6 +13,15 @@ import { MAX_ORIGINAL_PDF_BYTES, MAX_PDF_BYTES, formatBytes, validateClassNotePd
  *   const prep = usePdfPrep({ onError: (title, message) => showToast('error', title, message) });
  *   <PdfPrepPanel prep={prep} onPicked={(file) => ...} />
  *   prep.file  -> the processed File to upload (null until ready)
+ *
+ * Optional extras for callers that check the file further:
+ *   usePdfPrep({ onReady: async (file, { isCurrent }) => ... })
+ *     runs once the processed file is within the limit; the panel stays busy
+ *     until it settles, and returning false (or throwing) drops the file.
+ *     `isCurrent()` turns false once a newer run or a clear supersedes it.
+ *   <PdfPrepPanel readyLabel="Checking…" extraVerdict={{ tone, text, showSize, icon }} />
+ *     the busy text while onReady runs, and a verdict that overrides the size
+ *     verdict (after the blocked / over-sized ones) when the file is ready.
  */
 
 export const IDEAL_PDF_BYTES = 5 * 1024 * 1024;
@@ -20,20 +29,22 @@ const METER_MAX_BYTES = 20 * 1024 * 1024;
 const meterPos = (bytes) => `${Math.min(100, Math.max(0, (bytes / METER_MAX_BYTES) * 100))}%`;
 const LEVEL_OPTIONS = [...COMPRESSION_LEVELS, { id: 'none', label: 'None', hint: 'Upload the original as it is' }];
 
-export function usePdfPrep({ onError } = {}) {
+export function usePdfPrep({ onError, onReady } = {}) {
   // `original` is the picked PDF; `file` is what will be uploaded.
   const [original, setOriginal] = useState(null);
   const [pageCount, setPageCount] = useState(null);
   const [level, setLevelState] = useState(DEFAULT_COMPRESSION_LEVEL);
   const [watermark, setWatermarkState] = useState(false);
   // { status: 'busy' | 'done' | 'skipped' | 'failed', done, total, estimate, result,
-  //   watermark: 'busy' | 'done', tooLarge, blocked }
+  //   watermark: 'busy' | 'done', checking, tooLarge, blocked }
   const [state, setState] = useState(null);
   const [file, setFile] = useState(null);
   const runRef = useRef(0);
   const originalRef = useRef(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   const report = (title, message) => onErrorRef.current && onErrorRef.current(title, message);
 
   // Compress at `lvl` ('none' keeps the original), watermark when asked, then
@@ -90,6 +101,19 @@ export function usePdfPrep({ onError } = {}) {
       return;
     }
     setFile(output);
+
+    if (onReadyRef.current) {
+      setState((s) => ({ ...s, checking: true }));
+      let ok;
+      try {
+        ok = (await onReadyRef.current(output, { isCurrent: () => run === runRef.current })) !== false;
+      } catch {
+        ok = false;
+      }
+      if (run !== runRef.current) return;
+      setState((s) => ({ ...s, checking: false }));
+      if (!ok) setFile(null);
+    }
   }, []);
 
   const accept = useCallback((picked) => {
@@ -134,12 +158,12 @@ export function usePdfPrep({ onError } = {}) {
     setWatermarkState(false);
   }, [clear]);
 
-  const preparing = state?.status === 'busy' || state?.watermark === 'busy';
+  const preparing = state?.status === 'busy' || state?.watermark === 'busy' || !!state?.checking;
 
   return { original, pageCount, level, watermark, state, file, preparing, accept, setLevel, setWatermark, clear, reset };
 }
 
-export default function PdfPrepPanel({ prep, onPicked, onPreviewBlocked, disabled = false }) {
+export default function PdfPrepPanel({ prep, onPicked, onPreviewBlocked, disabled = false, readyLabel = 'Checking…', extraVerdict = null }) {
   const inputRef = useRef(null);
   const [dragOver, setDragOver] = useState(false);
   const { original, pageCount, level, watermark, state, file, preparing } = prep;
@@ -197,11 +221,13 @@ export default function PdfPrepPanel({ prep, onPicked, onPreviewBlocked, disable
   let busyLabel = '';
   if (state?.status === 'busy') busyLabel = state.total ? `Compressing… image ${state.done} of ${state.total}` : 'Compressing…';
   else if (state?.watermark === 'busy') busyLabel = 'Adding the watermark…';
+  else if (state?.checking) busyLabel = readyLabel;
 
   let verdict;
   if (preparing) verdict = { tone: 'busy', text: busyLabel, showSize: true, icon: null };
   else if (state?.blocked) verdict = { tone: 'error', text: state.blocked, showSize: false, icon: 'ti-alert' };
   else if (state?.tooLarge || finalSize > MAX_PDF_BYTES) verdict = { tone: 'error', text: 'Over sized', showSize: true, icon: 'ti-alert' };
+  else if (extraVerdict) verdict = extraVerdict;
   else if (finalSize <= IDEAL_PDF_BYTES) verdict = { tone: 'ok', text: 'Ideal size', showSize: true, icon: 'ti-check' };
   else verdict = { tone: 'warn', text: 'Above ideal size', showSize: true, icon: 'ti-check' };
   const meterTone = finalSize <= IDEAL_PDF_BYTES ? 'ok' : finalSize <= MAX_PDF_BYTES ? 'warn' : 'error';

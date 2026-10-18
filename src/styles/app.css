@@ -19303,7 +19303,7 @@ input {
 .cn-upload-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 1100px) { .cn-upload-grid { grid-template-columns: minmax(0, 1fr); } }
 .cn-step { display: flex; flex-direction: column; gap: 14px; min-width: 0; border-radius: 10px; }
-.cn-step-file.is-dragover .cn-file-panel { outline: 2px dashed var(--brand); outline-offset: 2px; }
+.cn-file-panel.is-dragover { outline: 2px dashed var(--brand); outline-offset: 2px; }
 .cn-step-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .cn-step-num { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--brand); color: #fff; font-size: 12px; letter-spacing: 0; }
 .cn-step .cn-dropzone { padding: 40px 20px; }

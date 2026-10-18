@@ -8,7 +8,6 @@ import { PERMS } from '../lib/permissions';
 import { apiError, apiErrorMessage } from '../lib/api';
 import {
   IDEAL_SIZE_TIERS,
-  MAX_ORIGINAL_PDF_BYTES,
   MAX_PDF_BYTES,
   defaultTitleFromFileName,
   deleteClassNote,
@@ -24,12 +23,10 @@ import {
   sha256Hex,
   updateClassNoteVisibility,
   uploadClassNotePdf,
-  validateClassNotePdf,
 } from '../lib/classNotesApi';
 import { CLASS_NOTES_DEMO, CLASS_NOTES_DEMO_BATCHES, CLASS_NOTES_DEMO_COURSES } from '../data/classNotesDemo';
 import Icon from '../components/Icon';
-import { COMPRESSION_LEVELS, DEFAULT_COMPRESSION_LEVEL, compressPdf, countPdfPages, previewPdf } from '../lib/pdfCompress';
-import { watermarkPdf } from '../lib/pdfWatermark';
+import PdfPrepPanel, { usePdfPrep } from '../components/PdfPrepPanel';
 
 // Standard 7-slot pagination window with '…' ellipsis, shared across pages.
 function getPageNumbers(currentPage, totalPages) {
@@ -71,11 +68,6 @@ function sizeTone(bytes) {
   if (bytes > IDEAL_SIZE_TIERS[IDEAL_SIZE_TIERS.length - 1].bytes) return 'heavy';
   return 'ok';
 }
-
-// Size meter: 0 → 20 MB, with the ideal (under 5 MB) and the 15 MB limit marked.
-const IDEAL_PDF_BYTES = 5 * 1024 * 1024;
-const METER_MAX_BYTES = 20 * 1024 * 1024;
-const meterPos = (bytes) => `${Math.min(100, Math.max(0, (bytes / METER_MAX_BYTES) * 100))}%`;
 
 // Selected multi-select values rendered as removable chips under the field —
 // the trigger alone only says "2 courses", the chips show which ones.
@@ -368,28 +360,13 @@ export default function ClassNotesPage() {
   const [formChapterId, setFormChapterId] = useState('');
   const [formCourseIds, setFormCourseIds] = useState([]);
   const [formBatchIds, setFormBatchIds] = useState([]);
-  // `original` is the picked PDF; `file` is what will be uploaded — the
-  // compressed copy when compression made it smaller, else the original.
-  const [original, setOriginal] = useState(null);
-  const [pageCount, setPageCount] = useState(null);
-  const originalRef = useRef(null);
-  const [compressionLevel, setCompressionLevel] = useState(DEFAULT_COMPRESSION_LEVEL);
-  const [addWatermark, setAddWatermark] = useState(false);
-  // { status: 'busy' | 'done' | 'skipped' | 'failed', done, total, result, message,
-  //   watermark: 'busy' | 'done', tooLarge, blocked }
-  const [compression, setCompression] = useState(null);
-  const compressionRunRef = useRef(0);
-  const [file, setFile] = useState(null);
   const [title, setTitle] = useState('');
-  const [checksum, setChecksum] = useState('');
-  const [checksumBusy, setChecksumBusy] = useState(false);
-  const [duplicateOf, setDuplicateOf] = useState(null);
-  const [dragOver, setDragOver] = useState(false);
+  // Checksum + duplicate probe of a processed file: { file, checksum, duplicateOf }.
+  const [probe, setProbe] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   // 'uploading' while the PDF goes to storage, 'saving' while its details are saved.
   const [uploadPhase, setUploadPhase] = useState('uploading');
-  const fileInputRef = useRef(null);
 
   // ── List ────────────────────────────────────────────────────────────
   const [notes, setNotes] = useState([]);
@@ -470,15 +447,11 @@ export default function ClassNotesPage() {
   useEffect(() => { setPage(1); }, [debouncedSearch, filterChapter, filterCourse, filterBatch, filterHidden]);
 
   // ── File selection + checksum + duplicate probe ─────────────────────
-  // Checksum + duplicate probe of the file that will be uploaded.
-  const probeUpload = useCallback(async (picked) => {
-    setFile(picked);
-    setChecksum('');
-    setDuplicateOf(null);
-    setChecksumBusy(true);
+  // Runs on the processed PDF (compressed / watermarked, within the limit)
+  // before step 2 opens: checksum it and make sure it isn't uploaded already.
+  const probeUpload = useCallback(async (picked, { isCurrent }) => {
     try {
       const hex = await sha256Hex(picked);
-      setChecksum(hex);
       // Duplicate probe: ask the backend; if the probe is unavailable, fall
       // back to whatever rows we can see (dedupe is re-enforced at save time).
       let dup;
@@ -486,126 +459,37 @@ export default function ClassNotesPage() {
       if (dup === undefined || isDemo) {
         dup = demoRowsRef.current.concat(notes).find((n) => n.checksumSha256 === hex) || null;
       }
-      setDuplicateOf(dup || null);
+      if (!isCurrent()) return;
+      setProbe({ file: picked, checksum: hex, duplicateOf: dup || null });
       if (dup) {
         showToast('error', 'Duplicate PDF', `This exact file is already uploaded as “${dup.displayName}” (${dup.chapterTitle || 'unknown chapter'}).`);
       }
     } catch {
-      showToast('error', 'Checksum failed', 'Could not compute the file checksum. Try picking the file again.');
-      setFile(null);
-    } finally {
-      setChecksumBusy(false);
+      if (isCurrent()) showToast('error', 'Checksum failed', 'Could not compute the file checksum. Try picking the file again.');
+      return false;
     }
   }, [isDemo, notes, showToast]);
 
-  // Compress the picked PDF at `level` ('none' uploads it as it is), add the
-  // watermark when asked, then probe whichever copy will be uploaded. A newer
-  // run supersedes an older one.
-  const prepareUpload = useCallback(async (picked, level, watermark) => {
-    const run = ++compressionRunRef.current;
-    setFile(null);
-    setChecksum('');
-    setDuplicateOf(null);
+  // Pick, compress, watermark and size-check the PDF (shared with the Attach
+  // Material modal on /course-management); `prep.file` is what gets uploaded.
+  const prep = usePdfPrep({ onError: (t, message) => showToast('error', t, message), onReady: probeUpload });
+  const { original, file } = prep;
+  const probed = probe && file && probe.file === file ? probe : null;
+  const checksum = probed?.checksum || '';
+  const duplicateOf = probed?.duplicateOf || null;
+  const preparing = prep.preparing;
 
-    let output = picked;
-    if (level === 'none') {
-      setCompression({ status: 'skipped' });
-    } else {
-      setCompression({ status: 'busy', done: 0, total: 0, estimate: picked.size });
-      try {
-        const result = await compressPdf(picked, {
-          level,
-          onProgress: (done, total, estimate) => {
-            if (run === compressionRunRef.current) setCompression({ status: 'busy', done, total, estimate });
-          },
-        });
-        if (run !== compressionRunRef.current) return;
-        if (result.size < picked.size) {
-          output = new File([result.blob], picked.name, { type: 'application/pdf' });
-        }
-        setCompression({ status: 'done', result });
-      } catch (err) {
-        if (run !== compressionRunRef.current) return;
-        // Encrypted or unusual PDFs: upload the original if it fits.
-        setCompression({ status: 'failed', message: err?.name === 'EncryptedPDFError' ? 'This PDF is password-protected, so it can’t be compressed here.' : 'This PDF couldn’t be compressed.' });
-      }
-    }
-    if (run !== compressionRunRef.current) return;
-
-    if (watermark) {
-      setCompression((current) => ({ ...current, watermark: 'busy' }));
-      try {
-        output = new File([await watermarkPdf(output)], picked.name, { type: 'application/pdf' });
-      } catch (err) {
-        if (run !== compressionRunRef.current) return;
-        const blocked = err?.name === 'EncryptedPDFError'
-          ? 'This PDF is password-protected, so the watermark can’t be added. Untick “Add watermark” or use an unprotected copy.'
-          : 'The watermark couldn’t be added to this PDF. Untick “Add watermark” to upload it without one.';
-        setCompression((current) => ({ ...current, watermark: null, blocked }));
-        showToast('error', 'Watermark failed', blocked);
-        return;
-      }
-      if (run !== compressionRunRef.current) return;
-      setCompression((current) => ({ ...current, watermark: 'done' }));
-    }
-
-    if (output.size > MAX_PDF_BYTES) {
-      const advice = level === 'none' ? 'pick a compression level'
-        : level === 'extreme' ? 'split the PDF into parts'
-          : 'try Extreme compression';
-      setCompression((current) => ({ ...current, tooLarge: { size: output.size, advice } }));
-      showToast('error', 'Still too large', `${formatBytes(output.size)} is over the 15 MB limit — ${advice}.`);
-      return;
-    }
-    await probeUpload(output);
-  }, [probeUpload, showToast]);
-
-  const acceptFile = useCallback((picked) => {
-    if (!picked) return;
-    const error = validateClassNotePdf(picked, { maxBytes: MAX_ORIGINAL_PDF_BYTES });
-    if (error) {
-      showToast('error', 'Cannot use this file', error);
-      return;
-    }
-    setOriginal(picked);
-    originalRef.current = picked;
-    setPageCount(null);
-    countPdfPages(picked)
-      .then((n) => { if (originalRef.current === picked) setPageCount(n); })
-      .catch(() => {});
-    setTitle(defaultTitleFromFileName(picked.name));
-    prepareUpload(picked, compressionLevel, addWatermark);
-  }, [compressionLevel, addWatermark, prepareUpload, showToast]);
-
-  const changeCompressionLevel = useCallback((level) => {
-    setCompressionLevel(level);
-    if (original) prepareUpload(original, level, addWatermark);
-  }, [original, addWatermark, prepareUpload]);
-
-  const changeWatermark = useCallback((enabled) => {
-    setAddWatermark(enabled);
-    if (original) prepareUpload(original, compressionLevel, enabled);
-  }, [original, compressionLevel, prepareUpload]);
-
-  const openPreview = useCallback((blob) => {
-    if (!previewPdf(blob)) showToast('error', 'Preview blocked', 'Allow pop-ups for this site to preview the PDF in a new tab.');
-  }, [showToast]);
+  // The title follows the picked file and goes when the file does.
+  useEffect(() => { if (!original) setTitle(''); }, [original]);
 
   const clearFile = useCallback(() => {
-    compressionRunRef.current += 1;
-    setOriginal(null);
-    originalRef.current = null;
-    setPageCount(null);
-    setCompression(null);
-    setFile(null);
+    prep.clear();
+    setProbe(null);
     setTitle('');
-    setChecksum('');
-    setDuplicateOf(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  }, []);
+  }, [prep.clear]);
 
   // ── Upload ──────────────────────────────────────────────────────────
-  const canSubmit = !!file && !!title && !!formChapterId && formCourseIds.length > 0 && !!checksum && !checksumBusy && !duplicateOf && !uploading && compression?.status !== 'busy' && compression?.watermark !== 'busy';
+  const canSubmit = !!file && !!title && !!formChapterId && formCourseIds.length > 0 && !!checksum && !preparing && !duplicateOf && !uploading;
 
   const handleUpload = useCallback(async () => {
     if (!file || !title || !formChapterId || formCourseIds.length === 0) {
@@ -616,7 +500,7 @@ export default function ClassNotesPage() {
         : 'Pick at least one course the note is published under.');
       return;
     }
-    if (checksumBusy || !checksum) return;
+    if (preparing || !checksum) return;
     if (duplicateOf) {
       showToast('error', 'Duplicate PDF', 'This file already exists — it was not uploaded again.');
       return;
@@ -676,7 +560,7 @@ export default function ClassNotesPage() {
       setUploading(false);
       setProgress(0);
     }
-  }, [file, title, formChapterId, formCourseIds, formBatchIds, checksum, checksumBusy, duplicateOf, isDemo, chapterById, courseById, batchById, clearFile, loadNotes, showToast]);
+  }, [file, title, formChapterId, formCourseIds, formBatchIds, checksum, preparing, duplicateOf, isDemo, chapterById, courseById, batchById, clearFile, loadNotes, showToast]);
 
   const handleVisibilitySave = useCallback(async ({ chapterId, courseIds, batchIds }) => {
     const note = visibilityNote;
@@ -786,7 +670,6 @@ export default function ClassNotesPage() {
   }, []);
 
   const start = total === 0 ? 0 : (page - 1) * pageSize;
-  const preparing = compression?.status === 'busy' || compression?.watermark === 'busy' || checksumBusy;
   const selectedChapter = formChapterId ? chapterById.get(String(formChapterId)) : null;
   // Step 2 opens once step 1 has a PDF ready to upload: processed, within the
   // size limit and not a duplicate.
@@ -795,27 +678,10 @@ export default function ClassNotesPage() {
   const courseNames = formCourseIds.map((id) => courseById.get(String(id))?.title || id);
   const batchNames = formBatchIds.map((id) => batchById.get(String(id))?.name || id);
   const listNames = (names, max = 2) => (names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} +${names.length - max} more`);
-  let busyLabel = '';
-  if (compression?.status === 'busy') busyLabel = compression.total ? `Compressing… image ${compression.done} of ${compression.total}` : 'Compressing…';
-  else if (compression?.watermark === 'busy') busyLabel = 'Adding the watermark…';
-  else if (checksumBusy) busyLabel = 'Checking it isn’t uploaded already…';
-  // The size the upload will have. While compressing it follows the running
-  // estimate down from the original size.
-  let finalSize = original?.size || 0;
-  if (compression?.status === 'busy') finalSize = compression.estimate ?? finalSize;
-  else if (file) finalSize = file.size;
-  else if (compression?.tooLarge) finalSize = compression.tooLarge.size;
-  else if (compression?.status === 'done') finalSize = Math.min(compression.result.size, finalSize);
-  // The line under the meter: what the size means, with its icon.
-  let sizeVerdict;
-  if (preparing) sizeVerdict = { tone: 'busy', text: busyLabel, showSize: true, icon: null };
-  else if (compression?.blocked) sizeVerdict = { tone: 'error', text: compression.blocked, showSize: false, icon: 'ti-alert' };
-  else if (compression?.tooLarge || finalSize > MAX_PDF_BYTES) sizeVerdict = { tone: 'error', text: 'Over sized', showSize: true, icon: 'ti-alert' };
-  else if (duplicateOf) sizeVerdict = { tone: 'error', text: `Already uploaded as “${duplicateOf.displayName}”${duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}`, showSize: false, icon: 'ti-alert' };
-  else if (finalSize <= IDEAL_PDF_BYTES) sizeVerdict = { tone: 'ok', text: 'Ideal size', showSize: true, icon: 'ti-check' };
-  else sizeVerdict = { tone: 'warn', text: 'Above ideal size', showSize: true, icon: 'ti-check' };
-  const meterTone = finalSize <= IDEAL_PDF_BYTES ? 'ok' : finalSize <= MAX_PDF_BYTES ? 'warn' : 'error';
-  const levelOptions = [...COMPRESSION_LEVELS, { id: 'none', label: 'None', hint: 'Upload the original as it is' }];
+  // Shown on the size line in place of the size verdict.
+  const duplicateVerdict = duplicateOf
+    ? { tone: 'error', text: `Already uploaded as “${duplicateOf.displayName}”${duplicateOf.chapterTitle ? ` in ${duplicateOf.chapterTitle}` : ''}`, showSize: false, icon: 'ti-alert' }
+    : null;
 
   return (
     <section className="class-notes-page data-table-page">
@@ -841,124 +707,16 @@ export default function ClassNotesPage() {
 
           <div className="cn-upload-grid">
             {/* ── Step 1: the PDF ─────────────────────────────────────── */}
-            <div
-              className={`cn-step cn-step-file${dragOver ? ' is-dragover' : ''}`}
-              onDragOver={(e) => { e.preventDefault(); if (!uploading) setDragOver(true); }}
-              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false); }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                if (!uploading) acceptFile(e.dataTransfer.files?.[0]);
-              }}
-            >
+            <div className="cn-step cn-step-file">
               <div className="cn-step-title"><span className="cn-step-num">1</span> PDF</div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/pdf,.pdf"
-                style={{ display: 'none' }}
-                onChange={(e) => { acceptFile(e.target.files?.[0]); e.target.value = ''; }}
+              <PdfPrepPanel
+                prep={prep}
+                onPicked={(picked) => setTitle(defaultTitleFromFileName(picked.name))}
+                onPreviewBlocked={() => showToast('error', 'Preview blocked', 'Allow pop-ups for this site to preview the PDF in a new tab.')}
+                disabled={uploading}
+                readyLabel="Checking it isn’t uploaded already…"
+                extraVerdict={duplicateVerdict}
               />
-              {!original ? (
-                <div
-                  className={`cn-dropzone${dragOver ? ' is-dragover' : ''}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => !uploading && fileInputRef.current?.click()}
-                  onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !uploading) { e.preventDefault(); fileInputRef.current?.click(); } }}
-                >
-                  <Icon className="ti ti-cloud-up" />
-                  <h4>Drop a PDF here or click to browse</h4>
-                  <p>PDF, up to 100 MB</p>
-                </div>
-              ) : (
-                <div className="cn-file-panel">
-                  <div className="cn-file-row">
-                    <Icon className="fa fa-file-pdf-o" />
-                    <div className="cn-file-row-text">
-                      <span className="cn-file-name" title={original.name}>{original.name}</span>
-                      <span className="cn-file-sub">Original · {formatBytes(original.size)}{pageCount ? ` · ${pageCount} page${pageCount === 1 ? '' : 's'}` : ''}</span>
-                    </div>
-                    <button type="button" className="cn-link-btn" onClick={() => fileInputRef.current?.click()} disabled={uploading}>Replace</button>
-                    <button type="button" className="cn-file-remove" onClick={clearFile} disabled={uploading} title="Remove file" aria-label="Remove file">
-                      <Icon className="ti ti-close" />
-                    </button>
-                  </div>
-
-                  <div className="cn-options-row">
-                    <div className="cn-option">
-                      <span className="cn-option-label" id="cn-compression-label">Compression</span>
-                      {/* The meter under the buttons is exactly as wide as they are. */}
-                      <div className="cn-compress-box">
-                        <div className="cn-segmented" role="radiogroup" aria-labelledby="cn-compression-label">
-                          {levelOptions.map((l) => (
-                            <button
-                              key={l.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={compressionLevel === l.id}
-                              className={`cn-segment${compressionLevel === l.id ? ' is-active' : ''}`}
-                              onClick={() => changeCompressionLevel(l.id)}
-                              disabled={uploading || preparing}
-                              title={l.hint}
-                            >
-                              {l.label.replace(' compression', '')}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="cn-meter" aria-hidden="true">
-                          <div className="cn-meter-track">
-                            <span className="cn-meter-zone is-ideal" style={{ width: meterPos(IDEAL_PDF_BYTES) }} />
-                            <span className="cn-meter-zone is-ok" style={{ width: `calc(${meterPos(MAX_PDF_BYTES)} - ${meterPos(IDEAL_PDF_BYTES)})` }} />
-                            <span className="cn-meter-zone is-over" />
-                            {finalSize < original.size ? <span className="cn-meter-marker is-start" style={{ left: meterPos(original.size) }} title={`Original ${formatBytes(original.size)}`} /> : null}
-                            <span className={`cn-meter-marker is-now is-${meterTone}`} style={{ left: meterPos(finalSize) }} />
-                          </div>
-                          <div className="cn-meter-scale">
-                            <span style={{ left: meterPos(IDEAL_PDF_BYTES) }}>5 MB ideal</span>
-                            <span style={{ left: meterPos(MAX_PDF_BYTES) }}>15 MB max</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="cn-option">
-                      <span className="cn-option-label" id="cn-watermark-label">Watermark</span>
-                      <div className="cn-segmented" role="radiogroup" aria-labelledby="cn-watermark-label" title="A faint Crispr Learning logo and name on every page">
-                        {[{ value: false, label: 'No' }, { value: true, label: 'Yes' }].map((o) => (
-                          <button
-                            key={o.label}
-                            type="button"
-                            role="radio"
-                            aria-checked={addWatermark === o.value}
-                            className={`cn-segment${addWatermark === o.value ? ' is-active' : ''}`}
-                            onClick={() => { if (addWatermark !== o.value) changeWatermark(o.value); }}
-                            disabled={uploading || preparing}
-                          >
-                            {o.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* One line under the meter: verdict, size, and the files to open. */}
-                  <div className={`cn-size-line is-${sizeVerdict.tone}`} role={preparing ? 'status' : undefined}>
-                    <span className="cn-size-verdict">{sizeVerdict.text}</span>
-                    {sizeVerdict.showSize ? <strong className="cn-size-value">{formatBytes(finalSize)}</strong> : null}
-                    {sizeVerdict.icon ? <Icon className={`cn-size-icon ti ${sizeVerdict.icon}`} /> : null}
-                    {file && !preparing ? (
-                      <>
-                        <button type="button" className="cn-preview-btn" onClick={() => openPreview(file)} title="Open the file students will get">
-                          View File
-                        </button>
-                        <button type="button" className="cn-link-btn" onClick={() => openPreview(original)} title={`Open the file you picked (${formatBytes(original.size)})`}>
-                          See Original
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* ── Step 2: where it goes ───────────────────────────────── */}
