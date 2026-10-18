@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import './CourseManagementPage.css';
 import { courseManagementDemo } from '../data/courseManagementDemo';
 import ToastRegion from '../components/ToastRegion';
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
+import SelectDropdown from '../components/SelectDropdown';
+import PdfPrepPanel, { usePdfPrep } from '../components/PdfPrepPanel';
 
 const data = courseManagementDemo;
 
@@ -11,14 +14,43 @@ function deepCopy(obj) {
     return JSON.parse(JSON.stringify(obj));
 }
 
-function getPageNumbers(currentPage, totalPages) {
-    const pages = [];
-    const maxVisible = 5;
-    let start = Math.max(1, currentPage - 2);
-    const end = Math.min(totalPages, start + maxVisible - 1);
-    if (end - start < maxVisible - 1) start = Math.max(1, end - maxVisible + 1);
-    for (let page = start; page <= end; page += 1) pages.push(page);
-    return pages;
+// Bunny Stream thumbnails live at https://<cdn-host>/<video-guid>/<thumbnailFileName>,
+// the same shape bunny-proxy-server.js returns as `thumbnail`. A part may carry that
+// full URL, or just the guid (+ optional file name) when VITE_BUNNY_CDN_HOSTNAME is set.
+const BUNNY_CDN_HOSTNAME = import.meta.env?.VITE_BUNNY_CDN_HOSTNAME || '';
+
+function getVideoThumbnail(part) {
+    if (part.thumbnail) return part.thumbnail;
+    if (part.guid && BUNNY_CDN_HOSTNAME) {
+        return `https://${BUNNY_CDN_HOSTNAME}/${part.guid}/${part.thumbnailFileName || 'thumbnail.jpg'}`;
+    }
+    return '';
+}
+
+// Stable tint per video so placeholder tiles are easy to tell apart.
+function placeholderHue(id) {
+    let h = 0;
+    for (let i = 0; i < String(id).length; i += 1) h = (h * 31 + String(id).charCodeAt(i)) % 360;
+    return 170 + (h % 60); // teal-to-blue range, on brand
+}
+
+// Thumbnail that falls back to the placeholder when the image is missing or fails.
+function VideoThumb({ part }) {
+    const src = getVideoThumbnail(part);
+    const [failed, setFailed] = useState(false);
+    if (!src || failed) {
+        const hue = placeholderHue(part.libraryId);
+        return (
+            <div
+                className="cm-vtile-placeholder"
+                style={{ background: `linear-gradient(135deg, hsl(${hue} 55% 28%) 0%, hsl(${hue + 20} 60% 42%) 100%)` }}
+                aria-hidden="true"
+            >
+                <Icon className="ti ti-video-camera" />
+            </div>
+        );
+    }
+    return <img className="cm-vtile-img" src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 
 function generateUUID() {
@@ -30,6 +62,12 @@ function generateUUID() {
 }
 
 export default function CourseManagementPage() {
+    // The open view lives in the URL so it can be linked, refreshed and walked with Back/Forward:
+    //   ?course=<bundleCode>                        -> modules of that course
+    //   ?course=<bundleCode>&module=<key>           -> chapters of that module
+    //   ?course=<bundleCode>&module=<key>&chapter=<code> -> parts editor for that chapter
+    const [searchParams, setSearchParams] = useSearchParams();
+    const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [bundles, setBundles] = useState([]);
     const [availableModules] = useState(data.availableModules);
@@ -45,6 +83,10 @@ export default function CourseManagementPage() {
     const [selectedModule, setSelectedModule] = useState(null);
     const [activeTab, setActiveTab] = useState('modules');
     const [editingChapterParts, setEditingChapterParts] = useState(false);
+    // "Add Video Content" opens the video library (search + tiles) in a modal.
+    const [showVideoLibraryModal, setShowVideoLibraryModal] = useState(false);
+    const videoSearchRef = useRef(null);
+    const quizSearchRef = useRef(null);
     const [editingChapterData, setEditingChapterData] = useState(null);
     const [originalChapterData, setOriginalChapterData] = useState(null);
 
@@ -57,7 +99,13 @@ export default function CourseManagementPage() {
 
     // Modal visibility
     const [showBundleModal, setShowBundleModal] = useState(false);
-    const [showSelectCourseModal, setShowSelectCourseModal] = useState(false);
+    // Course switcher: a typeahead dropdown anchored to the caret next to the course name.
+    const [bundlePickerOpen, setBundlePickerOpen] = useState(false);
+    const [bundleActiveIndex, setBundleActiveIndex] = useState(0);
+    const bundlePickerRef = useRef(null);
+    const bundleCaretRef = useRef(null);
+    const bundleMenuRef = useRef(null);
+    const [bundleMenuShift, setBundleMenuShift] = useState(0);
     const [showTeacherModal, setShowTeacherModal] = useState(false);
     const [showChangeInstructorModal, setShowChangeInstructorModal] = useState(false);
     const [showVideoPreviewModal, setShowVideoPreviewModal] = useState(false);
@@ -73,15 +121,14 @@ export default function CourseManagementPage() {
     const [selectedVideo, setSelectedVideo] = useState(null);
     const [selectedQuizForLink, setSelectedQuizForLink] = useState(null);
     const [materialUpload, setMaterialUpload] = useState({ title: '', file: null, fileName: '', brief: '' });
-    const materialFileRef = useRef(null);
+    // Same compress + watermark prep as "Upload a class note" on /class-notes.
+    const materialPrep = usePdfPrep({ onError: (title, message) => showToast('error', title, message) });
 
     // Form state for new bundle
     const [newBundle, setNewBundle] = useState({ title: '', bundleCode: '', syllabusCode: '' });
 
     // Search queries
     const [courseBundleSearchQuery, setCourseBundleSearchQuery] = useState('');
-    const [bundlePage, setBundlePage] = useState(1);
-    const [bundlePageSize, setBundlePageSize] = useState(10);
     const [instructorSearchQuery, setInstructorSearchQuery] = useState('');
     const [contentLibrarySearch, setContentLibrarySearch] = useState('');
     const [quizSearchQuery, setQuizSearchQuery] = useState('');
@@ -93,20 +140,9 @@ export default function CourseManagementPage() {
         const timer = setTimeout(() => {
             const loadedBundles = data.courseBundles;
             const loadedChapters = data.chapters;
+            // Which bundle, module and chapter to show comes from the URL (see applyCourseParams).
             setBundles(loadedBundles);
             setChapters(loadedChapters);
-            const firstBundle = loadedBundles[0];
-            setSelectedCourseBundle(firstBundle);
-            if (firstBundle) {
-                const mods = availableModules.filter(m =>
-                    firstBundle.modulesIncluded.some(bm => bm.moduleKey === m.moduleKey)
-                );
-                const chaps = loadedChapters.filter(ch =>
-                    firstBundle.modulesIncluded.some(bm => bm.moduleKey === ch.moduleCode.toString())
-                );
-                setFilteredModules(mods);
-                setFilteredChapters(chaps);
-            }
             setLoading(false);
         }, 700);
         return () => clearTimeout(timer);
@@ -194,44 +230,116 @@ export default function CourseManagementPage() {
         return source.filter(ch => ch.moduleCode.toString() === moduleKey.toString());
     }
 
-    // ===== Course bundle change =====
+    // ===== Module/Chapter navigation =====
 
-    function onCourseBundleChange(bundle) {
-        setSelectedCourseBundle(bundle);
-        setSelectedModule(null);
-        setActiveTab('modules');
+    // ===== URL <-> view =====
+    // Clicks only change the URL (goToView). One effect turns the URL into page
+    // state (applyCourseParams), so links, refresh and Back/Forward behave the same.
+
+    function bundleParam(bundle) {
+        return bundle.bundleCode || String(bundle.id);
+    }
+
+    function findBundleByParam(value, list) {
+        if (!value) return null;
+        const v = value.toLowerCase();
+        return list.find(b =>
+            (b.bundleCode && b.bundleCode.toLowerCase() === v) || String(b.id) === value || b.displayKey === value
+        ) || null;
+    }
+
+    function buildViewParams(prev, { bundle, moduleKey, chapter }) {
+        const next = new URLSearchParams(prev);
+        next.delete('course');
+        next.delete('module');
+        next.delete('chapter');
+        if (bundle) {
+            next.set('course', bundleParam(bundle));
+            if (moduleKey != null) {
+                next.set('module', String(moduleKey));
+                if (chapter) next.set('chapter', String(chapter.code ?? chapter.id));
+            }
+        }
+        return next;
+    }
+
+    function goToView(target, { replace = false } = {}) {
+        setSearchParams(prev => buildViewParams(prev, target), { replace });
+    }
+
+    function startChapterEdit(chapter) {
+        setEditingChapterData(deepCopy(chapter));
+        setOriginalChapterData(deepCopy(chapter));
+        setEditingChapterParts(true);
+        setActiveTab('parts');
+        setContentLibrarySearch('');
+    }
+
+    function closeChapterEditor() {
         setEditingChapterParts(false);
         setEditingChapterData(null);
         setOriginalChapterData(null);
-        setExpandedModules({});
-        setExpandedChapters({});
-        if (bundle) {
-            const mods = availableModules.filter(m =>
-                bundle.modulesIncluded.some(bm => bm.moduleKey === m.moduleKey)
-            );
-            const chaps = chapters.filter(ch =>
-                bundle.modulesIncluded.some(bm => bm.moduleKey === ch.moduleCode.toString())
-            );
-            setFilteredModules(mods);
-            setFilteredChapters(chaps);
-        } else {
-            setFilteredModules([]);
-            setFilteredChapters([]);
-        }
     }
 
-    // ===== Module/Chapter navigation =====
+    // Make page state match ?course / ?module / ?chapter. Safe to run repeatedly:
+    // it only resets what actually changed. Unknown values fall back to the
+    // nearest valid view, with a toast, and the URL is corrected in place.
+    function applyCourseParams(params) {
+        const courseValue = params.get('course');
+        const moduleValue = params.get('module');
+        const chapterValue = params.get('chapter');
+
+        let bundle = findBundleByParam(courseValue, bundles);
+        if (courseValue && !bundle) showToast('error', 'Course not found', `No course matches "${courseValue}".`);
+        if (!bundle) bundle = (!courseValue && selectedCourseBundle && bundles.find(b => b.id === selectedCourseBundle.id)) || bundles[0];
+        if (!bundle) return;
+
+        const bundleChanged = !selectedCourseBundle || selectedCourseBundle.id !== bundle.id;
+        if (bundleChanged) onCourseBundleChangeWithChapters(bundle, chapters);
+
+        const module = moduleValue == null ? null : availableModules.find(m =>
+            String(m.moduleKey) === moduleValue && bundle.modulesIncluded.some(bm => bm.moduleKey === m.moduleKey)
+        ) || null;
+        if (moduleValue != null && !module) showToast('error', 'Module not found', `This course has no module "${moduleValue}".`);
+
+        let chapter = null;
+        if (module && chapterValue != null) {
+            const inModule = chapters.filter(ch => ch.moduleCode.toString() === module.moduleKey.toString());
+            chapter = inModule.find(ch => String(ch.code) === chapterValue)
+                || inModule.find(ch => String(ch.id) === chapterValue)
+                || null;
+            if (!chapter) showToast('error', 'Chapter not found', `Module "${module.title}" has no chapter "${chapterValue}".`);
+        }
+
+        const moduleChanged = bundleChanged || !selectedModule || selectedModule.moduleKey !== (module && module.moduleKey);
+        if (module && moduleChanged) {
+            setSelectedModule(module);
+            setExpandedChapters({});
+        }
+
+        if (chapter) {
+            if (!editingChapterParts || !editingChapterData || editingChapterData.id !== chapter.id) startChapterEdit(chapter);
+            else setActiveTab('parts');
+        } else if (module) {
+            closeChapterEditor();
+            setActiveTab('chapters');
+        } else {
+            // Keep a previously opened module so its Chapters tab stays one click away.
+            closeChapterEditor();
+            setActiveTab('modules');
+        }
+
+        const canonical = buildViewParams(params, { bundle, moduleKey: module ? module.moduleKey : null, chapter });
+        if (canonical.toString() !== params.toString()) setSearchParams(canonical, { replace: true });
+    }
 
     function selectModule(module) {
-        setSelectedModule(module);
-        setActiveTab('chapters');
-        setEditingChapterParts(false);
-        setExpandedChapters({});
+        goToView({ bundle: selectedCourseBundle, moduleKey: module.moduleKey });
     }
 
     function backToModules() {
         setSelectedModule(null);
-        setActiveTab('modules');
+        goToView({ bundle: selectedCourseBundle });
     }
 
     function toggleModule(moduleKey) {
@@ -248,19 +356,12 @@ export default function CourseManagementPage() {
     // ===== Chapter parts editing =====
 
     function editChapter(chapter) {
-        const copy = deepCopy(chapter);
-        setEditingChapterData(copy);
-        setOriginalChapterData(deepCopy(chapter));
-        setEditingChapterParts(true);
-        setActiveTab('parts');
-        setContentLibrarySearch('');
+        goToView({ bundle: selectedCourseBundle, moduleKey: chapter.moduleCode, chapter });
     }
 
     function cancelChapterPartsEdit() {
-        setEditingChapterParts(false);
-        setEditingChapterData(null);
-        setOriginalChapterData(null);
-        setActiveTab('chapters');
+        const moduleKey = selectedModule ? selectedModule.moduleKey : editingChapterData && editingChapterData.moduleCode;
+        goToView({ bundle: selectedCourseBundle, moduleKey });
     }
 
     function saveChapterParts() {
@@ -469,6 +570,13 @@ export default function CourseManagementPage() {
         setShowVideoPreviewModal(true);
     }
 
+    // ===== Video library modal =====
+
+    function openVideoLibraryModal() {
+        setContentLibrarySearch('');
+        setShowVideoLibraryModal(true);
+    }
+
     // ===== Link Quiz =====
 
     function openLinkQuizModal() {
@@ -498,26 +606,27 @@ export default function CourseManagementPage() {
 
     function openAttachMaterialModal() {
         setMaterialUpload({ title: '', file: null, fileName: '', brief: '' });
+        materialPrep.reset();
         setShowAttachMaterialModal(true);
     }
 
-    function handleMaterialFileSelect(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-        if (file.type !== 'application/pdf') {
-            showToast('error', 'Error', 'Please select a PDF file');
-            return;
-        }
+    function closeAttachMaterialModal() {
+        materialPrep.reset(); // also stops any compression still running
+        setShowAttachMaterialModal(false);
+    }
+
+    // A PDF was picked: fill the title from its name when the user hasn't typed one.
+    function onMaterialPicked(file) {
         setMaterialUpload(prev => ({
             ...prev,
-            file,
             fileName: file.name,
-            title: prev.title || file.name.replace('.pdf', ''),
+            title: prev.title || file.name.replace(/\.pdf$/i, ''),
         }));
     }
 
     function attachMaterialToChapter() {
-        if (!materialUpload.file || !materialUpload.title || !editingChapterData) {
+        const preparedFile = materialPrep.file;
+        if (!preparedFile || !materialUpload.title || !editingChapterData) {
             showToast('error', 'Error', 'Please provide title and select a PDF file');
             return;
         }
@@ -530,12 +639,15 @@ export default function CourseManagementPage() {
             skipToNext: false,
             duration: 0,
             title: materialUpload.title,
-            fileName: materialUpload.fileName,
+            fileName: preparedFile.name,
+            fileSize: preparedFile.size,
+            compression: materialPrep.level,
+            watermarked: materialPrep.watermark,
             brief: materialUpload.brief || '',
         };
         setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
         showToast('success', 'Attached', `Material "${materialUpload.title}" attached successfully!`);
-        setShowAttachMaterialModal(false);
+        closeAttachMaterialModal();
         setMaterialUpload({ title: '', file: null, fileName: '', brief: '' });
     }
 
@@ -594,7 +706,7 @@ export default function CourseManagementPage() {
         setChapters(newChapters);
         setShowBundleModal(false);
         setNewBundle({ title: '', bundleCode: '', syllabusCode: '' });
-        onCourseBundleChangeWithChapters(newBundleObj, newChapters);
+        goToView({ bundle: newBundleObj });
         showToast('success', 'Created', 'Course bundle created successfully! Modules and chapters initialized from syllabus.');
     }
 
@@ -631,11 +743,23 @@ export default function CourseManagementPage() {
         );
     }
 
-    // ===== Select course modal =====
+    // ===== Course switcher dropdown =====
 
-    function selectCourseBundleFromModal(bundle) {
-        onCourseBundleChange(bundle);
-        setShowSelectCourseModal(false);
+    function openBundlePicker() {
+        setCourseBundleSearchQuery('');
+        const idx = selectedCourseBundle ? bundles.findIndex(b => b.id === selectedCourseBundle.id) : 0;
+        setBundleActiveIndex(Math.max(0, idx));
+        setBundlePickerOpen(true);
+    }
+
+    function closeBundlePicker(returnFocus) {
+        setBundlePickerOpen(false);
+        if (returnFocus && bundleCaretRef.current) bundleCaretRef.current.focus();
+    }
+
+    function selectBundleFromPicker(bundle) {
+        if (!selectedCourseBundle || selectedCourseBundle.id !== bundle.id) goToView({ bundle });
+        closeBundlePicker(true);
     }
 
     // ===== Render helpers =====
@@ -652,18 +776,69 @@ export default function CourseManagementPage() {
         return b.title.toLowerCase().includes(s) || (b.bundleCode && b.bundleCode.toLowerCase().includes(s));
     });
 
-    // Pagination for the Select Course Bundle modal table.
-    const bundleTotal = filteredBundles.length;
-    const bundleTotalPages = Math.max(1, Math.ceil(bundleTotal / bundlePageSize));
-    const safeBundlePage = Math.min(bundlePage, bundleTotalPages);
-    const pagedBundles = filteredBundles.slice((safeBundlePage - 1) * bundlePageSize, (safeBundlePage - 1) * bundlePageSize + bundlePageSize);
-    const bundlePageNumbers = getPageNumbers(safeBundlePage, bundleTotalPages);
-    const bundleShowingStart = bundleTotal === 0 ? 0 : (safeBundlePage - 1) * bundlePageSize + 1;
-    const bundleShowingEnd = Math.min(safeBundlePage * bundlePageSize, bundleTotal);
+    const safeBundleActiveIndex = Math.min(bundleActiveIndex, Math.max(0, filteredBundles.length - 1));
 
+    function onBundleSearchKeyDown(e) {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (filteredBundles.length) setBundleActiveIndex((safeBundleActiveIndex + 1) % filteredBundles.length);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (filteredBundles.length) setBundleActiveIndex((safeBundleActiveIndex - 1 + filteredBundles.length) % filteredBundles.length);
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const b = filteredBundles[safeBundleActiveIndex];
+            if (b) selectBundleFromPicker(b);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeBundlePicker(true);
+        } else if (e.key === 'Tab') {
+            closeBundlePicker(false);
+        }
+    }
+
+    // Typing a new query highlights the first match.
     useEffect(() => {
-        setBundlePage(1);
-    }, [courseBundleSearchQuery, showSelectCourseModal]);
+        if (courseBundleSearchQuery) setBundleActiveIndex(0);
+    }, [courseBundleSearchQuery]);
+
+    // Close on a click outside the switcher.
+    useEffect(() => {
+        if (!bundlePickerOpen) return undefined;
+        function onDown(e) {
+            if (bundlePickerRef.current && !bundlePickerRef.current.contains(e.target)) setBundlePickerOpen(false);
+        }
+        document.addEventListener('mousedown', onDown);
+        return () => document.removeEventListener('mousedown', onDown);
+    }, [bundlePickerOpen]);
+
+    // The menu hangs off the caret. If that would push it past the header
+    // banner (narrow screens, long course names), slide it back inside so it
+    // never widens the page and causes a horizontal scroll.
+    useLayoutEffect(() => {
+        if (!bundlePickerOpen || !bundleMenuRef.current || !bundleCaretRef.current) return undefined;
+        function place() {
+            const gutter = 16;
+            const caret = bundleCaretRef.current.getBoundingClientRect();
+            const width = bundleMenuRef.current.offsetWidth;
+            const header = bundleCaretRef.current.closest('.cm-page-header');
+            const box = header ? header.getBoundingClientRect() : { left: gutter, right: window.innerWidth - gutter };
+            const minLeft = Math.max(gutter, box.left);
+            const maxLeft = Math.min(window.innerWidth - gutter, box.right) - width;
+            const left = Math.max(minLeft, Math.min(caret.left, maxLeft));
+            setBundleMenuShift(Math.round(left - caret.left));
+        }
+        place();
+        window.addEventListener('resize', place);
+        return () => window.removeEventListener('resize', place);
+    }, [bundlePickerOpen]);
+
+    // Keep the highlighted row visible while arrowing through a long list.
+    useEffect(() => {
+        if (!bundlePickerOpen) return;
+        const el = document.getElementById(`cm-bundle-opt-${safeBundleActiveIndex}`);
+        if (el) el.scrollIntoView({ block: 'nearest' });
+    }, [bundlePickerOpen, safeBundleActiveIndex]);
 
     const filteredInstructors = availableInstructors.filter(i => {
         if (!instructorSearchQuery) return true;
@@ -671,13 +846,27 @@ export default function CourseManagementPage() {
         return i.name.toLowerCase().includes(s) || i.expertSubject.toLowerCase().includes(s);
     });
 
+    // Apply the URL to the page once data is loaded, and again on every URL change
+    // (tab clicks, Back/Forward, links). Layout effect so the first paint is already right.
+    const viewParamsKey = searchParams.toString();
+    useLayoutEffect(() => {
+        if (loading) return;
+        applyCourseParams(searchParams);
+    }, [loading, viewParamsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // ===== Skeleton =====
 
     if (loading) {
         return (
-            <div className="course-management-page-wrapper">
-                <div className="course-bundle-header" style={{ background: 'linear-gradient(135deg, #006073 0%, #008ba3 100%)', padding: '25px 30px', marginBottom: 25, borderRadius: 8 }}>
-                    <div className="skeleton" style={{ height: 40, width: '60%', borderRadius: 6, background: 'rgba(255,255,255,0.2)' }}></div>
+            <div className="course-management-page-wrapper data-table-page">
+                <div className="page-header-section cm-page-header">
+                    <div className="page-header-title-group">
+                        <span className="page-header-icon-box"><Icon className="ti ti-book" /></span>
+                        <div>
+                            <div className="skeleton" style={{ height: 30, width: 320, maxWidth: '60vw', borderRadius: 6, background: 'rgba(255,255,255,0.2)' }}></div>
+                            <div className="skeleton" style={{ height: 14, width: 220, marginTop: 10, borderRadius: 4, background: 'rgba(255,255,255,0.15)' }}></div>
+                        </div>
+                    </div>
                 </div>
                 <div className="panel panel-default">
                     <div className="panel-body">
@@ -692,44 +881,113 @@ export default function CourseManagementPage() {
 
     // ===== Main render =====
 
+    const moduleTabDisabled = editingChapterParts || activeTab === 'chapters';
+
     return (
-        <div className="course-management-page-wrapper">
+        <div className="course-management-page-wrapper data-table-page">
             <ToastRegion toasts={toasts} setToasts={setToasts} />
 
-            {/* Header */}
-            <div className="course-bundle-header">
-                <div className="header-content">
-                    <div className="header-left">
-                        <div className="welcome-section">
-                            {!selectedCourseBundle ? (
-                                <h2 className="welcome-title"><Icon className="ti ti-layers" /> Course Management</h2>
-                            ) : (
-                                <h2 className="welcome-title"><Icon className="ti ti-book" /> {selectedCourseBundle.title}</h2>
-                            )}
-                            {selectedCourseBundle && (
-                                <p className="welcome-subtitle" style={{ background: 'rgba(255,255,255,0.15)', padding: '8px 12px', borderRadius: 4, display: 'inline-block', margin: 0 }}>
-                                    <span style={{ fontWeight: 500 }}><Icon className="ti ti-folder" style={{ marginRight: 4 }} />{filteredModules.length} Modules</span>
-                                    <span style={{ margin: '0 12px', opacity: 0.5 }}>|</span>
-                                    <span style={{ fontWeight: 500 }}><Icon className="ti ti-list" style={{ marginRight: 4 }} />{filteredChapters.length} Chapters</span>
+            {/* Header — shared page-header banner (same pattern as /survey-dashboard) */}
+            <div className="page-header-section cm-page-header">
+                <div className="page-header-title-group">
+                    <span className="page-header-icon-box"><Icon className={`ti ${selectedCourseBundle ? 'ti-book' : 'ti-layers'}`} /></span>
+                    <div className="cm-page-header-text">
+                        {!selectedCourseBundle ? (
+                            <>
+                                <h2>Course Management</h2>
+                                <p>Select a course bundle or create a new one.</p>
+                            </>
+                        ) : (
+                            <>
+                                <h2 className="cm-page-header-title">
+                                    <span className="cm-page-header-name">{selectedCourseBundle.title}</span>
+                            <span className="cm-course-picker" ref={bundlePickerRef}>
+                                <button
+                                    type="button"
+                                    ref={bundleCaretRef}
+                                    className={`cm-course-switch${bundlePickerOpen ? ' is-open' : ''}`}
+                                    title="Change course"
+                                    aria-label="Change course"
+                                    aria-haspopup="listbox"
+                                    aria-expanded={bundlePickerOpen}
+                                    onClick={() => (bundlePickerOpen ? closeBundlePicker(false) : openBundlePicker())}
+                                >
+                                    <Icon className="ti ti-angle-down" />
+                                </button>
+
+                                {bundlePickerOpen && (
+                                    <div className="cm-course-menu" ref={bundleMenuRef} style={{ left: bundleMenuShift }}>
+                                        <div className="cm-course-menu-search">
+                                            <Icon className="ti ti-search" />
+                                            <input
+                                                type="text"
+                                                autoFocus
+                                                role="combobox"
+                                                aria-expanded="true"
+                                                aria-controls="cm-bundle-listbox"
+                                                aria-autocomplete="list"
+                                                aria-activedescendant={filteredBundles.length ? `cm-bundle-opt-${safeBundleActiveIndex}` : undefined}
+                                                placeholder="Search course bundles..."
+                                                value={courseBundleSearchQuery}
+                                                onChange={e => setCourseBundleSearchQuery(e.target.value)}
+                                                onKeyDown={onBundleSearchKeyDown}
+                                            />
+                                        </div>
+                                        <ul className="cm-course-menu-list" id="cm-bundle-listbox" role="listbox" aria-label="Course bundles">
+                                            {filteredBundles.map((bundle, idx) => {
+                                                const isCurrent = selectedCourseBundle.id === bundle.id;
+                                                return (
+                                                    <li
+                                                        key={bundle.id}
+                                                        id={`cm-bundle-opt-${idx}`}
+                                                        role="option"
+                                                        aria-selected={isCurrent}
+                                                        className={`cm-course-option${idx === safeBundleActiveIndex ? ' is-active' : ''}${isCurrent ? ' is-current' : ''}`}
+                                                        onMouseEnter={() => setBundleActiveIndex(idx)}
+                                                        onMouseDown={e => e.preventDefault()}
+                                                        onClick={() => selectBundleFromPicker(bundle)}
+                                                    >
+                                                        <span className="cm-course-option-main">
+                                                            <span className="cm-course-option-title">{bundle.title}</span>
+                                                            <span className="cm-course-option-meta">
+                                                                {bundle.bundleCode}
+                                                                <span aria-hidden="true"> · </span>
+                                                                {bundle.modulesIncluded ? bundle.modulesIncluded.length : 0} modules
+                                                                <span aria-hidden="true"> · </span>
+                                                                {getChapterCountForBundle(bundle)} chapters
+                                                                {bundle.active !== 1 && <span className="cm-course-option-inactive">Inactive</span>}
+                                                            </span>
+                                                        </span>
+                                                        {isCurrent && <Icon className="ti ti-check cm-course-option-check" />}
+                                                    </li>
+                                                );
+                                            })}
+                                            {filteredBundles.length === 0 && (
+                                                <li className="cm-course-menu-empty" role="presentation">No bundles match "{courseBundleSearchQuery}"</li>
+                                            )}
+                                        </ul>
+                                    </div>
+                                )}
+                            </span>
+                                </h2>
+                                <p className="cm-page-header-meta">
+                                    <span>{filteredModules.length} {filteredModules.length === 1 ? 'Module' : 'Modules'}</span>
+                                    <span className="cm-page-header-dot" aria-hidden="true">&middot;</span>
+                                    <span>{filteredChapters.length} {filteredChapters.length === 1 ? 'Chapter' : 'Chapters'}</span>
                                     {selectedCourseBundle.bundleCode && (
                                         <>
-                                            <span style={{ margin: '0 12px', opacity: 0.5 }}>|</span>
-                                            <span style={{ fontWeight: 400, opacity: 0.85 }}><Icon className="ti ti-tag" style={{ marginRight: 4 }} />{selectedCourseBundle.bundleCode}</span>
+                                            <span className="cm-page-header-dot" aria-hidden="true">&middot;</span>
+                                            <span className="cm-page-header-code">{selectedCourseBundle.bundleCode}</span>
                                         </>
                                     )}
                                 </p>
-                            )}
-                        </div>
-                    </div>
-                    <div className="header-right">
-                        <button className="btn btn-primary" style={{ marginRight: 10 }} onClick={() => { setCourseBundleSearchQuery(''); setShowSelectCourseModal(true); }}>
-                            <Icon className="ti ti-layers" /> Select Course
-                        </button>
-                        <button className="btn" style={{ background: '#ffb706', color: '#006073', border: 'none', fontWeight: 600 }} onClick={() => { setNewBundle({ title: '', bundleCode: '', syllabusCode: '' }); setShowBundleModal(true); }}>
-                            <Icon className="ti ti-plus" /> New Bundle
-                        </button>
+                            </>
+                        )}
                     </div>
                 </div>
+                <button type="button" className="page-action-button" onClick={() => { setNewBundle({ title: '', bundleCode: '', syllabusCode: '' }); setShowBundleModal(true); }}>
+                    <Icon className="ti ti-plus" /> New Bundle
+                </button>
             </div>
 
             {/* Main content */}
@@ -740,15 +998,23 @@ export default function CourseManagementPage() {
                             <div className="panel-body">
                                 {/* Tabs */}
                                 <ul className="nav nav-tabs" role="tablist">
-                                    <li role="presentation" className={!editingChapterParts && activeTab !== 'chapters' ? 'active' : (editingChapterParts ? 'disabled' : '')}>
-                                        <a href="#" role="tab" onClick={e => { e.preventDefault(); if (!editingChapterParts) { setActiveTab('modules'); } }}>
+                                    {/* Module tab: locked while a module's chapters or a chapter's parts are open. */}
+                                    <li role="presentation" className={moduleTabDisabled ? 'disabled' : (activeTab === 'modules' ? 'active' : '')}>
+                                        <a
+                                            href="#"
+                                            role="tab"
+                                            aria-disabled={moduleTabDisabled}
+                                            tabIndex={moduleTabDisabled ? -1 : undefined}
+                                            title={activeTab === 'chapters' && !editingChapterParts ? 'Use "Back to Modules" to change module' : undefined}
+                                            onClick={e => { e.preventDefault(); if (!moduleTabDisabled && activeTab !== 'modules') goToView({ bundle: selectedCourseBundle }); }}
+                                        >
                                             <Icon className="ti ti-folder" style={{ marginRight: 10 }} />
                                             {!selectedModule ? 'Modules' : `Module: ${selectedModule.title}`}
                                         </a>
                                     </li>
                                     {selectedModule && (
                                         <li role="presentation" className={!editingChapterParts && activeTab === 'chapters' ? 'active' : (editingChapterParts ? 'disabled' : '')}>
-                                            <a href="#" role="tab" onClick={e => { e.preventDefault(); if (!editingChapterParts) setActiveTab('chapters'); }}>
+                                            <a href="#" role="tab" onClick={e => { e.preventDefault(); if (!editingChapterParts && activeTab !== 'chapters') goToView({ bundle: selectedCourseBundle, moduleKey: selectedModule.moduleKey }); }}>
                                                 <Icon className="ti ti-book" style={{ marginRight: 10 }} />
                                                 {!editingChapterData ? 'Chapters' : `Chapter: ${editingChapterData.code}. ${editingChapterData.title}`}
                                             </a>
@@ -1047,16 +1313,24 @@ export default function CourseManagementPage() {
                                             <div className="row">
                                                 <div className="col-md-12">
                                                     <div className="panel panel-default">
-                                                        <div className="panel-heading" style={{ backgroundColor: '#006073', color: 'white', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                            <h4 className="panel-title" style={{ margin: 0 }}>
-                                                                <Icon className="ti ti-layers" /> Chapter: {editingChapterData.code}. {editingChapterData.title}
-                                                            </h4>
-                                                            <div>
-                                                                <button className="btn btn-success btn-sm" onClick={saveChapterParts} disabled={!hasChapterChanges()} style={{ marginRight: 8 }}>
-                                                                    <Icon className="ti ti-save" /> Save
-                                                                </button>
-                                                                <button className="btn btn-default btn-sm" onClick={cancelChapterPartsEdit}>
+                                                        <div className="cm-parts-head">
+                                                            <div className="cm-parts-head-main">
+                                                                <span className="cm-parts-head-icon"><Icon className="ti ti-layers" /></span>
+                                                                <div className="cm-parts-head-text">
+                                                                    <span className="cm-parts-head-eyebrow">Editing parts &middot; Chapter {editingChapterData.code}</span>
+                                                                    <h4 className="cm-parts-head-title">{editingChapterData.title}</h4>
+                                                                </div>
+                                                            </div>
+                                                            <div className="cm-parts-head-actions">
+                                                                <span className={`cm-parts-head-status${hasChapterChanges() ? ' is-dirty' : ''}`}>
+                                                                    <span className="cm-parts-head-dot" aria-hidden="true" />
+                                                                    {hasChapterChanges() ? 'Unsaved changes' : 'No changes yet'}
+                                                                </span>
+                                                                <button type="button" className="cm-btn cm-btn-ghost" onClick={cancelChapterPartsEdit}>
                                                                     <Icon className="ti ti-close" /> Cancel
+                                                                </button>
+                                                                <button type="button" className="cm-btn cm-btn-primary" onClick={saveChapterParts} disabled={!hasChapterChanges()}>
+                                                                    <Icon className="ti ti-save" /> Save changes
                                                                 </button>
                                                             </div>
                                                         </div>
@@ -1131,115 +1405,17 @@ export default function CourseManagementPage() {
                                                                 )}
                                                             </div>
 
-                                                            <hr style={{ margin: '30px 0', borderTop: '2px solid #ddd' }} />
-
-                                                            {/* Add More Parts */}
-                                                            <div className="form-group">
-                                                                <label style={{ fontSize: 16, fontWeight: 'bold', color: '#666' }}>
-                                                                    <Icon className="ti ti-plus" /> Add More Parts from Library
-                                                                </label>
-                                                                <p className="text-muted" style={{ marginBottom: 15 }}>
-                                                                    Click on any video below to add it to this chapter, or use the buttons to link quizzes and attach materials.
-                                                                </p>
-
-                                                                <div className="row" style={{ marginBottom: 20 }}>
-                                                                    <div className="col-md-12">
-                                                                        <button className="btn btn-primary" onClick={openLinkQuizModal} style={{ marginRight: 10 }}>
-                                                                            <Icon className="ti ti-clipboard" /> Link Quiz
-                                                                        </button>
-                                                                        <button className="btn btn-success" onClick={openAttachMaterialModal}>
-                                                                            <Icon className="ti ti-file" /> Attach Material
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-
-                                                                <div className="row" style={{ marginBottom: 20 }}>
-                                                                    <div className="col-md-6">
-                                                                        <div className="input-group">
-                                                                            <span className="input-group-addon"><Icon className="ti ti-search" /></span>
-                                                                            <input
-                                                                                type="text"
-                                                                                className="form-control"
-                                                                                placeholder="Search videos by title or library ID..."
-                                                                                value={contentLibrarySearch}
-                                                                                onChange={e => setContentLibrarySearch(e.target.value)}
-                                                                            />
-                                                                            {contentLibrarySearch && (
-                                                                                <span className="input-group-btn">
-                                                                                    <button className="btn btn-default" type="button" onClick={() => setContentLibrarySearch('')}>
-                                                                                        <Icon className="ti ti-close" />
-                                                                                    </button>
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                    <div className="col-md-6 text-right">
-                                                                        <span className="text-muted" style={{ lineHeight: '34px' }}>
-                                                                            Showing {visibleVideoParts.length} videos
-                                                                        </span>
-                                                                    </div>
-                                                                </div>
-
-                                                                <div className="parts-grid">
-                                                                    {visibleVideoParts.map(part => (
-                                                                        <div
-                                                                            key={part.libraryId}
-                                                                            className={`part-card selectable${isPartSelected(part.libraryId) ? ' selected' : ''}`}
-                                                                        >
-                                                                            <div className="part-header">
-                                                                                <div className={`part-type-badge type-${part.type.toLowerCase()}`}>{part.type}</div>
-                                                                                <div className="part-actions">
-                                                                                    {part.type === 'VIDEO' && part.source && (
-                                                                                        <button className="btn btn-xs btn-default" onClick={e => showVideoPreview(part, e)} title="Preview Video" style={{ marginRight: 5 }}>
-                                                                                            <Icon className="ti ti-eye" />
-                                                                                        </button>
-                                                                                    )}
-                                                                                    <button
-                                                                                        className={`btn btn-xs ${isPartSelected(part.libraryId) ? 'btn-success' : 'btn-primary'}`}
-                                                                                        onClick={e => { e.stopPropagation(); togglePartSelection(part); }}
-                                                                                        title={isPartSelected(part.libraryId) ? 'Remove from Parts' : 'Add to Parts'}
-                                                                                    >
-                                                                                        {isPartSelected(part.libraryId)
-                                                                                            ? 'Added'
-                                                                                            : <><Icon className="fa fa-plus" /> Add</>}
-                                                                                    </button>
-                                                                                </div>
-                                                                            </div>
-                                                                            <div
-                                                                                className="part-content"
-                                                                                onClick={e => part.type === 'VIDEO' && showVideoPreview(part, e)}
-                                                                                style={{ cursor: part.type === 'VIDEO' ? 'pointer' : 'default' }}
-                                                                            >
-                                                                                <div className="part-thumbnail">
-                                                                                    <Icon className="ti ti-video-camera" />
-                                                                                </div>
-                                                                                <div className="part-info">
-                                                                                    <h6 className="part-title">{part.title}</h6>
-                                                                                    <div className="part-meta">
-                                                                                        <span><Icon className="ti ti-time" /> {formatDuration(part.duration)}</span>
-                                                                                    </div>
-                                                                                    {part.brief && (
-                                                                                        <div className="part-brief">
-                                                                                            <small className="text-muted">{part.brief}</small>
-                                                                                        </div>
-                                                                                    )}
-                                                                                </div>
-                                                                            </div>
-                                                                            {isPartSelected(part.libraryId) && (
-                                                                                <div className="selection-indicator">
-                                                                                    <Icon className="ti ti-check-box" />
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-
-                                                                {visibleVideoParts.length === 0 && (
-                                                                    <div style={{ textAlign: 'center', padding: 40, background: '#f8f9fa', borderRadius: 8 }}>
-                                                                        <Icon className="ti ti-video-camera" style={{ fontSize: 48, color: '#dee2e6' }} />
-                                                                        <p className="text-muted" style={{ marginTop: 15 }}>No videos found matching your search.</p>
-                                                                    </div>
-                                                                )}
+                                                            {/* Add more parts: Material / Quiz / Video Content */}
+                                                            <div className="cm-add-parts">
+                                                                <button type="button" className="cm-btn cm-btn-outline" onClick={openAttachMaterialModal}>
+                                                                    <Icon className="ti ti-file" /> Add Material
+                                                                </button>
+                                                                <button type="button" className="cm-btn cm-btn-outline" onClick={openLinkQuizModal}>
+                                                                    <Icon className="ti ti-clipboard" /> Add Quiz
+                                                                </button>
+                                                                <button type="button" className="cm-btn cm-btn-outline" onClick={openVideoLibraryModal}>
+                                                                    <Icon className="ti ti-video-camera" /> Add Video Content
+                                                                </button>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -1297,22 +1473,28 @@ export default function CourseManagementPage() {
                                             </div>
                                             <span className="field-hint">Unique identifier for the course bundle</span>
                                         </label>
-                                        <label className="field-cell">
+                                        {/* div, not label: a label would forward clicks on menu rows to the trigger. */}
+                                        <div className="field-cell">
                                             <div className="float-field float-always">
-                                                <select
-                                                    className="float-control"
+                                                <SelectDropdown
                                                     value={newBundle.syllabusCode}
-                                                    onChange={e => setNewBundle({ ...newBundle, syllabusCode: e.target.value })}
-                                                >
-                                                    <option value="">-- Select a Syllabus --</option>
-                                                    {uniqueSyllabi.map(syl => (
-                                                        <option key={syl.code} value={syl.code}>{syl.name}</option>
-                                                    ))}
-                                                </select>
+                                                    onChange={code => setNewBundle({ ...newBundle, syllabusCode: code })}
+                                                    options={uniqueSyllabi.map(syl => ({ value: syl.code, label: syl.name }))}
+                                                    placeholder="Select a syllabus"
+                                                    searchPlaceholder="Search syllabi..."
+                                                    ariaLabel="Select Syllabus"
+                                                    buttonClassName="float-control"
+                                                    panelZIndex={10050}
+                                                    footerAction={{
+                                                        label: 'Add Syllabus',
+                                                        icon: 'ti-plus',
+                                                        onClick: () => { setShowBundleModal(false); navigate('/syllabus'); },
+                                                    }}
+                                                />
                                                 <span className="float-label">Select Syllabus <span className="req">*</span></span>
                                             </div>
                                             <span className="field-hint">Select a syllabus to initialize modules and chapters.</span>
-                                        </label>
+                                        </div>
                                     </div>
 
                                     {newBundle.syllabusCode && (
@@ -1333,118 +1515,6 @@ export default function CourseManagementPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
-
-            {/* Select Course Bundle Modal — standard modal + table */}
-            {showSelectCourseModal && (
-                <div className="legacy-modal-backdrop active" onClick={() => setShowSelectCourseModal(false)}>
-                    <div className="legacy-modal-dialog legacy-large form-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
-                        <div className="legacy-modal-header">
-                            <h3>Select Course Bundle</h3>
-                            <button type="button" className="legacy-modal-close" onClick={() => setShowSelectCourseModal(false)}>
-                                <Icon className="ti ti-close" />
-                            </button>
-                        </div>
-                        <div className="legacy-modal-body">
-                            <div className="asset-form-section">
-                                <div className="asset-form-section-title"><Icon className="ti ti-layers" /> Available Bundles</div>
-                                <div className="data-table-page" style={{ padding: 0 }}>
-                                    <div className="search-wrapper" style={{ marginBottom: 16 }}>
-                                        <Icon className="ti ti-search" />
-                                        <input
-                                            type="text"
-                                            className="search-input"
-                                            placeholder="Search course bundles by title or code..."
-                                            value={courseBundleSearchQuery}
-                                            onChange={e => setCourseBundleSearchQuery(e.target.value)}
-                                        />
-                                    </div>
-
-                                    <div className="students-table-container">
-                                        <table className="students-table">
-                                            <thead>
-                                                <tr>
-                                                    <th style={{ width: 64 }}><Icon className="ti ti-hash" /></th>
-                                                    <th>Course Bundle</th>
-                                                    <th className="cm-center">Modules</th>
-                                                    <th className="cm-center">Chapters</th>
-                                                    <th className="cm-center">Status</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {pagedBundles.map(bundle => (
-                                                    <tr
-                                                        key={bundle.id}
-                                                        className={`cm-bundle-row ${selectedCourseBundle && selectedCourseBundle.id === bundle.id ? 'is-selected' : ''}`}
-                                                        onClick={() => selectCourseBundleFromModal(bundle)}
-                                                    >
-                                                        <td><div className="cm-avatar"><Icon className="ti ti-book" /></div></td>
-                                                        <td>
-                                                            <div className="cm-name">{bundle.title}</div>
-                                                            <div className="cm-code">Code: {bundle.bundleCode}</div>
-                                                        </td>
-                                                        <td className="cm-center"><span className="cm-pill cm-pill-blue">{bundle.modulesIncluded ? bundle.modulesIncluded.length : 0}</span></td>
-                                                        <td className="cm-center"><span className="cm-pill cm-pill-amber">{getChapterCountForBundle(bundle)}</span></td>
-                                                        <td className="cm-center"><span className={`cm-status ${bundle.active === 1 ? 'active' : 'inactive'}`}>{bundle.active === 1 ? 'Active' : 'Inactive'}</span></td>
-                                                    </tr>
-                                                ))}
-                                                {bundleTotal === 0 && (
-                                                    <tr>
-                                                        <td colSpan={5}>
-                                                            <div className="cm-empty">
-                                                                <Icon className="ti ti-search" />
-                                                                <p>No course bundles found matching your search</p>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                )}
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    {bundleTotal > 0 && (
-                                        <div className="pagination-container">
-                                            <div className="pagination-info">
-                                                <span>Showing {bundleShowingStart} to {bundleShowingEnd} of {bundleTotal} entries</span>
-                                                <select
-                                                    className="page-size-select"
-                                                    value={bundlePageSize}
-                                                    onChange={e => { setBundlePageSize(Number(e.target.value)); setBundlePage(1); }}
-                                                >
-                                                    <option value={10}>Show 10</option>
-                                                    <option value={20}>Show 20</option>
-                                                    <option value={50}>Show 50</option>
-                                                </select>
-                                            </div>
-                                            <div className="pagination-controls">
-                                                <button type="button" className="pagination-btn" disabled={safeBundlePage === 1} onClick={() => setBundlePage(p => Math.max(1, p - 1))}>
-                                                    <Icon className="ti ti-angle-left" /> Previous
-                                                </button>
-                                                {bundlePageNumbers.map(page => (
-                                                    <button
-                                                        key={page}
-                                                        type="button"
-                                                        className={`pagination-btn ${safeBundlePage === page ? 'active' : ''}`}
-                                                        onClick={() => setBundlePage(page)}
-                                                    >
-                                                        {page}
-                                                    </button>
-                                                ))}
-                                                <button type="button" className="pagination-btn" disabled={safeBundlePage === bundleTotalPages} onClick={() => setBundlePage(p => Math.min(bundleTotalPages, p + 1))}>
-                                                    Next <Icon className="ti ti-angle-right" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                        <div className="legacy-modal-footer">
-                            <div className="cm-footer-hint"><Icon className="ti ti-info-alt" /> Click on a row to select and open the course bundle</div>
-                            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowSelectCourseModal(false)}>Close</button>
-                        </div>
                     </div>
                 </div>
             )}
@@ -1626,6 +1696,102 @@ export default function CourseManagementPage() {
                 </div>
             )}
 
+            {/* Add Video Content Modal — search + video tiles */}
+            {showVideoLibraryModal && (
+                <div className="legacy-modal-backdrop active" onClick={() => setShowVideoLibraryModal(false)}>
+                    <div className="legacy-modal-dialog legacy-large form-modal cm-video-library-modal" role="dialog" aria-modal="true" aria-labelledby="cm-video-library-title" onClick={e => e.stopPropagation()}>
+                        <div className="legacy-modal-header">
+                            <h3 id="cm-video-library-title">Add Video Content</h3>
+                            <button type="button" className="legacy-modal-close" onClick={() => setShowVideoLibraryModal(false)}>
+                                <Icon className="ti ti-close" />
+                            </button>
+                        </div>
+                        <div className="legacy-modal-body">
+                            <div className="asset-form-section">
+                                <div className="cm-video-library">
+                            <div className="cm-vlib-toolbar">
+                                {/* Search icon turns into a clear (X) button once there is text. */}
+                                <div className={`cm-search${contentLibrarySearch ? ' has-value' : ''}`}>
+                                    {contentLibrarySearch ? (
+                                        <button
+                                            type="button"
+                                            className="cm-search-clear"
+                                            aria-label="Clear search"
+                                            title="Clear search"
+                                            onClick={() => { setContentLibrarySearch(''); if (videoSearchRef.current) videoSearchRef.current.focus(); }}
+                                        >
+                                            <Icon className="ti ti-close" />
+                                        </button>
+                                    ) : (
+                                        <span className="cm-search-icon" aria-hidden="true"><Icon className="ti ti-search" /></span>
+                                    )}
+                                    <input
+                                        ref={videoSearchRef}
+                                        type="text"
+                                        aria-label="Search videos"
+                                        placeholder="Search videos by title or library ID..."
+                                        value={contentLibrarySearch}
+                                        onChange={e => setContentLibrarySearch(e.target.value)}
+                                        onKeyDown={e => { if (e.key === 'Escape' && contentLibrarySearch) { e.stopPropagation(); setContentLibrarySearch(''); } }}
+                                    />
+                                </div>
+                                <span className="cm-vlib-count">
+                                    Showing {visibleVideoParts.length} video{visibleVideoParts.length === 1 ? '' : 's'}
+                                </span>
+                            </div>
+
+                            <div className="cm-vtile-grid">
+                                {visibleVideoParts.map(part => {
+                                    const added = isPartSelected(part.libraryId);
+                                    return (
+                                        <div key={part.libraryId} className={`cm-vtile${added ? ' is-added' : ''}`}>
+                                            <button
+                                                type="button"
+                                                className="cm-vtile-media"
+                                                onClick={e => showVideoPreview(part, e)}
+                                                aria-label={`Preview ${part.title}`}
+                                            >
+                                                <VideoThumb part={part} />
+                                                <span className="cm-vtile-play" aria-hidden="true"><Icon className="ti ti-control-play" /></span>
+                                                <span className="cm-vtile-overlay">
+                                                    <span className="cm-vtile-title" title={part.title}>{part.title}</span>
+                                                    <span className="cm-vtile-duration">{formatDuration(part.duration)}</span>
+                                                </span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="cm-vtile-add"
+                                                onClick={e => { e.stopPropagation(); togglePartSelection(part); }}
+                                                aria-pressed={added}
+                                                aria-label={added ? `Remove ${part.title} from this chapter` : `Add ${part.title} to this chapter`}
+                                                title={added ? 'Added. Click to remove' : 'Add to chapter'}
+                                            >
+                                                <Icon className={`ti ${added ? 'ti-check' : 'ti-plus'}`} />
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {visibleVideoParts.length === 0 && (
+                                <div style={{ textAlign: 'center', padding: 40, background: '#f8f9fa', borderRadius: 8 }}>
+                                    <Icon className="ti ti-video-camera" style={{ fontSize: 48, color: '#dee2e6' }} />
+                                    <p className="text-muted" style={{ marginTop: 15 }}>No videos found matching your search.</p>
+                                </div>
+                            )}
+                                </div>
+                            </div>
+                        </div>
+                        <div className="legacy-modal-footer">
+                            <span className="cm-video-library-count">
+                                <Icon className="ti ti-check-box" /> {getSelectedPartsCount()} part{getSelectedPartsCount() === 1 ? '' : 's'} in this chapter
+                            </span>
+                            <button type="button" className="legacy-btn legacy-btn-primary" onClick={() => setShowVideoLibraryModal(false)}>Done</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Video Preview Modal */}
             {showVideoPreviewModal && videoPreviewPart && (
                 <div className="legacy-modal-backdrop active" onClick={() => setShowVideoPreviewModal(false)}>
@@ -1676,20 +1842,30 @@ export default function CourseManagementPage() {
                         </div>
                         <div className="legacy-modal-body">
                             <div className="asset-form-section">
-                                <div className="asset-form-section-title"><Icon className="ti ti-clipboard" /> Available Quizzes</div>
-                                <div className="cmb-info-note">
-                                    <Icon className="ti ti-info-alt" />
-                                    <div>Select a quiz from the list below to add it as a part in this chapter.</div>
-                                </div>
-                                <div className="data-table-page" style={{ padding: 0, marginTop: 16 }}>
-                                    <div className="search-wrapper" style={{ marginBottom: 16 }}>
-                                        <Icon className="ti ti-search" />
+                                <div className="data-table-page" style={{ padding: 0 }}>
+                                    {/* Same search field as Add Video Content: icon turns into a clear (X) button. */}
+                                    <div className={`cm-search${quizSearchQuery ? ' has-value' : ''}`} style={{ marginBottom: 16 }}>
+                                        {quizSearchQuery ? (
+                                            <button
+                                                type="button"
+                                                className="cm-search-clear"
+                                                aria-label="Clear search"
+                                                title="Clear search"
+                                                onClick={() => { setQuizSearchQuery(''); if (quizSearchRef.current) quizSearchRef.current.focus(); }}
+                                            >
+                                                <Icon className="ti ti-close" />
+                                            </button>
+                                        ) : (
+                                            <span className="cm-search-icon" aria-hidden="true"><Icon className="ti ti-search" /></span>
+                                        )}
                                         <input
+                                            ref={quizSearchRef}
                                             type="text"
-                                            className="search-input"
+                                            aria-label="Search quizzes"
                                             placeholder="Search quizzes by title or description..."
                                             value={quizSearchQuery}
                                             onChange={e => setQuizSearchQuery(e.target.value)}
+                                            onKeyDown={e => { if (e.key === 'Escape' && quizSearchQuery) { e.stopPropagation(); setQuizSearchQuery(''); } }}
                                         />
                                     </div>
                                     <div className="students-table-container">
@@ -1728,23 +1904,27 @@ export default function CourseManagementPage() {
 
             {/* Attach Material Modal — standard modal + form */}
             {showAttachMaterialModal && (
-                <div className="legacy-modal-backdrop active" onClick={() => setShowAttachMaterialModal(false)}>
-                    <div className="legacy-modal-dialog form-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
+                <div className="legacy-modal-backdrop active" onClick={closeAttachMaterialModal}>
+                    <div className="legacy-modal-dialog legacy-large form-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
                         <div className="legacy-modal-header">
                             <h3>Attach Material (PDF)</h3>
-                            <button type="button" className="legacy-modal-close" onClick={() => setShowAttachMaterialModal(false)}>
+                            <button type="button" className="legacy-modal-close" onClick={closeAttachMaterialModal}>
                                 <Icon className="ti ti-close" />
                             </button>
                         </div>
                         <form className="batch-modal-form form-modal" onSubmit={e => { e.preventDefault(); attachMaterialToChapter(); }}>
                             <div className="legacy-modal-body">
                                 <div className="asset-form-section">
-                                    <div className="asset-form-section-title"><Icon className="ti ti-file" /> Material Details</div>
-                                    <div className="cmb-info-note">
-                                        <Icon className="ti ti-info-alt" />
-                                        <div>Upload a PDF document to add it as a study material in this chapter.</div>
-                                    </div>
-                                    <div className="asset-form-grid" style={{ marginTop: 16 }}>
+                                    <div className="asset-form-grid">
+                                        {/* div, not label: a label would turn clicks in the panel into file-picker opens. */}
+                                        <div className="field-cell full-span">
+                                            <span className="cm-field-label">PDF File <span className="req">*</span></span>
+                                            <PdfPrepPanel
+                                                prep={materialPrep}
+                                                onPicked={onMaterialPicked}
+                                                onPreviewBlocked={() => showToast('error', 'Preview blocked', 'Allow pop-ups for this site to preview the PDF in a new tab.')}
+                                            />
+                                        </div>
                                         <label className="field-cell full-span">
                                             <div className="float-field">
                                                 <input
@@ -1759,16 +1939,6 @@ export default function CourseManagementPage() {
                                             <span className="field-hint">This will be shown to students</span>
                                         </label>
                                         <label className="field-cell full-span">
-                                            <div className="float-field float-always cm-upload-field">
-                                                <input type="file" ref={materialFileRef} accept=".pdf,application/pdf" onChange={handleMaterialFileSelect} style={{ display: 'none' }} />
-                                                <button type="button" className="cm-upload-btn" onClick={() => materialFileRef.current && materialFileRef.current.click()}>
-                                                    <Icon className="ti ti-upload" /> {materialUpload.fileName || 'Choose PDF File'}
-                                                </button>
-                                                <span className="float-label">PDF File <span className="req">*</span></span>
-                                            </div>
-                                            <span className="field-hint">Only PDF files are allowed</span>
-                                        </label>
-                                        <label className="field-cell full-span">
                                             <div className="float-field float-textarea">
                                                 <textarea
                                                     className="float-control"
@@ -1781,20 +1951,13 @@ export default function CourseManagementPage() {
                                         </label>
                                     </div>
 
-                                    {materialUpload.fileName && (
-                                        <div className="cm-file-preview">
-                                            <Icon className="ti ti-file-text cm-file-icon" />
-                                            <div>
-                                                <div className="cm-file-name">{materialUpload.fileName}</div>
-                                                <div className="cm-file-type">PDF Document</div>
-                                            </div>
-                                        </div>
-                                    )}
                                 </div>
                             </div>
                             <div className="legacy-modal-footer">
-                                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowAttachMaterialModal(false)}>Cancel</button>
-                                <button type="submit" className="legacy-btn legacy-btn-success" disabled={!materialUpload.file || !materialUpload.title}>Attach Material</button>
+                                <button type="button" className="legacy-btn legacy-btn-default" onClick={closeAttachMaterialModal}>Cancel</button>
+                                <button type="submit" className="legacy-btn legacy-btn-success" disabled={!materialPrep.file || materialPrep.preparing || !materialUpload.title}>
+                                    {materialPrep.preparing ? 'Preparing PDF…' : 'Attach Material'}
+                                </button>
                             </div>
                         </form>
                     </div>

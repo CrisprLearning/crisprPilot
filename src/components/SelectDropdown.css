@@ -1,0 +1,123 @@
+/* ── Standard single-select dropdown (SelectDropdown.jsx) ──
+   Same visual language as the MultiSelectDropdown panel (.msd-*). */
+
+.sd { position: relative; }
+
+.sd-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  background: white;
+  font: inherit;
+}
+.sd-trigger:disabled { cursor: not-allowed; opacity: 0.5; }
+.sd-trigger-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-trigger.is-placeholder .sd-trigger-label { color: #94a3b8; }
+.sd-caret {
+  flex-shrink: 0;
+  color: #8aa2a8;
+  font-size: 14px;
+  transition: transform 0.2s ease;
+}
+.sd-trigger.is-open .sd-caret { transform: rotate(180deg); }
+
+/* Inside a floating-label field the trigger reuses .float-control. */
+.form-modal .float-field .sd-trigger.float-control { display: flex; }
+
+.sd-panel {
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border: 1px solid #d7e5e8;
+  border-radius: 8px;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.12);
+  z-index: 1100;
+  overflow: hidden;
+}
+
+.sd-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #eef2f4;
+  color: #8aa2a8;
+  font-size: 12px;
+}
+.sd-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: #16353c;
+}
+.sd-search input::placeholder { color: #9ab0b6; }
+.sd-search-clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+}
+.sd-search-clear:hover { background: #eef2f5; }
+
+.sd-options {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.sd-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  font-size: 13.5px;
+  color: #16353c;
+}
+.sd-option.is-active { background: #f4f9fa; }
+.sd-option.is-selected { font-weight: 600; color: #006073; }
+.sd-option-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.sd-option-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-option-meta { font-size: 12px; font-weight: 400; color: #6c757d; }
+.sd-option-check { flex-shrink: 0; color: #006073; font-size: 13px; }
+
+.sd-empty { padding: 14px 12px; font-size: 12.5px; color: #6c757d; }
+
+/* Pinned action under the list, e.g. "+ Add Syllabus". */
+.sd-footer-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-top: 1px solid #e6eef0;
+  background: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #006073;
+  text-align: left;
+  cursor: pointer;
+}
+.sd-footer-action.is-active,
+.sd-footer-action:hover { background: #f0f8fa; }
+.sd-footer-action i { font-size: 13px; }

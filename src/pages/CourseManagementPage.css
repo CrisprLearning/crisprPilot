@@ -101,91 +101,91 @@
 
 .course-management-page-wrapper .courseRow:hover { cursor: pointer; }
 
-/* ------ Course Bundle Header ------ */
+/* ------ Page header ------
+   Base look comes from the shared .data-table-page .page-header-section
+   banner (dataTable.css), the same one /survey-dashboard uses. Only the
+   course-specific bits live here: the name + caret switcher and the meta line. */
 
-.course-management-page-wrapper .course-bundle-header {
-  background: linear-gradient(135deg, #006073 0%, #008ba3 100%);
-  color: white;
-  padding: 25px 30px;
-  margin-bottom: 25px;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 96, 115, 0.2);
-  position: relative;
-}
+.course-management-page-wrapper .cm-page-header { position: relative; z-index: 5; }
 
-.course-management-page-wrapper .course-bundle-header .header-content {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-}
+.course-management-page-wrapper .cm-page-header-text { min-width: 0; }
 
-.course-management-page-wrapper .course-bundle-header .header-left { flex: 1; }
-
-.course-management-page-wrapper .course-bundle-header .header-right {
+.course-management-page-wrapper .cm-page-header-title {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-shrink: 0;
+  min-width: 0;
 }
-
-.course-management-page-wrapper .course-bundle-header .welcome-section { margin: 0; }
-
-.course-management-page-wrapper .course-bundle-header .welcome-title {
-  font-size: 1.75rem;
-  font-weight: 600;
-  margin: 0 0 8px 0;
-  color: white;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.course-management-page-wrapper .course-bundle-header .welcome-title i {
-  font-size: 1.75rem;
-  opacity: 0.9;
-}
-
-.course-management-page-wrapper .course-bundle-header .welcome-subtitle {
-  font-size: 0.95rem;
-  opacity: 0.9;
-  margin: 0;
-  line-height: 1.5;
-}
-
-.course-management-page-wrapper .course-bundle-header .btn {
-  padding: 10px 20px;
-  font-size: 14px;
-  font-weight: 600;
-  border-radius: 6px;
-  transition: all 0.3s ease;
+.course-management-page-wrapper .cm-page-header-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
-.course-management-page-wrapper .course-bundle-header .btn i { margin-right: 6px; }
+.course-management-page-wrapper .cm-page-header-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.course-management-page-wrapper .cm-page-header-dot { opacity: 0.6; }
+.course-management-page-wrapper .cm-page-header-code {
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+}
 
-.course-management-page-wrapper .course-bundle-header .btn:hover {
+/* Caret next to the course name: opens the course switcher.
+   Solid white chip with a bold teal chevron so it reads clearly as a control
+   on the teal banner, without competing with the amber "New Bundle" action. */
+.course-management-page-wrapper .cm-page-header .cm-course-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  /* Sized in em so the chip is exactly the title's font size and scales with it.
+     Buttons don't inherit font-size by default, hence the explicit inherit. */
+  font-size: inherit;
+  line-height: 1;
+  width: 1em;
+  height: 1em;
+  margin-left: 0.1em;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25em;
+  background: #fff;
+  color: #006073;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.course-management-page-wrapper .cm-page-header .cm-course-switch i {
+  font-size: 0.7em;
+  color: inherit;
+  opacity: 1;
+  transition: transform 0.2s ease;
+}
+.course-management-page-wrapper .cm-page-header .cm-course-switch svg { stroke-width: 2.75; }
+
+.course-management-page-wrapper .cm-page-header .cm-course-switch:hover {
+  background: #e6f4f7;
   transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
 }
 
-.course-management-page-wrapper .course-bundle-header .btn-primary {
-  background: rgba(255, 255, 255, 0.2);
-  color: white;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-}
+.course-management-page-wrapper .cm-page-header .cm-course-switch:active { transform: translateY(0); }
 
-.course-management-page-wrapper .course-bundle-header .btn-primary:hover {
-  background: rgba(255, 255, 255, 0.3);
+.course-management-page-wrapper .cm-page-header .cm-course-switch.is-open {
+  background: #ffb706;
+  color: #004d5c;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
 }
+.course-management-page-wrapper .cm-page-header .cm-course-switch.is-open i { transform: rotate(180deg); }
 
-@media (max-width: 768px) {
-  .course-management-page-wrapper .course-bundle-header .header-content {
-    flex-direction: column;
-    gap: 20px;
-  }
-  .course-management-page-wrapper .course-bundle-header .welcome-title { font-size: 1.4rem; }
+.course-management-page-wrapper .cm-page-header .cm-course-switch:focus-visible {
+  outline: 2px solid #ffb706;
+  outline-offset: 3px;
 }
 
 /* ------ Nav Tabs ------ */
@@ -201,11 +201,18 @@
   border-color: #006073;
 }
 
-.course-management-page-wrapper .nav-tabs > li.disabled > a {
-  color: #999 !important;
+/* Locked tab: greyed out; clicks are ignored in the handler so the
+   not-allowed cursor still shows on hover. */
+.course-management-page-wrapper .nav-tabs > li.disabled > a,
+.course-management-page-wrapper .nav-tabs > li.disabled > a:hover,
+.course-management-page-wrapper .nav-tabs > li.disabled > a:focus {
+  color: #a0aab4 !important;
+  background: #f3f5f7 !important;
+  border-color: transparent !important;
   cursor: not-allowed !important;
-  pointer-events: none;
+  opacity: 0.75;
 }
+.course-management-page-wrapper .nav-tabs > li.disabled > a i { color: #b4bcc5 !important; }
 
 .course-management-page-wrapper .tab-content { padding: 20px 0; }
 
@@ -885,10 +892,6 @@
 /* ── Standardized bundle modals (Select / Create Course Bundle) ───────── */
 .cm-center { text-align: center; }
 
-.cm-bundle-row { cursor: pointer; }
-.cm-bundle-row.is-selected { background: #28a745; }
-.cm-bundle-row.is-selected .cm-name,
-.cm-bundle-row.is-selected .cm-code { color: #fff; }
 
 .cm-avatar {
   width: 36px;
@@ -928,15 +931,6 @@
 .cm-empty { text-align: center; padding: 48px 20px; color: #94a3b8; }
 .cm-empty i { font-size: 48px; display: block; margin-bottom: 12px; opacity: 0.5; }
 
-.cm-footer-hint {
-  margin-right: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #64748b;
-  font-size: 13px;
-}
-
 /* Info note in the Create Course Bundle modal. */
 .cmb-info-note {
   display: flex;
@@ -952,38 +946,6 @@
 }
 .cmb-info-note i { color: #006073; font-size: 16px; margin-top: 1px; }
 .cmb-info-sub { margin-top: 2px; color: #64748b; font-size: 12px; }
-
-/* Attach Material — upload field + file preview. */
-.cm-upload-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 12px 8px;
-  border: none;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  color: #1e293b;
-  text-align: left;
-  cursor: pointer;
-}
-.cm-upload-btn i { color: #006073; }
-
-.cm-file-preview {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-  padding: 12px 14px;
-  border: 1px solid #e4ecef;
-  border-left: 3px solid #28a745;
-  border-radius: 8px;
-  background: #f8fafb;
-}
-.cm-file-icon { font-size: 26px; color: #dc3545; }
-.cm-file-name { font-weight: 600; color: #1e293b; font-size: 14px; }
-.cm-file-type { font-size: 12px; color: #64748b; margin-top: 2px; }
 
 /* Change Instructor — selectable instructor cards. */
 .cm-instructor-list { display: grid; gap: 12px; }
@@ -1121,3 +1083,507 @@
   .cm-profile { flex-direction: column; align-items: center; }
   .cm-profile-main { width: 100%; }
 }
+
+/* ── Parts editor: chapter header with Save / Cancel ─────────────── */
+.course-management-page-wrapper .cm-parts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  background: linear-gradient(135deg, #f0f8fa 0%, #ffffff 100%);
+  border-bottom: 1px solid #d9e9ed;
+  border-radius: 8px 8px 0 0;
+}
+
+.course-management-page-wrapper .cm-parts-head-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.course-management-page-wrapper .cm-parts-head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: #006073;
+  color: #fff;
+  font-size: 18px;
+}
+
+.course-management-page-wrapper .cm-parts-head-text { min-width: 0; }
+
+.course-management-page-wrapper .cm-parts-head-eyebrow {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #4b8a98;
+  line-height: 1.2;
+}
+
+.course-management-page-wrapper .cm-parts-head-title {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f3a44;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.course-management-page-wrapper .cm-parts-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.course-management-page-wrapper .cm-parts-head-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  margin-right: 4px;
+}
+
+.course-management-page-wrapper .cm-parts-head-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.course-management-page-wrapper .cm-parts-head-status.is-dirty { color: #b45309; }
+.course-management-page-wrapper .cm-parts-head-status.is-dirty .cm-parts-head-dot {
+  background: #ffb706;
+  box-shadow: 0 0 0 3px rgba(255, 183, 6, 0.25);
+}
+
+/* Buttons used in the parts header */
+.course-management-page-wrapper .cm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.course-management-page-wrapper .cm-btn i { font-size: 13px; }
+
+.course-management-page-wrapper .cm-btn-ghost {
+  background: #fff;
+  border-color: #d9e2e7;
+  color: #334155;
+}
+.course-management-page-wrapper .cm-btn-ghost:hover { background: #f1f5f9; }
+
+.course-management-page-wrapper .cm-btn-primary {
+  background: #006073;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 96, 115, 0.25);
+}
+.course-management-page-wrapper .cm-btn-primary:hover:not(:disabled) {
+  background: #007a91;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(0, 96, 115, 0.3);
+}
+.course-management-page-wrapper .cm-btn-primary:disabled {
+  background: #cfe3e8;
+  color: #6c8f98;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.course-management-page-wrapper .cm-btn:focus-visible {
+  outline: 2px solid #ffb706;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .course-management-page-wrapper .cm-parts-head-actions { width: 100%; }
+  .course-management-page-wrapper .cm-parts-head-status { width: 100%; margin: 0 0 2px; }
+  .course-management-page-wrapper .cm-parts-head-actions .cm-btn { flex: 1; justify-content: center; }
+}
+
+/* ── Parts editor: "Add more parts" button row ──────────────────── */
+.course-management-page-wrapper .cm-add-parts {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px dashed #d9e2e7;
+}
+.course-management-page-wrapper .cm-add-parts .cm-btn {
+  flex: 1 1 180px;
+  justify-content: center;
+  height: 42px;
+}
+
+.course-management-page-wrapper .cm-btn-outline {
+  background: #fff;
+  border: 1px solid #8fb9c3;
+  color: #006073;
+}
+.course-management-page-wrapper .cm-btn-outline:hover {
+  background: #f0f8fa;
+  border-color: #006073;
+  box-shadow: 0 2px 6px rgba(0, 96, 115, 0.12);
+}
+
+/* ── Add Video Content modal: search + tiles ─────────────────────── */
+/* Fixed-ish body height so the modal doesn't jump while search narrows the list. */
+.cm-video-library-modal .legacy-modal-body { min-height: min(460px, 60vh); max-height: 70vh; overflow-y: auto; }
+.cm-video-library { margin-top: 0; }
+/* Video tiles: 16:9 thumbnail, title bottom-left and duration bottom-right over a scrim. */
+.cm-vtile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.cm-vtile {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0f172a;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+.cm-vtile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+}
+.cm-vtile.is-added { box-shadow: 0 0 0 3px #006073, 0 6px 16px rgba(0, 96, 115, 0.25); }
+
+.cm-vtile-media {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+}
+.cm-vtile-media:focus-visible { outline: 3px solid #ffb706; outline-offset: -3px; }
+
+.cm-vtile-img,
+.cm-vtile-placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.3s ease;
+}
+.cm-vtile-img { object-fit: cover; }
+.cm-vtile-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 18%;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 34px;
+}
+.cm-vtile:hover .cm-vtile-img,
+.cm-vtile:hover .cm-vtile-placeholder { transform: scale(1.04); }
+
+.cm-vtile-play {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 16px;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.9);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.cm-vtile:hover .cm-vtile-play,
+.cm-vtile-media:focus-visible .cm-vtile-play { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+.cm-vtile-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 28px 10px 9px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0) 100%);
+  text-align: left;
+}
+
+.cm-vtile-title {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.cm-vtile-duration {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-vtile-add {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  color: #006073;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.cm-vtile-add:hover { transform: scale(1.08); background: #fff; }
+.cm-vtile-add:focus-visible { outline: 3px solid #ffb706; outline-offset: 2px; }
+.cm-vtile.is-added .cm-vtile-add { background: #006073; color: #fff; }
+.cm-vtile.is-added .cm-vtile-add:hover { background: #00788f; }
+.cm-vlib-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cm-vlib-count {
+  font-size: 13px;
+  color: #64748b;
+}
+
+/* Standard search field: leading search icon that becomes a clear button. */
+.cm-search {
+  position: relative;
+  flex: 0 1 380px;
+  min-width: 220px;
+}
+.cm-search input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px 0 40px;
+  border: 1px solid #d9e2e7;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  color: #0f3a44;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.cm-search input::placeholder { color: #94a3b8; }
+.cm-search input:focus {
+  outline: none;
+  border-color: #006073;
+  box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12);
+}
+.cm-search-icon,
+.cm-search-clear {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+.cm-search-icon { color: #94a3b8; pointer-events: none; }
+.cm-search-clear {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.cm-search-clear:hover { background: #eef2f5; color: #0f3a44; }
+.cm-search-clear:focus-visible { outline: 2px solid #ffb706; outline-offset: 1px; }
+
+.cm-video-library-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: #006073;
+}
+
+/* ── Course switcher: typeahead dropdown at the caret ────────────── */
+.course-management-page-wrapper .cm-page-header .cm-course-picker {
+  position: relative;
+  display: inline-flex;
+}
+
+
+.course-management-page-wrapper .cm-course-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  width: min(340px, calc(100vw - 32px));
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 58, 68, 0.18), 0 2px 6px rgba(15, 58, 68, 0.08);
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 400;
+  color: #334155;
+  text-align: left;
+}
+
+.course-management-page-wrapper .cm-course-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef2f5;
+}
+.course-management-page-wrapper .cm-course-menu-search i {
+  font-size: 13px;
+  color: #94a3b8;
+  opacity: 1;
+}
+.course-management-page-wrapper .cm-course-menu-search input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: #0f3a44;
+}
+.course-management-page-wrapper .cm-course-menu-search input::placeholder { color: #94a3b8; }
+
+.course-management-page-wrapper .cm-course-menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.course-management-page-wrapper .cm-course-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.course-management-page-wrapper .cm-course-option.is-active { background: #f0f8fa; }
+
+.course-management-page-wrapper .cm-course-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.course-management-page-wrapper .cm-course-option-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f3a44;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.course-management-page-wrapper .cm-course-option.is-current .cm-course-option-title { color: #006073; }
+.course-management-page-wrapper .cm-course-option-meta {
+  font-size: 12px;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.course-management-page-wrapper .cm-course-option-inactive {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+}
+.course-management-page-wrapper .cm-page-header .cm-course-option-check {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #006073;
+  opacity: 1;
+}
+
+.course-management-page-wrapper .cm-course-menu-empty {
+  padding: 14px 10px;
+  color: #94a3b8;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Plain field label above a non-float control (e.g. the PDF prep panel). */
+.course-management-page-wrapper .cm-field-label,
+.form-modal .cm-field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+.form-modal .pdf-prep-dropzone { padding: 22px 16px; }
