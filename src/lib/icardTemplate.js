@@ -1,6 +1,14 @@
 // Loads an ID-card template from /public/templates/<...>/template-N/
 // and exposes its placeholder list, default values, and page dimensions.
 
+import { escapeHtml, isUnsafeUrl } from './html';
+
+// Marks a string as HTML that renderTemplate() may insert verbatim. Only our
+// own generated markup (the QR <img>) is wrapped; every other value is escaped.
+export function trustedHtml(html) {
+  return { __html: String(html ?? '') };
+}
+
 function unquote(v) {
   const s = String(v == null ? '' : v).trim();
   if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
@@ -50,7 +58,7 @@ export function parseMetadata(text) {
 export function buildQrImageTag(value, size = 256) {
   const data = encodeURIComponent(String(value == null ? '' : value));
   const src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=0&data=${data}`;
-  return `<img src="${src}" alt="QR" style="width:100%;height:100%;display:block;object-fit:contain;" />`;
+  return trustedHtml(`<img src="${src}" alt="QR" style="width:100%;height:100%;display:block;object-fit:contain;" />`);
 }
 
 // Convert a CSS length string (mm/cm/in/pt/pc/px) to pixels at 96 DPI.
@@ -95,10 +103,17 @@ export function extractPlaceholders(...htmlStrings) {
   return Array.from(set);
 }
 
+// Substitute {{PLACEHOLDER}}s. Values come from student-submitted forms, so
+// they are HTML-escaped (safe as text and inside quoted attributes such as
+// src="{{STUDENT_PHOTO}}"), and anything that looks like a script URL is
+// dropped. Only values wrapped with trustedHtml() are inserted as markup.
 export function renderTemplate(html, values) {
   return String(html || '').replace(PLACEHOLDER_RE, (_, key) => {
     const v = values?.[key];
-    return v == null ? '' : String(v);
+    if (v == null) return '';
+    if (typeof v === 'object' && typeof v.__html === 'string') return v.__html;
+    if (isUnsafeUrl(v)) return '';
+    return escapeHtml(v);
   });
 }
 

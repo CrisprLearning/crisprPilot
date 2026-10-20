@@ -16,6 +16,7 @@ import {
   extractApiError,
 } from '../lib/leadsApi';
 import Icon from '../components/Icon';
+import { escapeHtml } from '../lib/html';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -499,20 +500,23 @@ export default function LeadsManagementPage() {
       });
       const exportRows = items.map(adaptLead);
       const fmtDate = (d) => { if (!d) return '-'; try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
+      // Every value below comes from the API (and originally from public lead
+      // forms), so it is escaped before being written into the print window.
+      const esc = escapeHtml;
       const rows = exportRows.map(lead => {
         const lastFu = lead.lastFollowUpAt;
         return `<tr>
-          <td>${lead.name || ''}</td>
-          <td>${lead.phone || ''}</td>
-          <td>${lead.source || ''}</td>
-          <td>${lead.associate || ''}</td>
-          <td>${lead.interest || ''}</td>
-          <td>${lead.status || ''}</td>
-          <td>${lastFu ? fmtDate(lastFu) : '-'}</td>
-          <td>${lead.nextFollowUp ? fmtDate(lead.nextFollowUp) : '-'}</td>
+          <td>${esc(lead.name || '')}</td>
+          <td>${esc(lead.phone || '')}</td>
+          <td>${esc(lead.source || '')}</td>
+          <td>${esc(lead.associate || '')}</td>
+          <td>${esc(lead.interest || '')}</td>
+          <td>${esc(lead.status || '')}</td>
+          <td>${esc(lastFu ? fmtDate(lastFu) : '-')}</td>
+          <td>${esc(lead.nextFollowUp ? fmtDate(lead.nextFollowUp) : '-')}</td>
           <td>${daysBetween(lead.createdAt)}d</td>
-          <td>${lead.preferredTimeSlot || '-'}</td>
-          <td>${lead.preferredComm || '-'}</td>
+          <td>${esc(lead.preferredTimeSlot || '-')}</td>
+          <td>${esc(lead.preferredComm || '-')}</td>
         </tr>`;
       }).join('');
       const html = `<!DOCTYPE html><html><head><title>Leads Report</title>
@@ -528,7 +532,7 @@ export default function LeadsManagementPage() {
   @media print { body { padding: 10px; } }
 </style></head><body>
   <h1>Leads Management Report</h1>
-  <div class="meta">Generated on ${new Date().toLocaleString('en-IN')} · ${exportRows.length} lead(s) · Filters: Status=${statusFilter}, Interest=${interestFilter}, Associate=${associateFilter}</div>
+  <div class="meta">Generated on ${esc(new Date().toLocaleString('en-IN'))} · ${exportRows.length} lead(s) · Filters: Status=${esc(statusFilter)}, Interest=${esc(interestFilter)}, Associate=${esc(associateFilter)}</div>
   <table><thead><tr><th>Name</th><th>Phone</th><th>Source</th><th>Associate</th><th>Interest</th><th>Status</th><th>Last F/U</th><th>Next F/U</th><th>Age</th><th>Pref. Time</th><th>Pref. Comm</th></tr></thead>
   <tbody>${rows}</tbody></table>
   <div class="footer">Crispr Pilot · Leads Management</div>

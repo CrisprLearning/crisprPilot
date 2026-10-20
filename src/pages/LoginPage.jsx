@@ -10,12 +10,19 @@ export default function LoginPage() {
   const location = useLocation();
 
   // Where to send the user after a successful login. Honors `?next=`
-  // (set by the 401 interceptor) but only for safe in-app paths.
+  // (set by the 401 interceptor) but only for same-origin paths: the value is
+  // resolved by the URL parser against our origin and must still point at it.
+  // A prefix check alone lets `/\evil.com` through, which browsers read as
+  // `//evil.com`.
   function resolveNextPath() {
-    const params = new URLSearchParams(location.search);
-    const next = params.get('next');
-    if (next && next.startsWith('/') && !next.startsWith('//') && next !== '/login') {
-      return next;
+    const next = new URLSearchParams(location.search).get('next') || '';
+    try {
+      const url = new URL(next, window.location.origin);
+      if (url.origin === window.location.origin && url.pathname !== '/login' && url.pathname !== '/') {
+        return url.pathname + url.search + url.hash;
+      }
+    } catch {
+      // not a URL
     }
     return defaultProtectedRoute;
   }

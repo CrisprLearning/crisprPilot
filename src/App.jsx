@@ -38,7 +38,6 @@ import SurveyDashboardPage from './pages/SurveyDashboardPage';
 import StudentManagementPage from './pages/StudentManagementPage';
 import Student360Page from './pages/Student360Page';
 import TestSeriesListPage from './pages/TestSeriesListPage';
-import VerifyTokenPage from './pages/VerifyTokenPage';
 import WebContentManagerPage from './pages/WebContentManagerPage';
 import SupportPage from './pages/SupportPage';
 import MessengerPage from './pages/MessengerPage';
@@ -62,6 +61,11 @@ import { getCachedUser, useUser } from './lib/userStore';
 import { canAccess, isSuperAdmin } from './lib/roles';
 import { has as permHas } from './lib/permissions';
 import { setFlash } from './lib/flash';
+
+// /verify-token prints the raw session token, so it only exists in dev builds.
+const VerifyTokenPage = import.meta.env.DEV
+  ? React.lazy(() => import('./pages/VerifyTokenPage'))
+  : null;
 
 function ProtectedRoute({ screen, children }) {
   if (!isAuthenticated()) {
@@ -265,7 +269,16 @@ export default function App() {
         <Route path="/" element={<RootRedirect />} />
         {publicScreens.map((screen) => {
           if (screen.path === '/verify-token') {
-            return <Route key={screen.path} path={screen.path} element={<VerifyTokenPage />} />;
+            // Developer utility that prints the raw session token: dev builds
+            // only. The lazy import keeps the page out of the production bundle.
+            if (!VerifyTokenPage) return null;
+            return (
+              <Route
+                key={screen.path}
+                path={screen.path}
+                element={<React.Suspense fallback={null}><VerifyTokenPage /></React.Suspense>}
+              />
+            );
           }
           if (screen.path === '/login') {
             // If already authenticated, skip the login form and go to /landing.
