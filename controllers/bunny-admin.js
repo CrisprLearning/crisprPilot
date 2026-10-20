@@ -94,6 +94,14 @@ app.controller('BunnyAdminController', ['$scope', '$cookies', '$http', '$timeout
         : "https://crisprtech.app/crispr-apis";
 
     var API_BASE = BASE_URL + '/api/bunny';
+    // The proxy requires X-Admin-Token (ADMIN_TOKEN in its .env). Kept in
+    // localStorage on this machine; asked for once.
+    var adminToken = localStorage.getItem('bunnyProxyAdminToken') || '';
+    if (!adminToken) {
+        adminToken = window.prompt('Enter the proxy ADMIN_TOKEN (from bunny-proxy-server .env):') || '';
+        if (adminToken) localStorage.setItem('bunnyProxyAdminToken', adminToken);
+    }
+    $http.defaults.headers.common['X-Admin-Token'] = adminToken;
 
     // ===== Initialize App =====
     $scope.init = function () {

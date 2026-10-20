@@ -11,13 +11,9 @@ const fs = require('fs');
 const path = require('path');
 require('dotenv').config();
 
-const app = express();
-const upload = multer({ dest: 'uploads/' });
+const crypto = require('crypto');
 
-// Middleware
-app.use(cors());
-app.use(express.json());
-app.use(express.static(__dirname)); // Serve static files from vegaPilot directory
+const app = express();
 
 // Bunny.net Configuration
 const BUNNY_API_KEY = process.env.BUNNY_API_KEY;
@@ -25,15 +21,84 @@ const BUNNY_LIBRARY_ID = process.env.BUNNY_LIBRARY_ID;
 const BUNNY_CDN_HOSTNAME = process.env.BUNNY_CDN_HOSTNAME;
 const BUNNY_API_BASE = 'https://video.bunnycdn.com';
 
+// Access control. Every /api route requires `X-Admin-Token: <ADMIN_TOKEN>`
+// (the only exception is GET /api/bunny/stream, which <video> tags load and
+// which only redirects to the public CDN URL).
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN;
+// Browsers that may call this server, comma-separated. Defaults to the Vite
+// dev server and this server itself.
+const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS
+    || `http://localhost:5173,http://127.0.0.1:5173,http://localhost:${PORT},http://127.0.0.1:${PORT}`)
+    .split(',').map((o) => o.trim()).filter(Boolean);
+const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) || 2048;
+
 // Validate configuration
-if (!BUNNY_API_KEY || !BUNNY_LIBRARY_ID || !BUNNY_CDN_HOSTNAME) {
-    console.error('❌ Error: Missing Bunny.net configuration!');
+if (!BUNNY_API_KEY || !BUNNY_LIBRARY_ID || !BUNNY_CDN_HOSTNAME || !ADMIN_TOKEN || ADMIN_TOKEN.length < 16) {
+    console.error('❌ Error: Missing configuration!');
     console.error('Please check your .env file has:');
     console.error('- BUNNY_API_KEY');
     console.error('- BUNNY_LIBRARY_ID');
     console.error('- BUNNY_CDN_HOSTNAME');
+    console.error('- ADMIN_TOKEN (at least 16 characters; callers send it as X-Admin-Token)');
     process.exit(1);
 }
+
+// Uploads are written outside anything this server serves, capped in size,
+// and must be video files.
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir);
+}
+const upload = multer({
+    dest: uploadsDir,
+    limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 },
+    fileFilter: (req, file, cb) => {
+        if (/^video\//.test(file.mimetype || '')) return cb(null, true);
+        return cb(new Error('Only video files can be uploaded'));
+    },
+});
+
+// Middleware
+app.use(cors({
+    origin(origin, cb) {
+        // Same-origin and non-browser callers send no Origin header.
+        if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+        return cb(new Error(`Origin ${origin} is not allowed`));
+    },
+    allowedHeaders: ['Content-Type', 'X-Admin-Token'],
+}));
+app.use(express.json());
+
+function tokenMatches(presented) {
+    if (typeof presented !== 'string') return false;
+    const a = Buffer.from(presented);
+    const b = Buffer.from(ADMIN_TOKEN);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+app.use('/api', (req, res, next) => {
+    if (req.method === 'GET' && req.path === '/bunny/stream') return next();
+    if (req.method === 'OPTIONS') return next();
+    if (tokenMatches(req.get('X-Admin-Token'))) return next();
+    return res.status(401).json({ error: 'Missing or invalid X-Admin-Token' });
+});
+
+// Static files: only the admin pages this server exists for and the assets
+// they need. The repository root is NOT served (it holds source, .env-adjacent
+// files, uploads and tooling).
+const LEGACY_PAGES = new Set(['bunny-admin.html', 'video-content.html', 'course-management.html']);
+app.get('/:page', (req, res, next) => {
+    if (!LEGACY_PAGES.has(req.params.page)) return next();
+    res.sendFile(path.join(__dirname, req.params.page));
+});
+app.use('/assets', express.static(path.join(__dirname, 'assets'), { dotfiles: 'ignore' }));
+// Controller scripts: top-level files only (controllers/old/ is never served).
+app.get('/controllers/:name', (req, res, next) => {
+    if (!/^[\w.-]+\.js$/.test(req.params.name)) return next();
+    res.sendFile(path.join(__dirname, 'controllers', req.params.name), (err) => { if (err) next(); });
+});
 
 // ===== 1. Get Folders (Collections) =====
 app.get('/api/bunny/folders', async (req, res) => {
@@ -355,9 +420,7 @@ app.get('/health', (req, res) => {
     res.json({
         status: 'ok',
         bunnynet: {
-            connected: true,
-            libraryId: BUNNY_LIBRARY_ID,
-            cdnHostname: BUNNY_CDN_HOSTNAME
+            connected: true
         }
     });
 });
@@ -822,19 +885,20 @@ app.post('/api/test-series', (req, res) => {
     res.json({ success: true });
 });
 
-// Create uploads directory if it doesn't exist
-const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-    fs.mkdirSync(uploadsDir);
-}
+// Multer / CORS errors as JSON instead of an HTML stack trace.
+app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : /not allowed/.test(err.message) ? 403 : 400;
+    res.status(status).json({ error: err.message });
+});
 
-// Start Server
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
+// Start Server (loopback only unless HOST is set, e.g. HOST=0.0.0.0)
+app.listen(PORT, HOST, () => {
     console.log('\n' + '='.repeat(70));
     console.log('🚀 Bunny.net Proxy Server Started!');
     console.log('='.repeat(70));
-    console.log(`📡 Server running at: http://localhost:${PORT}`);
+    console.log(`📡 Server running at: http://${HOST}:${PORT}`);
+    console.log(`🔐 /api requires X-Admin-Token; allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
     console.log(`📹 Video Library ID: ${BUNNY_LIBRARY_ID}`);
     console.log(`🔗 CDN Hostname: ${BUNNY_CDN_HOSTNAME}`);
     console.log('='.repeat(70));

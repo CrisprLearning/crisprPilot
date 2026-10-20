@@ -2,6 +2,27 @@ import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import ToastRegion from '../components/ToastRegion';
 import { PreparationJourneys } from '../lib/preparationJourneysApi';
 import Icon from '../components/Icon';
+import { promptDialog } from '../components/DialogHost';
+import DOMPurify from 'dompurify';
+
+/* ── Release-summary HTML ───────────────────────────────────────────────
+   The summary is authored in a contentEditable editor and rendered with
+   dangerouslySetInnerHTML, so it is sanitised to a small allow-list both when
+   it is saved and when it is shown. Links must be http(s). */
+const SUMMARY_SANITIZE = {
+  ALLOWED_TAGS: ['p', 'br', 'b', 'strong', 'i', 'em', 'u', 'ul', 'ol', 'li', 'a'],
+  ALLOWED_ATTR: ['href'],
+  ALLOWED_URI_REGEXP: /^https?:\/\//i,
+};
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A') {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+function sanitizeSummary(html) {
+  return DOMPurify.sanitize(String(html || ''), SUMMARY_SANITIZE);
+}
 
 /* ── Seed data: app versions published so far ─────────────────────────── */
 const SEED_RELEASES = [
@@ -126,8 +147,9 @@ function RichTextEditor({ valueRef, initialHtml = '' }) {
 
   useEffect(() => {
     if (editorRef.current) {
-      editorRef.current.innerHTML = initialHtml;
-      valueRef.current = initialHtml;
+      const clean = sanitizeSummary(initialHtml);
+      editorRef.current.innerHTML = clean;
+      valueRef.current = clean;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -159,10 +181,20 @@ function RichTextEditor({ valueRef, initialHtml = '' }) {
         <button
           type="button"
           title="Insert link"
-          onMouseDown={(e) => {
+          onMouseDown={async (e) => {
             e.preventDefault();
-            const url = window.prompt('Enter URL');
-            if (url) exec('createLink', url);
+            // The dialog's input takes focus, so remember the editor selection
+            // and put it back before applying the link.
+            const sel = window.getSelection();
+            const range = sel && sel.rangeCount && editorRef.current?.contains(sel.anchorNode)
+              ? sel.getRangeAt(0).cloneRange()
+              : null;
+            const url = await promptDialog({ title: 'Insert Link', label: 'URL', inputType: 'url', confirmLabel: 'Insert', confirmIcon: 'ti-link', icon: 'ti-link' });
+            if (!url) return;
+            if (!/^https?:\/\//i.test(url.trim())) return; // only http(s) links
+            editorRef.current?.focus();
+            if (range) { sel.removeAllRanges(); sel.addRange(range); }
+            exec('createLink', url.trim());
           }}
         >
           <Icon className="ti ti-link" />
@@ -323,7 +355,7 @@ export default function MobileAppSettingsPage() {
       version,
       releaseDate: formDate,
       mandatory: formMandatory,
-      summary: summaryRef.current || '',
+      summary: sanitizeSummary(summaryRef.current || ''),
     };
     setReleases((current) => [newRelease, ...current]);
     setShowAddModal(false);
@@ -1333,7 +1365,7 @@ export default function MobileAppSettingsPage() {
                 </div>
               </div>
               {viewRelease.summary
-                ? <div className="mas-summary-html" dangerouslySetInnerHTML={{ __html: viewRelease.summary }} />
+                ? <div className="mas-summary-html" dangerouslySetInnerHTML={{ __html: sanitizeSummary(viewRelease.summary) }} />
                 : <p style={{ color: '#94a3b8', fontStyle: 'italic' }}>No summary provided.</p>}
             </div>
             <div className="crispr-modal-footer">

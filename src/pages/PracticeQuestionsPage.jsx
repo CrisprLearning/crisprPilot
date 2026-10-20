@@ -2,6 +2,8 @@ import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
+import { openPdf, loadTesseract } from '../lib/pdfOcr';
 
 /* ── Chapter Data (mirrors legacy practice-questions.html) ── */
 const chaptersBySubject = {
@@ -158,9 +160,14 @@ export default function PracticeQuestionsPage() {
     setCurrentQIdx(0);
   };
 
-  const deleteBatch = (bid) => {
+  const deleteBatch = async (bid) => {
     const cnt = questions.filter(q => q.batchId === bid).length;
-    if (!window.confirm(`Delete batch "${bid}"?\n\nThis will permanently delete ${cnt} question(s).`)) return;
+    const ok = await confirmDialog({
+      title: 'Delete Batch',
+      message: `Delete batch "${bid}"? This will permanently delete ${cnt} question(s).`,
+      confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true,
+    });
+    if (!ok) return;
     setQ(prev => prev.filter(q => q.batchId !== bid));
     setSelectedBatches(prev => { const n = { ...prev }; delete n[bid]; return n; });
     showToast('success', 'Deleted', `Batch ${bid} deleted.`);
@@ -176,9 +183,6 @@ export default function PracticeQuestionsPage() {
   const processPdf = async (file, labelText) => {
     if (!file || file.type !== 'application/pdf') { showToast('info', 'Info', 'Please select a valid PDF file.'); return; }
 
-    const pdfjsLib = window['pdfjs-dist/build/pdf'];
-    if (!pdfjsLib) { showToast('error', 'Error', 'PDF.js library not loaded. Please refresh.'); return; }
-
     const batchNumber = getNextBatchNumber();
     const label = sanitizeLabel(labelText) || file.name.replace(/\.[^/.]+$/, '').replace(/\s+/g, '').replace(/[^a-zA-Z0-9]/g, '').substring(0, 20);
     const generatedBatchId = `${batchNumber}-${label}`;
@@ -188,7 +192,7 @@ export default function PracticeQuestionsPage() {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument(new Uint8Array(arrayBuffer)).promise;
+      const pdf = await openPdf(new Uint8Array(arrayBuffer));
       const totalPages = pdf.numPages;
       setProcessingMessage(`Converting ${totalPages} page${totalPages > 1 ? 's' : ''} to images...`);
 
@@ -245,9 +249,7 @@ export default function PracticeQuestionsPage() {
       showToast('success', 'Upload Complete', `${totalPages} questions created from PDF.`);
 
       // OCR in background
-      if (window.Tesseract) {
-        setTimeout(() => runOCR(newQuestions), 200);
-      }
+      setTimeout(() => runOCR(newQuestions), 200);
 
       setTimeout(() => { setProcessingProgress(0); }, 2500);
     } catch (err) {
@@ -283,9 +285,15 @@ export default function PracticeQuestionsPage() {
 
   /* ── OCR (sequential, mirrors legacy) ── */
   const runOCR = async (qs) => {
+    let recognize;
+    try {
+      ({ recognize } = await loadTesseract());
+    } catch {
+      return; // OCR is best-effort; the questions are already saved.
+    }
     for (const q of qs) {
       try {
-        const result = await window.Tesseract.recognize(q.imageData, 'eng');
+        const result = await recognize(q.imageData, 'eng');
         const lines = (result.data.text || '').split('\n').map(l => l.trim()).filter(l => l.length >= 2 && /[a-zA-Z0-9]/.test(l));
         q.ocrText = lines.join('\n');
       } catch { q.ocrText = ''; }
@@ -309,8 +317,9 @@ export default function PracticeQuestionsPage() {
   };
 
   /* ── Delete question ── */
-  const deleteCurrentQ = () => {
-    if (!currentQ || !window.confirm('Delete this question?')) return;
+  const deleteCurrentQ = async () => {
+    if (!currentQ) return;
+    if (!(await confirmDialog({ title: 'Delete Question', message: 'Delete this question?', confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true }))) return;
     setQ(prev => prev.filter(q => q.uuid !== currentQ.uuid));
     if (currentQIdx > 0) setCurrentQIdx(currentQIdx - 1);
     showToast('success', 'Deleted', 'Question deleted.');
@@ -327,32 +336,6 @@ export default function PracticeQuestionsPage() {
     // even if localStorage quota was exceeded for large image payloads
     navigate(`/quiz-creation?bundlesSelected=${param}`, { state: { questions } });
   };
-
-  /* ── Load PDF.js worker on mount ── */
-  useEffect(() => {
-    const pdfjsLib = window['pdfjs-dist/build/pdf'];
-    if (pdfjsLib && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    }
-  }, []);
-
-  /* ── Load PDF.js & Tesseract scripts dynamically if not already loaded ── */
-  useEffect(() => {
-    if (!window['pdfjs-dist/build/pdf']) {
-      const s = document.createElement('script');
-      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-      s.onload = () => {
-        const lib = window['pdfjs-dist/build/pdf'];
-        if (lib) lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-      };
-      document.head.appendChild(s);
-    }
-    if (!window.Tesseract) {
-      const s2 = document.createElement('script');
-      s2.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js';
-      document.head.appendChild(s2);
-    }
-  }, []);
 
   return (
     <div className="container-fluid data-table-page">

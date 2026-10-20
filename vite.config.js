@@ -82,8 +82,45 @@ function cleanRouteFallback() {
   };
 }
 
+// Security headers the host cannot set (GitHub Pages serves static files
+// only), delivered as <meta> tags. Injected at build time only: the dev server
+// needs inline scripts (React Fast Refresh preamble) and a websocket for HMR.
+// `frame-ancestors` cannot be set via <meta>; add it at the CDN/proxy if the
+// app ever needs clickjacking protection.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: https:",
+  "connect-src 'self' https://crisprtech.app http://127.0.0.1:3004 https://*.b-cdn.net blob: data:",
+  "worker-src 'self' blob:",
+  "frame-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+function securityMetaTags() {
+  return {
+    name: 'security-meta-tags',
+    apply: 'build',
+    transformIndexHtml(html, ctx) {
+      const tags = [
+        { tag: 'meta', attrs: { name: 'referrer', content: 'strict-origin-when-cross-origin' }, injectTo: 'head-prepend' },
+      ];
+      // The admin SPA only: the player and forms apps load from other origins.
+      if (ctx.filename.endsWith('app.html')) {
+        tags.unshift({ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' });
+      }
+      return { html, tags };
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), cleanRouteFallback()],
+  plugins: [react(), cleanRouteFallback(), securityMetaTags()],
   server: {
     port: 5173,
     open: '/candidate-profile',

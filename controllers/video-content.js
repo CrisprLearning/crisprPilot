@@ -105,6 +105,14 @@ app.controller('videoContentController', function ($scope, $http, $cookies, $tim
 
     // API Configuration - Use proxy server
     var API_BASE = BASE_URL + '/api/bunny';
+    // The proxy requires X-Admin-Token (ADMIN_TOKEN in its .env). Kept in
+    // localStorage on this machine; asked for once.
+    var adminToken = localStorage.getItem('bunnyProxyAdminToken') || '';
+    if (!adminToken) {
+        adminToken = window.prompt('Enter the proxy ADMIN_TOKEN (from bunny-proxy-server .env):') || '';
+        if (adminToken) localStorage.setItem('bunnyProxyAdminToken', adminToken);
+    }
+    $http.defaults.headers.common['X-Admin-Token'] = adminToken;
 
     // Pagination helpers
     $scope.getStartIndex = function () {

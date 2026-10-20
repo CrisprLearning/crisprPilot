@@ -193,4 +193,15 @@ Applied in this working tree, build verified (`npm run build:web`), not committe
 | 1.10 Dependencies | `npm audit fix` + a `qs` override: 0 runtime vulnerabilities. Dev-only advisories (`@babel/core`, `brace-expansion`, `baseline-browser-mapping`) need `npm audit fix --force`, i.e. major upgrades, and are left for a separate pass |
 | 1.13 Dev build shipped | `build:web` now forces `NODE_ENV=production` |
 
+Round two (2026-10-21):
+
+| Finding | Change |
+|---|---|
+| 1.4 Proxy server | `bunny-proxy-server.js`: every `/api` route requires `X-Admin-Token` (timing-safe compare against `ADMIN_TOKEN`, which is now mandatory; the only exemption is `GET /api/bunny/stream`, loaded by `<video>` tags). CORS is an allow-list (`ALLOWED_ORIGINS`, default: Vite dev + itself). The repo root is no longer served: only the three admin pages, `assets/` and top-level `controllers/*.js`. Uploads are video-only, capped by `MAX_UPLOAD_MB` (default 2048). Binds `127.0.0.1` unless `HOST` is set. `/health` no longer reveals the library id. The legacy Angular controllers ask for the token once and send the header. |
+| 1.7 Headers | `vite.config.js` injects a `Content-Security-Policy` meta (`script-src 'self'`, no inline scripts; styles, fonts, images, media, API, CDN and workers allow-listed) into `app.html` at build time, and `referrer: strict-origin-when-cross-origin` into all three entry pages. `frame-ancestors` still needs a real header (CDN/proxy). |
+| 1.8 CDN scripts | `src/lib/pdfOcr.js`: pdf.js 6.4 and Tesseract.js 7 are npm dependencies, loaded on demand, with same-origin worker files emitted by Vite; `isEvalSupported: false`. The OCR worker still fetches its WASM core and language data from Tesseract's pinned CDN paths (6.7 MB; not vendored). |
+| 1.9 Release notes | DOMPurify (allow-list: `p br b strong i em u ul ol li a[href=https?]`, links forced to `rel="noopener noreferrer"`) on load, save and render; the link tool refuses non-http(s) URLs. |
+
+Verified in a production preview: login page renders with the CSP active and no violations; pdf.js parses a PDF through its bundled worker; OCR of a canvas returns the right text in ~4 s; the proxy answers 401 without the token, 403 to a foreign origin preflight, 404 for `/setup-token.js`, `/.env` and `controllers/old/`, and rejects a non-video upload.
+
 Still open and most urgent: **1.1** (rotate the leaked tokens, purge the files from history, publish only `dist-react`), **1.4** (proxy server auth), and the remaining Medium items.
