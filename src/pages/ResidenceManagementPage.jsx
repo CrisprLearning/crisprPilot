@@ -24,7 +24,7 @@ const STUDENT_PAGE_SIZE = 10;
 
 const AMENITY_OPTIONS = ['AC', 'Washing Machine', 'Drinking Water', 'Power Backup', 'Ready to Move'];
 
-const EMPTY_HOUSE = { house: '', capacity: '', floor: '', amenities: [] };
+const EMPTY_HOUSE = { house: '', capacity: '', floor: '', monthlyFee: '', amenities: [] };
 
 const EMPTY_DRAFT = {
   id: null,
@@ -36,7 +36,7 @@ const EMPTY_DRAFT = {
   wardenName: '',
   wardenContact: '',
   capacity: '',
-  monthlyFee: '',
+  cautionDeposit: '',
   notes: '',
   housesBlueprint: [{ ...EMPTY_HOUSE }],
 };
@@ -58,6 +58,7 @@ function residenceToDraft(residence) {
         capacity: h.capacity ?? '',
         floor: h.floor ?? '',
         amenities: parseAmenities(h.amenities),
+        monthlyFee: h.monthlyFee || '',
       }))
     : [{ ...EMPTY_HOUSE }];
 
@@ -71,7 +72,7 @@ function residenceToDraft(residence) {
     wardenName: residence.wardenName || '',
     wardenContact: residence.wardenContact || '',
     capacity: residence.capacity ?? '',
-    monthlyFee: residence.monthlyFee || '',
+    cautionDeposit: residence.cautionDeposit || '',
     notes: residence.notes || '',
     housesBlueprint: houses,
   };
@@ -84,6 +85,7 @@ function buildPayload(draft) {
       capacity: Number(h.capacity) || 0,
       floor: Number(h.floor) || 0,
       amenities: parseAmenities(h.amenities),
+      monthlyFee: Number(h.monthlyFee) || 0,
     }))
     .filter((h) => h.house);
 
@@ -96,7 +98,7 @@ function buildPayload(draft) {
     wardenContact: draft.wardenContact.trim(),
     code: draft.code.trim(),
     capacity: Number(draft.capacity) || 0,
-    monthlyFee: Number(draft.monthlyFee) || 0,
+    cautionDeposit: Number(draft.cautionDeposit) || 0,
     notes: draft.notes || '',
     housesBlueprint: houses,
   };
@@ -334,7 +336,9 @@ export default function ResidenceManagementPage() {
     if (!d.wardenName.trim()) errors.wardenName = 'Contact person is required';
     if (!d.wardenContact.trim()) errors.wardenContact = 'Contact number is required';
     if (!d.capacity || Number(d.capacity) < 1) errors.capacity = 'Capacity must be at least 1';
-    if (d.monthlyFee !== '' && (!Number.isInteger(Number(d.monthlyFee)) || Number(d.monthlyFee) < 0)) errors.monthlyFee = 'Enter a whole amount in rupees';
+    const isAmount = (value) => value === '' || value === null || value === undefined || (Number.isInteger(Number(value)) && Number(value) >= 0);
+    if (!isAmount(d.cautionDeposit)) errors.cautionDeposit = 'Enter a whole amount in rupees';
+    if ((d.housesBlueprint || []).some((h) => !isAmount(h.monthlyFee))) errors.houses = 'Monthly fee must be a whole amount in rupees';
     if (!isEditing && !d.code.trim()) errors.code = 'Code is required';
     return errors;
   }
@@ -891,21 +895,21 @@ export default function ResidenceManagementPage() {
                   {formErrors.capacity && <span className="field-error">{formErrors.capacity}</span>}
                 </label>
                 <label className="field-cell">
-                  <div className={`float-field ${formErrors.monthlyFee ? 'has-error' : ''}`}>
+                  <div className={`float-field ${formErrors.cautionDeposit ? 'has-error' : ''}`}>
                     <input
                       type="number"
                       min="0"
                       step="1"
                       className="float-control"
                       placeholder=" "
-                      value={draft.monthlyFee}
-                      onChange={(e) => updateDraftField('monthlyFee', e.target.value)}
+                      value={draft.cautionDeposit}
+                      onChange={(e) => updateDraftField('cautionDeposit', e.target.value)}
                     />
-                    <span className="float-label">Monthly Fee (₹)</span>
+                    <span className="float-label">Caution Deposit (₹)</span>
                   </div>
-                  {formErrors.monthlyFee
-                    ? <span className="field-error">{formErrors.monthlyFee}</span>
-                    : <span className="cn-field-hint">Basic rent a month. Hostel fee invoices are issued for this amount.</span>}
+                  {formErrors.cautionDeposit
+                    ? <span className="field-error">{formErrors.cautionDeposit}</span>
+                    : <span className="cn-field-hint">Refundable. The same for every house of this hostel.</span>}
                 </label>
                 <label className="field-cell full-span">
                   <div className={`float-field ${formErrors.address ? 'has-error' : ''}`}>
@@ -986,7 +990,8 @@ export default function ResidenceManagementPage() {
                   <Icon className="ti ti-plus" /> Add House
                 </button>
               </div>
-              <p className="field-hint" style={{ margin: '0 0 8px' }}>Define the houses/rooms inside this residence.</p>
+              <p className="field-hint" style={{ margin: '0 0 8px' }}>Define the houses/rooms inside this residence. The monthly fee is the rent a student in that house is invoiced each month.</p>
+              {formErrors.houses && <p className="field-error" style={{ margin: '0 0 8px', color: '#dc2626' }}>{formErrors.houses}</p>}
               <div className="students-table-container" style={{ marginTop: 0 }}>
                 <table className="students-table">
                   <thead>
@@ -995,6 +1000,7 @@ export default function ResidenceManagementPage() {
                       <th className="center-align">Capacity</th>
                       <th className="center-align">Floor</th>
                       <th>Amenities</th>
+                      <th className="center-align">Monthly Fee (₹)</th>
                       <th className="center-align actions-column">&nbsp;</th>
                     </tr>
                   </thead>
@@ -1007,6 +1013,7 @@ export default function ResidenceManagementPage() {
                             className="search-input"
                             value={house.house}
                             placeholder="e.g. CRG001-01"
+                            style={{ minWidth: 130 }}
                             onChange={(e) => updateHouseField(index, 'house', e.target.value)}
                           />
                         </td>
@@ -1028,6 +1035,18 @@ export default function ResidenceManagementPage() {
                           />
                         </td>
                         <td>
+                        <td className="center-align">
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            className="search-input"
+                            value={house.monthlyFee}
+                            placeholder="e.g. 8300"
+                            aria-label="Monthly fee in rupees"
+                            onChange={(e) => updateHouseField(index, 'monthlyFee', e.target.value)}
+                          />
+                        </td>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                             {AMENITY_OPTIONS.map((amenity) => {
                               const selected = Array.isArray(house.amenities)
@@ -1124,6 +1143,12 @@ export default function ResidenceManagementPage() {
                       <span className="rd-stat-lbl">Available</span>
                     </div>
                   </div>
+                    <div className="rd-stat">
+                      <span className="rd-stat-val">
+                        {Number(selectedResidence.cautionDeposit) > 0 ? `₹${Number(selectedResidence.cautionDeposit).toLocaleString('en-IN')}` : '—'}
+                      </span>
+                      <span className="rd-stat-lbl">Caution Deposit</span>
+                    </div>
                   <span className={`rd-status-pill ${isOperational(selectedResidence) ? 'is-on' : 'is-off'}`}>
                     <span className="rd-status-dot-sm" />
                     {isOperational(selectedResidence) ? 'Operational' : 'Shut Down'}
@@ -1152,12 +1177,13 @@ export default function ResidenceManagementPage() {
                         <th className="center-align">Occupied</th>
                         <th className="center-align">Availability</th>
                         <th>Amenities</th>
+                        <th className="center-align">Monthly Fee</th>
                         <th className="center-align" />
                       </tr>
                     </thead>
                     <tbody>
                       {houses.length === 0 ? (
-                        <tr><td colSpan={6} className="center-align muted">No houses defined.</td></tr>
+                        <tr><td colSpan={7} className="center-align muted">No houses defined.</td></tr>
                       ) : houses.map((h) => {
                         const hCap = Number(h.capacity || 0);
                         const hOcc = Number(h.occupied ?? h.occupiedCount ?? 0);
@@ -1186,6 +1212,9 @@ export default function ResidenceManagementPage() {
                               ) : hAvail}
                             </td>
                             <td>
+                            <td className="center-align">
+                              {Number(h.monthlyFee) > 0 ? `₹${Number(h.monthlyFee).toLocaleString('en-IN')}` : <span className="muted">Not set</span>}
+                            </td>
                               <div className="rd-amenities">
                                 {parseAmenities(h.amenities).map((a) => (
                                   <span key={a} className="rd-amenity-chip">{a}</span>

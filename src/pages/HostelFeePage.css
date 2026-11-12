@@ -16,7 +16,7 @@
 
 /* Toasts are raised from inside the dialogs here, so they sit above the
    modal backdrop. */
-.hostel-fee-page .toast-region { z-index: 10050; }
+.hostel-fee-page .toast-region { z-index: 10095; }
 
 .hf-header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .hostel-fee-page .page-back-button:disabled,
@@ -172,7 +172,6 @@
 /* ── Dialogs ───────────────────────────────────────────────────────── */
 
 .hostel-fee-page .hf-detail-dialog { max-width: 580px; }
-.hostel-fee-page .hf-issue-dialog { max-width: 560px; }
 .hostel-fee-page .legacy-modal-body { overflow-y: auto; }
 
 .hf-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -218,24 +217,144 @@
 .hf-hint { color: var(--muted, #59757b); font-size: 12px; }
 .hf-form-error { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--hf-overdue-bg); color: var(--hf-overdue); font-size: 13px; font-weight: 500; }
 
-.hf-issue-intro { margin: 0 0 18px; color: var(--muted, #59757b); font-size: 13.5px; line-height: 1.5; }
+/* ── Issue Invoices: a panel that slides in from the right ─────────── */
 
-.hf-issue-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 16px; border: 1px solid var(--line, #d7e5e8); border-radius: 8px; background: var(--line, #d7e5e8); overflow: hidden; }
-.hf-issue-summary > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; background: #fff; }
-.hf-issue-summary span { color: var(--muted, #59757b); font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase; }
-.hf-issue-summary strong { color: #111827; font-size: 15px; font-variant-numeric: tabular-nums; }
-.hf-issue-summary .hf-issue-total { background: var(--panel-soft, #eef4f5); }
-.hf-issue-summary .hf-issue-total strong { color: var(--brand-deep, #004954); }
+.hf-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10070; /* above .spotlight-fab, which would cover the panel's buttons; below the dropdown menus */
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 40, 50, 0.45);
+  animation: hf-fade 0.15s ease;
+}
+
+.hf-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(820px, 100%);
+  height: 100%;
+  background: #fff;
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.22);
+  animation: hf-slide-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hf-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+  background: linear-gradient(135deg, #006073 0%, #00455a 100%);
+  color: #fff;
+}
+
+.hf-panel-head h3 { display: flex; align-items: center; gap: 10px; margin: 0; color: #fff; font-size: 20px; font-weight: 600; }
+.hf-panel-head p { margin: 4px 0 0; color: rgba(255, 255, 255, 0.85); font-size: 13px; }
+
+.hf-panel-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  cursor: pointer;
+}
+
+.hf-panel-close:hover:not(:disabled) { background: rgba(255, 255, 255, 0.28); }
+.hf-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 24px; }
+
+.hf-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--line, #d7e5e8);
+  background: #f8fafb;
+}
+
+.hf-issue-total { display: flex; flex-direction: column; margin-right: auto; }
+.hf-issue-total span { color: var(--muted, #59757b); font-size: 12px; }
+.hf-issue-total strong { color: var(--brand-deep, #004954); font-size: 18px; font-variant-numeric: tabular-nums; }
+
+.hf-issue-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px 14px; }
+
+.hf-issue-meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 18px 0 10px; color: var(--muted, #59757b); font-size: 13px; }
+.hf-issue-meta strong { color: var(--ink, #16353c); }
+
+.hf-issue-table-wrap { margin-top: 10px; border: 1px solid var(--line, #d7e5e8); border-radius: 8px; overflow-x: auto; }
+.hf-issue-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+
+.hf-issue-table th {
+  padding: 10px 12px;
+  background: #00566a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hf-issue-table td { padding: 8px 12px; border-top: 1px solid #edf2f4; color: var(--ink, #16353c); vertical-align: middle; }
+.hf-issue-table .hf-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hf-issue-table .hf-check-col { width: 1%; padding-right: 16px; text-align: center; }
+.hf-issue-table .hf-room { font-weight: 600; white-space: nowrap; }
+.hf-issue-table input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--brand, #006073); cursor: pointer; }
+.hf-issue-table input[type="checkbox"]:disabled { cursor: not-allowed; }
+.hf-issue-table tr.is-invoiced td { background: #f6faf7; color: var(--muted, #59757b); }
+.hf-issue-table tr.is-invoiced .hf-name { color: var(--muted, #59757b); }
+.hf-issue-table tr.is-blocked td { background: #fffdf2; }
+.hf-issue-table tr.is-off td { color: var(--muted, #59757b); }
+
+.hf-extra {
+  width: 96px;
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink, #16353c);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: right;
+}
+
+.hf-extra:focus { outline: none; border-color: var(--brand, #006073); }
+.hf-extra:disabled { background: #f3f6f7; color: #9aa9ad; }
+.hf-extra.has-error { border-color: #dc2626; }
+
+.hf-done { display: inline-flex; color: #16a34a; font-size: 18px; opacity: 0.75; cursor: default; }
+.hf-no-fee { color: var(--hf-pending); font-weight: 600; }
+.hf-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.hf-issue-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; color: var(--muted, #59757b); font-size: 12px; }
+.hf-issue-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.hf-issue-legend i { color: #16a34a; font-size: 14px; }
 
 .hf-issue-note { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--panel-soft, #eef4f5); color: var(--muted, #59757b); font-size: 13px; }
 .hf-issue-note.hf-issue-warn { background: var(--hf-pending-bg); color: var(--hf-pending); font-weight: 500; }
 
+@keyframes hf-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hf-slide-in { from { transform: translateX(48px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hf-panel-backdrop, .hf-panel { animation: none; }
+}
+
 @media (max-width: 960px) {
   .hf-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hf-issue-fields { grid-template-columns: 1fr 1fr; }
+  .hf-issue-hostel { grid-column: 1 / -1; }
   .hf-legend { margin-left: 0; }
 }
 
 @media (max-width: 560px) {
-  .hf-summary, .hf-form-grid, .hf-kv, .hf-issue-summary { grid-template-columns: minmax(0, 1fr); }
+  .hf-summary, .hf-form-grid, .hf-kv { grid-template-columns: minmax(0, 1fr); }
   .hostel-fee-page .hf-table .hf-col-name { min-width: 150px; }
 }

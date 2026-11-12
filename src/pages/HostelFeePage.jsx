@@ -359,7 +359,14 @@ function InvoiceCard({ entry, today, canRecord, paying, onStartPayment, onCancel
 
 // ── Issue a hostel's rent invoices for a month ───────────────────────────────
 
-function IssueInvoicesModal({ hostels, students, today, onClose, onIssued }) {
+const ADDITIONAL_MAX = 100000;
+
+// A student can be invoiced when their house has a rent and the month is not invoiced yet.
+function canInvoice(row) {
+  return !row.invoice && row.rent > 0;
+}
+
+function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
   const currentMonth = today.slice(0, 7);
   const monthOptions = useMemo(() => {
     const options = [];
@@ -391,26 +398,30 @@ function IssueInvoicesModal({ hostels, students, today, onClose, onIssued }) {
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [checked, setChecked] = useState({}); // candidateId -> true
+  const [additional, setAdditional] = useState({}); // candidateId -> text
   const [errors, setErrors] = useState({});
   const [issuing, setIssuing] = useState(false);
 
   const latestDue = shiftDay(today, DUE_WITHIN_DAYS);
 
   useEffect(() => {
-    if (!residenceId) {
-      setPreview(null);
-      setPreviewError('');
-      return undefined;
-    }
+    setPreview(null);
+    setPreviewError('');
+    if (!residenceId) return undefined;
     const controller = new AbortController();
     setPreviewLoading(true);
-    setPreviewError('');
     previewHostelFeeIssue({ residenceId, month }, { signal: controller.signal })
-      .then((data) => { setPreview(data); setPreviewLoading(false); })
+      .then((data) => {
+        setPreview(data);
+        // Everyone who can be invoiced starts ticked.
+        setChecked(Object.fromEntries(data.students.filter(canInvoice).map((row) => [row.candidateId, true])));
+        setAdditional({});
+        setPreviewLoading(false);
+      })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        setPreview(null);
-        setPreviewError(apiError(error, 'Could not check this hostel.').message);
+        setPreviewError(apiError(error, 'Could not load the students of this hostel.').message);
         setPreviewLoading(false);
       });
     return () => controller.abort();
@@ -439,12 +450,30 @@ function IssueInvoicesModal({ hostels, students, today, onClose, onIssued }) {
     setErrors({});
   };
 
-  const ready = preview && !previewLoading && preview.residenceId === residenceId && preview.month === month;
-  const blocker = !ready ? ''
-    : preview.monthlyFee <= 0 ? `${preview.residenceName} has no monthly fee yet. Set it under People → Residences, then issue the invoices.`
-      : preview.mapped === 0 ? `No students are mapped to ${preview.residenceName}.`
-        : preview.toInvoice === 0 ? `Every student mapped to ${preview.residenceName} already has a rent invoice for ${monthName(month)}.`
-          : '';
+  const rows = preview?.students || [];
+  const eligible = rows.filter(canInvoice);
+  const selected = eligible.filter((row) => checked[row.candidateId]);
+  const invoicedCount = rows.filter((row) => row.invoice).length;
+  const noFeeCount = rows.filter((row) => !row.invoice && row.rent <= 0).length;
+  const extraOf = (row) => Number(additional[row.candidateId] || 0);
+  const badExtra = (row) => {
+    const text = additional[row.candidateId];
+    if (text === undefined || text === '') return false;
+    const value = Number(text);
+    return !Number.isInteger(value) || value < 0 || value > ADDITIONAL_MAX;
+  };
+  const total = selected.reduce((sum, row) => sum + row.rent + (badExtra(row) ? 0 : extraOf(row)), 0);
+  const allChecked = eligible.length > 0 && selected.length === eligible.length;
+
+  const toggleAll = () => {
+    setChecked(allChecked ? {} : Object.fromEntries(eligible.map((row) => [row.candidateId, true])));
+    setErrors((current) => ({ ...current, form: '' }));
+  };
+
+  const toggle = (candidateId) => {
+    setChecked((current) => ({ ...current, [candidateId]: !current[candidateId] }));
+    setErrors((current) => ({ ...current, form: '' }));
+  };
 
   async function submit(event) {
     event.preventDefault();
@@ -453,12 +482,16 @@ function IssueInvoicesModal({ hostels, students, today, onClose, onIssued }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) next.dueOn = 'Choose the due date.';
     else if (dueOn < today) next.dueOn = 'Due date cannot be in the past.';
     else if (dueOn > latestDue) next.dueOn = `Due date cannot be more than ${DUE_WITHIN_DAYS} days away.`;
+    if (preview && selected.length === 0) next.form = 'Tick at least one student to invoice.';
+    else if (selected.some(badExtra)) next.form = `An additional amount must be a whole number from 0 to ${ADDITIONAL_MAX.toLocaleString('en-IN')}.`;
     setErrors(next);
-    if (Object.keys(next).length || !ready || blocker) return;
+    if (Object.keys(next).length || !preview) return;
 
     setIssuing(true);
     try {
-      onIssued(await issueHostelFeeInvoices({ residenceId, month, dueOn }));
+      onIssued(await issueHostelFeeInvoices({
+        residenceId, month, dueOn, students: selected.map((row) => ({ candidateId: row.candidateId, additional: extraOf(row) })),
+      }));
     } catch (error) {
       const { message } = apiError(error, 'Could not issue the invoices.');
       setErrors({ ...apiFieldErrors(error), form: message });
@@ -467,82 +500,190 @@ function IssueInvoicesModal({ hostels, students, today, onClose, onIssued }) {
   }
 
   return (
-    <div className="legacy-modal-backdrop active" onClick={close}>
-      <div className="legacy-modal-dialog hf-issue-dialog" role="dialog" aria-modal="true" aria-labelledby="hf-issue-title" onClick={(event) => event.stopPropagation()}>
-        <div className="legacy-modal-header">
-          <h3 id="hf-issue-title"><Icon className="ti ti-receipt" /> Issue Invoices</h3>
-          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={close} disabled={issuing}>
+    <div className="hf-panel-backdrop" onClick={close}>
+      <form
+        className="hf-panel form-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="hf-issue-title"
+        onClick={(event) => event.stopPropagation()}
+        onSubmit={submit}
+        noValidate
+      >
+        <div className="hf-panel-head">
+          <div>
+            <h3 id="hf-issue-title"><Icon className="ti ti-receipt" /> Issue Invoices</h3>
+            <p>Raises a pending rent invoice for each ticked student, for the monthly fee of their house.</p>
+          </div>
+          <button type="button" className="hf-panel-close" aria-label="Close" onClick={close} disabled={issuing}>
             <Icon className="ti ti-close" />
           </button>
         </div>
-        <form className="form-modal" onSubmit={submit} noValidate>
-          <div className="legacy-modal-body">
-            <p className="hf-issue-intro">
-              Raises a pending rent invoice, for the hostel&apos;s basic monthly fee, for every student mapped to the hostel.
-              Students already invoiced for the month are skipped.
-            </p>
-            <div className="hf-form-grid">
-              <div className="field-cell hf-span-2">
-                <div className={`float-field float-always ${errors.residenceId ? 'has-error' : ''}`}>
-                  <Select className="float-control" aria-label="Hostel" value={residenceId ? String(residenceId) : ''} disabled={issuing} onChange={(event) => pickHostel(event.target.value)}>
-                    <option value="">Select hostel</option>
-                    {hostels.map((hostel) => <option key={hostel.id} value={String(hostel.id)}>{hostel.name}</option>)}
-                  </Select>
-                  <span className="float-label">Hostel <span className="hf-req">*</span></span>
-                </div>
-                <FieldError>{errors.residenceId}</FieldError>
-              </div>
-              <div className="field-cell">
-                <div className={`float-field float-always ${errors.month ? 'has-error' : ''}`}>
-                  <Select className="float-control" aria-label="Fee month" value={month} disabled={issuing} onChange={(event) => pickMonth(event.target.value)}>
-                    {monthOptions.map((option) => <option key={option} value={option}>{monthName(option)}</option>)}
-                  </Select>
-                  <span className="float-label">Fee month <span className="hf-req">*</span></span>
-                </div>
-                <FieldError>{errors.month}</FieldError>
-              </div>
-              <label className="field-cell">
-                <div className={`float-field float-always ${errors.dueOn ? 'has-error' : ''}`}>
-                  <input
-                    type="date"
-                    className="float-control"
-                    min={today}
-                    max={latestDue}
-                    value={dueOn}
-                    disabled={issuing}
-                    onChange={(event) => { setDueOn(event.target.value); setErrors((current) => ({ ...current, dueOn: '', form: '' })); }}
-                  />
-                  <span className="float-label">Due date <span className="hf-req">*</span></span>
-                </div>
-                <FieldError>{errors.dueOn}</FieldError>
-              </label>
-            </div>
 
-            {!residenceId && hostels.length === 0 && (
-              <div className="hf-issue-note hf-issue-warn">There are no active hostels. Add one under People → Residences.</div>
-            )}
-            {residenceId && previewLoading && <div className="hf-issue-note" aria-busy="true">Checking the students mapped to this hostel…</div>}
-            {residenceId && !previewLoading && previewError && <div className="hf-issue-note hf-issue-warn" role="alert">{previewError}</div>}
-            {ready && (
-              <div className="hf-issue-summary">
-                <div><span>Monthly fee</span><strong>{preview.monthlyFee > 0 ? money(preview.monthlyFee) : 'Not set'}</strong></div>
-                <div><span>Mapped students</span><strong>{preview.mapped}</strong></div>
-                <div><span>Already invoiced</span><strong>{preview.alreadyInvoiced}</strong></div>
-                <div className="hf-issue-total"><span>To be invoiced</span><strong>{preview.toInvoice} · {money(preview.total)}</strong></div>
+        <div className="hf-panel-body">
+          <div className="hf-issue-fields">
+            <div className="field-cell hf-issue-hostel">
+              <div className={`float-field float-always ${errors.residenceId ? 'has-error' : ''}`}>
+                <Select className="float-control" aria-label="Hostel" value={residenceId ? String(residenceId) : ''} disabled={issuing} onChange={(event) => pickHostel(event.target.value)}>
+                  <option value="">Select hostel</option>
+                  {hostels.map((hostel) => <option key={hostel.id} value={String(hostel.id)}>{hostel.name}</option>)}
+                </Select>
+                <span className="float-label">Hostel <span className="hf-req">*</span></span>
               </div>
-            )}
-            {blocker && <div className="hf-issue-note hf-issue-warn">{blocker}</div>}
-            {errors.form && <div className="hf-form-error" role="alert">{errors.form}</div>}
+              <FieldError>{errors.residenceId}</FieldError>
+            </div>
+            <div className="field-cell">
+              <div className={`float-field float-always ${errors.month ? 'has-error' : ''}`}>
+                <Select className="float-control" aria-label="Fee month" value={month} disabled={issuing} onChange={(event) => pickMonth(event.target.value)}>
+                  {monthOptions.map((option) => <option key={option} value={option}>{monthName(option)}</option>)}
+                </Select>
+                <span className="float-label">Fee month <span className="hf-req">*</span></span>
+              </div>
+              <FieldError>{errors.month}</FieldError>
+            </div>
+            <label className="field-cell">
+              <div className={`float-field float-always ${errors.dueOn ? 'has-error' : ''}`}>
+                <input
+                  type="date"
+                  className="float-control"
+                  min={today}
+                  max={latestDue}
+                  value={dueOn}
+                  disabled={issuing}
+                  onChange={(event) => { setDueOn(event.target.value); setErrors((current) => ({ ...current, dueOn: '', form: '' })); }}
+                />
+                <span className="float-label">Due date <span className="hf-req">*</span></span>
+              </div>
+              <FieldError>{errors.dueOn}</FieldError>
+            </label>
           </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={close} disabled={issuing}>Cancel</button>
-            <button type="submit" className="legacy-btn legacy-btn-success" disabled={issuing || !ready || !!blocker}>
-              <Icon className="ti ti-check" />{' '}
-              {issuing ? 'Issuing…' : ready && !blocker ? `Issue ${plural(preview.toInvoice, 'invoice')}` : 'Issue invoices'}
-            </button>
+
+          {!residenceId && (
+            <div className={`hf-issue-note ${hostels.length === 0 ? 'hf-issue-warn' : ''}`}>
+              {hostels.length === 0
+                ? 'There are no active hostels. Add one under People → Residences.'
+                : 'Choose a hostel to see its students and what each will be invoiced.'}
+            </div>
+          )}
+          {residenceId && previewLoading && <div className="hf-issue-note" aria-busy="true">Loading the students mapped to this hostel…</div>}
+          {residenceId && !previewLoading && previewError && <div className="hf-issue-note hf-issue-warn" role="alert">{previewError}</div>}
+
+          {preview && rows.length === 0 && (
+            <div className="hf-issue-note hf-issue-warn">No students are mapped to {preview.residenceName}.</div>
+          )}
+
+          {preview && rows.length > 0 && (
+            <>
+              <div className="hf-issue-meta">
+                <span><strong>{rows.length}</strong> mapped</span>
+                <span><strong>{invoicedCount}</strong> already invoiced for {monthName(month)}</span>
+                {preview.cautionDeposit > 0 && <span>Caution deposit <strong>{money(preview.cautionDeposit)}</strong></span>}
+              </div>
+              {noFeeCount > 0 && (
+                <div className="hf-issue-note hf-issue-warn">
+                  {plural(noFeeCount, 'student')} {noFeeCount === 1 ? 'is in a house' : 'are in houses'} with no monthly fee, so cannot be invoiced.
+                  Set the fee for the house under People → Residences.
+                </div>
+              )}
+              <div className="hf-issue-table-wrap">
+                <table className="hf-issue-table">
+                  <thead>
+                    <tr>
+                      <th>Room</th>
+                      <th>Student</th>
+                      <th>Type</th>
+                      <th className="hf-num">Rent</th>
+                      <th className="hf-num">Additional</th>
+                      <th className="hf-check-col">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all students"
+                          checked={allChecked}
+                          disabled={issuing || eligible.length === 0}
+                          onChange={toggleAll}
+                        />
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => {
+                      const open = canInvoice(row);
+                      const isChecked = open && !!checked[row.candidateId];
+                      return (
+                        <tr key={row.candidateId} className={row.invoice ? 'is-invoiced' : !open ? 'is-blocked' : isChecked ? '' : 'is-off'}>
+                          <td className="hf-room">{row.house || '—'}</td>
+                          <td>
+                            <span className="hf-name">{row.name}</span>
+                            <div className="hf-sub">ID {row.candidateId}</div>
+                          </td>
+                          <td>{row.type || '—'}</td>
+                          <td className="hf-num">
+                            {row.rent > 0 ? money(row.rent) : <span className="hf-no-fee">Not set</span>}
+                          </td>
+                          <td className="hf-num">
+                            {open ? (
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                max={ADDITIONAL_MAX}
+                                className={`hf-extra ${isChecked && badExtra(row) ? 'has-error' : ''}`}
+                                aria-label={`Additional amount for ${row.name}`}
+                                placeholder="0"
+                                value={additional[row.candidateId] ?? ''}
+                                disabled={issuing || !isChecked}
+                                onChange={(event) => {
+                                  setAdditional((current) => ({ ...current, [row.candidateId]: event.target.value }));
+                                  setErrors((current) => ({ ...current, form: '' }));
+                                }}
+                              />
+                            ) : <span className="hf-empty-cell">—</span>}
+                          </td>
+                          <td className="hf-check-col">
+                            {row.invoice ? (
+                              <span className="hf-done" title={`Already invoiced for ${monthName(month)} · ${money(row.invoice.amount)} · ${row.invoice.status}`}>
+                                <Icon className="ti ti-checks" />
+                                <span className="hf-visually-hidden">Already invoiced, {row.invoice.status}</span>
+                              </span>
+                            ) : (
+                              <input
+                                type="checkbox"
+                                aria-label={`Invoice ${row.name}`}
+                                checked={isChecked}
+                                disabled={issuing || !open}
+                                title={open ? '' : 'The house has no monthly fee'}
+                                onChange={() => toggle(row.candidateId)}
+                              />
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="hf-issue-legend">
+                <span><Icon className="ti ti-checks" /> Already invoiced or paid for this month</span>
+                <span>An additional amount is raised as a separate invoice for the same month.</span>
+              </div>
+            </>
+          )}
+
+          {errors.form && <div className="hf-form-error" role="alert">{errors.form}</div>}
+        </div>
+
+        <div className="hf-panel-foot">
+          <div className="hf-issue-total">
+            <span>{plural(selected.length, 'student')} selected</span>
+            <strong>{money(total)}</strong>
           </div>
-        </form>
-      </div>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={close} disabled={issuing}>Cancel</button>
+          <button type="submit" className="legacy-btn legacy-btn-success" disabled={issuing || !preview || selected.length === 0}>
+            <Icon className="ti ti-check" />{' '}
+            {issuing ? 'Issuing…' : selected.length ? `Issue ${plural(selected.length, 'invoice')}` : 'Issue invoices'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -743,7 +884,8 @@ export default function HostelFeePage() {
     showToast(
       'success',
       `${plural(result.created, 'invoice')} issued`,
-      `${result.residenceName} · ${monthName(result.month)} · ${money(result.monthlyFee)} each, due ${formatDate(result.dueOn)}`
+      `${result.residenceName} · ${monthName(result.month)} · ${money(result.total)} in all, due ${formatDate(result.dueOn)}`
+        + `${result.additional ? ` · ${plural(result.additional, 'additional charge')}` : ''}`
         + `${result.skipped ? ` · ${result.skipped} already invoiced` : ''}`,
       7000,
     );
@@ -998,7 +1140,7 @@ export default function HostelFeePage() {
       )}
 
       {detail && (
-        <div className="legacy-modal-backdrop active" onClick={closeDetail}>
+        <div className="legacy-modal-backdrop active is-drawer" onClick={closeDetail}>
           <div className="legacy-modal-dialog hf-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="hf-detail-title" onClick={(event) => event.stopPropagation()}>
             <div className="legacy-modal-header">
               <h3 id="hf-detail-title"><Icon className="ti ti-receipt" /> {detail.title}</h3>
@@ -1035,7 +1177,7 @@ export default function HostelFeePage() {
       )}
 
       {issueOpen && (
-        <IssueInvoicesModal hostels={ledger.hostels} students={ledger.students} today={today} onClose={() => setIssueOpen(false)} onIssued={onIssued} />
+        <IssueInvoicesPanel hostels={ledger.hostels} students={ledger.students} today={today} onClose={() => setIssueOpen(false)} onIssued={onIssued} />
       )}
     </section>
   );
