@@ -570,6 +570,16 @@ export default function Layout({ children, currentScreen }) {
                   <span>Locations</span>
                 </button>
               )}
+              {showSuperAdmin && (
+                <button
+                  type="button"
+                  className="sb-profile-menu-item"
+                  onClick={() => { setShowProfileMenu(false); navigate('/syllabus'); }}
+                >
+                  <Icon className="ti ti-agenda" />
+                  <span>Syllabus</span>
+                </button>
+              )}
               <div className="sb-profile-menu-divider" />
               <button type="button" className="sb-profile-menu-item danger"
                 onClick={requestLogout}>

@@ -14,6 +14,7 @@ import {
   validateUser,
 } from '../../lib/userAccountsApi';
 import Icon from '../../components/Icon';
+import Select from '../../components/Select';
 
 function getInitials(name) {
   if (!name) return '??';
@@ -462,9 +463,9 @@ export default function UsersTab({ roles, showToast }) {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {startIndex} to {endIndex} of {totalUsers} users</span>
-              <select className="page-size-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}>
+              <Select className="page-size-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}>
                 {[10, 20, 50, 100].map((size) => (<option key={size} value={size}>Show {size}</option>))}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={safeCurrentPage === 1}>

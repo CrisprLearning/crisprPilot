@@ -1,12 +1,10 @@
-import React, { useMemo, useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { availableBatches, availableCourses } from '../data/attemptReportsDemo';
-import { examsDemo } from '../data/examsDemo';
-import { feedbackDemoData } from '../data/feedbackDemo';
 import { feedbackSummary, listFeedback } from '../lib/feedbackApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 function formatLastReceived(unixSeconds) {
   if (!unixSeconds) return 'No submissions yet';
@@ -53,27 +51,6 @@ function formatDateTime(value) {
   return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${h12}:${mm} ${ampm}`;
 }
 
-const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function formatDateLabel(value) {
-  if (!value) return '';
-  const [year, month, day] = value.split('-').map(Number);
-  if (!year || !month || !day) return '';
-  return `${day} ${MONTH_LABELS[month - 1]}, ${year}`;
-}
-
-function openDatePicker(event) {
-  if (event.type === 'keydown') {
-    if (event.key === 'Tab') return; // keep keyboard navigation working
-    event.preventDefault(); // block manual text entry into the segments
-  }
-  try {
-    event.currentTarget.showPicker?.();
-  } catch (_) {
-    // showPicker throws if already open or unsupported — safe to ignore.
-  }
-}
-
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
   if (totalPages <= 7) {
@@ -96,66 +73,6 @@ function getPageNumbers(currentPage, totalPages) {
   return pages;
 }
 
-function BatchMultiselect({ batches, selected, onChange, disabled }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    function handler(event) {
-      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  function getLabel() {
-    if (!selected.length) return 'All Batches';
-    if (selected.length === 1) {
-      const b = batches.find((batch) => batch.id === selected[0]);
-      return b ? b.name : '1 selected';
-    }
-    return `${selected.length} batches selected`;
-  }
-
-  function toggleBatch(id) {
-    onChange(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
-  }
-
-  return (
-    <div className="ear-batch-multiselect" ref={ref}>
-      <button
-        type="button"
-        className={`ear-batch-trigger${disabled ? ' disabled' : ''}`}
-        onClick={() => !disabled && setOpen((v) => !v)}
-      >
-        <span>{getLabel()}</span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {selected.length > 0 && <span className="ear-batch-count">{selected.length}</span>}
-          <Icon className="ti ti-angle-down" />
-        </span>
-      </button>
-      {open && !disabled && (
-        <div className="ear-batch-dropdown">
-          <div className="ear-batch-actions">
-            <button type="button" className="ear-batch-select-all" onClick={() => onChange(batches.map((b) => b.id))}>Select All</button>
-            <button type="button" className="ear-batch-clear-all" onClick={() => onChange([])}>Clear All</button>
-          </div>
-          {batches.length === 0 ? (
-            <div className="ear-batch-empty">No batches available for this course</div>
-          ) : (
-            batches.map((batch) => (
-              <label key={batch.id} className={`ear-batch-item${selected.includes(batch.id) ? ' selected' : ''}`}>
-                <input type="checkbox" checked={selected.includes(batch.id)} onChange={() => toggleBatch(batch.id)} />
-                <span>{batch.name}</span>
-              </label>
-            ))
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function StarRating({ rating }) {
   return (
     <div style={{ display: 'flex', color: '#fbbf24', fontSize: '16px', gap: '2px' }}>
@@ -166,14 +83,28 @@ function StarRating({ rating }) {
   );
 }
 
+// /admin/feedback/list sorts by name | title | rating | createdAt.
 const SORT_COL_TO_API = {
   studentName: 'name',
-  itemType: 'type',
+  itemType: 'title',
   rating: 'rating',
   submittedAt: 'createdAt',
 };
 
-const TYPE_LABEL = { COURSE: 'Course', MODULE: 'Module', CHAPTER: 'Chapter', EXAM: 'Exam' };
+// The feedback types the API knows (FeedbackTypes::CODES).
+const TYPE_LABEL = { COURSE: 'Course', LIVE: 'Live Class', QUIZ: 'Quiz' };
+const TYPE_OPTIONS = ['COURSE', 'LIVE', 'QUIZ'];
+// Where /admin/feedback/list looks for the search text (`filterBy`).
+const SEARCH_IN_OPTIONS = [
+  { value: '', label: 'Everywhere' },
+  { value: 'Title', label: 'Title' },
+  { value: 'Name', label: 'Student name' },
+  { value: 'Email', label: 'Student email' },
+  { value: 'Comments', label: 'Remarks' },
+];
+// The list has no average of its own, so the average for a filtered list is
+// worked out from the matching submissions, up to this many rows.
+const AVERAGE_ROW_CAP = 1000;
 
 function getSummaryTileTitle(item) {
   if (item.title) return item.title;
@@ -189,14 +120,14 @@ export default function FeedbackSummaryPage() {
 
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
   const debouncedSearchQuery = useDebouncedValue(searchQuery);
-  const [dateFrom, setDateFrom] = useState(() => searchParams.get('from') || '');
-  const [dateTo, setDateTo] = useState(() => searchParams.get('to') || '');
-  const [selectedCourseFilter, setSelectedCourseFilter] = useState(() => searchParams.get('course') || '');
-  const [selectedChapterFilter, setSelectedChapterFilter] = useState(() => searchParams.get('chapter') || '');
-  const [selectedExamFilter, setSelectedExamFilter] = useState(() => searchParams.get('exam') || '');
-  const [selectedBatchFilters, setSelectedBatchFilters] = useState(() => {
-    const raw = searchParams.get('batch');
-    return raw ? raw.split(',').filter(Boolean) : [];
+  // The filters /admin/feedback/list accepts: type, and where the search looks.
+  const [typeFilter, setTypeFilter] = useState(() => {
+    const raw = (searchParams.get('type') || '').toUpperCase();
+    return TYPE_OPTIONS.includes(raw) ? raw : '';
+  });
+  const [searchIn, setSearchIn] = useState(() => {
+    const raw = searchParams.get('in') || '';
+    return SEARCH_IN_OPTIONS.some((o) => o.value === raw) ? raw : '';
   });
   const [showFilterModal, setShowFilterModal] = useState(false);
 
@@ -206,7 +137,6 @@ export default function FeedbackSummaryPage() {
   const [sortDirection, setSortDirection] = useState('desc');
 
   const [toasts, setToasts] = useState([]);
-  const [showExportModal, setShowExportModal] = useState(false);
 
   // ── Summary tiles (from /feedback/summary) ──
   const [summaryTiles, setSummaryTiles] = useState([]);
@@ -214,6 +144,8 @@ export default function FeedbackSummaryPage() {
   const [summaryError, setSummaryError] = useState('');
   const [tilesPage, setTilesPage] = useState(1);
   const [tilesLastPage, setTilesLastPage] = useState(1);
+  const [summaryAttempt, setSummaryAttempt] = useState(0);
+  const [listAttempt, setListAttempt] = useState(0);
   const [selectedTile, setSelectedTile] = useState(null);
   const TILES_PER_PAGE = 5;
 
@@ -229,13 +161,16 @@ export default function FeedbackSummaryPage() {
       })
       .catch((err) => {
         if (cancelled) return;
+        setSummaryTiles([]);
         setSummaryError(err?.message || 'Failed to load summary');
+        showToast('error', 'Load failed', err?.message || 'Failed to load summary');
       })
       .finally(() => {
         if (!cancelled) setSummaryLoading(false);
       });
     return () => { cancelled = true; };
-  }, [tilesPage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tilesPage, summaryAttempt]);
 
   function tilesMatch(a, b) {
     if (!a || !b) return false;
@@ -246,6 +181,9 @@ export default function FeedbackSummaryPage() {
   }
 
   function handleTileClick(tile) {
+    // The list cannot be filtered by item ids, only by type and title text,
+    // so an item without a title cannot be opened.
+    if (!tile.title) return;
     const next = tilesMatch(selectedTile, tile) ? null : tile;
     setSelectedTile(next);
     // Entering a tile ("Showing reviews for…") view takes over the list, so any
@@ -270,15 +208,18 @@ export default function FeedbackSummaryPage() {
       sortBy: SORT_COL_TO_API[sortColumn] || 'createdAt',
       sortOrder: sortDirection.toUpperCase(),
     };
-    if (debouncedSearchQuery.trim()) {
-      params.filterBy = 'Title';
-      params.searchKey = debouncedSearchQuery.trim();
-    }
     if (selectedTile) {
+      // The API filters by type and by text in the title; it does not take
+      // course / module / chapter ids.
       params.type = selectedTile.type;
-      if (selectedTile.courseId != null) params.courseId = selectedTile.courseId;
-      if (selectedTile.moduleId != null) params.moduleId = selectedTile.moduleId;
-      if (selectedTile.chapterId != null) params.chapterId = selectedTile.chapterId;
+      params.filterBy = 'Title';
+      params.searchKey = selectedTile.title;
+    } else {
+      if (typeFilter) params.type = typeFilter;
+      if (debouncedSearchQuery.trim()) {
+        if (searchIn) params.filterBy = searchIn;
+        params.searchKey = debouncedSearchQuery.trim();
+      }
     }
     listFeedback(params)
       .then((body) => {
@@ -289,6 +230,7 @@ export default function FeedbackSummaryPage() {
       .catch((err) => {
         if (cancelled) return;
         setListError(err?.message || 'Failed to load feedback');
+        showToast('error', 'Load failed', err?.message || 'Failed to load feedback');
         setListRows([]);
         setListTotal(0);
       })
@@ -296,7 +238,8 @@ export default function FeedbackSummaryPage() {
         if (!cancelled) setListLoading(false);
       });
     return () => { cancelled = true; };
-  }, [currentPage, pageSize, sortColumn, sortDirection, debouncedSearchQuery, selectedTile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, pageSize, sortColumn, sortDirection, debouncedSearchQuery, searchIn, typeFilter, selectedTile, listAttempt]);
 
   function showToast(type, title, message) {
     const id = Date.now() + Math.random();
@@ -304,77 +247,50 @@ export default function FeedbackSummaryPage() {
     window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
   }
 
-  const filteredBatches = useMemo(
-    () => availableBatches.filter((b) => !selectedCourseFilter || b.courseId === selectedCourseFilter),
-    [selectedCourseFilter]
-  );
+  // ── Average chip ──
+  // A selected tile's average comes straight from /feedback/summary. For a
+  // searched / type-filtered list it is the mean rating of every matching
+  // submission, read from /feedback/list page by page.
+  const filtersActive = !selectedTile && Boolean(debouncedSearchQuery.trim() || typeFilter);
+  const [filteredAverage, setFilteredAverage] = useState(null);
 
-  const availableChaptersForCourse = useMemo(() => {
-    if (!selectedCourseFilter) return [];
-    const chapters = new Set();
-    feedbackDemoData.forEach((fb) => {
-      if (fb.itemType === 'course' && fb.itemId === selectedCourseFilter && fb.chapterName) {
-        chapters.add(fb.chapterName);
+  useEffect(() => {
+    setFilteredAverage(null);
+    if (!filtersActive) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const params = { size: 100, sortBy: 'createdAt', sortOrder: 'DESC' };
+        if (typeFilter) params.type = typeFilter;
+        if (debouncedSearchQuery.trim()) {
+          if (searchIn) params.filterBy = searchIn;
+          params.searchKey = debouncedSearchQuery.trim();
+        }
+        let page = 1;
+        let lastPage = 1;
+        let sum = 0;
+        let count = 0;
+        do {
+          // eslint-disable-next-line no-await-in-loop
+          const body = await listFeedback({ ...params, page });
+          if (cancelled) return;
+          const total = Number(body?.pagination?.total) || 0;
+          if (total === 0 || total > AVERAGE_ROW_CAP) return;
+          (Array.isArray(body?.data) ? body.data : []).forEach((fb) => { sum += Number(fb.rating) || 0; count += 1; });
+          lastPage = Number(body?.pagination?.lastPage) || 1;
+          page += 1;
+        } while (page <= lastPage);
+        if (!cancelled && count > 0) setFilteredAverage({ avg: (sum / count).toFixed(2), count });
+      } catch (_err) {
+        // The list itself reports the failure; the chip just stays hidden.
       }
-    });
-    return Array.from(chapters).sort();
-  }, [selectedCourseFilter]);
+    })();
+    return () => { cancelled = true; };
+  }, [filtersActive, debouncedSearchQuery, searchIn, typeFilter, listAttempt]);
 
-  const filteredFeedbacks = useMemo(() => {
-    let next = [...feedbackDemoData];
-    
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      next = next.filter((r) => 
-        (r.studentName && r.studentName.toLowerCase().includes(q)) ||
-        (r.studentEmail && r.studentEmail.toLowerCase().includes(q)) ||
-        (r.remarks && r.remarks.toLowerCase().includes(q))
-      );
-    }
-    
-    if (dateFrom) next = next.filter((r) => new Date(r.submittedAt) >= new Date(dateFrom));
-    if (dateTo) next = next.filter((r) => new Date(r.submittedAt) <= new Date(dateTo));
-    
-    if (selectedCourseFilter) {
-      next = next.filter((r) => r.itemType === 'course' && r.itemId === selectedCourseFilter);
-      if (selectedChapterFilter) {
-        next = next.filter((r) => r.chapterName === selectedChapterFilter);
-      }
-    }
-    
-    if (selectedExamFilter) {
-      next = next.filter((r) => r.itemType === 'exam' && r.itemId === selectedExamFilter);
-    }
-
-    if (selectedBatchFilters.length) {
-      const studentIds = new Set(
-        availableBatches.filter((b) => selectedBatchFilters.includes(b.id)).flatMap((b) => b.students)
-      );
-      next = next.filter((r) => !r.isAnonymous && studentIds.has(r.studentId));
-    }
-    
-    next.sort((a, b) => {
-      let av = a[sortColumn] ?? '';
-      let bv = b[sortColumn] ?? '';
-      if (typeof av === 'string') av = av.toLowerCase();
-      if (typeof bv === 'string') bv = bv.toLowerCase();
-      
-      if (av < bv) return sortDirection === 'asc' ? -1 : 1;
-      if (av > bv) return sortDirection === 'asc' ? 1 : -1;
-      return 0;
-    });
-    
-    return next;
-  }, [searchQuery, dateFrom, dateTo, selectedCourseFilter, selectedChapterFilter, selectedExamFilter, selectedBatchFilters, sortColumn, sortDirection]);
-
-  const summary = useMemo(() => {
-    if (filteredFeedbacks.length === 0) return { avg: 0, count: 0 };
-    const total = filteredFeedbacks.reduce((sum, fb) => sum + fb.rating, 0);
-    return {
-      avg: (total / filteredFeedbacks.length).toFixed(2),
-      count: filteredFeedbacks.length,
-    };
-  }, [filteredFeedbacks]);
+  const summary = selectedTile
+    ? { avg: (Number(selectedTile.rating) || 0).toFixed(2), count: Number(selectedTile.totalCount) || 0 }
+    : (filteredAverage || { avg: 0, count: 0 });
 
   function toggleSort(col) {
     setCurrentPage(1);
@@ -389,61 +305,32 @@ export default function FeedbackSummaryPage() {
   }
 
   function clearFilters() {
-    setSearchQuery(''); 
-    setDateFrom(''); 
-    setDateTo('');
-    setSelectedCourseFilter(''); 
-    setSelectedChapterFilter('');
-    setSelectedExamFilter('');
-    setSelectedBatchFilters([]); 
+    setSearchQuery('');
+    setSearchIn('');
+    setTypeFilter('');
     setCurrentPage(1);
   }
 
-  const hasActiveFilters = searchQuery || dateFrom || dateTo || selectedCourseFilter || selectedChapterFilter || selectedExamFilter || selectedBatchFilters.length > 0;
+  const hasActiveFilters = Boolean(searchQuery || searchIn || typeFilter);
 
   // Filters that live inside the modal (everything except the inline search box)
-  const modalFilterCount =
-    (dateFrom ? 1 : 0) +
-    (dateTo ? 1 : 0) +
-    (selectedCourseFilter ? 1 : 0) +
-    (selectedChapterFilter ? 1 : 0) +
-    (selectedExamFilter ? 1 : 0) +
-    selectedBatchFilters.length;
+  const modalFilterCount = (typeFilter ? 1 : 0) + (searchIn ? 1 : 0);
   const hasModalFilters = modalFilterCount > 0;
 
   // Keep filters reflected in the URL so they can be shared / restored.
   useEffect(() => {
     const next = {};
     if (searchQuery) next.q = searchQuery;
-    if (dateFrom) next.from = dateFrom;
-    if (dateTo) next.to = dateTo;
-    if (selectedCourseFilter) next.course = selectedCourseFilter;
-    if (selectedChapterFilter) next.chapter = selectedChapterFilter;
-    if (selectedExamFilter) next.exam = selectedExamFilter;
-    if (selectedBatchFilters.length) next.batch = selectedBatchFilters.join(',');
+    if (typeFilter) next.type = typeFilter;
+    if (searchIn) next.in = searchIn;
     setSearchParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, dateFrom, dateTo, selectedCourseFilter, selectedChapterFilter, selectedExamFilter, selectedBatchFilters]);
+  }, [searchQuery, typeFilter, searchIn]);
 
   const totalPages = Math.max(1, Math.ceil(listTotal / pageSize));
   const safePage = Math.min(currentPage, totalPages);
   const startIndex = listTotal === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const endIndex = Math.min(safePage * pageSize, listTotal);
-
-  function getCourseName(id) {
-    const c = availableCourses.find((course) => course.id === id);
-    return c ? c.name : id;
-  }
-
-  function getExamName(id) {
-    const e = examsDemo.find((exam) => String(exam.id) === String(id));
-    return e ? e.title : id;
-  }
-
-  function getBatchName(id) {
-    const b = availableBatches.find((batch) => batch.id === id);
-    return b ? b.name : id;
-  }
 
   return (
     <section className="report-page exam-attempt-report-page data-table-page">
@@ -477,7 +364,14 @@ export default function FeedbackSummaryPage() {
             <Icon className="ti ti-time" style={{ color: '#006073' }} />
             Feedback on Recent Sessions
             {summaryLoading && <span style={{ fontSize: 12, color: '#59757b', fontWeight: 'normal' }}>Loading…</span>}
-            {summaryError && <span style={{ fontSize: 12, color: '#c0392b', fontWeight: 'normal' }}>{summaryError}</span>}
+            {summaryError && (
+              <span style={{ fontSize: 12, color: '#c0392b', fontWeight: 'normal' }}>
+                {summaryError}{' '}
+                <button type="button" className="ear-btn-default" style={{ fontSize: 12, padding: '2px 10px', marginLeft: 6 }} onClick={() => setSummaryAttempt((n) => n + 1)}>
+                  <Icon className="ti ti-reload" /> Retry
+                </button>
+              </span>
+            )}
           </h4>
           {tilesLastPage > 1 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -522,6 +416,8 @@ export default function FeedbackSummaryPage() {
                   type="button"
                   key={`${item.type}-${item.courseId}-${item.moduleId}-${item.chapterId}-${idx}`}
                   onClick={() => handleTileClick(item)}
+                  disabled={!item.title}
+                  title={item.title ? undefined : 'Reviews for an untitled item cannot be listed'}
                   style={{
                     background: isSelected ? '#e6f6f9' : '#fff',
                     border: `1px solid ${isSelected ? '#00a8cc' : '#e3e8ec'}`,
@@ -529,7 +425,7 @@ export default function FeedbackSummaryPage() {
                     padding: '12px 14px',
                     boxShadow: isSelected ? '0 0 0 2px rgba(0,168,204,0.18)' : '0 1px 2px rgba(0,0,0,0.03)',
                     textAlign: 'left',
-                    cursor: 'pointer',
+                    cursor: item.title ? 'pointer' : 'default',
                     font: 'inherit',
                   }}
                 >
@@ -587,7 +483,7 @@ export default function FeedbackSummaryPage() {
           <input
             type="text"
             className="search-input"
-            placeholder={selectedTile ? 'Search disabled while viewing a tile' : 'Search student or remarks...'}
+            placeholder={selectedTile ? 'Search disabled while viewing a tile' : 'Search title, student or remarks...'}
             value={searchQuery}
             disabled={!!selectedTile}
             onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }}
@@ -607,7 +503,7 @@ export default function FeedbackSummaryPage() {
             <Icon className="ti ti-reload" /> Clear
           </button>
         )}
-        {hasActiveFilters && summary.count > 0 && (
+        {(hasActiveFilters || selectedTile) && summary.count > 0 && (
           <span
             style={{
               display: 'inline-flex',
@@ -627,13 +523,20 @@ export default function FeedbackSummaryPage() {
           </span>
         )}
         {listLoading && <span style={{ color: '#59757b', fontSize: 12 }}>Loading…</span>}
-        {listError && <span style={{ color: '#c0392b', fontSize: 12 }}>{listError}</span>}
+        {listError && (
+          <span style={{ color: '#c0392b', fontSize: 12 }}>
+            {listError}{' '}
+            <button type="button" className="ear-btn-default" style={{ fontSize: 12, padding: '2px 10px', marginLeft: 6 }} onClick={() => setListAttempt((n) => n + 1)}>
+              <Icon className="ti ti-reload" /> Retry
+            </button>
+          </span>
+        )}
         <button
           type="button"
           className="ear-btn-export"
           style={{ marginLeft: 'auto' }}
-          disabled={listTotal === 0}
-          onClick={() => setShowExportModal(true)}
+          disabled
+          title="Exporting feedback is not available yet"
         >
           <Icon className="ti ti-download" /> Export List to PDF
         </button>
@@ -656,112 +559,32 @@ export default function FeedbackSummaryPage() {
             <form className="form-modal" onSubmit={(event) => { event.preventDefault(); setShowFilterModal(false); }}>
               <div className="legacy-modal-body">
                 <div className="asset-form-section">
-                  <div className="asset-form-section-title"><Icon className="ti ti-calendar" /> Date Range</div>
-                  <div className="asset-form-grid">
-                    <label className="field-cell">
-                      <div className="float-field float-always date-custom">
-                        <input
-                          type="date"
-                          className="float-control"
-                          value={dateFrom}
-                          onChange={(event) => { setDateFrom(event.target.value); setCurrentPage(1); }}
-                          onClick={openDatePicker}
-                          onKeyDown={openDatePicker}
-                        />
-                        <span className="float-label">From</span>
-                        <span className={`date-display ${!dateFrom ? 'is-empty' : ''}`}>
-                          {dateFrom ? formatDateLabel(dateFrom) : 'Set a Date'}
-                        </span>
-                      </div>
-                    </label>
-                    <label className="field-cell">
-                      <div className="float-field float-always date-custom">
-                        <input
-                          type="date"
-                          className="float-control"
-                          min={dateFrom || undefined}
-                          value={dateTo}
-                          onChange={(event) => { setDateTo(event.target.value); setCurrentPage(1); }}
-                          onClick={openDatePicker}
-                          onKeyDown={openDatePicker}
-                        />
-                        <span className="float-label">To</span>
-                        <span className={`date-display ${!dateTo ? 'is-empty' : ''}`}>
-                          {dateTo ? formatDateLabel(dateTo) : 'Set a Date'}
-                        </span>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="asset-form-section">
                   <div className="asset-form-section-title"><Icon className="ti ti-filter" /> Filters</div>
                   <div className="asset-form-grid">
                     <label className="field-cell">
                       <div className="float-field float-always">
-                        <select
+                        <Select
                           className="float-control"
-                          value={selectedCourseFilter}
-                          onChange={(event) => {
-                            setSelectedCourseFilter(event.target.value);
-                            setSelectedChapterFilter('');
-                            if (event.target.value) setSelectedExamFilter('');
-                            setSelectedBatchFilters([]);
-                            setCurrentPage(1);
-                          }}
+                          value={typeFilter}
+                          onChange={(event) => { setTypeFilter(event.target.value); setCurrentPage(1); }}
                         >
-                          <option value="">All Courses</option>
-                          {availableCourses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}
-                        </select>
-                        <span className="float-label">Course</span>
+                          <option value="">All Types</option>
+                          {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+                        </Select>
+                        <span className="float-label">Feedback Type</span>
                       </div>
                     </label>
 
                     <label className="field-cell">
                       <div className="float-field float-always">
-                        <select
+                        <Select
                           className="float-control"
-                          value={selectedChapterFilter}
-                          onChange={(event) => { setSelectedChapterFilter(event.target.value); setCurrentPage(1); }}
-                          disabled={!selectedCourseFilter}
+                          value={searchIn}
+                          onChange={(event) => { setSearchIn(event.target.value); setCurrentPage(1); }}
                         >
-                          <option value="">All Chapters</option>
-                          {availableChaptersForCourse.map((ch) => <option key={ch} value={ch}>{ch}</option>)}
-                        </select>
-                        <span className="float-label">Chapter</span>
-                      </div>
-                    </label>
-
-                    <label className="field-cell">
-                      <div className={`float-field float-always float-multiselect${!selectedCourseFilter ? ' is-disabled' : ''}`}>
-                        <BatchMultiselect
-                          batches={filteredBatches}
-                          selected={selectedBatchFilters}
-                          onChange={(next) => { setSelectedBatchFilters(next); setCurrentPage(1); }}
-                          disabled={!selectedCourseFilter}
-                        />
-                        <span className="float-label">Batch</span>
-                      </div>
-                    </label>
-
-                    <label className="field-cell">
-                      <div className="float-field float-always">
-                        <select
-                          className="float-control"
-                          value={selectedExamFilter}
-                          onChange={(event) => {
-                            setSelectedExamFilter(event.target.value);
-                            if (event.target.value) {
-                              setSelectedCourseFilter('');
-                              setSelectedBatchFilters([]);
-                            }
-                            setCurrentPage(1);
-                          }}
-                        >
-                          <option value="">All Exams</option>
-                          {examsDemo.map((ex) => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
-                        </select>
-                        <span className="float-label">Exam</span>
+                          {SEARCH_IN_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </Select>
+                        <span className="float-label">Search In</span>
                       </div>
                     </label>
                   </div>
@@ -777,42 +600,18 @@ export default function FeedbackSummaryPage() {
                         <button type="button" onClick={() => setSearchQuery('')}><Icon className="ti ti-close" /></button>
                       </span>
                     )}
-                    {dateFrom && (
+                    {typeFilter && (
                       <span className="ear-filter-badge">
-                        From: {new Date(dateFrom).toLocaleDateString()}
-                        <button type="button" onClick={() => setDateFrom('')}><Icon className="ti ti-close" /></button>
+                        Type: {TYPE_LABEL[typeFilter]}
+                        <button type="button" onClick={() => setTypeFilter('')}><Icon className="ti ti-close" /></button>
                       </span>
                     )}
-                    {dateTo && (
+                    {searchIn && (
                       <span className="ear-filter-badge">
-                        To: {new Date(dateTo).toLocaleDateString()}
-                        <button type="button" onClick={() => setDateTo('')}><Icon className="ti ti-close" /></button>
+                        Search in: {SEARCH_IN_OPTIONS.find((o) => o.value === searchIn)?.label}
+                        <button type="button" onClick={() => setSearchIn('')}><Icon className="ti ti-close" /></button>
                       </span>
                     )}
-                    {selectedCourseFilter && (
-                      <span className="ear-filter-badge">
-                        Course: {getCourseName(selectedCourseFilter)}
-                        <button type="button" onClick={() => { setSelectedCourseFilter(''); setSelectedChapterFilter(''); setSelectedBatchFilters([]); }}><Icon className="ti ti-close" /></button>
-                      </span>
-                    )}
-                    {selectedChapterFilter && (
-                      <span className="ear-filter-badge">
-                        Chapter: {selectedChapterFilter}
-                        <button type="button" onClick={() => setSelectedChapterFilter('')}><Icon className="ti ti-close" /></button>
-                      </span>
-                    )}
-                    {selectedExamFilter && (
-                      <span className="ear-filter-badge">
-                        Exam: {getExamName(selectedExamFilter)}
-                        <button type="button" onClick={() => setSelectedExamFilter('')}><Icon className="ti ti-close" /></button>
-                      </span>
-                    )}
-                    {selectedBatchFilters.map((batchId) => (
-                      <span key={batchId} className="ear-filter-badge">
-                        Batch: {getBatchName(batchId)}
-                        <button type="button" onClick={() => setSelectedBatchFilters((c) => c.filter((id) => id !== batchId))}><Icon className="ti ti-close" /></button>
-                      </span>
-                    ))}
                   </div>
                 )}
               </div>
@@ -848,7 +647,7 @@ export default function FeedbackSummaryPage() {
         >
           <span>
             <Icon className="ti ti-filter" style={{ marginRight: 6, color: '#006073' }} />
-            Showing reviews for <strong>{getSummaryTileTitle(selectedTile)}</strong>
+            Showing {TYPE_LABEL[selectedTile.type] || selectedTile.type} reviews titled <strong>{getSummaryTileTitle(selectedTile)}</strong>
           </span>
           <button
             type="button"
@@ -939,13 +738,13 @@ export default function FeedbackSummaryPage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {startIndex} to {endIndex} of {listTotal} entries</span>
-              <select
+              <Select
                 className="page-size-select"
                 value={pageSize}
                 onChange={(event) => { setPageSize(Number(event.target.value)); setCurrentPage(1); }}
               >
                 {[20, 50, 100, 200].map((size) => <option key={size} value={size}>Show {size}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
@@ -971,6 +770,15 @@ export default function FeedbackSummaryPage() {
             </div>
           </div>
         </div>
+      ) : listError ? (
+        <div className="ear-empty-state">
+          <Icon className="ti ti-alert" />
+          <h4>Could not load feedback</h4>
+          <p>{listError}</p>
+          <button type="button" className="ear-btn-default" onClick={() => setListAttempt((n) => n + 1)}>
+            <Icon className="ti ti-reload" /> Retry
+          </button>
+        </div>
       ) : (
         <div className="ear-empty-state">
           <Icon className="ti ti-search" />
@@ -979,39 +787,6 @@ export default function FeedbackSummaryPage() {
         </div>
       )}
 
-      {/* Export Modal */}
-      {showExportModal && (
-        <div className="legacy-modal-backdrop active" role="presentation" onClick={() => setShowExportModal(false)}>
-          <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="legacy-modal-header">
-              <h3>Export Feedback Report</h3>
-              <button type="button" className="legacy-modal-close" onClick={() => setShowExportModal(false)}>
-                <Icon className="ti ti-close" />
-              </button>
-            </div>
-            <div className="legacy-modal-body">
-              <div className="ear-modal-center">
-                <Icon className="ti ti-file-pdf" style={{ fontSize: 48, color: '#00a8cc', marginBottom: 12 }} />
-                <h4 className="ear-modal-heading">Generate PDF Report</h4>
-                <p className="ear-modal-subtext">You are about to export <strong>{listTotal}</strong> feedback(s) based on your current filters.</p>
-              </div>
-            </div>
-            <div className="legacy-modal-footer">
-              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowExportModal(false)}>Cancel</button>
-              <button
-                type="button"
-                className="legacy-btn legacy-btn-success"
-                onClick={() => {
-                  setShowExportModal(false);
-                  showToast('success', 'Download Started', 'Your PDF export is being generated.');
-                }}
-              >
-                <Icon className="ti ti-download" /> Download PDF
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

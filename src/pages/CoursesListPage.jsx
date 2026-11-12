@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { api } from '../lib/api';
+import { apiError } from '../lib/api';
+import { listCourseBundles, listCourseEnrollments, setCourseCatalogStatus } from '../lib/coursesApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
-import { demoCourses, demoCourseStudents } from '../data/coursesListDemo';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 function getInitials(name) {
   if (!name) return '??';
@@ -21,115 +22,27 @@ function getPageNumbers(currentPage, totalPages) {
   return pages;
 }
 
+// Enrollment dates arrive as epoch seconds.
 function formatDate(timestamp) {
-  if (!timestamp) return 'N/A';
-  const date = new Date(timestamp);
+  const value = Number(timestamp);
+  if (!value) return '—';
+  const date = new Date(value < 10000000000 ? value * 1000 : value);
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+// list-bundles rows: id, code, title, category, modules, totalModules, status.
 function mapCourse(course) {
   return {
     id: course.id,
     code: course.code || '',
-    title: course.title,
+    title: course.title || '',
     category: course.category || '',
-    description: course.description || '',
-    modulesList: course.modules || course.modulesList || [],
-    totalModules: course.totalModules || 0,
-    totalChapters: course.chapters || course.totalChapters || 0,
-    totalDuration: course.duration || course.totalDuration || '0h 0m',
-    status: course.status || 'Draft',
-    totalStudents: course.students || course.totalStudents || 0,
-    instructor: course.instructor || '',
-    rating: course.rating || null,
+    modulesList: Array.isArray(course.modules) ? course.modules : [],
+    status: course.status || '',
   };
 }
 
-function paginateRows(rows, currentPage, pageSize) {
-  const totalItems = rows.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const start = (safePage - 1) * pageSize;
-  return {
-    rows: rows.slice(start, start + pageSize),
-    totalItems,
-    totalPages,
-    currentPage: safePage,
-  };
-}
-
-function sortDemoCourses(rows, sortBy, sortOrder) {
-  const sorted = [...rows];
-  sorted.sort((left, right) => {
-    let aValue = '';
-    let bValue = '';
-    switch (sortBy) {
-      case 'code':
-        aValue = (left.code || '').toLowerCase();
-        bValue = (right.code || '').toLowerCase();
-        break;
-      case 'name':
-        aValue = (left.title || '').toLowerCase();
-        bValue = (right.title || '').toLowerCase();
-        break;
-      case 'chapters':
-        aValue = left.totalChapters || 0;
-        bValue = right.totalChapters || 0;
-        break;
-      case 'status':
-        aValue = (left.status || '').toLowerCase();
-        bValue = (right.status || '').toLowerCase();
-        break;
-      case 'students':
-        aValue = left.totalStudents || 0;
-        bValue = right.totalStudents || 0;
-        break;
-      default:
-        aValue = (left.title || '').toLowerCase();
-        bValue = (right.title || '').toLowerCase();
-        break;
-    }
-
-    if (aValue < bValue) return sortOrder === 'DESC' ? 1 : -1;
-    if (aValue > bValue) return sortOrder === 'DESC' ? -1 : 1;
-    return 0;
-  });
-  return sorted;
-}
-
-function sortDemoStudents(rows, sortBy, sortOrder) {
-  const sorted = [...rows];
-  sorted.sort((left, right) => {
-    let aValue = '';
-    let bValue = '';
-    switch (sortBy) {
-      case 'name':
-        aValue = (left.name || '').toLowerCase();
-        bValue = (right.name || '').toLowerCase();
-        break;
-      case 'email':
-        aValue = (left.email || '').toLowerCase();
-        bValue = (right.email || '').toLowerCase();
-        break;
-      case 'enrollmentDate':
-        aValue = Number(left.enrollmentDate || 0);
-        bValue = Number(right.enrollmentDate || 0);
-        break;
-      case 'enrollmentStatus':
-        aValue = (left.enrollmentStatusText || left.status || '').toLowerCase();
-        bValue = (right.enrollmentStatusText || right.status || '').toLowerCase();
-        break;
-      default:
-        aValue = (left.name || '').toLowerCase();
-        bValue = (right.name || '').toLowerCase();
-        break;
-    }
-    if (aValue < bValue) return sortOrder === 'DESC' ? 1 : -1;
-    if (aValue > bValue) return sortOrder === 'DESC' ? -1 : 1;
-    return 0;
-  });
-  return sorted;
-}
+const NO_CATALOG_ITEM_REASON = 'This course has no catalog item yet. Add it to the Catalog to change its status.';
 
 export default function CoursesListPage() {
   const navigate = useNavigate();
@@ -144,7 +57,8 @@ export default function CoursesListPage() {
   const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
-  const [allCoursesSnapshot, setAllCoursesSnapshot] = useState([]);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [toasts, setToasts] = useState([]);
   const [selectedCourseForStudents, setSelectedCourseForStudents] = useState(null);
   const [studentSearchQuery, setStudentSearchQuery] = useState('');
@@ -152,6 +66,9 @@ export default function CoursesListPage() {
   const [paginatedStudentsList, setPaginatedStudentsList] = useState([]);
   const [studentsCurrentPage, setStudentsCurrentPage] = useState(1);
   const [studentsItemsPerPage] = useState(5);
+  const [isStudentsLoading, setIsStudentsLoading] = useState(false);
+  const [studentsError, setStudentsError] = useState('');
+  const [studentsReloadKey, setStudentsReloadKey] = useState(0);
   const [studentsTotalPages, setStudentsTotalPages] = useState(0);
   const [studentsTotalItems, setStudentsTotalItems] = useState(0);
   const [studentsSortBy, setStudentsSortBy] = useState('name');
@@ -161,7 +78,7 @@ export default function CoursesListPage() {
   const [courseToUpdate, setCourseToUpdate] = useState(null);
   const [newStatusToSet, setNewStatusToSet] = useState('');
   const [activeKebabId, setActiveKebabId] = useState(null);
-  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const toastIdRef = useRef(0);
   const kebabRef = useRef(null);
 
@@ -189,47 +106,28 @@ export default function CoursesListPage() {
 
     async function loadCourses() {
       setIsLoading(true);
+      setLoadError('');
       try {
-        const response = await api.get('/admin/course/list-bundles', {
-          params: {
-            page: currentPage,
-            size: itemsPerPage,
-            sortBy,
-            sortOrder,
-            searchKey: debouncedSearchQuery.trim() || undefined,
-          },
+        const { rows, meta } = await listCourseBundles({
+          page: currentPage,
+          size: itemsPerPage,
+          sortBy,
+          sortOrder,
+          searchKey: debouncedSearchQuery.trim(),
         });
-
-        if (response.data?.status === 'success') {
-          if (cancelled) return;
-          const mapped = (response.data.data || []).map(mapCourse);
-          setCourses(mapped);
-          setCurrentPage(response.data.meta?.page || 1);
-          setTotalItems(response.data.meta?.total || 0);
-          setTotalPages(response.data.meta?.totalPages || 1);
-          setAllCoursesSnapshot(mapped);
-          setIsDemoMode(false);
-          return;
-        }
-
-        throw new Error('Failed to load courses');
-      } catch {
         if (cancelled) return;
-        let filtered = demoCourses.map(mapCourse);
-        const query = searchQuery.trim().toLowerCase();
-        if (query) {
-          filtered = filtered.filter((course) =>
-            [course.code, course.title, course.category].filter(Boolean).some((value) => value.toLowerCase().includes(query))
-          );
-        }
-        filtered = sortDemoCourses(filtered, sortBy, sortOrder);
-        const paginated = paginateRows(filtered, currentPage, itemsPerPage);
-        setCourses(paginated.rows);
-        setTotalItems(paginated.totalItems);
-        setTotalPages(paginated.totalPages);
-        setCurrentPage(paginated.currentPage);
-        setAllCoursesSnapshot(filtered);
-        setIsDemoMode(true);
+        setCourses(rows.map(mapCourse));
+        setCurrentPage(meta.page || 1);
+        setTotalItems(meta.total || 0);
+        setTotalPages(meta.totalPages || 0);
+      } catch (error) {
+        if (cancelled) return;
+        const { message } = apiError(error, 'Could not load courses.');
+        setCourses([]);
+        setTotalItems(0);
+        setTotalPages(0);
+        setLoadError(message);
+        showToast('error', 'Could not load courses', message);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -239,59 +137,47 @@ export default function CoursesListPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, itemsPerPage, debouncedSearchQuery, sortBy, sortOrder]);
+  }, [currentPage, itemsPerPage, debouncedSearchQuery, sortBy, sortOrder, reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadCourseEnrollments() {
       if (!selectedCourseForStudents) return;
+      setIsStudentsLoading(true);
+      setStudentsError('');
       try {
-        const response = await api.get('/admin/enrollment/get-course-enrollments', {
-          params: {
-            course: selectedCourseForStudents.code,
-            page: studentsCurrentPage,
-            size: studentsItemsPerPage,
-            sortBy: studentsSortBy,
-            sortOrder: studentsSortOrder,
-            searchKey: debouncedStudentSearchQuery.trim() || undefined,
-          },
+        const { rows, meta } = await listCourseEnrollments({
+          course: selectedCourseForStudents.code,
+          page: studentsCurrentPage,
+          size: studentsItemsPerPage,
+          sortBy: studentsSortBy,
+          sortOrder: studentsSortOrder,
+          searchKey: debouncedStudentSearchQuery.trim(),
         });
-        if (response.data?.status === 'success') {
-          if (cancelled) return;
-          const rows = (response.data.data || []).map((enrollment) => ({
-            id: enrollment.candidateId || '',
-            name: enrollment.name || 'Unknown Student',
-            email: enrollment.email || '',
-            phone: enrollment.mobile || '',
-            photo: enrollment.photo || null,
-            enrollmentDate: enrollment.enrollmentDate || Date.now(),
-            enrollmentStatusText: enrollment.enrollmentStatus === 1 ? 'Active' : 'Inactive',
-            status: enrollment.enrollmentStatus === 1 ? 'active' : 'inactive',
-          }));
-          setPaginatedStudentsList(rows);
-          setStudentsTotalItems(response.data.total || 0);
-          setStudentsTotalPages(response.data.totalPages || 0);
-          setStudentsCurrentPage(response.data.page || 1);
-          return;
-        }
-        throw new Error('Failed to load students');
-      } catch {
         if (cancelled) return;
-        const source = demoCourseStudents[selectedCourseForStudents.code] || [];
-        let filtered = [...source];
-        const query = studentSearchQuery.trim().toLowerCase();
-        if (query) {
-          filtered = filtered.filter((student) =>
-            [student.name, student.email].filter(Boolean).some((value) => value.toLowerCase().includes(query))
-          );
-        }
-        filtered = sortDemoStudents(filtered, studentsSortBy, studentsSortOrder);
-        const paginated = paginateRows(filtered, studentsCurrentPage, studentsItemsPerPage);
-        setPaginatedStudentsList(paginated.rows);
-        setStudentsTotalItems(paginated.totalItems);
-        setStudentsTotalPages(paginated.totalPages);
-        setStudentsCurrentPage(paginated.currentPage);
+        setPaginatedStudentsList(rows.map((enrollment) => ({
+          id: enrollment.candidateId,
+          name: enrollment.name || '—',
+          email: enrollment.email || '',
+          phone: enrollment.mobile || '',
+          photo: enrollment.photo || null,
+          enrollmentDate: enrollment.enrollmentDate,
+          enrollmentStatusText: enrollment.enrollmentStatusText || '',
+        })));
+        setStudentsTotalItems(meta.total || 0);
+        setStudentsTotalPages(meta.totalPages || 0);
+        setStudentsCurrentPage(meta.page || 1);
+      } catch (error) {
+        if (cancelled) return;
+        const { message } = apiError(error, 'Could not load enrolled students.');
+        setPaginatedStudentsList([]);
+        setStudentsTotalItems(0);
+        setStudentsTotalPages(0);
+        setStudentsError(message);
+        showToast('error', 'Could not load students', message);
+      } finally {
+        if (!cancelled) setIsStudentsLoading(false);
       }
     }
 
@@ -299,7 +185,7 @@ export default function CoursesListPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedCourseForStudents, debouncedStudentSearchQuery, studentsCurrentPage, studentsItemsPerPage, studentsSortBy, studentsSortOrder]);
+  }, [selectedCourseForStudents, debouncedStudentSearchQuery, studentsCurrentPage, studentsItemsPerPage, studentsSortBy, studentsSortOrder, studentsReloadKey]);
 
   const pageNumbers = useMemo(() => getPageNumbers(currentPage, totalPages), [currentPage, totalPages]);
   const studentPageNumbers = useMemo(() => getPageNumbers(studentsCurrentPage, studentsTotalPages), [studentsCurrentPage, studentsTotalPages]);
@@ -322,40 +208,49 @@ export default function CoursesListPage() {
 
   function toggleKebabMenu(course, event) {
     event.stopPropagation();
-    setActiveKebabId((current) => (current === course.code ? null : course.code));
+    setActiveKebabId((current) => (current === course.id ? null : course.id));
   }
 
   function viewCourseContent(course) {
     setActiveKebabId(null);
-    navigate(`/course-view?courseCode=${course.code}&bundleId=${course.id || 70005}&segment=1&module=1&chapter=1&part=0`);
+    navigate(`/course-view?courseCode=${course.code}&bundleId=${course.id}&segment=1&module=1&chapter=1&part=0`);
   }
 
   function toggleCourseStatus(course) {
     const nextStatus = String(course.status).toLowerCase() === 'active' ? 'Draft' : 'Active';
     setCourseToUpdate(course);
     setNewStatusToSet(nextStatus);
-    setConfirmMessage(`Are you sure you want to change the status of "${course.title}" to ${nextStatus}?`);
+    setConfirmMessage(
+      nextStatus === 'Active'
+        ? `Are you sure you want to change the status of "${course.title}" to Active? This switches its catalog item (${course.code}) on.`
+        : `Are you sure you want to change the status of "${course.title}" to Draft? This switches its catalog item (${course.code}) off.`
+    );
     setConfirmModalOpen(true);
     setActiveKebabId(null);
   }
 
-  function confirmAction() {
-    if (!courseToUpdate || !newStatusToSet) return;
-    setCourses((current) =>
-      current.map((course) => (course.code === courseToUpdate.code ? { ...course, status: newStatusToSet } : course))
-    );
-    setAllCoursesSnapshot((current) =>
-      current.map((course) => (course.code === courseToUpdate.code ? { ...course, status: newStatusToSet } : course))
-    );
-    showToast('success', 'Success', `Course status updated to ${newStatusToSet}`);
-    setConfirmModalOpen(false);
-    setCourseToUpdate(null);
-    setNewStatusToSet('');
+  async function confirmAction() {
+    if (!courseToUpdate || !newStatusToSet || isUpdatingStatus) return;
+    setIsUpdatingStatus(true);
+    try {
+      await setCourseCatalogStatus(courseToUpdate.code, newStatusToSet === 'Active');
+      showToast('success', 'Success', `Course status updated to ${newStatusToSet}`);
+      setConfirmModalOpen(false);
+      setCourseToUpdate(null);
+      setNewStatusToSet('');
+      setReloadKey((key) => key + 1);
+    } catch (error) {
+      showToast('error', 'Status not changed', apiError(error, 'Could not change the course status.').message);
+    } finally {
+      setIsUpdatingStatus(false);
+    }
   }
 
   function viewCourseStudents(course) {
     setSelectedCourseForStudents(course);
     setStudentSearchQuery('');
+    setPaginatedStudentsList([]);
+    setStudentsError('');
     setStudentsCurrentPage(1);
     setStudentsSortBy('name');
     setStudentsSortOrder('ASC');
@@ -419,8 +314,6 @@ export default function CoursesListPage() {
         </button>
       </div>
 
-      {isDemoMode ? <div className="courses-demo-banner">Showing demo course data because the course APIs are currently unreachable.</div> : null}
-
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchQuery('')} />
@@ -450,19 +343,11 @@ export default function CoursesListPage() {
                 <Icon className={`sort-icon ti ${sortIcon('name')}`} />
               </th>
               <th>Modules</th>
-              <th className={`sortable center-align ${sortBy === 'chapters' ? 'active' : ''}`} onClick={() => changeSortBy('chapters')}>
-                Chapters
-                <Icon className={`sort-icon ti ${sortIcon('chapters')}`} />
-              </th>
-              <th>Total Duration</th>
               <th className={`sortable ${sortBy === 'status' ? 'active' : ''}`} onClick={() => changeSortBy('status')}>
                 Status
                 <Icon className={`sort-icon ti ${sortIcon('status')}`} />
               </th>
-              <th className={`sortable center-align ${sortBy === 'students' ? 'active' : ''}`} onClick={() => changeSortBy('students')}>
-                Students
-                <Icon className={`sort-icon ti ${sortIcon('students')}`} />
-              </th>
+              <th className="center-align">Students</th>
               <th className="actions-column" />
             </tr>
           </thead>
@@ -473,8 +358,6 @@ export default function CoursesListPage() {
                   <td><div className="course-skeleton short" /></td>
                   <td><div className="course-skeleton long" /><div className="course-skeleton medium top-gap" /></td>
                   <td><div className="course-skeleton medium" /></td>
-                  <td className="center-align"><div className="course-skeleton short centered" /></td>
-                  <td><div className="course-skeleton medium" /></td>
                   <td><div className="course-skeleton short status" /></td>
                   <td className="center-align"><div className="course-skeleton students centered" /></td>
                   <td />
@@ -484,8 +367,8 @@ export default function CoursesListPage() {
           ) : (
             <tbody>
               {courses.map((course) => (
-                <tr key={course.code} className={activeKebabId === course.code ? 'row-active-menu' : ''}>
-                  <td><div className="course-id">{course.code}</div></td>
+                <tr key={course.id} className={activeKebabId === course.id ? 'row-active-menu' : ''}>
+                  <td><div className="course-id">{course.code || '—'}</div></td>
                   <td>
                     <div className="course-name">{course.title}</div>
                     <div className="course-category">{course.category}</div>
@@ -493,36 +376,42 @@ export default function CoursesListPage() {
                   <td>
                     <div>
                       {(course.modulesList || []).map((module) => (
-                        <span key={`${course.code}-${module}`} className="module-badge">{module}</span>
+                        <span key={`${course.id}-${module}`} className="module-badge">{module}</span>
                       ))}
                     </div>
                   </td>
-                  <td className="center-align"><div className="chapters-count">{course.totalChapters}</div></td>
-                  <td><div className="time-info"><Icon className="ti ti-time" /> {course.totalDuration}</div></td>
                   <td><span className={`status-badge ${String(course.status).toLowerCase()}`}>{course.status}</span></td>
                   <td className="center-align" onClick={(event) => event.stopPropagation()}>
-                    {course.totalStudents > 0 ? (
+                    {course.code ? (
                       <button type="button" className="student-count-button" onClick={() => viewCourseStudents(course)} title="View enrolled students">
-                        {course.totalStudents} Student{course.totalStudents !== 1 ? 's' : ''}
+                        View Students
                       </button>
                     ) : (
-                      <span className="no-students-text">No Students</span>
+                      <span className="no-students-text" title="This course has no catalog item, so nobody can be enrolled in it yet.">—</span>
                     )}
                   </td>
-                  <td className={`center-align ${activeKebabId === course.code ? 'cell-active-menu' : ''}`} onClick={(event) => event.stopPropagation()}>
+                  <td className={`center-align ${activeKebabId === course.id ? 'cell-active-menu' : ''}`} onClick={(event) => event.stopPropagation()}>
                     <div className="kebab-menu-container">
                       <button type="button" className="kebab-button" onClick={(event) => toggleKebabMenu(course, event)}>
                         <Icon className="ti ti-more-alt" />
                       </button>
-                      <div className={`kebab-dropdown ${activeKebabId === course.code ? 'active' : ''}`}>
+                      <div className={`kebab-dropdown ${activeKebabId === course.id ? 'active' : ''}`}>
                         <button type="button" className="kebab-dropdown-item view-profile" onClick={() => viewCourseContent(course)}>
                           <Icon className="ti ti-eye" />
                           <span className="item-label">View Course Content</span>
                         </button>
+                        {course.code ? (
+                          <button type="button" className="kebab-dropdown-item view-profile" onClick={() => navigate(`/batch-performance?courseCode=${encodeURIComponent(course.code)}`)}>
+                            <Icon className="ti ti-bar-chart" />
+                            <span className="item-label">Course Performance</span>
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           className={`kebab-dropdown-item ${String(course.status).toLowerCase() === 'active' ? 'draft-action' : 'enable-action'}`}
                           onClick={() => toggleCourseStatus(course)}
+                          disabled={!course.code}
+                          title={!course.code ? NO_CATALOG_ITEM_REASON : undefined}
                         >
                           <Icon className={`ti ${String(course.status).toLowerCase() === 'active' ? 'ti-pencil' : 'ti-check'}`} />
                           <span className="item-label">{String(course.status).toLowerCase() === 'active' ? 'Move as Draft' : 'Enable the Course'}</span>
@@ -536,7 +425,18 @@ export default function CoursesListPage() {
           )}
         </table>
 
-        {!isLoading && courses.length === 0 ? (
+        {!isLoading && loadError ? (
+          <div className="courses-empty-state" role="alert">
+            <Icon className="ti ti-alert" />
+            <h3>Could not load courses</h3>
+            <p>{loadError}</p>
+            <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => setReloadKey((key) => key + 1)}>
+              <Icon className="ti ti-reload" /> Retry
+            </button>
+          </div>
+        ) : null}
+
+        {!isLoading && !loadError && courses.length === 0 ? (
           <div className="courses-empty-state">
             <Icon className="ti ti-search" />
             <h3>No courses found</h3>
@@ -547,11 +447,11 @@ export default function CoursesListPage() {
         <div className="pagination-container">
           <div className="pagination-info">
             <span>Showing {startItem} to {endItem} of {totalItems} courses</span>
-            <select className="page-size-select" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}>
+            <Select className="page-size-select" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}>
               {[10, 20, 50, 200].map((size) => (
                 <option key={size} value={size}>Show {size}</option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="pagination-controls">
             <button type="button" className="pagination-btn" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1}>
@@ -612,10 +512,7 @@ export default function CoursesListPage() {
                         Enrollment Date
                         <Icon className={`ti ${studentSortIcon('enrollmentDate')}`} />
                       </th>
-                      <th onClick={() => changeStudentsSort('enrollmentStatus')} className="sortable">
-                        Status
-                        <Icon className={`ti ${studentSortIcon('enrollmentStatus')}`} />
-                      </th>
+                      <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -625,12 +522,12 @@ export default function CoursesListPage() {
                           <div className="course-student-name">{student.name}</div>
                           <div className="course-student-id">ID: {student.id}</div>
                         </td>
-                        <td><div className="course-student-copy">{student.email}</div></td>
-                        <td><div className="course-student-copy">{student.phone || 'N/A'}</div></td>
+                        <td><div className="course-student-copy">{student.email || '—'}</div></td>
+                        <td><div className="course-student-copy">{student.phone || '—'}</div></td>
                         <td><div className="course-student-copy">{formatDate(student.enrollmentDate)}</div></td>
                         <td>
-                          <span className={`status-badge ${student.enrollmentStatusText === 'Active' || student.status === 'active' ? 'status-active' : 'status-inactive'}`}>
-                            {student.enrollmentStatusText || student.status || 'Active'}
+                          <span className={`status-badge ${student.enrollmentStatusText === 'Active' ? 'status-active' : 'status-inactive'}`}>
+                            {student.enrollmentStatusText || '—'}
                           </span>
                         </td>
                       </tr>
@@ -658,7 +555,25 @@ export default function CoursesListPage() {
               </>
             ) : null}
 
-            {selectedCourseForStudents && studentsTotalItems === 0 && !studentSearchQuery ? (
+            {selectedCourseForStudents && studentsError ? (
+              <div className="courses-students-empty" role="alert">
+                <Icon className="ti ti-alert" />
+                <h4>Could not load students</h4>
+                <p>{studentsError}</p>
+                <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => setStudentsReloadKey((key) => key + 1)}>
+                  <Icon className="ti ti-reload" /> Retry
+                </button>
+              </div>
+            ) : null}
+
+            {selectedCourseForStudents && isStudentsLoading && paginatedStudentsList.length === 0 && !studentsError ? (
+              <div className="courses-students-empty">
+                <Icon className="ti ti-reload" />
+                <h4>Loading students…</h4>
+              </div>
+            ) : null}
+
+            {selectedCourseForStudents && !isStudentsLoading && !studentsError && studentsTotalItems === 0 && !studentSearchQuery ? (
               <div className="courses-students-empty">
                 <Icon className="ti ti-user" />
                 <h4>No Students Enrolled</h4>
@@ -666,7 +581,7 @@ export default function CoursesListPage() {
               </div>
             ) : null}
 
-            {selectedCourseForStudents && studentsTotalItems === 0 && studentSearchQuery ? (
+            {selectedCourseForStudents && !isStudentsLoading && !studentsError && studentsTotalItems === 0 && studentSearchQuery ? (
               <div className="courses-students-empty">
                 <Icon className="ti ti-search" />
                 <h4>No Students Found</h4>
@@ -690,8 +605,8 @@ export default function CoursesListPage() {
           </div>
           <div className="legacy-modal-footer">
             <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setConfirmModalOpen(false)}>Cancel</button>
-            <button type="button" className="legacy-btn legacy-btn-success" onClick={confirmAction}>
-              <Icon className="ti ti-check" /> Confirm
+            <button type="button" className="legacy-btn legacy-btn-success" onClick={confirmAction} disabled={isUpdatingStatus}>
+              <Icon className="ti ti-check" /> {isUpdatingStatus ? 'Saving…' : 'Confirm'}
             </button>
           </div>
         </div>

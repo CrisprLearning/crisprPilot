@@ -10,6 +10,7 @@ import { listCandidates } from '../lib/icardApi';
 import LocationPicker from '../components/LocationPicker';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
 
@@ -314,12 +315,12 @@ export default function AttendanceMappingPage() {
           .am-combo-input { flex:1; border:none; outline:none; padding:10px 12px; font-size:13px; color:var(--ink,#16353c); background:transparent; min-width:0; }
         `}</style>
         <div className={`am-combo${userTypeFilter ? '' : ' collapsed'}`}>
-          <select className="am-combo-select" value={userTypeFilter} onChange={(e) => { const v = e.target.value; setUserTypeFilter(v); if (!v) setSearchQuery(''); }}>
+          <Select className="am-combo-select" value={userTypeFilter} onChange={(e) => { const v = e.target.value; setUserTypeFilter(v); if (!v) setSearchQuery(''); }}>
             <option value="">All User Types</option>
             {Object.entries(USER_TYPES).map(([val, label]) => (
               <option key={val} value={val}>{label}</option>
             ))}
-          </select>
+          </Select>
           {userTypeFilter && (
             <div className="am-combo-field">
               <input
@@ -489,9 +490,9 @@ export default function AttendanceMappingPage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {showingStart} to {showingEnd} of {total} entries</span>
-              <select className="page-size-select" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
+              <Select className="page-size-select" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
                 {PAGE_SIZE_OPTIONS.map((s) => <option key={s} value={s}>Show {s}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
@@ -647,11 +648,11 @@ function AddMappingModal({ submitting, onClose, onSubmit }) {
                 {/* User type */}
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select className="float-control" value={userType} onChange={(e) => setUserType(e.target.value)}>
+                    <Select className="float-control" value={userType} onChange={(e) => setUserType(e.target.value)}>
                       {Object.entries(USER_TYPES).map(([val, label]) => (
                         <option key={val} value={val}>{label}</option>
                       ))}
-                    </select>
+                    </Select>
                     <span className="float-label">User Type</span>
                   </div>
                 </label>

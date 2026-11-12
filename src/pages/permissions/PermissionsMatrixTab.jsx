@@ -9,6 +9,7 @@ import {
 } from '../../lib/rbacApi';
 import { formatPageLabel, formatActionLabel } from './RolePermissionTree';
 import Icon from '../../components/Icon';
+import { confirmDialog } from '../../components/DialogHost';
 
 function KebabMenu({ children }) {
   const [open, setOpen] = useState(false);
@@ -163,9 +164,9 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
     }
   }
 
-  function handleSelectRole(id) {
+  async function handleSelectRole(id) {
     if (id === selectedRoleId) return;
-    if (dirty && !window.confirm('You have unsaved changes. Discard them?')) return;
+    if (dirty && !(await confirmDialog({ title: 'Discard Changes', message: 'You have unsaved changes. Discard them?', confirmLabel: 'Discard', danger: true }))) return;
     loadRole(id);
   }
 

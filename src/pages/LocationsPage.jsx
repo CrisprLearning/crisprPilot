@@ -21,6 +21,7 @@ import {
   extractApiError,
 } from '../lib/locationsApi';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 function KebabMenu({ children }) {
   const [open, setOpen] = useState(false);
@@ -524,7 +525,7 @@ export default function LocationsPage() {
                 </label>
                 <label className="field-cell">
                   <div className={`float-field float-always ${locFormErrors.type ? 'has-error' : ''}`}>
-                    <select
+                    <Select
                       className="float-control"
                       value={locForm.type}
                       disabled={locEditMode}
@@ -533,7 +534,7 @@ export default function LocationsPage() {
                       {LOCATION_TYPES.map((t) => (
                         <option key={t.value} value={t.value}>{t.label}</option>
                       ))}
-                    </select>
+                    </Select>
                     <span className="float-label">Type <span className="req">*</span></span>
                   </div>
                   {locFormErrors.type
@@ -662,7 +663,7 @@ export default function LocationsPage() {
                 </label>
                 <label className="field-cell">
                   <div className={`float-field float-always ${venueFormErrors.type ? 'has-error' : ''}`}>
-                    <select
+                    <Select
                       className="float-control"
                       value={venueForm.type}
                       onChange={(e) => setVenueForm((f) => ({ ...f, type: Number(e.target.value) }))}
@@ -670,7 +671,7 @@ export default function LocationsPage() {
                       {VENUE_TYPES.map((t) => (
                         <option key={t.value} value={t.value}>{t.label}</option>
                       ))}
-                    </select>
+                    </Select>
                     <span className="float-label">Type <span className="req">*</span></span>
                   </div>
                   {venueFormErrors.type && <span className="field-error">{venueFormErrors.type}</span>}

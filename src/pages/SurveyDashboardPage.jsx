@@ -4,7 +4,8 @@ import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
-import { availableBatches, availableCourses } from '../data/attemptReportsDemo';
+import { api } from '../lib/api';
+import { listAudienceBatches, coursesFromBatches } from '../lib/audienceApi';
 import {
   QUESTION_TYPE_LABEL,
   SURVEY_AUDIENCE,
@@ -23,6 +24,7 @@ import {
   surveyFromSchema,
 } from '../lib/surveysApi';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function formatDateTime(value) {
@@ -276,6 +278,40 @@ export default function SurveyDashboardPage() {
   const [surveyToView, setSurveyToView] = useState(null);
   const [audienceModalSurvey, setAudienceModalSurvey] = useState(null);
 
+  // ─── Batch / course options (GET /admin/enrollment/list-batches) ────────────
+  // Surveys are targeted at batch ids; courses come from the batches' own
+  // `courses`, which is also the course → batch mapping.
+  const [availableBatches, setAvailableBatches] = useState([]);
+  const [optionsLoading, setOptionsLoading] = useState(false);
+  const [optionsError, setOptionsError] = useState('');
+  const availableCourses = useMemo(() => coursesFromBatches(availableBatches), [availableBatches]);
+
+  const loadOptions = useCallback(async () => {
+    setOptionsLoading(true);
+    setOptionsError('');
+    try {
+      setAvailableBatches(await listAudienceBatches());
+    } catch (error) {
+      const message = error?.response?.data?.error?.message || error?.response?.data?.message || error.message || 'Could not load batches.';
+      setOptionsError(message);
+      showToast('error', 'Load failed', message);
+    } finally {
+      setOptionsLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { loadOptions(); }, [loadOptions]);
+
+  const optionsNotice = optionsLoading ? (
+    <span className="field-hint">Loading batches…</span>
+  ) : optionsError ? (
+    <span className="field-hint" style={{ color: '#b91c1c' }}>
+      {optionsError}{' '}
+      <button type="button" className="legacy-btn legacy-btn-default" onClick={loadOptions}>Retry</button>
+    </span>
+  ) : null;
+
   // ─── Survey List Filters ────────────────────────────────────────────────────
   const [listSearch, setListSearch] = useState('');
   const [listStatusFilter, setListStatusFilter] = useState('all'); // 'all' | '0' | '1' | '2'
@@ -389,38 +425,23 @@ export default function SurveyDashboardPage() {
   // the whole filtered response set, not just the page shown in the table.
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [csvExporting, setCsvExporting] = useState(false);
 
+  // The Course filter only narrows the Batch options: the responses API
+  // filters by a single batchId and does not model courses.
   const filteredBatchesForCourse = useMemo(
-    () => availableBatches.filter((b) => !rsCourse || b.courseId === rsCourse),
-    [rsCourse]
+    () => availableBatches.filter((b) => !rsCourse || b.courseIds.includes(Number(rsCourse))),
+    [availableBatches, rsCourse]
   );
 
-  const filteredResponses = useMemo(() => {
-    if (!activeSurvey) return [];
-    let next = [...(activeSurvey.responses || [])];
-    
-    if (rsSearch.trim()) {
-      const q = rsSearch.toLowerCase();
-      next = next.filter(r => (r.studentName || '').toLowerCase().includes(q) || (r.studentEmail || '').toLowerCase().includes(q));
-    }
-    if (rsCourse) {
-      next = next.filter(r => r.courseId === rsCourse);
-    }
-    if (rsBatches.length) {
-      next = next.filter(r => rsBatches.includes(r.batchId));
-    }
-    if (rsFrom) next = next.filter(r => new Date(r.date) >= new Date(rsFrom));
-    if (rsTo) next = next.filter(r => new Date(r.date) <= new Date(rsTo));
-    
-    return next;
-  }, [activeSurvey, rsSearch, rsCourse, rsBatches, rsFrom, rsTo]);
+  // Search, batch and date filters are applied by the API.
+  const filteredResponses = activeSurvey?.responses || [];
 
-  const hasActiveRsFilters = rsSearch || rsCourse || rsBatches.length || rsFrom || rsTo;
-  const rsModalFilterCount = (rsCourse ? 1 : 0) + (rsBatches.length ? 1 : 0) + (rsFrom ? 1 : 0) + (rsTo ? 1 : 0);
+  const hasActiveRsFilters = rsSearch || rsBatches.length || rsFrom || rsTo;
+  const rsModalFilterCount = (rsBatches.length ? 1 : 0) + (rsFrom ? 1 : 0) + (rsTo ? 1 : 0);
   const hasRsModalFilters = rsModalFilterCount > 0;
 
-  // Pagination is server-driven (rsTotal / rsServerLastPage). Client only
-  // slices when a course filter (not sent to API) shrinks the visible set.
+  // Pagination is server-driven (rsTotal / rsServerLastPage).
   const rsTotalPages = Math.max(1, rsServerLastPage || 1);
   const rsSafePage = Math.min(rsPage, rsTotalPages);
   const rsStart = (rsSafePage - 1) * rsPageSize;
@@ -428,7 +449,7 @@ export default function SurveyDashboardPage() {
   const rsShowingStart = rsTotal === 0 ? 0 : rsStart + 1;
   const rsShowingEnd = Math.min(rsStart + rsPageSize, rsTotal);
 
-  useEffect(() => { setRsPage(1); }, [rsSearch, rsCourse, rsBatches, rsFrom, rsTo, rsPageSize, activeSurvey?.id]);
+  useEffect(() => { setRsPage(1); }, [rsSearch, rsBatches, rsFrom, rsTo, rsPageSize, activeSurvey?.id]);
 
   useEffect(() => {
     if (currentView !== 'responses' || !activeSurvey?.id) return;
@@ -470,41 +491,39 @@ export default function SurveyDashboardPage() {
     window.open(`${window.location.origin}/candidate-detail`, '_blank', 'noopener,noreferrer');
   }
 
-  function handleDownloadCsv() {
-    if (!activeSurvey || filteredResponses.length === 0) return showToast('error', 'Error', 'No responses to download.');
-
-    const headers = ['Date', 'Student_Name', 'Student_Email', 'Course_ID', 'Batch_ID', 'Is_Anonymous'];
-    activeSurvey.questions.forEach((q, i) => headers.push(`Q${i+1}: ${q.text.replace(/,/g, '')}`));
-
-    const rows = filteredResponses.map(r => {
-      const row = [
-        r.date,
-        r.isAnonymous ? 'Anonymous' : (r.studentName || ''),
-        r.isAnonymous ? '' : (r.studentEmail || ''),
-        r.courseId || '',
-        r.batchId || '',
-        r.isAnonymous ? 'Yes' : 'No'
-      ];
-      activeSurvey.questions.forEach((q, i) => {
-        let ans = r.answers[i] || '';
-        if (typeof ans === 'string') ans = ans.replace(/"/g, '""');
-        row.push(`"${ans}"`);
-      });
-      return row.join(',');
-    });
-
-    const csvContent = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `Survey_${activeSurvey.id}_Responses.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    
-    showToast('success', 'Download Started', 'Your CSV file is downloading.');
+  // GET /admin/survey/{id}/responses/export streams every response matching
+  // the same filters as the table (not just the page shown).
+  async function handleDownloadCsv() {
+    if (!activeSurvey || rsTotal === 0) return showToast('error', 'Error', 'No responses to download.');
+    setCsvExporting(true);
+    try {
+      const params = {};
+      if (rsSearch) params.q = rsSearch;
+      if (rsBatches.length === 1) params.batchId = rsBatches[0];
+      if (rsFrom) params.dateFrom = rsFrom.slice(0, 10);
+      if (rsTo) params.dateTo = rsTo.slice(0, 10);
+      const res = await api.get(`/admin/survey/${activeSurvey.id}/responses/export`, { params, responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `survey_${activeSurvey.id}_responses.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('success', 'Download Started', 'Your CSV file is downloading.');
+    } catch (error) {
+      let message = error?.message || 'Could not export responses.';
+      // With responseType "blob" the error body arrives as a Blob too.
+      try {
+        const body = error?.response?.data;
+        const parsed = body instanceof Blob ? JSON.parse(await body.text()) : body;
+        message = parsed?.error?.message || parsed?.message || message;
+      } catch (_e) { /* keep the generic message */ }
+      showToast('error', 'Export failed', message);
+    } finally {
+      setCsvExporting(false);
+    }
   }
 
   async function handleAction(survey, action) {
@@ -571,8 +590,8 @@ export default function SurveyDashboardPage() {
           studentName: r.studentName || r.candidateName || '',
           studentEmail: r.studentEmail || r.email || '',
           candidateId: r.fk_id_registered_candidates ?? r.candidateId ?? null,
-          courseId: r.courseId || '',
-          batchId: r.batchId || '',
+          batchId: r.batchId ?? null,
+          batchName: r.batchName || '',
           date: r.submittedAt ? new Date(Number(r.submittedAt) * 1000).toISOString() : (r.submittedAtIso || ''),
           isAnonymous: !r.studentName && !r.candidateName,
           // For UI cells indexed by question order
@@ -633,8 +652,8 @@ export default function SurveyDashboardPage() {
       audienceType = SURVEY_AUDIENCE.BATCH;
       audienceBatchIds = csSelectedBatches;
     } else if (csAudience === 'Multi Selected Courses') {
-      // Resolve courses → batches (course-to-batch mapping lives in availableBatches)
-      const resolved = availableBatches.filter((b) => csSelectedCourses.includes(b.courseId)).map((b) => b.id);
+      // Resolve courses → batches (each batch lists the courses it is enrolled to)
+      const resolved = availableBatches.filter((b) => b.courseIds.some((cid) => csSelectedCourses.includes(cid))).map((b) => b.id);
       if (resolved.length === 0) return showToast('error', 'Error', 'Selected courses have no associated batches.');
       audienceType = SURVEY_AUDIENCE.BATCH;
       audienceBatchIds = resolved;
@@ -836,11 +855,11 @@ export default function SurveyDashboardPage() {
               <div className="pagination-container">
                 <div className="pagination-info">
                   <span>Showing {listShowingStart} to {listShowingEnd} of {filteredSurveys.length} entries</span>
-                  <select className="page-size-select" value={listPageSize} onChange={(e) => setListPageSize(Number(e.target.value))}>
+                  <Select className="page-size-select" value={listPageSize} onChange={(e) => setListPageSize(Number(e.target.value))}>
                     {[20, 50, 100, 200].map((s) => (
                       <option key={s} value={s}>Show {s}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
                 <div className="pagination-controls">
                   <button type="button" className="pagination-btn" disabled={listSafePage === 1} onClick={() => setListPage((p) => Math.max(1, p - 1))}>
@@ -864,7 +883,7 @@ export default function SurveyDashboardPage() {
       )}
 
       {currentView === 'create' && (
-        <div className="legacy-modal-backdrop active" onMouseDown={(e) => { if (e.target === e.currentTarget && !csSaving) setCurrentView('list'); }}>
+        <div className="legacy-modal-backdrop active is-drawer drawer-wide" onMouseDown={(e) => { if (e.target === e.currentTarget && !csSaving) setCurrentView('list'); }}>
           <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
             <div className="legacy-modal-header">
               <h3><Icon className="ti ti-pencil" /> Create a New Survey</h3>
@@ -885,12 +904,12 @@ export default function SurveyDashboardPage() {
                   </label>
                   <label className="field-cell">
                     <div className="float-field float-always">
-                      <select className="float-control" value={csAudience} onChange={e => setCsAudience(e.target.value)}>
+                      <Select className="float-control" value={csAudience} onChange={e => setCsAudience(e.target.value)}>
                         <option value="All Registered Students">All Registered Students</option>
                         <option value="All Enrolled Students">All Enrolled Students</option>
                         <option value="Multi Selected Courses">Multi Selected Courses</option>
                         <option value="Multi Selected Batches">Multi Selected Batches</option>
-                      </select>
+                      </Select>
                       <span className="float-label">Target Audience</span>
                     </div>
                   </label>
@@ -904,13 +923,15 @@ export default function SurveyDashboardPage() {
                   {csAudience === 'Multi Selected Courses' && (
                     <label className="field-cell full-span">
                       <span className="field-static-label">Select Courses</span>
-                      <CourseMultiSelect courses={availableCourses} selected={csSelectedCourses} onChange={setCsSelectedCourses} />
+                      <CourseMultiSelect courses={availableCourses} selected={csSelectedCourses} onChange={setCsSelectedCourses} disabled={optionsLoading} />
+                      {optionsNotice}
                     </label>
                   )}
                   {csAudience === 'Multi Selected Batches' && (
                     <label className="field-cell full-span">
                       <span className="field-static-label">Select Batches</span>
-                      <BatchMultiSelect batches={availableBatches} selected={csSelectedBatches} onChange={setCsSelectedBatches} />
+                      <BatchMultiSelect batches={availableBatches} selected={csSelectedBatches} onChange={setCsSelectedBatches} disabled={optionsLoading} />
+                      {optionsNotice}
                     </label>
                   )}
                 </div>
@@ -921,10 +942,10 @@ export default function SurveyDashboardPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className="float-field float-always">
-                      <select className="float-control" value={csWindowType} onChange={e => setCsWindowType(e.target.value)}>
+                      <Select className="float-control" value={csWindowType} onChange={e => setCsWindowType(e.target.value)}>
                         <option value="open">Open Ended</option>
                         <option value="strict">Strict Deadline</option>
-                      </select>
+                      </Select>
                       <span className="float-label">Time Window</span>
                     </div>
                   </label>
@@ -983,13 +1004,13 @@ export default function SurveyDashboardPage() {
                         </label>
                         <label className="field-cell">
                           <div className="float-field float-always">
-                            <select className="float-control" value={q.type} onChange={e => {
+                            <Select className="float-control" value={q.type} onChange={e => {
                               const n = [...csQuestions]; n[idx].type = e.target.value; setCsQuestions(n);
                             }}>
                               <option>Text Input</option>
                               <option>Star Rating</option>
                               <option>Multi Select</option>
-                            </select>
+                            </Select>
                             <span className="float-label">Type</span>
                           </div>
                         </label>
@@ -1180,11 +1201,11 @@ export default function SurveyDashboardPage() {
               <button
                 type="button"
                 className="ear-btn-export"
-                disabled={filteredResponses.length === 0}
+                disabled={rsTotal === 0 || csvExporting}
                 onClick={handleDownloadCsv}
-                style={{ marginLeft: 'auto', background: '#006073', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: filteredResponses.length === 0 ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', opacity: filteredResponses.length === 0 ? 0.5 : 1 }}
+                style={{ marginLeft: 'auto', background: '#006073', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: (rsTotal === 0 || csvExporting) ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', opacity: (rsTotal === 0 || csvExporting) ? 0.5 : 1 }}
               >
-                <Icon className="ti ti-download" /> Export to CSV
+                <Icon className="ti ti-download" /> {csvExporting ? 'Exporting…' : 'Export to CSV'}
               </button>
             </Can>
           </div>
@@ -1252,11 +1273,11 @@ export default function SurveyDashboardPage() {
               <div className="pagination-container">
                 <div className="pagination-info">
                   <span>Showing {rsShowingStart} to {rsShowingEnd} of {rsTotal} entries</span>
-                  <select className="page-size-select" value={rsPageSize} onChange={(e) => setRsPageSize(Number(e.target.value))}>
+                  <Select className="page-size-select" value={rsPageSize} onChange={(e) => setRsPageSize(Number(e.target.value))}>
                     {[20, 50, 100, 200].map((s) => (
                       <option key={s} value={s}>Show {s}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
                 <div className="pagination-controls">
                   <button type="button" className="pagination-btn" disabled={rsSafePage === 1} onClick={() => setRsPage((p) => Math.max(1, p - 1))}>
@@ -1335,16 +1356,28 @@ export default function SurveyDashboardPage() {
                   <div className="asset-form-grid">
                     <label className="field-cell full-span">
                       <div className="float-field float-always">
-                        <select className="float-control" value={rsCourse} onChange={(e) => { setRsCourse(e.target.value); setRsBatches([]); }}>
+                        <Select className="float-control" value={rsCourse} onChange={(e) => { setRsCourse(e.target.value); setRsBatches([]); }}>
                           <option value="">All Courses</option>
                           {availableCourses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </select>
+                        </Select>
                         <span className="float-label">Course</span>
                       </div>
                     </label>
                     <label className="field-cell full-span">
-                      <span className="field-static-label">Batch</span>
-                      <BatchMultiSelect batches={filteredBatchesForCourse} selected={rsBatches} onChange={(val) => setRsBatches(val)} disabled={!rsCourse} />
+                      <div className="float-field float-always">
+                        <Select
+                          className="float-control"
+                          value={rsBatches[0] ?? ''}
+                          onChange={(e) => setRsBatches(e.target.value ? [Number(e.target.value)] : [])}
+                          disabled={optionsLoading}
+                        >
+                          <option value="">All Batches</option>
+                          {filteredBatchesForCourse.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                        </Select>
+                        <span className="float-label">Batch</span>
+                      </div>
+                      <span className="field-hint">Responses are filtered by batch; Course only narrows the batch list.</span>
+                      {optionsNotice}
                     </label>
                   </div>
                 </div>
@@ -1463,7 +1496,7 @@ export default function SurveyDashboardPage() {
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {audienceModalSurvey.audienceBatchIds.map((bid) => {
-                  const batch = availableBatches.find((b) => b.id === bid);
+                  const batch = availableBatches.find((b) => b.id === Number(bid));
                   return (
                     <div key={bid} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', border: '1px solid var(--line)', borderRadius: '8px', background: '#f8fafc' }}>
                       <Icon className="ti ti-users" style={{ color: '#006073' }} />

@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import RankPosterFlow from '../components/RankPosterDesigner';
-import { availableBatches, availableCourses, ensureAttempts } from '../data/attemptReportsDemo';
-import { draftQuizzesDemo, publishedQuizzesDemo } from '../data/quizzesDemo';
+import {
+  findQuiz, forceEvaluateQuizAttempts, listAllQuizAttempts, listAllStudentBatches,
+  listCandidateIdsInBatches, quizError,
+} from '../lib/quizApi';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function formatDateTime(value) {
@@ -70,23 +73,6 @@ function getPageNumbers(current, total) {
     pages.push(1, '...', current - 1, current, current + 1, '...', total);
   }
   return pages;
-}
-
-function getQuizFromStorage(quizId) {
-  const handoff = window.localStorage.getItem('reportQuizData');
-  if (handoff) {
-    try {
-      window.localStorage.removeItem('reportQuizData');
-      return JSON.parse(handoff);
-    } catch (e) {
-      /* ignore */
-    }
-  }
-  const drafts = JSON.parse(window.localStorage.getItem('quizDrafts') || '[]');
-  const published = JSON.parse(window.localStorage.getItem('publishedQuizzes') || '[]');
-  return [...published, ...drafts, ...publishedQuizzesDemo, ...draftQuizzesDemo].find(
-    (q) => String(q.id) === String(quizId),
-  ) || null;
 }
 
 // ─── BatchMultiSelect ──────────────────────────────────────────────────────────
@@ -159,9 +145,7 @@ const ALL_EXPORT_COLS = [
   { key: 'rollNumber', label: 'Roll Number' },
   { key: 'totalScore', label: 'Total Score' },
   { key: 'percentage', label: 'Percentage' },
-  { key: 'totalAttempts', label: 'Total Attempts' },
-  { key: 'correctAttempts', label: 'Correct Attempts' },
-  { key: 'wrongAttempts', label: 'Wrong Attempts' },
+  { key: 'strikeRate', label: 'Strike Rate' },
 ];
 
 function canToggleColumn(key, exportColumns) {
@@ -178,9 +162,12 @@ function canToggleColumn(key, exportColumns) {
 export default function QuizAttemptReportPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const params = new URLSearchParams(location.search);
+  const quizId = new URLSearchParams(location.search).get('quiz') || '';
 
+  const [quiz, setQuiz] = useState(null);
+  const [attempts, setAttempts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [toasts, setToasts] = useState([]);
 
   // Filters
@@ -191,6 +178,14 @@ export default function QuizAttemptReportPage() {
   const [selectedCourseFilter, setSelectedCourseFilter] = useState('');
   const [selectedBatchFilters, setSelectedBatchFilters] = useState([]);
 
+  // Batches (with the courses each is enrolled to) for the course / batch
+  // filters, and the candidates in the batches being filtered by.
+  const [batches, setBatches] = useState(null);
+  const [batchesError, setBatchesError] = useState('');
+  const [batchMemberIds, setBatchMemberIds] = useState(null);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState('');
+
   // Table
   const [sortColumn, setSortColumn] = useState('rank');
   const [sortDirection, setSortDirection] = useState('asc');
@@ -200,76 +195,148 @@ export default function QuizAttemptReportPage() {
   // Modals
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showReEvaluateModal, setShowReEvaluateModal] = useState(false);
+  const [isReEvaluating, setIsReEvaluating] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showPosterFlow, setShowPosterFlow] = useState(false);
   const [exportColumns, setExportColumns] = useState({
-    rank: true, studentName: true, rollNumber: true, totalScore: true,
-    percentage: true, totalAttempts: true, correctAttempts: true, wrongAttempts: true,
+    rank: true, studentName: true, rollNumber: true, totalScore: true, percentage: true, strikeRate: true,
   });
 
-  const [quiz] = useState(() => ensureAttempts(
-    getQuizFromStorage(params.get('quiz')) || {
-      id: params.get('quiz') || 'QUIZ-001',
-      title: 'IAT 2026 - Mock Test 1',
-      description: 'Comprehensive quiz report for practice attempts.',
-      totalQuestions: 60,
-      maximumMarks: 240,
-      duration: 180,
-      status: 'published',
-    },
-    { totalQuestions: 60, maximumMarks: 240, count: 16 },
-  ));
-
-  useEffect(() => {
-    const t = setTimeout(() => setIsLoading(false), 700);
-    return () => clearTimeout(t);
-  }, []);
-
-  function showToast(type, title, message) {
+  const showToast = useCallback((type, title, message) => {
     const id = Date.now() + Math.random();
     setToasts((cur) => [...cur, { id, type, title, message }]);
     setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5000);
-  }
+  }, []);
 
-  // Rankings with rank/percentage/timeTaken computed
-  const rankings = useMemo(() => {
-    const maxMarks = quiz.maximumMarks || 240;
-    const completed = (quiz.attempts || [])
-      .filter((a) => a.status === 'completed')
-      .sort((a, b) => b.score - a.score)
-      .map((a, i, list) => ({
-        ...a,
-        rank: i > 0 && list[i - 1].score === a.score ? list[i - 1].rank : i + 1,
-        percentage: Math.round((a.score / maxMarks) * 100),
-        timeTaken: a.startedAt && a.completedAt
-          ? `${Math.floor((new Date(a.completedAt) - new Date(a.startedAt)) / 60000)} min`
-          : '-',
-      }));
-    const inProgress = (quiz.attempts || [])
-      .filter((a) => a.status !== 'completed')
-      .map((a) => ({ ...a, rank: '-', percentage: 0, timeTaken: '-' }));
-    return [...completed, ...inProgress];
-  }, [quiz]);
+  const loadReport = useCallback(async () => {
+    if (!quizId) {
+      setIsLoading(false);
+      setLoadError('No quiz was selected. Open a report from the Quiz Listing page.');
+      return;
+    }
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const [quizRow, attemptRows] = await Promise.all([findQuiz(quizId), listAllQuizAttempts(quizId)]);
+      if (!quizRow) {
+        setQuiz(null);
+        setAttempts([]);
+        setLoadError('This quiz was not found.');
+        return;
+      }
+      setQuiz(quizRow);
+      setAttempts(attemptRows);
+    } catch (err) {
+      const message = quizError(err).message;
+      setQuiz(null);
+      setAttempts([]);
+      setLoadError(message);
+      showToast('error', 'Could not load the report', message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [quizId, showToast]);
+
+  useEffect(() => { loadReport(); }, [loadReport]);
+
+  const loadBatches = useCallback(async () => {
+    setBatchesError('');
+    try {
+      setBatches(await listAllStudentBatches());
+    } catch (err) {
+      const message = quizError(err).message;
+      setBatchesError(message);
+      showToast('error', 'Could not load courses and batches', message);
+    }
+  }, [showToast]);
+
+  // The course / batch lists are only needed once the filter dialog is opened.
+  useEffect(() => {
+    if (showFilterModal && batches === null && !batchesError) loadBatches();
+  }, [showFilterModal, batches, batchesError, loadBatches]);
+
+  const availableCourses = useMemo(() => {
+    const byId = new Map();
+    (batches || []).forEach((b) => b.courses.forEach((c) => byId.set(c.id, c.title)));
+    return [...byId.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [batches]);
 
   const filteredBatchesForCourse = useMemo(
-    () => availableBatches.filter((b) => !selectedCourseFilter || b.courseId === selectedCourseFilter),
-    [selectedCourseFilter],
+    () => (batches || []).filter((b) => !selectedCourseFilter || b.courses.some((c) => c.id === selectedCourseFilter)),
+    [batches, selectedCourseFilter],
   );
+
+  // Attempts carry no course or batch, so a course / batch filter is applied
+  // through the members of the batches concerned: the chosen batches, or
+  // every batch of the chosen course.
+  const memberBatchIds = useMemo(() => {
+    if (selectedBatchFilters.length) return selectedBatchFilters;
+    if (selectedCourseFilter) return filteredBatchesForCourse.map((b) => b.id);
+    return [];
+  }, [selectedBatchFilters, selectedCourseFilter, filteredBatchesForCourse]);
+  const memberBatchKey = memberBatchIds.join(',');
+  const [membersReloadKey, setMembersReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!selectedCourseFilter && !selectedBatchFilters.length) {
+      setBatchMemberIds(null);
+      setMembersError('');
+      setMembersLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setMembersLoading(true);
+    setMembersError('');
+    listCandidateIdsInBatches(memberBatchKey ? memberBatchKey.split(',') : [])
+      .then((ids) => { if (!cancelled) setBatchMemberIds(ids); })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = quizError(err).message;
+        setBatchMemberIds(null);
+        setMembersError(message);
+        showToast('error', 'Could not apply the batch filter', message);
+      })
+      .finally(() => { if (!cancelled) setMembersLoading(false); });
+    return () => { cancelled = true; };
+  }, [memberBatchKey, selectedCourseFilter, selectedBatchFilters.length, membersReloadKey, showToast]);
+
+  const maxMarks = quiz?.maximumMarks || null;
+
+  // Rankings with rank/percentage/timeTaken computed.
+  const rankings = useMemo(() => {
+    const withResult = (a) => ({
+      ...a,
+      percentage: maxMarks && a.score != null ? Math.round((a.score / maxMarks) * 100) : null,
+      timeTaken: a.startedAt && a.completedAt
+        ? `${Math.floor((a.completedAt - a.startedAt) / 60000)} min`
+        : '-',
+    });
+    const ranked = [];
+    attempts
+      .filter((a) => a.status === 'completed')
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+      .forEach((a, i) => {
+        const prev = ranked[i - 1];
+        ranked.push({ ...withResult(a), rank: prev && prev.score === a.score ? prev.rank : i + 1 });
+      });
+    const inProgress = attempts
+      .filter((a) => a.status !== 'completed')
+      .map((a) => ({ ...a, rank: '-', percentage: null, timeTaken: '-' }));
+    return [...ranked, ...inProgress];
+  }, [attempts, maxMarks]);
+
+  const batchFilterActive = Boolean(selectedCourseFilter || selectedBatchFilters.length);
 
   const filteredRankings = useMemo(() => {
     let next = [...rankings];
     if (statusFilter !== 'all') next = next.filter((r) => r.status === statusFilter);
-    if (selectedCourseFilter) next = next.filter((r) => r.courseId === selectedCourseFilter);
-    if (selectedBatchFilters.length) {
-      const studentIds = new Set(
-        availableBatches
-          .filter((b) => selectedBatchFilters.includes(b.id))
-          .flatMap((b) => b.students),
-      );
-      next = next.filter((r) => studentIds.has(r.studentId));
+    if (batchFilterActive) {
+      // Until the members are known (loading, or the lookup failed) nothing
+      // can be said to match.
+      next = batchMemberIds ? next.filter((r) => batchMemberIds.has(String(r.studentId))) : [];
     }
-    if (dateFrom) next = next.filter((r) => r.startedAt && new Date(r.startedAt) >= new Date(dateFrom));
-    if (dateTo) next = next.filter((r) => r.startedAt && new Date(r.startedAt) <= new Date(dateTo));
+    if (dateFrom) next = next.filter((r) => r.startedAt && r.startedAt >= new Date(dateFrom).getTime());
+    if (dateTo) next = next.filter((r) => r.startedAt && r.startedAt <= new Date(dateTo).getTime());
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       next = next.filter((r) =>
@@ -284,11 +351,15 @@ export default function QuizAttemptReportPage() {
       return 0;
     });
     return next;
-  }, [rankings, statusFilter, selectedCourseFilter, selectedBatchFilters, dateFrom, dateTo, searchQuery, sortColumn, sortDirection]);
+  }, [rankings, statusFilter, batchFilterActive, batchMemberIds, dateFrom, dateTo, searchQuery, sortColumn, sortDirection]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRankings.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
   const visibleRankings = filteredRankings.slice((safePage - 1) * pageSize, safePage * pageSize);
+  // What the PDF export and rank poster are built from.
+  const rankListRows = filteredRankings;
+  // Only ended attempts can be re-scored.
+  const reEvaluateIds = filteredRankings.filter((r) => r.status === 'completed').map((r) => r.id);
 
   function toggleSort(col) {
     setCurrentPage(1);
@@ -297,11 +368,13 @@ export default function QuizAttemptReportPage() {
     setSortDirection('asc');
   }
 
-  const completedCount = rankings.filter((r) => r.status === 'completed').length;
-  const inProgressCount = rankings.filter((r) => r.status !== 'completed').length;
-  const avgScore = completedCount > 0
-    ? Math.round(rankings.filter((r) => r.status === 'completed').reduce((s, r) => s + r.percentage, 0) / completedCount)
-    : 0;
+  const completedRows = rankings.filter((r) => r.status === 'completed');
+  const completedCount = completedRows.length;
+  const inProgressCount = rankings.length - completedCount;
+  const scoredRows = completedRows.filter((r) => r.percentage != null);
+  const avgScore = scoredRows.length > 0
+    ? `${Math.round(scoredRows.reduce((s, r) => s + r.percentage, 0) / scoredRows.length)}%`
+    : '—';
 
   const hasActiveFilters = Boolean(searchQuery || statusFilter !== 'all' || dateFrom || dateTo || selectedCourseFilter || selectedBatchFilters.length);
   const modalFilterCount = (statusFilter !== 'all' ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0) + (selectedCourseFilter ? 1 : 0) + (selectedBatchFilters.length ? 1 : 0);
@@ -318,8 +391,29 @@ export default function QuizAttemptReportPage() {
   }
 
   function selectAllExportColumns() {
-    setExportColumns({ rank: true, studentName: true, rollNumber: true, totalScore: true, percentage: true, totalAttempts: true, correctAttempts: true, wrongAttempts: true });
+    setExportColumns({ rank: true, studentName: true, rollNumber: true, totalScore: true, percentage: true, strikeRate: true });
   }
+
+  async function handleReEvaluate() {
+    if (isReEvaluating || reEvaluateIds.length === 0) return;
+    setIsReEvaluating(true);
+    try {
+      const result = await forceEvaluateQuizAttempts(quiz.id, reEvaluateIds);
+      setShowReEvaluateModal(false);
+      showToast(
+        Number(result.failed) > 0 ? 'error' : 'success',
+        'Re-evaluation Complete',
+        `${result.processed} of ${result.totalRequested} attempt(s) were re-evaluated${Number(result.failed) > 0 ? `; ${result.failed} could not be.` : '.'}`,
+      );
+      await loadReport();
+    } catch (err) {
+      showToast('error', 'Re-evaluation failed', quizError(err).message);
+    } finally {
+      setIsReEvaluating(false);
+    }
+  }
+
+  const scoreText = (r) => (r.score == null ? '-' : `${r.score}${maxMarks ? `/${maxMarks}` : ''}`);
 
   // Build a printable HTML rank-list and open it in a new tab so the browser's
   // "Save as PDF" can capture it (no PDF dependency in the project).
@@ -332,27 +426,23 @@ export default function QuizAttemptReportPage() {
     ));
 
     const cellValue = (r, key) => {
-      const correct = Number(r.correctAnswers) || 0;
-      const wrong = Number(r.incorrectAnswers) || 0;
       switch (key) {
         case 'rank': return r.rank;
         case 'studentName': return r.studentName;
         case 'rollNumber': return r.rollNumber;
-        case 'totalScore': return r.status === 'completed' ? `${r.score}/${quiz.maximumMarks}` : '-';
-        case 'percentage': return r.status === 'completed' ? `${r.percentage}%` : '-';
-        case 'totalAttempts': return r.status === 'completed' ? correct + wrong : '-';
-        case 'correctAttempts': return r.status === 'completed' ? correct : '-';
-        case 'wrongAttempts': return r.status === 'completed' ? wrong : '-';
+        case 'totalScore': return r.status === 'completed' ? scoreText(r) : '-';
+        case 'percentage': return r.status === 'completed' && r.percentage != null ? `${r.percentage}%` : '-';
+        case 'strikeRate': return r.status === 'completed' && r.strikeRate != null ? `${r.strikeRate}%` : '-';
         default: return '';
       }
     };
 
     const headRow = cols.map((c) => `<th>${esc(c.label)}</th>`).join('');
-    const bodyRows = filteredRankings.map((r) => (
+    const bodyRows = rankListRows.map((r) => (
       `<tr>${cols.map((c) => `<td>${esc(cellValue(r, c.key))}</td>`).join('')}</tr>`
     )).join('');
 
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(quiz.title)} — Rank List</title>
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(quiz?.title)} — Rank List</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Arial, sans-serif; color: #16353c; margin: 32px; }
@@ -364,8 +454,8 @@ export default function QuizAttemptReportPage() {
   tbody tr:nth-child(even) { background: #f4f9fa; }
   @media print { body { margin: 12mm; } }
 </style></head><body>
-  <h1>${esc(quiz.title)} — Rank List</h1>
-  <div class="meta">${filteredRankings.length} record(s) · Generated ${new Date().toLocaleString('en-IN')}</div>
+  <h1>${esc(quiz?.title)} — Rank List</h1>
+  <div class="meta">${rankListRows.length} record(s) · Generated ${new Date().toLocaleString('en-IN')}</div>
   <table><thead><tr>${headRow}</tr></thead><tbody>${bodyRows}</tbody></table>
   <script>window.onload = function () { window.print(); };</script>
 </body></html>`;
@@ -381,7 +471,31 @@ export default function QuizAttemptReportPage() {
     return true;
   }
 
-  // ─── Skeleton ──────────────────────────────────────────────────────────────
+  const show = (value, suffix = '') => (value == null || value === '' ? '—' : `${value}${suffix}`);
+
+  if (loadError) {
+    return (
+      <div className="quiz-attempt-report-page data-table-page">
+        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
+        <div className="qar-empty-state">
+          <Icon className="ti ti-alert" />
+          <h4>Could not load the report</h4>
+          <p>{loadError}</p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
+            <button type="button" className="qar-back-btn" onClick={() => navigate('/quiz-listing')}>
+              <Icon className="ti ti-arrow-left" /> Back
+            </button>
+            {quizId && (
+              <button type="button" className="page-action-button" onClick={loadReport}>
+                <Icon className="ti ti-reload" /> Retry
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="quiz-attempt-report-page data-table-page">
       <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
@@ -390,8 +504,8 @@ export default function QuizAttemptReportPage() {
       <div className="qar-header-card">
         <div className="qar-header-top">
           <div className="qar-header-main">
-            <h2><Icon className="ti ti-bar-chart" /> {quiz.title}</h2>
-            <p className="qar-description">{quiz.description}</p>
+            <h2><Icon className="ti ti-bar-chart" /> {quiz ? quiz.title || '—' : 'Loading…'}</h2>
+            <p className="qar-description">{quiz?.description}</p>
           </div>
 
           <div className="qar-header-info-group">
@@ -399,28 +513,28 @@ export default function QuizAttemptReportPage() {
               <div className="qar-info-icon"><Icon className="ti ti-help-alt" /></div>
               <div className="qar-info-content">
                 <div className="qar-info-label">Questions</div>
-                <div className="qar-info-value">{quiz.totalQuestions}</div>
+                <div className="qar-info-value">{show(quiz?.totalQuestions)}</div>
               </div>
             </div>
             <div className="qar-info-item">
               <div className="qar-info-icon"><Icon className="ti ti-timer" /></div>
               <div className="qar-info-content">
                 <div className="qar-info-label">Duration</div>
-                <div className="qar-info-value">{quiz.duration} min</div>
+                <div className="qar-info-value">{show(quiz?.duration, ' min')}</div>
               </div>
             </div>
             <div className="qar-info-item">
               <div className="qar-info-icon"><Icon className="ti ti-cup" /></div>
               <div className="qar-info-content">
                 <div className="qar-info-label">Max Marks</div>
-                <div className="qar-info-value">{quiz.maximumMarks}</div>
+                <div className="qar-info-value">{show(quiz?.maximumMarks)}</div>
               </div>
             </div>
             <div className="qar-info-item">
               <div className="qar-info-icon"><Icon className="ti ti-info-alt" /></div>
               <div className="qar-info-content">
                 <div className="qar-info-label">Status</div>
-                <div className="qar-info-value" style={{ textTransform: 'capitalize' }}>{quiz.status}</div>
+                <div className="qar-info-value">{quiz ? (quiz.active ? 'Published' : 'Inactive') : '—'}</div>
               </div>
             </div>
           </div>
@@ -438,28 +552,28 @@ export default function QuizAttemptReportPage() {
             <div className="qar-stat-card">
               <div className="qar-stat-icon indigo"><Icon className="ti ti-user" /></div>
               <div className="qar-stat-info">
-                <h3>{quiz.attempts?.length || 0}</h3>
+                <h3>{isLoading ? '—' : rankings.length}</h3>
                 <p>Total Attempts</p>
               </div>
             </div>
             <div className="qar-stat-card">
               <div className="qar-stat-icon green"><Icon className="ti ti-check" /></div>
               <div className="qar-stat-info">
-                <h3>{completedCount}</h3>
+                <h3>{isLoading ? '—' : completedCount}</h3>
                 <p>Completed</p>
               </div>
             </div>
             <div className="qar-stat-card">
               <div className="qar-stat-icon orange"><Icon className="ti ti-timer" /></div>
               <div className="qar-stat-info">
-                <h3>{inProgressCount}</h3>
+                <h3>{isLoading ? '—' : inProgressCount}</h3>
                 <p>In Progress</p>
               </div>
             </div>
             <div className="qar-stat-card">
               <div className="qar-stat-icon teal"><Icon className="ti ti-bar-chart" /></div>
               <div className="qar-stat-info">
-                <h3>{avgScore}%</h3>
+                <h3>{avgScore}</h3>
                 <p>Avg Score</p>
               </div>
             </div>
@@ -499,7 +613,7 @@ export default function QuizAttemptReportPage() {
           <button
             type="button"
             className="qar-btn-reevaluate"
-            disabled={filteredRankings.length === 0}
+            disabled={reEvaluateIds.length === 0}
             onClick={() => setShowReEvaluateModal(true)}
           >
             <Icon className="ti ti-reload" /> Re-evaluate Responses
@@ -507,7 +621,7 @@ export default function QuizAttemptReportPage() {
           <button
             type="button"
             className="qar-btn-export"
-            disabled={filteredRankings.length === 0}
+            disabled={rankListRows.length === 0}
             onClick={() => setShowExportModal(true)}
           >
             <Icon className="ti ti-download" /> Export Rank List to PDF
@@ -517,7 +631,7 @@ export default function QuizAttemptReportPage() {
             className="qar-btn-poster"
             title="Create rank poster"
             aria-label="Create rank poster"
-            disabled={filteredRankings.length === 0}
+            disabled={rankListRows.length === 0}
             onClick={() => setShowPosterFlow(true)}
           >
             <Icon className="ti ti-cup" />
@@ -542,7 +656,7 @@ export default function QuizAttemptReportPage() {
           </table>
         </div>
       ) : filteredRankings.length > 0 ? (
-        <div className="students-table-container">
+        <div className="students-table-container qar-rank-table">
           <table className="students-table">
             <thead>
               <tr>
@@ -567,27 +681,27 @@ export default function QuizAttemptReportPage() {
             </thead>
             <tbody>
               {visibleRankings.map((r) => (
-                <tr key={`${r.studentId}-${r.startedAt}`}>
+                <tr key={r.id}>
                   <td>
                     <div className={`qar-rank-badge ${getRankClass(r.rank)}`}>{r.rank}</div>
                   </td>
-                  <td><strong>{r.studentName}</strong></td>
-                  <td className="qar-roll">{r.rollNumber}</td>
-                  <td className="qar-email">{r.studentEmail}</td>
+                  <td><strong>{r.studentName || '—'}</strong></td>
+                  <td className="qar-roll">{r.rollNumber || '—'}</td>
+                  <td className="qar-email">{r.studentEmail || '—'}</td>
                   <td>
                     <span className={`qar-status-badge${r.status === 'completed' ? ' status-completed' : ' status-in-progress'}`}>
                       {r.status === 'completed' ? 'Completed' : 'In Progress'}
                     </span>
                   </td>
                   <td>
-                    {r.status === 'completed' ? (
-                      <span className={`qar-score-badge ${getScoreClass(r.percentage)}`}>
-                        {r.score}/{quiz.maximumMarks}
+                    {r.status === 'completed' && r.score != null ? (
+                      <span className={`qar-score-badge ${r.percentage != null ? getScoreClass(r.percentage) : ''}`}>
+                        {scoreText(r)}
                       </span>
                     ) : <span className="qar-muted">-</span>}
                   </td>
                   <td>
-                    {r.status === 'completed'
+                    {r.status === 'completed' && r.percentage != null
                       ? <strong>{r.percentage}%</strong>
                       : <span className="qar-muted">-</span>}
                   </td>
@@ -606,9 +720,9 @@ export default function QuizAttemptReportPage() {
               <span>
                 Showing {(safePage - 1) * pageSize + 1} to {Math.min(safePage * pageSize, filteredRankings.length)} of {filteredRankings.length} entries
               </span>
-              <select className="page-size-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}>
+              <Select className="page-size-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}>
                 {[20, 50, 100, 200].map((s) => <option key={s} value={s}>Show {s}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
@@ -638,7 +752,16 @@ export default function QuizAttemptReportPage() {
         <div className="qar-empty-state">
           <Icon className="ti ti-search" />
           <h4>No Results Found</h4>
-          {hasActiveFilters
+          {batchFilterActive && membersLoading ? (
+            <p>Applying the course / batch filter…</p>
+          ) : batchFilterActive && membersError ? (
+            <>
+              <p>The course / batch filter could not be applied: {membersError}</p>
+              <button type="button" className="page-action-button" style={{ marginTop: 16 }} onClick={() => setMembersReloadKey((key) => key + 1)}>
+                <Icon className="ti ti-reload" /> Retry
+              </button>
+            </>
+          ) : hasActiveFilters
             ? <p>Try adjusting your search or filters.</p>
             : <p>No students have attempted this quiz yet.</p>}
         </div>
@@ -647,9 +770,9 @@ export default function QuizAttemptReportPage() {
       {/* ── Rank Poster (type chooser → designer) ── */}
       <RankPosterFlow
         open={showPosterFlow}
-        rankings={filteredRankings}
-        maxMarks={quiz.maximumMarks}
-        title={quiz.title}
+        rankings={rankListRows}
+        maxMarks={maxMarks}
+        title={quiz?.title || ''}
         hasActiveFilters={hasActiveFilters}
         onClose={() => setShowPosterFlow(false)}
         onExported={(how) => showToast('success', how === 'copy' ? 'Poster Copied' : 'Poster Downloaded', how === 'copy' ? 'The poster image is on your clipboard.' : 'The poster PNG has been saved.')}
@@ -671,11 +794,11 @@ export default function QuizAttemptReportPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell full-span">
                     <div className="float-field float-always">
-                      <select className="float-control" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
+                      <Select className="float-control" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
                         <option value="all">All Status</option>
                         <option value="completed">Completed</option>
                         <option value="in-progress">In Progress</option>
-                      </select>
+                      </Select>
                       <span className="float-label">Status</span>
                     </div>
                   </label>
@@ -707,14 +830,14 @@ export default function QuizAttemptReportPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell full-span">
                     <div className="float-field float-always">
-                      <select
+                      <Select
                         className="float-control"
                         value={selectedCourseFilter}
                         onChange={(e) => { setSelectedCourseFilter(e.target.value); setSelectedBatchFilters([]); setCurrentPage(1); }}
                       >
-                        <option value="">All Courses</option>
+                        <option value="">{batchesError ? 'Courses could not be loaded' : batches === null ? 'Loading courses…' : 'All Courses'}</option>
                         {availableCourses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      </select>
+                      </Select>
                       <span className="float-label">Course</span>
                     </div>
                   </label>
@@ -729,6 +852,14 @@ export default function QuizAttemptReportPage() {
                       <span className="float-label">Batch</span>
                     </div>
                   </div>
+                  {batchesError && (
+                    <div className="field-cell full-span" style={{ fontSize: 12, color: '#b42318' }}>
+                      Could not load courses and batches: {batchesError}{' '}
+                      <button type="button" className="filter-clear-btn" onClick={loadBatches}>
+                        <Icon className="ti ti-reload" /> Retry
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -761,8 +892,8 @@ export default function QuizAttemptReportPage() {
                 </div>
                 <h4 className="qar-modal-title">Re-evaluate all student attempts?</h4>
                 <p className="qar-modal-desc">
-                  This will re-evaluate <strong style={{ color: '#006073' }}>{filteredRankings.length}</strong> student
-                  response(s) based on the current answer keys.
+                  This will re-evaluate <strong style={{ color: '#006073' }}>{reEvaluateIds.length}</strong> completed
+                  attempt(s) based on the current answer keys.
                 </p>
                 <div className="qar-info-box">
                   <div className="qar-info-box-title">
@@ -770,7 +901,7 @@ export default function QuizAttemptReportPage() {
                     <strong>What this does:</strong>
                   </div>
                   <ul>
-                    <li>Recalculates scores for all filtered attempts</li>
+                    <li>Recalculates scores for the completed attempts in the current filter</li>
                     <li>Updates rankings based on new scores</li>
                     <li>Reflects any changes made to answer keys</li>
                   </ul>
@@ -778,7 +909,7 @@ export default function QuizAttemptReportPage() {
                 <div className="qar-warning-box">
                   <Icon className="ti ti-alert-circle" style={{ color: '#856404', fontSize: 18, marginTop: 2 }} />
                   <div>
-                    <strong>Note:</strong> This action cannot be undone. Student notifications may be sent if scores change significantly.
+                    <strong>Note:</strong> This action cannot be undone. Attempts still in progress are not re-evaluated.
                   </div>
                 </div>
               </div>
@@ -788,12 +919,10 @@ export default function QuizAttemptReportPage() {
               <button
                 type="button"
                 className="crispr-btn crispr-btn-warning"
-                onClick={() => {
-                  setShowReEvaluateModal(false);
-                  showToast('success', 'Re-evaluation Started', 'Student responses are being re-evaluated.');
-                }}
+                disabled={isReEvaluating}
+                onClick={handleReEvaluate}
               >
-                <Icon className="ti ti-check" /> Yes, Re-evaluate
+                <Icon className="ti ti-check" /> {isReEvaluating ? 'Re-evaluating…' : 'Yes, Re-evaluate'}
               </button>
             </div>
           </div>
@@ -817,7 +946,7 @@ export default function QuizAttemptReportPage() {
                 </div>
                 <h4 className="qar-modal-title">Confirm PDF Export</h4>
                 <p className="qar-modal-desc">
-                  You are about to export <strong style={{ color: '#006073' }}>{filteredRankings.length}</strong> record(s) to PDF.
+                  You are about to export <strong style={{ color: '#006073' }}>{rankListRows.length}</strong> record(s) to PDF.
                 </p>
                 <div className="qar-info-box">
                   <div className="qar-export-col-header">

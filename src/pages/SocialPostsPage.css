@@ -1,0 +1,344 @@
+/* Social Posts: an Instagram-style feed, in a single centred column. */
+
+.sp-page { padding-bottom: 32px; }
+
+.sp-feed {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+/* ── Post card ─────────────────────────────────────────────────────── */
+
+/* No overflow clipping: the actions menu hangs out of the card. The head and
+   body sit at the rounded corners, so nothing needs it. */
+.sp-post {
+  border: 1px solid #e5e9f0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.sp-post-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.sp-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sp-post-who { flex: 1; min-width: 0; }
+
+.sp-post-author {
+  overflow: hidden;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-post-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.sp-audience {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #475569;
+  font-weight: 600;
+}
+
+.sp-audience.journey {
+  background: #e3f3f6;
+  color: var(--brand-deep);
+}
+
+/* Square, as the app shows it. */
+.sp-post-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #f1f4f8;
+  object-fit: cover;
+}
+
+.sp-post-body { padding: 12px 14px 16px; }
+.sp-post-head + .sp-post-body { padding-top: 0; }
+
+.sp-post-title {
+  margin: 0;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.sp-post-content {
+  margin: 6px 0 0;
+  color: #374151;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sp-post-content.clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.sp-more {
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #6b7280;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sp-post-link {
+  display: block;
+  overflow: hidden;
+  margin-top: 8px;
+  color: var(--brand-deep);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Where a post was also sent ────────────────────────────────────── */
+
+.sp-shares {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #eef1f6;
+  list-style: none;
+}
+
+.sp-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+
+.sp-share .sp-more { margin-top: 0; text-decoration: none; color: var(--brand-deep); }
+.sp-share-label { color: #374151; font-weight: 600; }
+.sp-share-actions { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+
+.sp-share-status {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sp-share-status.published { background: #e4f6ec; color: #166534; }
+.sp-share-status.failed { background: #fdecec; color: #b91c1c; }
+.sp-share-status.manual { background: #fef3e2; color: #92400e; }
+
+.sp-share-error { flex-basis: 100%; margin: 0; color: #b91c1c; font-size: 12px; overflow-wrap: anywhere; }
+
+/* ── States ────────────────────────────────────────────────────────── */
+
+.sp-state {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 48px 20px;
+  border: 1px dashed #d5dbe4;
+  border-radius: 14px;
+  background: #fff;
+  color: #6b7280;
+  font-size: 14px;
+  text-align: center;
+}
+
+.sp-state .lucide-i,
+.sp-state > i { display: block; margin-bottom: 8px; color: #94a3b8; font-size: 30px; }
+.sp-state h3 { margin: 0 0 4px; color: #1f2937; font-size: 16px; }
+.sp-state p { margin: 0 0 12px; }
+.sp-state p:last-child { margin-bottom: 0; }
+
+.sp-skeleton { height: 520px; animation: sp-pulse 1.4s ease-in-out infinite; background: #eef1f6; border-color: transparent; }
+
+@keyframes sp-pulse {
+  50% { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-skeleton { animation: none; }
+}
+
+.sp-load-more { display: flex; justify-content: center; }
+
+/* ── Composer ──────────────────────────────────────────────────────── */
+
+.sp-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.sp-dropzone {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  padding: 0;
+  border: 2px dashed #cfd6e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #64748b;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: center;
+}
+
+.sp-dropzone:hover,
+.sp-dropzone.dragging { border-color: var(--brand); background: #eef8fa; }
+.sp-dropzone:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.sp-dropzone.has-image { border-style: solid; }
+.sp-dropzone.invalid { border-color: #dc2626; }
+.sp-dropzone > i { margin-bottom: 8px; font-size: 28px; }
+.sp-dropzone small { margin-top: 2px; color: #94a3b8; }
+.sp-dropzone img { width: 100%; height: 100%; object-fit: cover; }
+
+.sp-dropzone-change {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.72);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sp-file-input { display: none !important; }
+
+.sp-fields { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.sp-field label,
+.sp-field-label {
+  display: block;
+  margin-bottom: 5px;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sp-field input,
+.sp-field textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid #dbe1ea;
+  border-radius: 9px;
+  background: #fff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 14px;
+}
+
+.sp-field textarea { min-height: 120px; resize: vertical; }
+
+.sp-field input:focus,
+.sp-field textarea:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+  border-color: var(--brand);
+}
+
+/* The shared dropdown fills its form column here, not a fixed filter width. */
+.sp-field .filter-dropdown-btn { width: 100%; min-width: 0; max-width: none; }
+/* Opens upward: these fields end the form, and the modal body would clip it. */
+.sp-field .filter-dropdown-menu { top: auto; bottom: calc(100% + 8px); min-width: 100%; }
+
+.sp-channels { display: flex; flex-direction: column; gap: 8px; }
+
+.sp-channel {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 !important;
+  color: #1f2937 !important;
+  cursor: pointer;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+}
+
+.sp-channel input { flex: none; width: 16px !important; height: 16px; margin: 2px 0 0; padding: 0; accent-color: var(--brand); }
+.sp-channel small { display: block; color: #6b7280; font-size: 12px; font-weight: 400; }
+.sp-channel.blocked { color: #94a3b8 !important; cursor: not-allowed; }
+
+.sp-channel-warning { margin: 8px 0 0; color: #92400e; font-size: 12px; }
+
+.sp-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.sp-field-count { margin-top: 3px; color: #94a3b8; font-size: 12px; text-align: right; }
+
+.sp-field-error { display: block; margin-top: 4px; color: #dc2626; font-size: 12px; }
+.sp-field-hint { display: block; margin-top: 4px; color: #6b7280; font-size: 12px; }
+
+.sp-audience-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.sp-audience-choice button {
+  padding: 9px 10px;
+  border: 1px solid #dbe1ea;
+  border-radius: 9px;
+  background: #fff;
+  color: #374151;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sp-audience-choice button[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: #e3f3f6;
+  color: var(--brand-deep);
+}
+
+@media (max-width: 640px) {
+  .sp-composer { grid-template-columns: minmax(0, 1fr); }
+  .sp-dropzone { max-width: 320px; margin: 0 auto; }
+}

@@ -13,6 +13,10 @@ export const PERMS = {
   LIVE_CLASS_VIEW: 'liveClass.view',
   LIVE_CLASS_EDIT: 'liveClass.edit',
 
+  // Admissions
+  ADMISSIONS_VIEW: 'admissions.view',
+  ADMISSIONS_EDIT: 'admissions.edit',
+
   // Academics
   COURSES_VIEW: 'courses.view',
   COURSES_EDIT: 'courses.edit',
@@ -49,13 +53,17 @@ export const PERMS = {
   VIDEO_HOSTING_DELETE: 'videoHosting.delete',
   CLASS_NOTES_VIEW: 'classNotes.view',
   CLASS_NOTES_EDIT: 'classNotes.edit',
+  EBOOKS_VIEW: 'ebooks.view',
+  EBOOKS_EDIT: 'ebooks.edit',
 
   // People
   STUDENTS_VIEW: 'students.view',
   STUDENTS_ENROLL: 'students.enroll',
   STUDENTS_BLACKLIST: 'students.blacklist',
+  ALUMNI_RESULTS_EDIT: 'alumni.results.edit',
   STUDENT_DETAIL_VIEW: 'studentDetail.view',
   STUDENT_DETAIL_MENTOR_EDIT: 'studentDetail.mentor.edit',
+  STUDENT_DETAIL_PARENTS_EDIT: 'studentDetail.parents.edit',
   MENTORS_VIEW: 'mentors.view',
   MENTORS_EDIT: 'mentors.edit',
   MENTORS_DELETE: 'mentors.delete',
@@ -95,6 +103,8 @@ export const PERMS = {
   WEB_CONTENT_VIEW: 'webContent.view',
   WEB_CONTENT_CODES_EDIT: 'webContent.codes.edit',
   WEB_CONTENT_CODES_REVOKE: 'webContent.codes.revoke',
+  SOCIAL_POSTS_VIEW: 'socialPosts.view',
+  SOCIAL_POSTS_EDIT: 'socialPosts.edit',
 
   // Support
   SUPPORT_VIEW: 'support.view',
@@ -121,6 +131,10 @@ export const PERMS = {
   PAYOUTS_PAY: 'payouts.pay',
   ICARD_VIEW: 'icard.view',
   ICARD_EDIT: 'icard.edit',
+  LIBRARY_VIEW: 'library.view',
+  LIBRARY_EDIT: 'library.edit',
+  LIBRARY_ISSUE: 'library.issue',
+  LIBRARY_DELETE: 'library.delete',
 
   // Admin / Meta — restricted to SUPER_ADMIN
   ROLES_VIEW: 'roles.view',
@@ -141,6 +155,7 @@ export const PERMISSION_META = {
     PERMS.WEB_CONTENT_CODES_REVOKE, PERMS.FEEDBACK_EXPORT, PERMS.SURVEYS_RECALL,
     PERMS.SURVEYS_RESPONSES_EXPORT, PERMS.ATTENDANCE_EXPORT, PERMS.ASSETS_EXPORT,
     PERMS.PAYOUTS_PAY,
+    PERMS.LIBRARY_DELETE,
   ]),
 };
 

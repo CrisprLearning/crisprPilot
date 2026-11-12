@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import ToastRegion from '../components/ToastRegion';
 import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
-import { catalogItemsDemo } from '../data/adminRemainingDemo';
+import { listAllCatalog, paiseToRupees } from '../lib/catalogApi';
 import {
   listLeads,
   getLeadStats,
@@ -17,6 +17,7 @@ import {
 } from '../lib/leadsApi';
 import Icon from '../components/Icon';
 import { escapeHtml } from '../lib/html';
+import Select from '../components/Select';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -155,6 +156,11 @@ export default function LeadsManagementPage() {
   // Course selection in detail modal
   const [courseSelectOpen, setCourseSelectOpen] = useState(false);
 
+  // Catalog items a lead can be mapped to (GET /admin/catalog/list)
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState(null);
+
   useEffect(() => {
     const handleClick = () => setActiveDropdown(null);
     document.addEventListener('click', handleClick);
@@ -278,6 +284,22 @@ export default function LeadsManagementPage() {
     reloadLeads(signal);
     return () => { signal.cancelled = true; };
   }, [reloadLeads]);
+
+  const loadCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    try {
+      setCatalogItems(await listAllCatalog({ sortBy: 'title', sortOrder: 'ASC' }));
+    } catch (err) {
+      const message = extractApiError(err, 'Failed to load the catalog.');
+      setCatalogError(message);
+      showToast('error', 'Load Error', message);
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
   // Fetch associates + initial stats once
   useEffect(() => {
@@ -553,9 +575,9 @@ export default function LeadsManagementPage() {
 
   const catalogMap = useMemo(() => {
     const m = {};
-    catalogItemsDemo.forEach(c => { m[c.code] = c; });
+    catalogItems.forEach(c => { m[c.code] = c; });
     return m;
-  }, []);
+  }, [catalogItems]);
 
   return (
     <div className="container-fluid data-table-page">
@@ -610,20 +632,20 @@ export default function LeadsManagementPage() {
             <Icon className="ti ti-search" style={{ position: 'absolute', left: '12px', top: '10px', color: '#9ca3af' }} />
           </div>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <select style={selStyle} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
+            <Select style={selStyle} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
               <option value="all">All Status</option>
               {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <select style={selStyle} value={interestFilter} onChange={e => { setInterestFilter(e.target.value); setCurrentPage(1); }}>
+            </Select>
+            <Select style={selStyle} value={interestFilter} onChange={e => { setInterestFilter(e.target.value); setCurrentPage(1); }}>
               <option value="all">All Interest</option>
               <option value="High">🔥 High</option>
               <option value="Neutral">😐 Neutral</option>
               <option value="Low">❄️ Low</option>
-            </select>
-            <select style={selStyle} value={associateFilter} onChange={e => { setAssociateFilter(e.target.value); setCurrentPage(1); }}>
+            </Select>
+            <Select style={selStyle} value={associateFilter} onChange={e => { setAssociateFilter(e.target.value); setCurrentPage(1); }}>
               <option value="all">All Associates</option>
               {uniqueAssociates.map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
+            </Select>
             <div ref={followUpRef} style={{ position: 'relative' }}>
             <button
               type="button"
@@ -800,13 +822,13 @@ export default function LeadsManagementPage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {(currentPage - 1) * rowsPerPage + 1} to {Math.min(currentPage * rowsPerPage, totalItems)} of {totalItems} entries</span>
-              <select
+              <Select
                 className="page-size-select"
                 value={rowsPerPage}
                 onChange={(event) => { setRowsPerPage(Number(event.target.value)); setCurrentPage(1); }}
               >
                 {[20, 50, 100, 200].map((size) => <option key={size} value={size}>Show {size}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={currentPage === 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))}>
@@ -835,7 +857,7 @@ export default function LeadsManagementPage() {
 
       {/* ══════ Lead Detail / Follow-up Modal ══════ */}
       {selectedLead && (
-        <div className="crispr-modal-backdrop active" onClick={() => setSelectedLead(null)}>
+        <div className="crispr-modal-backdrop active is-drawer drawer-wide" onClick={() => setSelectedLead(null)}>
           <div className="crispr-modal-dialog" style={{ maxWidth: '850px', width: '100%' }} onClick={e => e.stopPropagation()}>
             <div className="crispr-modal-header">
               <h3><Icon className="ti ti-user" /> {selectedLead.name}</h3>
@@ -875,10 +897,10 @@ export default function LeadsManagementPage() {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
                     <div>
                       <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '6px' }}><Icon className="ti ti-time" style={{ marginRight: '4px' }} />Preferred Time Slot</label>
-                      <select value={selectedLead.preferredTimeSlot || ''} onChange={e => updateLeadField('preferredTimeSlot', e.target.value)} style={{ width: '100%', padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '13px', background: 'white' }}>
+                      <Select value={selectedLead.preferredTimeSlot || ''} onChange={e => updateLeadField('preferredTimeSlot', e.target.value)} style={{ width: '100%', padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '13px', background: 'white' }}>
                         <option value="">Not Set</option>
                         {timeSlotOptions.map(ts => <option key={ts} value={ts}>{ts}</option>)}
-                      </select>
+                      </Select>
                     </div>
                     <div>
                       <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '6px' }}><Icon className="ti ti-comments" style={{ marginRight: '4px' }} />Preferred Communication</label>
@@ -909,12 +931,12 @@ export default function LeadsManagementPage() {
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: courseSelectOpen ? '12px' : 0 }}>
                       {selectedLead.catalogItems.map(code => {
                         const ci = catalogMap[code];
-                        return ci ? (
+                        return (
                           <span key={code} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', background: '#e0f2f1', color: '#006073', borderRadius: '6px', fontSize: '13px', fontWeight: 500 }}>
-                            {ci.title}
+                            {ci?.title || code}
                             <button type="button" onClick={() => toggleCatalogItem(code)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: '#dc2626', fontSize: '13px', lineHeight: 1 }}><Icon className="ti ti-close" /></button>
                           </span>
-                        ) : null;
+                        );
                       })}
                     </div>
                   ) : !courseSelectOpen && (
@@ -923,14 +945,26 @@ export default function LeadsManagementPage() {
                   {/* Course picker */}
                   {courseSelectOpen && (
                     <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', maxHeight: '200px', overflowY: 'auto' }}>
-                      {catalogItemsDemo.map(ci => {
+                      {catalogLoading && (
+                        <div style={{ padding: '14px 15px', fontSize: '13px', color: '#6b7280' }}>Loading catalog…</div>
+                      )}
+                      {!catalogLoading && catalogError && (
+                        <div style={{ padding: '14px 15px', fontSize: '13px', color: '#b91c1c', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                          <span>{catalogError}</span>
+                          <button type="button" onClick={loadCatalog} style={{ padding: '4px 12px', borderRadius: '4px', border: '1px solid #b91c1c', background: 'white', color: '#b91c1c', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>Retry</button>
+                        </div>
+                      )}
+                      {!catalogLoading && !catalogError && catalogItems.length === 0 && (
+                        <div style={{ padding: '14px 15px', fontSize: '13px', color: '#9ca3af', fontStyle: 'italic' }}>No catalog items yet.</div>
+                      )}
+                      {!catalogLoading && !catalogError && catalogItems.map(ci => {
                         const checked = (selectedLead.catalogItems || []).includes(ci.code);
                         return (
                           <label key={ci.code} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 15px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', background: checked ? '#f0fdfa' : 'white', margin: 0 }}>
                             <input type="checkbox" checked={checked} onChange={() => toggleCatalogItem(ci.code)} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
                             <div style={{ flex: 1 }}>
                               <strong style={{ fontSize: '13px', color: '#1e293b' }}>{ci.title}</strong>
-                              <div style={{ fontSize: '11px', color: '#6b7280' }}>{ci.code} · {ci.type} · ₹{ci.sellingPrice.toLocaleString()}</div>
+                              <div style={{ fontSize: '11px', color: '#6b7280' }}>{[ci.code, ci.typeText, ci.sellingPrice != null ? `₹${paiseToRupees(ci.sellingPrice).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · ')}</div>
                             </div>
                           </label>
                         );
@@ -999,11 +1033,11 @@ export default function LeadsManagementPage() {
                   <div style={{ display: 'flex', gap: '12px', marginTop: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <div>
                       <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px', display: 'block' }}>Interest Level</label>
-                      <select value={followUpInterest} onChange={e => { setFollowUpInterest(e.target.value); setFollowUpNextDate(nextFollowUpDate(e.target.value)); }} style={{ padding: '6px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '13px' }}>
+                      <Select value={followUpInterest} onChange={e => { setFollowUpInterest(e.target.value); setFollowUpNextDate(nextFollowUpDate(e.target.value)); }} style={{ padding: '6px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '13px' }}>
                         <option value="High">🔥 High</option>
                         <option value="Neutral">😐 Neutral</option>
                         <option value="Low">❄️ Low</option>
-                      </select>
+                      </Select>
                     </div>
                     <div>
                       <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px', display: 'block' }}>Next Follow-up</label>
@@ -1058,28 +1092,28 @@ export default function LeadsManagementPage() {
                     </div>
                     <div className="form-group">
                       <label>Source Origin</label>
-                      <select className="form-control" value={editingLead.source} onChange={e => setEditingLead({ ...editingLead, source: e.target.value })}>
+                      <Select className="form-control" value={editingLead.source} onChange={e => setEditingLead({ ...editingLead, source: e.target.value })}>
                         {sourceOptions.map(s => <option key={s} value={s}>{s}</option>)}
-                      </select>
+                      </Select>
                     </div>
                   </div>
                   <div className="form-row">
                     <div className="form-group">
                       <label>Interest Level</label>
-                      <select className="form-control" value={editingLead.interest} onChange={e => setEditingLead({ ...editingLead, interest: e.target.value })}>
+                      <Select className="form-control" value={editingLead.interest} onChange={e => setEditingLead({ ...editingLead, interest: e.target.value })}>
                         <option value="High">🔥 High</option>
                         <option value="Neutral">😐 Neutral</option>
                         <option value="Low">❄️ Low</option>
-                      </select>
+                      </Select>
                     </div>
                     <div className="form-group">
                       <label>Assigned Associate</label>
-                      <select className="form-control" value={editingLead.associate} onChange={e => {
+                      <Select className="form-control" value={editingLead.associate} onChange={e => {
                         const picked = associates.find(a => a.name === e.target.value);
                         setEditingLead({ ...editingLead, associate: e.target.value, associateId: picked?.id || '' });
                       }}>
                         {associates.map(a => <option key={a.id} value={a.name}>{a.name}</option>)}
-                      </select>
+                      </Select>
                     </div>
                   </div>
                   <div className="form-row full">

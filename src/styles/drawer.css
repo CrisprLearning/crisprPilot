@@ -1,0 +1,100 @@
+/* ==========================================================================
+   Side drawer
+   --------------------------------------------------------------------------
+   A work sheet that slides in from the right, for flows with several steps
+   or a lot to fill in (short forms and confirmations stay as modals).
+
+   It is a modifier on the existing modal markup, so a modal becomes a drawer
+   by adding `is-drawer` to its backdrop (.legacy-modal-backdrop or
+   .crispr-modal-backdrop). Header, body and footer keep their classes; the
+   body scrolls and the footer stays pinned at the bottom.
+
+   It matches the Issue Invoices panel on /hostel-fee (same scrim, shadow and
+   slide-in).
+
+   Widths: default 640px, `drawer-wide` 880px, `drawer-xl` 1040px.
+   ========================================================================== */
+
+.legacy-modal-backdrop.is-drawer,
+.crispr-modal-backdrop.is-drawer {
+  --drawer-w: 640px;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  /* A lighter scrim than a modal: the page stays readable beside the sheet. */
+  background: rgba(0, 40, 50, 0.45);
+  backdrop-filter: none;
+}
+
+.is-drawer.drawer-wide { --drawer-w: 880px; }
+.is-drawer.drawer-xl { --drawer-w: 1040px; }
+
+.is-drawer > .legacy-modal-dialog,
+.is-drawer > .crispr-modal-dialog {
+  width: min(100vw, var(--drawer-w));
+  max-width: none !important;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.22);
+  animation: drawerSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.is-drawer .legacy-modal-header,
+.is-drawer .crispr-modal-header {
+  flex-shrink: 0;
+  border-radius: 0;
+}
+
+.is-drawer .legacy-modal-body,
+.is-drawer .crispr-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.is-drawer .legacy-modal-footer,
+.is-drawer .crispr-modal-footer {
+  flex-shrink: 0;
+  border-radius: 0;
+}
+
+/* A <form> wrapping body + footer passes the height through so the body
+   scrolls and the footer stays pinned. */
+.is-drawer > .legacy-modal-dialog > form,
+.is-drawer > .crispr-modal-dialog > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@keyframes drawerSlideIn {
+  from { transform: translateX(48px); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-drawer > .legacy-modal-dialog,
+  .is-drawer > .crispr-modal-dialog {
+    animation: none;
+  }
+}
+
+@media print {
+  .is-drawer > .legacy-modal-dialog,
+  .is-drawer > .crispr-modal-dialog {
+    width: 100%;
+    height: auto;
+    box-shadow: none;
+  }
+}
+
+/* The floating search button would sit on top of a drawer's footer actions. */
+body:has(.is-drawer.active) .spotlight-fab {
+  display: none;
+}

@@ -6,6 +6,7 @@ import {
 } from '../lib/rankPoster';
 import { POSTER_ASSETS } from '../lib/posterAssets';
 import Icon from './Icon';
+import Select from './Select';
 
 // ─── Type chooser ────────────────────────────────────────────────────────────
 export function RankPosterTypeModal({ entries, hasActiveFilters, onClose, onConfirm }) {
@@ -528,12 +529,12 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
                       </label>
                       <label className="rp-field">
                         <span>Weight</span>
-                        <select value={selected.weight} onChange={(e) => updateElement(selected.id, { weight: Number(e.target.value) })}>
+                        <Select value={selected.weight} onChange={(e) => updateElement(selected.id, { weight: Number(e.target.value) })}>
                           <option value={400}>Regular</option>
                           <option value={600}>Semi-bold</option>
                           <option value={700}>Bold</option>
                           <option value={800}>Extra bold</option>
-                        </select>
+                        </Select>
                       </label>
                     </div>
                     <div className="rp-field-row">
@@ -561,9 +562,9 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
                   <>
                     <label className="rp-field">
                       <span>Student</span>
-                      <select value={selected.entryId} onChange={(e) => updateElement(selected.id, { entryId: e.target.value })}>
+                      <Select value={selected.entryId} onChange={(e) => updateElement(selected.id, { entryId: e.target.value })}>
                         {entries.map((e) => <option key={e.id} value={e.id}>#{e.rank} · {e.name}</option>)}
-                      </select>
+                      </Select>
                     </label>
                     <label className="rp-range-field">
                       <span>Photo size <em>{selected.size}px</em></span>
@@ -601,9 +602,9 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
                     <div className="rp-field-row">
                       <label className="rp-field">
                         <span>Columns</span>
-                        <select value={selected.columns} onChange={(e) => updateElement(selected.id, { columns: Number(e.target.value) })}>
+                        <Select value={selected.columns} onChange={(e) => updateElement(selected.id, { columns: Number(e.target.value) })}>
                           <option value={1}>1</option><option value={2}>2</option><option value={3}>3</option>
-                        </select>
+                        </Select>
                       </label>
                       <label className="rp-field">
                         <span>Font size</span>

@@ -1,14 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { availableBatches, availableCourses, ensureAttempts } from '../data/attemptReportsDemo';
-import { examsDemo } from '../data/examsDemo';
+import { examError, listAllExamAttempts } from '../lib/examApi';
+import { listAllStudentBatches, listCandidateIdsInBatches } from '../lib/quizApi';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatDateTime(value) {
-  if (!value) return 'Not set';
+  if (!value) return '—';
   const d = new Date(value);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const hours = d.getHours();
@@ -54,38 +55,11 @@ function formatMinutes(startedAt, completedAt) {
   return `${mins} min ${secs} sec`;
 }
 
-function getExamFromStorage(examId) {
-  const handoff = window.localStorage.getItem('reportExamData');
-  if (handoff) {
-    try {
-      window.localStorage.removeItem('reportExamData');
-      return JSON.parse(handoff);
-    } catch (error) {
-      console.error('Failed to parse reportExamData', error);
-    }
-  }
-  const drafts = JSON.parse(window.localStorage.getItem('examDrafts') || '[]');
-  const published = JSON.parse(window.localStorage.getItem('publishedExams') || '[]');
-  return [...published, ...drafts, ...examsDemo].find((exam) => String(exam.id) === String(examId)) || null;
-}
-
-function getStatusLabel(status) {
-  const map = { draft: 'Draft', published: 'Published', scheduled: 'Scheduled', completed: 'Completed', archived: 'Archived', 1: 'Published' };
-  return map[status] || String(status);
-}
-
 function getRankClass(rank) {
   if (rank === 1) return 'ear-rank-1';
   if (rank === 2) return 'ear-rank-2';
   if (rank === 3) return 'ear-rank-3';
   return 'ear-rank-other';
-}
-
-function getScoreClass(percentage) {
-  if (percentage >= 90) return 'ear-score-excellent';
-  if (percentage >= 75) return 'ear-score-good';
-  if (percentage >= 60) return 'ear-score-average';
-  return 'ear-score-poor';
 }
 
 function getPageNumbers(currentPage, totalPages) {
@@ -172,64 +146,17 @@ function BatchMultiselect({ batches, selected, onChange, disabled }) {
   );
 }
 
-// ─── KebabMenu ────────────────────────────────────────────────────────────────
-
-function KebabMenu({ ranking, onViewAttempt, onResetAttempt, onDownloadReport }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    function handler(event) {
-      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  return (
-    <div className="kebab-menu-container" ref={ref}>
-      <button
-        type="button"
-        className="kebab-button"
-        onClick={(event) => { event.stopPropagation(); setOpen((v) => !v); }}
-      >
-        <Icon className="ti ti-more-alt" />
-      </button>
-      <div className={`kebab-dropdown${open ? ' active' : ''}`}>
-        <button
-          type="button"
-          className="kebab-dropdown-item"
-          onClick={() => { setOpen(false); onViewAttempt(ranking); }}
-        >
-          <Icon className="ti ti-eye" /> View Attempt
-        </button>
-        <button
-          type="button"
-          className="kebab-dropdown-item"
-          onClick={() => { setOpen(false); onDownloadReport(ranking); }}
-        >
-          <Icon className="ti ti-download" /> Download Report
-        </button>
-        {ranking.status === 'completed' && (
-          <button
-            type="button"
-            className="kebab-dropdown-item draft-action"
-            onClick={() => { setOpen(false); onResetAttempt(ranking); }}
-          >
-            <Icon className="ti ti-reload" /> Reset Attempt
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function ExamAttemptReportPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const params = new URLSearchParams(location.search);
+  const examId = new URLSearchParams(location.search).get('exam') || '';
+  const [examIdInput, setExamIdInput] = useState('');
+
+  const [attempts, setAttempts] = useState([]);
+  const [isLoading, setIsLoading] = useState(Boolean(examId));
+  const [loadError, setLoadError] = useState('');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -242,85 +169,140 @@ export default function ExamAttemptReportPage() {
   const [sortColumn, setSortColumn] = useState('rank');
   const [sortDirection, setSortDirection] = useState('asc');
 
+  // Batches (with the courses each is enrolled to) for the course / batch
+  // filters, and the candidates in the batches being filtered by.
+  const [batches, setBatches] = useState(null);
+  const [batchesError, setBatchesError] = useState('');
+  const [batchMemberIds, setBatchMemberIds] = useState(null);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState('');
+  const [membersReloadKey, setMembersReloadKey] = useState(0);
+
   // Modal states
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [showReEvaluateModal, setShowReEvaluateModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [viewAttemptItem, setViewAttemptItem] = useState(null);
-  const [resetAttemptItem, setResetAttemptItem] = useState(null);
 
   const [exportColumns, setExportColumns] = useState({
     rank: true,
     studentName: true,
     rollNumber: true,
     totalScore: true,
-    percentage: true,
-    totalAttempts: true,
-    correctAttempts: true,
-    wrongAttempts: true,
+    strikeRate: true,
   });
 
   const [toasts, setToasts] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    const t = window.setTimeout(() => setIsLoading(false), 700);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  const [exam] = useState(() => ensureAttempts(
-    getExamFromStorage(params.get('exam')) || {
-      id: params.get('exam') || 'EXAM-001',
-      title: 'IAT 2026 - Full Length Mock Test 1',
-      brief: 'Comprehensive mock test for IISER Aptitude Test 2026 preparation.',
-      duration: 180,
-      totalQuestions: 60,
-      maximumMarks: 240,
-      numberOfSections: 3,
-      sectionsData: [{ name: 'Mathematics', questions: [{ qi: 1000 }] }, { name: 'Physics', questions: [{ qi: 1001 }] }],
-      status: 1,
-    },
-    { totalQuestions: 60, maximumMarks: 240, count: 18 },
-  ));
-
-  function showToast(type, title, message) {
+  const showToast = useCallback((type, title, message) => {
     const id = Date.now() + Math.random();
     setToasts((current) => [...current, { id, type, title, message }]);
     window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }
+  }, []);
 
-  const sections = useMemo(() => {
-    if (Array.isArray(exam.sectionsData)) return exam.sectionsData;
-    try { return JSON.parse(exam.sectionsData || '[]'); } catch { return []; }
-  }, [exam]);
+  const loadAttempts = useCallback(async () => {
+    if (!examId) return;
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      setAttempts(await listAllExamAttempts(examId));
+    } catch (err) {
+      const message = examError(err).message;
+      setAttempts([]);
+      setLoadError(message);
+      showToast('error', 'Could not load the report', message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [examId, showToast]);
 
-  const rankings = useMemo(() => {
-    const maximumMarks = exam.maximumMarks || 240;
-    const completed = (exam.attempts || [])
-      .filter((a) => a.status === 'completed')
-      .sort((a, b) => b.score - a.score)
-      .map((a, i, list) => ({
-        ...a,
-        rank: i > 0 && list[i - 1].score === a.score ? list[i - 1].rank : i + 1,
-        percentage: Math.round((a.score / maximumMarks) * 100),
-        timeTaken: formatMinutes(a.startedAt, a.completedAt),
-      }));
-    const progress = (exam.attempts || [])
-      .filter((a) => a.status !== 'completed')
-      .map((a) => ({ ...a, rank: '-', percentage: 0, timeTaken: '-' }));
-    return [...completed, ...progress];
-  }, [exam]);
+  useEffect(() => { loadAttempts(); }, [loadAttempts]);
 
-  const averageScore = useMemo(() => {
-    const done = rankings.filter((r) => r.status === 'completed');
-    if (!done.length) return 0;
-    return Math.round(done.reduce((sum, r) => sum + r.percentage, 0) / done.length);
-  }, [rankings]);
+  const loadBatches = useCallback(async () => {
+    setBatchesError('');
+    try {
+      setBatches(await listAllStudentBatches());
+    } catch (err) {
+      const message = examError(err).message;
+      setBatchesError(message);
+      showToast('error', 'Could not load courses and batches', message);
+    }
+  }, [showToast]);
+
+  // The course / batch lists are only needed once the filter dialog is opened.
+  useEffect(() => {
+    if (showFilterModal && batches === null && !batchesError) loadBatches();
+  }, [showFilterModal, batches, batchesError, loadBatches]);
+
+  const availableCourses = useMemo(() => {
+    const byId = new Map();
+    (batches || []).forEach((b) => b.courses.forEach((c) => byId.set(c.id, c.title)));
+    return [...byId.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [batches]);
 
   const filteredBatches = useMemo(
-    () => availableBatches.filter((b) => !selectedCourseFilter || b.courseId === selectedCourseFilter),
-    [selectedCourseFilter],
+    () => (batches || []).filter((b) => !selectedCourseFilter || b.courses.some((c) => c.id === selectedCourseFilter)),
+    [batches, selectedCourseFilter],
   );
+
+  // Attempts carry no course or batch, so a course / batch filter is applied
+  // through the members of the batches concerned: the chosen batches, or
+  // every batch of the chosen course.
+  const memberBatchIds = useMemo(() => {
+    if (selectedBatchFilters.length) return selectedBatchFilters;
+    if (selectedCourseFilter) return filteredBatches.map((b) => b.id);
+    return [];
+  }, [selectedBatchFilters, selectedCourseFilter, filteredBatches]);
+  const memberBatchKey = memberBatchIds.join(',');
+  const batchFilterActive = Boolean(selectedCourseFilter || selectedBatchFilters.length);
+
+  useEffect(() => {
+    if (!batchFilterActive) {
+      setBatchMemberIds(null);
+      setMembersError('');
+      setMembersLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setMembersLoading(true);
+    setMembersError('');
+    listCandidateIdsInBatches(memberBatchKey ? memberBatchKey.split(',') : [])
+      .then((ids) => { if (!cancelled) setBatchMemberIds(ids); })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = examError(err).message;
+        setBatchMemberIds(null);
+        setMembersError(message);
+        showToast('error', 'Could not apply the batch filter', message);
+      })
+      .finally(() => { if (!cancelled) setMembersLoading(false); });
+    return () => { cancelled = true; };
+  }, [memberBatchKey, batchFilterActive, membersReloadKey, showToast]);
+
+  // The API has no endpoint that returns an exam's details (title, maximum
+  // marks), so scores are shown as marks and there is no percentage.
+  const rankings = useMemo(() => {
+    const completed = attempts
+      .filter((a) => a.status === 'completed')
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+      .reduce((list, a, i) => {
+        const prev = list[i - 1];
+        list.push({
+          ...a,
+          rank: prev && prev.score === a.score ? prev.rank : i + 1,
+          timeTaken: formatMinutes(a.startedAt, a.completedAt),
+        });
+        return list;
+      }, []);
+    const progress = attempts
+      .filter((a) => a.status !== 'completed')
+      .map((a) => ({ ...a, rank: '-', timeTaken: '-' }));
+    return [...completed, ...progress];
+  }, [attempts]);
+
+  const completedRows = rankings.filter((r) => r.status === 'completed' && r.score != null);
+  const averageScore = completedRows.length
+    ? (completedRows.reduce((sum, r) => sum + r.score, 0) / completedRows.length).toFixed(1).replace(/\.0$/, '')
+    : '—';
 
   const filteredRankings = useMemo(() => {
     let next = [...rankings];
@@ -329,14 +311,12 @@ export default function ExamAttemptReportPage() {
       const q = searchQuery.trim().toLowerCase();
       next = next.filter((r) => [r.studentName, r.studentEmail, r.rollNumber].some((v) => String(v || '').toLowerCase().includes(q)));
     }
-    if (dateFrom) next = next.filter((r) => r.startedAt && new Date(r.startedAt) >= new Date(dateFrom));
-    if (dateTo) next = next.filter((r) => r.startedAt && new Date(r.startedAt) <= new Date(dateTo));
-    if (selectedCourseFilter) next = next.filter((r) => r.courseId === selectedCourseFilter);
-    if (selectedBatchFilters.length) {
-      const studentIds = new Set(
-        availableBatches.filter((b) => selectedBatchFilters.includes(b.id)).flatMap((b) => b.students),
-      );
-      next = next.filter((r) => studentIds.has(r.studentId));
+    if (dateFrom) next = next.filter((r) => r.startedAt && r.startedAt >= new Date(dateFrom).getTime());
+    if (dateTo) next = next.filter((r) => r.startedAt && r.startedAt <= new Date(dateTo).getTime());
+    if (batchFilterActive) {
+      // Until the members are known (loading, or the lookup failed) nothing
+      // can be said to match.
+      next = batchMemberIds ? next.filter((r) => batchMemberIds.has(String(r.studentId))) : [];
     }
     next.sort((a, b) => {
       const av = a[sortColumn] ?? '';
@@ -346,7 +326,7 @@ export default function ExamAttemptReportPage() {
       return 0;
     });
     return next;
-  }, [rankings, statusFilter, searchQuery, dateFrom, dateTo, selectedCourseFilter, selectedBatchFilters, sortColumn, sortDirection]);
+  }, [rankings, statusFilter, searchQuery, dateFrom, dateTo, batchFilterActive, batchMemberIds, sortColumn, sortDirection]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRankings.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -385,17 +365,12 @@ export default function ExamAttemptReportPage() {
     ));
 
     const cellValue = (r, key) => {
-      const correct = Number(r.correctAnswers) || 0;
-      const wrong = Number(r.incorrectAnswers) || 0;
       switch (key) {
         case 'rank': return r.rank;
         case 'studentName': return r.studentName;
         case 'rollNumber': return r.rollNumber;
-        case 'totalScore': return r.status === 'completed' ? `${r.score}/${exam.maximumMarks}` : '-';
-        case 'percentage': return r.status === 'completed' ? `${r.percentage}%` : '-';
-        case 'totalAttempts': return r.status === 'completed' ? correct + wrong : '-';
-        case 'correctAttempts': return r.status === 'completed' ? correct : '-';
-        case 'wrongAttempts': return r.status === 'completed' ? wrong : '-';
+        case 'totalScore': return r.status === 'completed' && r.score != null ? r.score : '-';
+        case 'strikeRate': return r.status === 'completed' && r.strikeRate != null ? `${r.strikeRate}%` : '-';
         default: return '';
       }
     };
@@ -405,7 +380,7 @@ export default function ExamAttemptReportPage() {
       `<tr>${cols.map((key) => `<td>${esc(cellValue(r, key))}</td>`).join('')}</tr>`
     )).join('');
 
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(exam.title)} — Rank List</title>
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(examTitle)} — Rank List</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Arial, sans-serif; color: #16353c; margin: 32px; }
@@ -417,7 +392,7 @@ export default function ExamAttemptReportPage() {
   tbody tr:nth-child(even) { background: #f4f9fa; }
   @media print { body { margin: 12mm; } }
 </style></head><body>
-  <h1>${esc(exam.title)} — Rank List</h1>
+  <h1>${esc(examTitle)} — Rank List</h1>
   <div class="meta">${filteredRankings.length} record(s) · Generated ${new Date().toLocaleString('en-IN')}</div>
   <table><thead><tr>${headRow}</tr></thead><tbody>${bodyRows}</tbody></table>
   <script>window.onload = function () { window.print(); };</script>
@@ -449,9 +424,68 @@ export default function ExamAttemptReportPage() {
 
   const exportColumnLabels = {
     rank: 'Rank', studentName: 'Student Name', rollNumber: 'Roll Number',
-    totalScore: 'Total Score', percentage: 'Percentage', totalAttempts: 'Total Attempts',
-    correctAttempts: 'Correct Attempts', wrongAttempts: 'Wrong Attempts',
+    totalScore: 'Total Score', strikeRate: 'Strike Rate',
   };
+  const examTitle = `Exam #${examId}`;
+
+  function openExam(event) {
+    event.preventDefault();
+    const id = examIdInput.trim();
+    if (!/^\d+$/.test(id) || Number(id) <= 0) {
+      showToast('error', 'Invalid exam ID', 'Enter the numeric ID of the exam.');
+      return;
+    }
+    navigate(`/exam-attempt-report?exam=${id}`);
+  }
+
+  // No exam chosen: the API cannot list exams, so the exam is picked by ID.
+  if (!examId) {
+    return (
+      <section className="report-page exam-attempt-report-page data-table-page">
+        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
+        <div className="ear-empty-state">
+          <Icon className="ti ti-bar-chart" />
+          <h4>Exam Attempt Report</h4>
+          <p>The API does not list exams yet, so enter the numeric ID of the exam whose attempts you want to see.</p>
+          <form onSubmit={openExam} style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
+            <input
+              type="text"
+              inputMode="numeric"
+              className="search-input"
+              style={{ maxWidth: 200 }}
+              placeholder="Exam ID"
+              value={examIdInput}
+              onChange={(event) => setExamIdInput(event.target.value)}
+            />
+            <button type="submit" className="ear-btn-export">
+              <Icon className="ti ti-arrow-right" /> View Attempts
+            </button>
+          </form>
+        </div>
+      </section>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <section className="report-page exam-attempt-report-page data-table-page">
+        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
+        <div className="ear-empty-state">
+          <Icon className="ti ti-alert" />
+          <h4>Could not load the report</h4>
+          <p>{loadError}</p>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
+            <button type="button" className="ear-back-btn" onClick={() => navigate('/exam-attempt-report')}>
+              <Icon className="ti ti-arrow-left" /> Another Exam
+            </button>
+            <button type="button" className="ear-btn-export" onClick={loadAttempts}>
+              <Icon className="ti ti-reload" /> Retry
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="report-page exam-attempt-report-page data-table-page">
@@ -462,47 +496,9 @@ export default function ExamAttemptReportPage() {
         <div className="ear-header-top">
           <div className="ear-header-main">
             <h2 className="ear-header-title">
-              <Icon className="ti ti-bar-chart" /> {exam.title}
+              <Icon className="ti ti-bar-chart" /> {examTitle}
             </h2>
-            <p className="ear-header-desc">{exam.brief}</p>
-            {sections.length > 0 && (
-              <div className="ear-section-chips">
-                {sections.map((section, index) => (
-                  <span key={`${section.name}-${index}`} className="ear-section-chip">{section.name}</span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="ear-header-info-group">
-            <div className="ear-header-info-item">
-              <div className="ear-header-info-icon"><Icon className="ti ti-help-alt" /></div>
-              <div className="ear-header-info-content">
-                <div className="ear-header-info-label">Questions</div>
-                <div className="ear-header-info-value">{exam.totalQuestions || 0}</div>
-              </div>
-            </div>
-            <div className="ear-header-info-item">
-              <div className="ear-header-info-icon"><Icon className="ti ti-timer" /></div>
-              <div className="ear-header-info-content">
-                <div className="ear-header-info-label">Duration</div>
-                <div className="ear-header-info-value">{exam.duration || 0} min</div>
-              </div>
-            </div>
-            <div className="ear-header-info-item">
-              <div className="ear-header-info-icon"><Icon className="ti ti-view-list" /></div>
-              <div className="ear-header-info-content">
-                <div className="ear-header-info-label">Sections</div>
-                <div className="ear-header-info-value">{sections.length || exam.numberOfSections || 0}</div>
-              </div>
-            </div>
-            <div className="ear-header-info-item">
-              <div className="ear-header-info-icon"><Icon className="ti ti-info-alt" /></div>
-              <div className="ear-header-info-content">
-                <div className="ear-header-info-label">Status</div>
-                <div className="ear-header-info-value">{getStatusLabel(exam.status)}</div>
-              </div>
-            </div>
+            <p className="ear-header-desc">Attempts on this exam. The API does not return the exam's title, sections or maximum marks yet, so scores are shown as marks.</p>
           </div>
 
           <div className="ear-header-actions">
@@ -517,28 +513,28 @@ export default function ExamAttemptReportPage() {
             <div className="ear-stat-card">
               <div className="ear-stat-icon ear-stat-indigo"><Icon className="ti ti-user" /></div>
               <div className="ear-stat-info">
-                <h3>{exam.attempts?.length || 0}</h3>
+                <h3>{isLoading ? '—' : rankings.length}</h3>
                 <p>Total Attempts</p>
               </div>
             </div>
             <div className="ear-stat-card">
               <div className="ear-stat-icon ear-stat-green"><Icon className="ti ti-check" /></div>
               <div className="ear-stat-info">
-                <h3>{rankings.filter((r) => r.status === 'completed').length}</h3>
+                <h3>{isLoading ? '—' : rankings.filter((r) => r.status === 'completed').length}</h3>
                 <p>Completed</p>
               </div>
             </div>
             <div className="ear-stat-card">
               <div className="ear-stat-icon ear-stat-orange"><Icon className="ti ti-timer" /></div>
               <div className="ear-stat-info">
-                <h3>{rankings.filter((r) => r.status !== 'completed').length}</h3>
+                <h3>{isLoading ? '—' : rankings.filter((r) => r.status !== 'completed').length}</h3>
                 <p>In Progress</p>
               </div>
             </div>
             <div className="ear-stat-card">
               <div className="ear-stat-icon ear-stat-teal"><Icon className="ti ti-bar-chart" /></div>
               <div className="ear-stat-info">
-                <h3>{averageScore}%</h3>
+                <h3>{averageScore}</h3>
                 <p>Avg Score</p>
               </div>
             </div>
@@ -580,14 +576,6 @@ export default function ExamAttemptReportPage() {
         <div className="ear-action-buttons" style={{ marginLeft: 'auto' }}>
           <button
             type="button"
-            className="ear-btn-reevaluate"
-            disabled={filteredRankings.length === 0}
-            onClick={() => setShowReEvaluateModal(true)}
-          >
-            <Icon className="ti ti-reload" /> Re-evaluate Responses
-          </button>
-          <button
-            type="button"
             className="ear-btn-export"
             disabled={filteredRankings.length === 0}
             onClick={() => setShowExportModal(true)}
@@ -598,7 +586,7 @@ export default function ExamAttemptReportPage() {
       </div>
 
       {/* ── Rank Table ── */}
-      {filteredRankings.length > 0 ? (
+      {(isLoading || filteredRankings.length > 0) ? (
         <div className="students-table-container">
           <table className={`students-table ${isLoading ? 'thead-loading' : ''}`}>
             <thead>
@@ -615,19 +603,18 @@ export default function ExamAttemptReportPage() {
                 <th>Email</th>
                 <th>Status</th>
                 <th>Score</th>
-                <th className={`sortable${sortColumn === 'percentage' ? ' active' : ''}`} onClick={() => toggleSort('percentage')}>
-                  Percentage <Icon className={`ti ${getSortIcon('percentage')} sort-icon`} />
+                <th className={`sortable${sortColumn === 'strikeRate' ? ' active' : ''}`} onClick={() => toggleSort('strikeRate')}>
+                  Strike Rate <Icon className={`ti ${getSortIcon('strikeRate')} sort-icon`} />
                 </th>
                 <th>Time Taken</th>
                 <th>Started At</th>
-                <th style={{ width: 50 }}></th>
               </tr>
             </thead>
             {isLoading ? (
               <tbody>
                 {Array.from({ length: 8 }, (_, i) => (
                   <tr key={`sk-${i}`}>
-                    {Array.from({ length: 10 }, (_, j) => (
+                    {Array.from({ length: 9 }, (_, j) => (
                       <td key={j}><div className="table-skeleton medium" /></td>
                     ))}
                   </tr>
@@ -636,7 +623,7 @@ export default function ExamAttemptReportPage() {
             ) : (
             <tbody>
               {paginatedRankings.map((ranking) => (
-                <tr key={`${ranking.studentId}-${ranking.startedAt}`}>
+                <tr key={ranking.id}>
                   <td>
                     <div className={`ear-rank-badge ${getRankClass(ranking.rank)}`}>{ranking.rank}</div>
                   </td>
@@ -647,42 +634,34 @@ export default function ExamAttemptReportPage() {
                       title="View attempt"
                       onClick={(e) => { e.stopPropagation(); setViewAttemptItem(ranking); }}
                     >
-                      {ranking.studentName}
+                      {ranking.studentName || '—'}
                     </button>
                   </td>
-                  <td className="ear-td-mono">{ranking.rollNumber}</td>
-                  <td className="ear-td-muted">{ranking.studentEmail}</td>
+                  <td className="ear-td-mono">{ranking.rollNumber || '—'}</td>
+                  <td className="ear-td-muted">{ranking.studentEmail || '—'}</td>
                   <td>
                     <span className={`ear-status-badge ${ranking.status === 'completed' ? 'ear-status-completed' : 'ear-status-in-progress'}`}>
                       {ranking.status === 'completed' ? 'Completed' : 'In Progress'}
                     </span>
                   </td>
                   <td>
-                    {ranking.status === 'completed' ? (
-                      <span className={`ear-score-badge ${getScoreClass(ranking.percentage)}`}>
-                        {ranking.score}/{exam.maximumMarks}
+                    {ranking.status === 'completed' && ranking.score != null ? (
+                      <span className="ear-score-badge">
+                        {ranking.score}
                       </span>
                     ) : (
                       <span className="ear-td-muted">-</span>
                     )}
                   </td>
                   <td>
-                    {ranking.status === 'completed' ? (
-                      <strong>{ranking.percentage}%</strong>
+                    {ranking.status === 'completed' && ranking.strikeRate != null ? (
+                      <strong>{ranking.strikeRate}%</strong>
                     ) : (
                       <span className="ear-td-muted">-</span>
                     )}
                   </td>
                   <td>{ranking.timeTaken}</td>
                   <td className="ear-td-datetime">{formatDateTime(ranking.startedAt)}</td>
-                  <td>
-                    <KebabMenu
-                      ranking={ranking}
-                      onViewAttempt={setViewAttemptItem}
-                      onResetAttempt={setResetAttemptItem}
-                      onDownloadReport={(r) => showToast('success', 'Download Started', `Generating report for ${r.studentName}...`)}
-                    />
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -693,13 +672,13 @@ export default function ExamAttemptReportPage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {startIndex} to {endIndex} of {filteredRankings.length} entries</span>
-              <select
+              <Select
                 className="page-size-select"
                 value={pageSize}
                 onChange={(event) => { setPageSize(Number(event.target.value)); setCurrentPage(1); }}
               >
                 {[20, 50, 100, 200].map((size) => <option key={size} value={size}>Show {size}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
@@ -729,7 +708,18 @@ export default function ExamAttemptReportPage() {
         <div className="ear-empty-state">
           <Icon className="ti ti-search" />
           <h4>No Results Found</h4>
-          <p>{hasActiveFilters ? 'Try adjusting your search or filters.' : 'No students have attempted this exam yet.'}</p>
+          {batchFilterActive && membersLoading ? (
+            <p>Applying the course / batch filter…</p>
+          ) : batchFilterActive && membersError ? (
+            <>
+              <p>The course / batch filter could not be applied: {membersError}</p>
+              <button type="button" className="ear-btn-export" style={{ marginTop: 16 }} onClick={() => setMembersReloadKey((key) => key + 1)}>
+                <Icon className="ti ti-reload" /> Retry
+              </button>
+            </>
+          ) : (
+            <p>{hasActiveFilters ? 'Try adjusting your search or filters.' : 'No students have attempted this exam yet.'}</p>
+          )}
         </div>
       )}
 
@@ -751,11 +741,11 @@ export default function ExamAttemptReportPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell full-span">
                     <div className="float-field float-always">
-                      <select className="float-control" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
+                      <Select className="float-control" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
                         <option value="all">All Status</option>
                         <option value="completed">Completed</option>
                         <option value="in-progress">In Progress</option>
-                      </select>
+                      </Select>
                       <span className="float-label">Status</span>
                     </div>
                   </label>
@@ -787,14 +777,14 @@ export default function ExamAttemptReportPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell full-span">
                     <div className="float-field float-always">
-                      <select
+                      <Select
                         className="float-control"
                         value={selectedCourseFilter}
                         onChange={(e) => { setSelectedCourseFilter(e.target.value); setSelectedBatchFilters([]); setCurrentPage(1); }}
                       >
-                        <option value="">All Courses</option>
+                        <option value="">{batchesError ? 'Courses could not be loaded' : batches === null ? 'Loading courses…' : 'All Courses'}</option>
                         {availableCourses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}
-                      </select>
+                      </Select>
                       <span className="float-label">Course</span>
                     </div>
                   </label>
@@ -809,6 +799,14 @@ export default function ExamAttemptReportPage() {
                       <span className="float-label">Batch</span>
                     </div>
                   </div>
+                  {batchesError && (
+                    <div className="field-cell full-span" style={{ fontSize: 12, color: '#b42318' }}>
+                      Could not load courses and batches: {batchesError}{' '}
+                      <button type="button" className="filter-clear-btn" onClick={loadBatches}>
+                        <Icon className="ti ti-reload" /> Retry
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -816,61 +814,6 @@ export default function ExamAttemptReportPage() {
               <button type="button" className="ear-btn-default" onClick={() => { clearFilters(); }}>Clear Filters</button>
               <button type="button" className="ear-btn-export" onClick={() => setShowFilterModal(false)}>
                 <Icon className="ti ti-check" /> Apply Filters
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Re-evaluate Modal */}
-      {showReEvaluateModal && (
-        <div className="ear-modal-scrim" role="presentation" onClick={() => setShowReEvaluateModal(false)}>
-          <div className="ear-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="ear-modal-header ear-modal-header-orange">
-              <h3><Icon className="ti ti-reload" /> Confirm Re-evaluation</h3>
-              <button type="button" className="ear-modal-close" onClick={() => setShowReEvaluateModal(false)}>
-                <Icon className="ti ti-close" />
-              </button>
-            </div>
-            <div className="ear-modal-body">
-              <div className="ear-modal-center">
-                <div className="ear-modal-icon-circle ear-icon-warning">
-                  <Icon className="ti ti-alert" style={{ fontSize: 32, color: '#856404' }} />
-                </div>
-                <h4 className="ear-modal-heading">Re-evaluate all student attempts?</h4>
-                <p className="ear-modal-subtext">
-                  This will re-evaluate <strong style={{ color: '#006073' }}>{filteredRankings.length}</strong> student response(s) based on the current answer keys.
-                </p>
-                <div className="ear-modal-info-box">
-                  <div className="ear-modal-info-title">
-                    <Icon className="ti ti-info-alt" style={{ color: '#006073', marginRight: 5 }} />
-                    <strong>What this does:</strong>
-                  </div>
-                  <ul className="ear-modal-info-list">
-                    <li>Recalculates scores for all filtered attempts</li>
-                    <li>Updates rankings based on new scores</li>
-                    <li>Reflects any changes made to answer keys</li>
-                  </ul>
-                </div>
-                <div className="ear-modal-warning-box">
-                  <Icon className="ti ti-alert-circle" style={{ color: '#856404', fontSize: 18, marginTop: 2 }} />
-                  <div style={{ fontSize: 12, color: '#856404', lineHeight: 1.5 }}>
-                    <strong>Note:</strong> This action cannot be undone. Student notifications may be sent if scores change significantly.
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="ear-modal-footer">
-              <button type="button" className="ear-btn-default" onClick={() => setShowReEvaluateModal(false)}>Cancel</button>
-              <button
-                type="button"
-                className="ear-btn-reevaluate"
-                onClick={() => {
-                  setShowReEvaluateModal(false);
-                  showToast('success', 'Re-evaluation Started', `Successfully queued re-evaluation for ${filteredRankings.length} response(s).`);
-                }}
-              >
-                <Icon className="ti ti-check" /> Yes, Re-evaluate
               </button>
             </div>
           </div>
@@ -978,15 +921,15 @@ export default function ExamAttemptReportPage() {
               <div className="ear-attempt-detail-grid">
                 <div className="ear-attempt-detail-group">
                   <div className="ear-attempt-detail-label">Student Name</div>
-                  <div className="ear-attempt-detail-value"><strong>{viewAttemptItem.studentName}</strong></div>
+                  <div className="ear-attempt-detail-value"><strong>{viewAttemptItem.studentName || '—'}</strong></div>
                 </div>
                 <div className="ear-attempt-detail-group">
                   <div className="ear-attempt-detail-label">Roll Number</div>
-                  <div className="ear-attempt-detail-value ear-td-mono">{viewAttemptItem.rollNumber}</div>
+                  <div className="ear-attempt-detail-value ear-td-mono">{viewAttemptItem.rollNumber || '—'}</div>
                 </div>
                 <div className="ear-attempt-detail-group">
                   <div className="ear-attempt-detail-label">Email</div>
-                  <div className="ear-attempt-detail-value">{viewAttemptItem.studentEmail}</div>
+                  <div className="ear-attempt-detail-value">{viewAttemptItem.studentEmail || '—'}</div>
                 </div>
                 <div className="ear-attempt-detail-group">
                   <div className="ear-attempt-detail-label">Status</div>
@@ -1006,16 +949,16 @@ export default function ExamAttemptReportPage() {
                   <div className="ear-attempt-detail-label">Score</div>
                   <div className="ear-attempt-detail-value">
                     {viewAttemptItem.status === 'completed' ? (
-                      <span className={`ear-score-badge ${getScoreClass(viewAttemptItem.percentage)}`}>
-                        {viewAttemptItem.score}/{exam.maximumMarks}
+                      <span className="ear-score-badge">
+                        {viewAttemptItem.score ?? '-'}
                       </span>
                     ) : '-'}
                   </div>
                 </div>
                 <div className="ear-attempt-detail-group">
-                  <div className="ear-attempt-detail-label">Percentage</div>
+                  <div className="ear-attempt-detail-label">Strike Rate</div>
                   <div className="ear-attempt-detail-value">
-                    {viewAttemptItem.status === 'completed' ? <strong>{viewAttemptItem.percentage}%</strong> : '-'}
+                    {viewAttemptItem.status === 'completed' && viewAttemptItem.strikeRate != null ? <strong>{viewAttemptItem.strikeRate}%</strong> : '-'}
                   </div>
                 </div>
                 <div className="ear-attempt-detail-group">
@@ -1032,18 +975,6 @@ export default function ExamAttemptReportPage() {
                     <div className="ear-attempt-detail-value">{formatDateTime(viewAttemptItem.completedAt)}</div>
                   </div>
                 )}
-                {viewAttemptItem.correctAnswers !== undefined && (
-                  <div className="ear-attempt-detail-group">
-                    <div className="ear-attempt-detail-label">Correct Answers</div>
-                    <div className="ear-attempt-detail-value" style={{ color: '#155724' }}><strong>{viewAttemptItem.correctAnswers}</strong></div>
-                  </div>
-                )}
-                {viewAttemptItem.incorrectAnswers !== undefined && (
-                  <div className="ear-attempt-detail-group">
-                    <div className="ear-attempt-detail-label">Wrong Answers</div>
-                    <div className="ear-attempt-detail-value" style={{ color: '#721c24' }}><strong>{viewAttemptItem.incorrectAnswers}</strong></div>
-                  </div>
-                )}
               </div>
             </div>
             <div className="ear-modal-footer">
@@ -1053,49 +984,6 @@ export default function ExamAttemptReportPage() {
         </div>
       )}
 
-      {/* Reset Attempt Modal */}
-      {resetAttemptItem && (
-        <div className="ear-modal-scrim" role="presentation" onClick={() => setResetAttemptItem(null)}>
-          <div className="ear-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="ear-modal-header ear-modal-header-orange">
-              <h3><Icon className="ti ti-reload" /> Reset Attempt</h3>
-              <button type="button" className="ear-modal-close" onClick={() => setResetAttemptItem(null)}>
-                <Icon className="ti ti-close" />
-              </button>
-            </div>
-            <div className="ear-modal-body">
-              <div className="ear-modal-center">
-                <div className="ear-modal-icon-circle ear-icon-warning">
-                  <Icon className="ti ti-alert" style={{ fontSize: 32, color: '#856404' }} />
-                </div>
-                <h4 className="ear-modal-heading">Reset this attempt?</h4>
-                <p className="ear-modal-subtext">
-                  You are about to reset the attempt for <strong style={{ color: '#006073' }}>{resetAttemptItem.studentName}</strong>. This will clear all their responses and scores.
-                </p>
-                <div className="ear-modal-warning-box">
-                  <Icon className="ti ti-alert-circle" style={{ color: '#856404', fontSize: 18, marginTop: 2 }} />
-                  <div style={{ fontSize: 12, color: '#856404', lineHeight: 1.5 }}>
-                    <strong>Warning:</strong> This action cannot be undone. The student will lose their current attempt data.
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="ear-modal-footer">
-              <button type="button" className="ear-btn-default" onClick={() => setResetAttemptItem(null)}>Cancel</button>
-              <button
-                type="button"
-                className="ear-btn-reevaluate"
-                onClick={() => {
-                  setResetAttemptItem(null);
-                  showToast('success', 'Attempt Reset', `Attempt for ${resetAttemptItem.studentName} has been reset.`);
-                }}
-              >
-                <Icon className="ti ti-check" /> Yes, Reset
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

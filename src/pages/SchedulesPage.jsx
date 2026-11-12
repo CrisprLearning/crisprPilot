@@ -26,6 +26,8 @@ import {
   asApiError,
 } from '../lib/schedulesStore';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
+import Select from '../components/Select';
 
 const DAY_START_HOUR = 7;
 const DAY_END_HOUR = 23;
@@ -465,6 +467,14 @@ export default function SchedulesPage() {
       toastApiError(e, 'Delete failed');
     }
   }
+  async function confirmDeleteSchedule(s) {
+    const ok = await confirmDialog({
+      title: 'Delete Schedule',
+      message: `Delete schedule "${s.name}"? This removes all its events and cannot be undone.`,
+      confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true,
+    });
+    if (ok) deleteSchedule(s.id);
+  }
 
   function openCreateEventAt(scheduleId, startMin) {
     const target = scheduleId
@@ -820,11 +830,7 @@ export default function SchedulesPage() {
               onScheduleEditMeta={(s) => setScheduleModal({ mode: 'edit', schedule: s })}
               onScheduleDuplicate={openDuplicate}
               onSchedulePublish={(s) => openPublish(s.id)}
-              onScheduleDelete={(s) => {
-                if (window.confirm(`Delete schedule "${s.name}"? This removes all its events and cannot be undone.`)) {
-                  deleteSchedule(s.id);
-                }
-              }}
+              onScheduleDelete={confirmDeleteSchedule}
               onEventClick={(ev, s) => openEditEvent(s.id, ev)}
               onSlotClick={(s, m) => openCreateEventAt(s.id, m)}
               onCreateForDate={(dk) => setScheduleModal({ mode: 'create', defaultDate: dk })}
@@ -864,11 +870,7 @@ export default function SchedulesPage() {
               onEditSchedule={(s) => setScheduleModal({ mode: 'edit', schedule: s })}
               onDuplicateSchedule={openDuplicate}
               onPublishSchedule={(s) => openPublish(s.id)}
-              onDeleteSchedule={(s) => {
-                if (window.confirm(`Delete schedule "${s.name}"? This removes all its events and cannot be undone.`)) {
-                  deleteSchedule(s.id);
-                }
-              }}
+              onDeleteSchedule={confirmDeleteSchedule}
               onCreateForDate={(dk) => setScheduleModal({ mode: 'create', defaultDate: dk })}
               onEventTimeChange={onEventTimeChange}
             />
@@ -1061,11 +1063,11 @@ function Toolbar({ label, allDayPublished, viewMode, setViewMode, onPrev, onNext
           </button>
         )}
         {!isFocused && (
-          <select value={viewMode} onChange={(e) => setViewMode(e.target.value)} style={{ ...selStyle, width: 'auto', paddingRight: 28 }}>
+          <Select value={viewMode} onChange={(e) => setViewMode(e.target.value)} style={{ ...selStyle, width: 'auto', paddingRight: 28 }}>
             <option value="day">Day</option>
             <option value="workweek">Work week</option>
             <option value="week">Week</option>
-          </select>
+          </Select>
         )}
         {!isFocused && (
           <button type="button" onClick={onNewSchedule} style={btnPrimary}>
@@ -2184,6 +2186,7 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
 
   return (
     <Modal
+      drawer
       onClose={onClose}
       title={editing ? 'Edit schedule' : 'New schedule'}
       icon={editing ? 'ti-calendar' : 'ti-calendar-plus'}
@@ -2256,7 +2259,7 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
             <div className="asset-form-grid">
               <label className="field-cell full-span">
                 <div className="float-field float-always">
-                  <select className="float-control" value={copyFromId} onChange={(e) => setCopyFromId(e.target.value)}>
+                  <Select className="float-control" value={copyFromId} onChange={(e) => setCopyFromId(e.target.value)}>
                     <option value="">— Don't copy —</option>
                     {copyCandidates.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -2264,7 +2267,7 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
                         {c.batches.length ? ` · ${c.batches.map((b) => b.name).join(', ')}` : ''}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <span className="float-label">Source schedule</span>
                 </div>
                 {source && (
@@ -2935,7 +2938,7 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
   const modalTitle = `${editing ? 'Edit Event' : 'New Event'} — ${timeLabel}${dayLabel ? `, ${dayLabel}` : ''}`;
 
   return (
-    <Modal onClose={onClose} title={modalTitle} maxWidth={580}>
+    <Modal drawer onClose={onClose} title={modalTitle} maxWidth={580}>
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <Field label="Title">
           <input type="text" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Maths Lecture" style={inputStyle} />
@@ -3053,24 +3056,24 @@ function TypeSpecificFields({ type, state, setState }) {
   if (type === 'ONLINE_EXAM') {
     return (
       <Field label="Exam (from Test Series)">
-        <select value={examId || ''} onChange={(e) => setExamId(e.target.value)} style={selStyle}>
+        <Select value={examId || ''} onChange={(e) => setExamId(e.target.value)} style={selStyle}>
           <option value="">— Pick an exam —</option>
           {testSeriesPool.map((ts) => (
             <optgroup key={ts.id} label={ts.name}>
               {(ts.exams || []).map((ex) => <option key={ex.id} value={ex.id}>{ex.name}</option>)}
             </optgroup>
           ))}
-        </select>
+        </Select>
       </Field>
     );
   }
   if (type === 'ONLINE_QUIZ') {
     return (
       <Field label="Quiz">
-        <select value={quizId || ''} onChange={(e) => setQuizId(e.target.value)} style={selStyle}>
+        <Select value={quizId || ''} onChange={(e) => setQuizId(e.target.value)} style={selStyle}>
           <option value="">— Pick a quiz —</option>
           {quizPool.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
-        </select>
+        </Select>
       </Field>
     );
   }
@@ -3081,22 +3084,22 @@ function TypeSpecificFields({ type, state, setState }) {
     return (
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
         <Field label="Course">
-          <select value={courseId || ''} onChange={(e) => { setCourseId(e.target.value); setModuleId(''); setChapterId(''); }} style={selStyle}>
+          <Select value={courseId || ''} onChange={(e) => { setCourseId(e.target.value); setModuleId(''); setChapterId(''); }} style={selStyle}>
             <option value="">— Pick course —</option>
             {coursePool.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          </Select>
         </Field>
         <Field label="Module">
-          <select value={moduleId || ''} onChange={(e) => { setModuleId(e.target.value); setChapterId(''); }} disabled={!course} style={selStyle}>
+          <Select value={moduleId || ''} onChange={(e) => { setModuleId(e.target.value); setChapterId(''); }} disabled={!course} style={selStyle}>
             <option value="">{course ? '— Pick module —' : 'Pick course first'}</option>
             {modules.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
+          </Select>
         </Field>
         <Field label="Chapter">
-          <select value={chapterId || ''} onChange={(e) => setChapterId(e.target.value)} disabled={!moduleId} style={selStyle}>
+          <Select value={chapterId || ''} onChange={(e) => setChapterId(e.target.value)} disabled={!moduleId} style={selStyle}>
             <option value="">{moduleId ? '— Pick chapter —' : 'Pick module first'}</option>
             {chapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          </Select>
         </Field>
       </div>
     );
@@ -3236,14 +3239,15 @@ function DuplicateModal({ state, allSchedules, onClose, onConfirm }) {
   );
 }
 
-function Modal({ children, onClose, title, maxWidth = 520, icon = 'ti-calendar', footer = null, footerClassName = '', headerClassName = '' }) {
+// `drawer` renders the same shell as a right-side sheet (see styles/drawer.css).
+function Modal({ children, onClose, title, maxWidth = 520, icon = 'ti-calendar', footer = null, footerClassName = '', headerClassName = '', drawer = false }) {
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose(); }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="crispr-modal-backdrop active" role="presentation"
+    <div className={`crispr-modal-backdrop active${drawer ? ' is-drawer' : ''}`} role="presentation"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="crispr-modal-dialog" style={{ maxWidth }} role="dialog" aria-modal="true">
         <div className={`crispr-modal-header${headerClassName ? ` ${headerClassName}` : ''}`}>

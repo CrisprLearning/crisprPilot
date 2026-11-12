@@ -1,20 +1,18 @@
-import React, { useState, useMemo } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { questionBankDemo } from '../data/assessmentBuilderDemo';
-import { examsDemo } from '../data/examsDemo';
+import { confirmDialog } from '../components/DialogHost';
+import { EXAM_MARKS_CORRECT, EXAM_MARKS_WRONG, createExam, examError } from '../lib/examApi';
+import { SUBJECTS, getQuestion, listAllQuestions, questionBankError } from '../lib/questionBankApi';
+import Select from '../components/Select';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const MARKING_SCHEMES = [
-  { id: 1, label: '+4 / −1  (Standard)',  correct: 4,  incorrect: -1   },
-  { id: 2, label: '+4 / 0  (No Penalty)', correct: 4,  incorrect: 0    },
-  { id: 3, label: '+2 / −0.5',            correct: 2,  incorrect: -0.5 },
-  { id: 4, label: '+1 / 0  (Basic)',       correct: 1,  incorrect: 0    },
-];
+// The exam engine scores every exam the same way; it is not configurable.
+const MARKING_LABEL = `+${EXAM_MARKS_CORRECT} / −${Math.abs(EXAM_MARKS_WRONG)}`;
 
-const LEVEL_LABEL = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
-const SUBJECT_MAP = { 1: 'Physics', 2: 'Chemistry', 3: 'Mathematics', 4: 'Biology' };
+const LEVELS = ['Easy', 'Medium', 'Hard'];
+const LEVEL_COLOR = { Easy: '#15803d', Medium: '#b45309', Hard: '#b42318' };
 
 const STEPS = [
   { num: 1, label: 'Exam Details'  },
@@ -25,47 +23,15 @@ const STEPS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function uuid() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
-
-function blankSection(order, schemeId) {
+function blankSection(order) {
   return {
     id: `s-${Date.now()}-${Math.random()}`,
     name: '',
     order,
     duration: 30,
     totalQuestions: 10,
-    sectionMarkingScheme: schemeId || 1,
     questions: [],
-    filters: { classificationLevel1: '', questionType: '', level: '' },
-  };
-}
-
-function normalizeExam(raw) {
-  let sections = [];
-  try { sections = Array.isArray(raw.sectionsData) ? raw.sectionsData : JSON.parse(raw.sectionsData || '[]'); } catch (_) {}
-  return {
-    title: raw.title || '',
-    brief: raw.brief || '',
-    specialTerms: raw.specialTerms || '',
-    challengeQuestionAllowed: raw.challengeQuestionAllowed ?? 1,
-    switchSectionsAllowed: raw.switchSectionsAllowed ?? 1,
-    sectionTimerEnabled: raw.sectionTimerEnabled ?? 0,
-    markingSchemeOverall: raw.markingSchemeOverall ?? 1,
-    sections: sections.map((s, i) => ({
-      id: `loaded-${i}`,
-      name: s.name || `Section ${i + 1}`,
-      order: s.order || i + 1,
-      duration: s.duration || 30,
-      totalQuestions: s.totalQuestions || s.questions?.length || 0,
-      sectionMarkingScheme: s.sectionMarkingScheme || raw.markingSchemeOverall || 1,
-      questions: (s.questions || []).map((q, qi) => ({ o: q.o || qi + 1, qi: q.qi || q.questionId })),
-      filters: { classificationLevel1: '', questionType: '', level: '' },
-    })),
+    filters: { subject: '', level: '' },
   };
 }
 
@@ -90,6 +56,34 @@ function Toggle({ checked, onChange, label }) {
       </button>
     </div>
   );
+}
+
+// The question as stored in the bank (read-single returns its image).
+function QuestionImage({ questionId }) {
+  const [state, setState] = useState({ url: '', loading: true, error: '' });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ url: '', loading: true, error: '' });
+    getQuestion(questionId)
+      .then((detail) => { if (!cancelled) setState({ url: detail?.url || '', loading: false, error: '' }); })
+      .catch((err) => { if (!cancelled) setState({ url: '', loading: false, error: questionBankError(err).message }); });
+    return () => { cancelled = true; };
+  }, [questionId, reloadKey]);
+
+  const box = { padding: '14px 18px', background: '#e8f4f5', borderRadius: 10, color: 'var(--muted)', fontSize: '0.9rem', textAlign: 'center' };
+  if (state.loading) return <div style={box}>Loading question…</div>;
+  if (state.error) {
+    return (
+      <div style={box}>
+        Could not load the question: {state.error}{' '}
+        <button className="ghost-button compact" type="button" onClick={() => setReloadKey((key) => key + 1)}>Retry</button>
+      </div>
+    );
+  }
+  if (!state.url) return <div style={box}>This question has no image.</div>;
+  return <img src={state.url} alt={`Question ${questionId}`} style={{ maxWidth: '100%', border: '1px solid var(--line)', borderRadius: 10 }} />;
 }
 
 function StepHeader({ current }) {
@@ -123,34 +117,26 @@ function StepHeader({ current }) {
 
 export default function ExamCreationWizardPage() {
   const navigate  = useNavigate();
-  const location  = useLocation();
-  const editId    = new URLSearchParams(location.search).get('edit');
-
-  const existingExam = useMemo(() => {
-    if (!editId) return null;
-    const drafts    = JSON.parse(window.localStorage.getItem('examDrafts')     || '[]');
-    const published = JSON.parse(window.localStorage.getItem('publishedExams') || '[]');
-    return [...drafts, ...published, ...examsDemo].find((e) => String(e.id) === String(editId)) || null;
-  }, [editId]);
 
   const [step, setStep]     = useState(1);
   const [toasts, setToasts] = useState([]);
+  const [publishing, setPublishing] = useState(false);
 
-  const [exam, setExam] = useState(() =>
-    existingExam
-      ? normalizeExam(existingExam)
-      : {
-          title: '', brief: '', specialTerms: '',
-          challengeQuestionAllowed: 1,
-          switchSectionsAllowed: 1,
-          sectionTimerEnabled: 0,
-          markingSchemeOverall: 1,
-          sections: [],
-        }
-  );
+  const [exam, setExam] = useState({
+    title: '', brief: '', specialTerms: '',
+    challengeQuestionAllowed: 1,
+    switchSectionsAllowed: 1,
+    sections: [],
+  });
+
+  // The question bank (rows without images): { id, displayKey, subject,
+  // chapter, level, verified, … }.
+  const [bank, setBank]               = useState([]);
+  const [bankLoading, setBankLoading] = useState(true);
+  const [bankError, setBankError]     = useState('');
 
   // Section management
-  const [draft, setDraft]               = useState(() => blankSection(1, 1));
+  const [draft, setDraft]               = useState(() => blankSection(1));
   const [editingSectionId, setEditingId] = useState(null);
   const [selectedSectionId, setSelId]   = useState(null);
 
@@ -161,9 +147,9 @@ export default function ExamCreationWizardPage() {
   // Random Select modal
   const [showRandomModal, setShowRandomModal] = useState(false);
   const [randomConfig, setRandomConfig]       = useState([
-    { level: 1, label: 'Easy',   count: '', chapters: [] },
-    { level: 2, label: 'Medium', count: '', chapters: [] },
-    { level: 3, label: 'Hard',   count: '', chapters: [] },
+    { label: 'Easy',   count: '', chapters: [] },
+    { label: 'Medium', count: '', chapters: [] },
+    { label: 'Hard',   count: '', chapters: [] },
   ]);
 
   // ── Derived ────────────────────────────────────────────────────────────────
@@ -174,50 +160,58 @@ export default function ExamCreationWizardPage() {
 
   const selectedSection = exam.sections.find((s) => s.id === selectedSectionId) || exam.sections[0] || null;
 
-  const activeScheme = MARKING_SCHEMES.find((m) => m.id === Number(exam.markingSchemeOverall)) || MARKING_SCHEMES[0];
-  const maxMarks = exam.sections.reduce(
-    (sum, sec) => sum + sec.questions.length * (MARKING_SCHEMES.find((m) => m.id === Number(sec.sectionMarkingScheme))?.correct || activeScheme.correct),
-    0
-  );
+  const maxMarks = totalQuestions * EXAM_MARKS_CORRECT;
 
+  const bankById = useMemo(() => new Map(bank.map((q) => [q.id, q])), [bank]);
+
+  const sectionFilters = selectedSection?.filters;
   const filteredQuestions = useMemo(() => {
-    if (!selectedSection) return questionBankDemo;
-    return questionBankDemo.filter((q) => {
-      if (selectedSection.filters.classificationLevel1 && String(q.classificationLevel1) !== String(selectedSection.filters.classificationLevel1)) return false;
-      if (selectedSection.filters.questionType && q.questionType !== selectedSection.filters.questionType) return false;
-      if (selectedSection.filters.level && String(q.level) !== String(selectedSection.filters.level)) return false;
+    if (!sectionFilters) return bank;
+    return bank.filter((q) => {
+      if (sectionFilters.subject && q.subject !== sectionFilters.subject) return false;
+      if (sectionFilters.level && q.level !== sectionFilters.level) return false;
       return true;
     });
-  }, [selectedSection]);
+  }, [bank, sectionFilters]);
 
-  // Chapters available for random select (subject + type filtered, level-agnostic)
+  // Chapters available for random select (subject filtered, level-agnostic)
   const randomSelectChapters = useMemo(() => {
-    if (!selectedSection) return [];
-    const pool = questionBankDemo.filter((q) => {
-      if (selectedSection.filters.classificationLevel1 && String(q.classificationLevel1) !== String(selectedSection.filters.classificationLevel1)) return false;
-      if (selectedSection.filters.questionType && q.questionType !== selectedSection.filters.questionType) return false;
-      return true;
-    });
-    return [...new Set(pool.map((q) => q.chapter).filter(Boolean))].sort();
-  }, [selectedSection]);
+    if (!sectionFilters) return [];
+    const pool = bank.filter((q) => !sectionFilters.subject || q.subject === sectionFilters.subject);
+    return [...new Set(pool.map((q) => q.chapter).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [bank, sectionFilters]);
 
   // Flat list of all questions for preview
   const previewList = useMemo(() =>
     exam.sections.flatMap((sec) =>
-      sec.questions.map((q) => {
-        const info = questionBankDemo.find((qb) => qb.questionId === q.qi) || {};
-        return { ...q, ...info, sectionName: sec.name };
-      })
+      sec.questions.map((q) => ({ ...q, ...(bankById.get(q.qi) || {}), sectionName: sec.name }))
     ),
-  [exam.sections]);
+  [exam.sections, bankById]);
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
-  function toast(type, title, msg) {
+  const toast = useCallback((type, title, msg) => {
     const id = Date.now() + Math.random();
     setToasts((p) => [...p, { id, type, title, message: msg }]);
     setTimeout(() => setToasts((p) => p.filter((t) => t.id !== id)), 5000);
-  }
+  }, []);
+
+  const loadBank = useCallback(async () => {
+    setBankLoading(true);
+    setBankError('');
+    try {
+      setBank(await listAllQuestions());
+    } catch (err) {
+      const message = questionBankError(err).message;
+      setBank([]);
+      setBankError(message);
+      toast('error', 'Could not load the question bank', message);
+    } finally {
+      setBankLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => { loadBank(); }, [loadBank]);
 
   function setExamField(field, value) {
     setExam((p) => ({ ...p, [field]: value }));
@@ -231,25 +225,43 @@ export default function ExamCreationWizardPage() {
 
   // ── Section actions ────────────────────────────────────────────────────────
 
+  // The API refuses a section with fewer than 2 questions or no duration.
+  function validDraft() {
+    if (!draft.name.trim()) { toast('error', 'Missing Name', 'Provide a section name.'); return false; }
+    if (!(Number(draft.totalQuestions) >= 2)) { toast('error', 'Too Few Questions', 'A section needs at least 2 questions.'); return false; }
+    if (!(Number(draft.duration) > 0)) { toast('error', 'Missing Duration', 'Give the section a duration in minutes.'); return false; }
+    return true;
+  }
+
   function addSection() {
-    if (!draft.name.trim()) { toast('error', 'Missing Name', 'Provide a section name.'); return; }
+    if (!validDraft()) return;
     const newSec = {
       ...draft,
       id: `s-${Date.now()}-${Math.random()}`,
       order: exam.sections.length + 1,
-      totalQuestions: Number(draft.totalQuestions) || 10,
-      duration: Number(draft.duration) || 30,
+      name: draft.name.trim(),
+      totalQuestions: Number(draft.totalQuestions),
+      duration: Number(draft.duration),
     };
     setExam((p) => ({ ...p, sections: [...p.sections, newSec] }));
     setSelId(newSec.id);
-    setDraft(blankSection(exam.sections.length + 2, exam.markingSchemeOverall));
+    setDraft(blankSection(exam.sections.length + 2));
     toast('success', 'Section Added', `"${newSec.name}" added.`);
   }
 
   function saveEditedSection() {
-    updateSection(editingSectionId, () => ({ ...draft }));
+    if (!validDraft()) return;
+    const total = Number(draft.totalQuestions);
+    updateSection(editingSectionId, () => ({
+      ...draft,
+      name: draft.name.trim(),
+      totalQuestions: total,
+      duration: Number(draft.duration),
+      // A section shrunk below what it holds keeps its first questions.
+      questions: draft.questions.slice(0, total),
+    }));
     setEditingId(null);
-    setDraft(blankSection(exam.sections.length + 1, exam.markingSchemeOverall));
+    setDraft(blankSection(exam.sections.length + 1));
     toast('success', 'Section Updated', 'Changes saved.');
   }
 
@@ -260,7 +272,7 @@ export default function ExamCreationWizardPage() {
 
   function cancelEdit() {
     setEditingId(null);
-    setDraft(blankSection(exam.sections.length + 1, exam.markingSchemeOverall));
+    setDraft(blankSection(exam.sections.length + 1));
   }
 
   function removeSection(id) {
@@ -287,16 +299,16 @@ export default function ExamCreationWizardPage() {
 
   function toggleQuestion(q) {
     if (!selectedSection) return;
-    const already = selectedSection.questions.some((x) => x.qi === q.questionId);
+    const already = selectedSection.questions.some((x) => x.qi === q.id);
     updateSelected((sec) => {
       if (already) {
-        return { ...sec, questions: sec.questions.filter((x) => x.qi !== q.questionId).map((x, i) => ({ ...x, o: i + 1 })) };
+        return { ...sec, questions: sec.questions.filter((x) => x.qi !== q.id).map((x, i) => ({ ...x, o: i + 1 })) };
       }
       if (sec.questions.length >= Number(sec.totalQuestions)) {
         toast('error', 'Section Full', `Max ${sec.totalQuestions} questions allowed.`);
         return sec;
       }
-      return { ...sec, questions: [...sec.questions, { o: sec.questions.length + 1, qi: q.questionId }] };
+      return { ...sec, questions: [...sec.questions, { o: sec.questions.length + 1, qi: q.id }] };
     });
   }
 
@@ -305,9 +317,9 @@ export default function ExamCreationWizardPage() {
     const remaining = Number(selectedSection.totalQuestions) - selectedSection.questions.length;
     if (remaining <= 0) { toast('info', 'Already Full', 'Section already has all required questions.'); return; }
     setRandomConfig([
-      { level: 1, label: 'Easy',   count: '', chapters: [] },
-      { level: 2, label: 'Medium', count: '', chapters: [] },
-      { level: 3, label: 'Hard',   count: '', chapters: [] },
+      { label: 'Easy',   count: '', chapters: [] },
+      { label: 'Medium', count: '', chapters: [] },
+      { label: 'Hard',   count: '', chapters: [] },
     ]);
     setShowRandomModal(true);
   }
@@ -331,16 +343,15 @@ export default function ExamCreationWizardPage() {
     for (const row of randomConfig) {
       const n = Number(row.count) || 0;
       if (n === 0) continue;
-      const pool = questionBankDemo.filter((q) => {
-        if (already.has(q.questionId) || batchPicked.has(q.questionId)) return false;
-        if (q.level !== row.level) return false;
-        if (selectedSection.filters.classificationLevel1 && String(q.classificationLevel1) !== String(selectedSection.filters.classificationLevel1)) return false;
-        if (selectedSection.filters.questionType && q.questionType !== selectedSection.filters.questionType) return false;
+      const pool = bank.filter((q) => {
+        if (already.has(q.id) || batchPicked.has(q.id)) return false;
+        if (q.level !== row.label) return false;
+        if (selectedSection.filters.subject && q.subject !== selectedSection.filters.subject) return false;
         if (row.chapters.length > 0 && !row.chapters.includes(q.chapter)) return false;
         return true;
       });
       const shuffled = [...pool].sort(() => 0.5 - Math.random()).slice(0, n);
-      shuffled.forEach((q) => batchPicked.add(q.questionId));
+      shuffled.forEach((q) => batchPicked.add(q.id));
       picks.push(...shuffled);
       if (shuffled.length < n) {
         warnings.push(`${row.label}: only ${shuffled.length}/${n} found${row.chapters.length > 0 ? ' in selected chapters' : ''}`);
@@ -353,7 +364,7 @@ export default function ExamCreationWizardPage() {
       ...sec,
       questions: [
         ...sec.questions,
-        ...picks.map((q, i) => ({ o: sec.questions.length + i + 1, qi: q.questionId })),
+        ...picks.map((q, i) => ({ o: sec.questions.length + i + 1, qi: q.id })),
       ],
     }));
 
@@ -383,39 +394,54 @@ export default function ExamCreationWizardPage() {
     setStep((s) => Math.min(4, s + 1));
   }
 
-  // ── Save ───────────────────────────────────────────────────────────────────
+  // ── Publish ────────────────────────────────────────────────────────────────
 
-  function saveExam(status) {
-    if (status === 1 && !isExamReady()) { toast('error', 'Incomplete Exam', 'Complete all steps before publishing.'); return; }
-    const id = existingExam?.id || Date.now();
+  async function publishExam() {
+    if (publishing) return;
+    if (!isExamReady()) { toast('error', 'Incomplete Exam', 'Complete all steps before publishing.'); return; }
     const payload = {
-      ...(existingExam || {}),
-      id, displayKey: existingExam?.displayKey || uuid(),
-      title: exam.title, brief: exam.brief, specialTerms: exam.specialTerms,
+      title: exam.title.trim(),
+      brief: exam.brief,
+      terms: exam.specialTerms,
+      image: '',
       duration: totalDuration,
+      totalQuestions,
+      numberOfSections: exam.sections.length,
       challengeQuestionAllowed: Number(exam.challengeQuestionAllowed),
       switchSectionsAllowed: Number(exam.switchSectionsAllowed),
-      sectionTimerEnabled: Number(exam.sectionTimerEnabled),
-      markingSchemeOverall: Number(exam.markingSchemeOverall),
-      totalQuestions, numberOfSections: exam.sections.length,
-      maximumMarks: maxMarks, status,
+      markingSchemeOverall: 1,
       sectionsData: exam.sections.map((s) => ({
-        order: s.order, name: s.name,
-        duration: Number(s.duration), totalQuestions: Number(s.totalQuestions),
-        sectionMarkingScheme: Number(s.sectionMarkingScheme),
-        questions: s.questions,
+        order: s.order,
+        name: s.name,
+        duration: Number(s.duration),
+        totalQuestions: Number(s.totalQuestions),
+        questions: s.questions.map((q) => ({ o: q.o, qi: q.qi })),
       })),
-      createdOn: existingExam?.createdOn || Math.floor(Date.now() / 1000),
-      lastUpdatedOn: Math.floor(Date.now() / 1000),
     };
-    const drafts    = JSON.parse(window.localStorage.getItem('examDrafts')     || '[]').filter((e) => String(e.id) !== String(id));
-    const published = JSON.parse(window.localStorage.getItem('publishedExams') || '[]').filter((e) => String(e.id) !== String(id));
-    if (status === 0) drafts.unshift(payload);
-    if (status === 1) published.unshift(payload);
-    window.localStorage.setItem('examDrafts',     JSON.stringify(drafts));
-    window.localStorage.setItem('publishedExams', JSON.stringify(published));
-    toast('success', status === 1 ? 'Published' : 'Draft Saved', exam.title);
-    setTimeout(() => navigate('/exam-listing'), 800);
+
+    setPublishing(true);
+    try {
+      try {
+        await createExam(payload);
+      } catch (err) {
+        // The API refuses unverified questions unless told to skip the check.
+        const e = examError(err);
+        if (!/are not verified questions/.test(e.message)) throw err;
+        const proceed = await confirmDialog({
+          title: 'Unverified Questions',
+          message: `${e.message}. Publish the exam anyway?`,
+          confirmLabel: 'Publish Anyway',
+        });
+        if (!proceed) return;
+        await createExam(payload, { skipVerification: true });
+      }
+      toast('success', 'Published', exam.title);
+      setTimeout(() => navigate('/exam-listing'), 800);
+    } catch (err) {
+      toast('error', 'Publish failed', examError(err).message);
+    } finally {
+      setPublishing(false);
+    }
   }
 
   // ── Render: Section Form ───────────────────────────────────────────────────
@@ -436,17 +462,8 @@ export default function ExamCreationWizardPage() {
           </label>
           <label style={{ display: 'grid', gap: 6 }}>
             <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Total Questions *</span>
-            <input className="search-input" type="number" min="1" value={draft.totalQuestions}
+            <input className="search-input" type="number" min="2" value={draft.totalQuestions}
               onChange={(e) => setDraft((p) => ({ ...p, totalQuestions: e.target.value }))} />
-          </label>
-          <label style={{ display: 'grid', gap: 6 }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Marking Scheme</span>
-            <select className="filter-select" style={{ maxWidth: '100%' }} value={draft.sectionMarkingScheme}
-              onChange={(e) => setDraft((p) => ({ ...p, sectionMarkingScheme: Number(e.target.value) }))}>
-              {MARKING_SCHEMES.map((m) => (
-                <option key={m.id} value={m.id}>{m.label}{m.id === Number(exam.markingSchemeOverall) ? ' (Exam Default)' : ''}</option>
-              ))}
-            </select>
           </label>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -475,7 +492,7 @@ export default function ExamCreationWizardPage() {
       <div className="hero-row" style={{ marginBottom: 24 }}>
         <div>
           <p className="eyebrow">Exam Creation Wizard</p>
-          <h3 style={{ margin: '4px 0 0' }}>{editId ? 'Edit Exam' : 'Create New Exam'}</h3>
+          <h3 style={{ margin: '4px 0 0' }}>Create New Exam</h3>
         </div>
         <button className="ghost-button" type="button" onClick={() => navigate('/exam-listing')}>← Back to Exams</button>
       </div>
@@ -513,16 +530,13 @@ export default function ExamCreationWizardPage() {
           <div className="detail-panel">
             <h4 style={{ marginTop: 0 }}>Exam Configuration</h4>
 
-            <label style={{ display: 'grid', gap: 6, marginBottom: 16 }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Overall Marking Scheme</span>
-              <select className="filter-select" style={{ maxWidth: '100%' }} value={exam.markingSchemeOverall}
-                onChange={(e) => setExamField('markingSchemeOverall', Number(e.target.value))}>
-                {MARKING_SCHEMES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-              </select>
+            <div style={{ display: 'grid', gap: 6, marginBottom: 16 }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Marking Scheme</span>
+              <strong>{MARKING_LABEL}</strong>
               <span className="muted-copy" style={{ fontSize: '0.78rem' }}>
-                Applied to sections unless a section uses a custom scheme.
+                Every exam is scored +{EXAM_MARKS_CORRECT} for a correct answer and {EXAM_MARKS_WRONG} for a wrong one; this is fixed by the exam engine.
               </span>
-            </label>
+            </div>
 
             <Toggle
               label="Question Challenge Allowed"
@@ -538,17 +552,8 @@ export default function ExamCreationWizardPage() {
               checked={Boolean(exam.switchSectionsAllowed)}
               onChange={(v) => setExamField('switchSectionsAllowed', v ? 1 : 0)}
             />
-            <p className="muted-copy" style={{ fontSize: '0.78rem', margin: '4px 0 12px 0' }}>
-              Students can move between sections freely. When off, each section must be completed before advancing.
-            </p>
-
-            <Toggle
-              label="Section-wise Timer"
-              checked={Boolean(exam.sectionTimerEnabled)}
-              onChange={(v) => setExamField('sectionTimerEnabled', v ? 1 : 0)}
-            />
             <p className="muted-copy" style={{ fontSize: '0.78rem', margin: '4px 0 0 0' }}>
-              Show a per-section countdown. When off, only the overall exam timer is shown.
+              Students can move between sections freely. When off, each section must be completed before advancing.
             </p>
           </div>
         </div>
@@ -585,7 +590,6 @@ export default function ExamCreationWizardPage() {
                     <div className="muted-copy" style={{ fontSize: '0.82rem', marginTop: 6, display: 'flex', gap: 14 }}>
                       <span>⏱ {sec.duration} min</span>
                       <span>❓ {sec.totalQuestions} Qs</span>
-                      <span>📊 {MARKING_SCHEMES.find((m) => m.id === Number(sec.sectionMarkingScheme))?.label || '—'}</span>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
@@ -674,11 +678,10 @@ export default function ExamCreationWizardPage() {
                 {selectedSection.questions.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14, padding: 10, background: '#f0f9f9', borderRadius: 10 }}>
                     {selectedSection.questions.map((q) => {
-                      const info = questionBankDemo.find((qb) => qb.questionId === q.qi);
                       return (
                         <span key={q.qi} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 999, background: 'var(--brand)', color: 'white', fontSize: '0.78rem', fontWeight: 600 }}>
-                          Q{q.o}: {info?.questionDisplayKey || q.qi}
-                          <button type="button" onClick={() => toggleQuestion({ questionId: q.qi })}
+                          Q{q.o}: #{q.qi}
+                          <button type="button" onClick={() => toggleQuestion({ id: q.qi })}
                             style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer', padding: 0, lineHeight: 1, marginLeft: 2 }}>×</button>
                         </span>
                       );
@@ -688,24 +691,16 @@ export default function ExamCreationWizardPage() {
 
                 {/* Filters */}
                 <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-                  <select className="filter-select" value={selectedSection.filters.classificationLevel1}
-                    onChange={(e) => updateSelected((s) => ({ ...s, filters: { ...s.filters, classificationLevel1: e.target.value } }))}>
+                  <Select className="filter-select" value={selectedSection.filters.subject}
+                    onChange={(e) => updateSelected((s) => ({ ...s, filters: { ...s.filters, subject: e.target.value } }))}>
                     <option value="">All Subjects</option>
-                    {Object.entries(SUBJECT_MAP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                  </select>
-                  <select className="filter-select" value={selectedSection.filters.questionType}
-                    onChange={(e) => updateSelected((s) => ({ ...s, filters: { ...s.filters, questionType: e.target.value } }))}>
-                    <option value="">All Types</option>
-                    <option value="MCQ">MCQ</option>
-                    <option value="Integer">Integer</option>
-                  </select>
-                  <select className="filter-select" value={selectedSection.filters.level}
+                    {SUBJECTS.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+                  </Select>
+                  <Select className="filter-select" value={selectedSection.filters.level}
                     onChange={(e) => updateSelected((s) => ({ ...s, filters: { ...s.filters, level: e.target.value } }))}>
                     <option value="">All Levels</option>
-                    <option value="1">Easy</option>
-                    <option value="2">Medium</option>
-                    <option value="3">Hard</option>
-                  </select>
+                    {LEVELS.map((level) => <option key={level} value={level}>{level}</option>)}
+                  </Select>
                   <span className="muted-copy" style={{ lineHeight: '46px', fontSize: '0.82rem' }}>{filteredQuestions.length} questions</span>
                 </div>
 
@@ -718,28 +713,39 @@ export default function ExamCreationWizardPage() {
                         <th>Question ID</th>
                         <th>Subject</th>
                         <th>Chapter</th>
-                        <th>Type</th>
                         <th>Level</th>
+                        <th>Verified</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredQuestions.length === 0 && (
-                        <tr><td colSpan={6} className="empty-row">No questions match the filters.</td></tr>
+                      {bankLoading && (
+                        <tr><td colSpan={6} className="empty-row">Loading the question bank…</td></tr>
+                      )}
+                      {!bankLoading && bankError && (
+                        <tr>
+                          <td colSpan={6} className="empty-row">
+                            Could not load the question bank: {bankError}{' '}
+                            <button className="ghost-button compact" type="button" onClick={loadBank}>Retry</button>
+                          </td>
+                        </tr>
+                      )}
+                      {!bankLoading && !bankError && filteredQuestions.length === 0 && (
+                        <tr><td colSpan={6} className="empty-row">{bank.length === 0 ? 'The question bank has no questions yet.' : 'No questions match the filters.'}</td></tr>
                       )}
                       {filteredQuestions.map((q) => {
-                        const checked = selectedSection.questions.some((x) => x.qi === q.questionId);
+                        const checked = selectedSection.questions.some((x) => x.qi === q.id);
                         const full    = !checked && selectedSection.questions.length >= Number(selectedSection.totalQuestions);
                         return (
-                          <tr key={q.questionId} style={{ background: checked ? '#f0fdf4' : undefined, opacity: full ? 0.45 : 1 }}>
+                          <tr key={q.id} style={{ background: checked ? '#f0fdf4' : undefined, opacity: full ? 0.45 : 1 }}>
                             <td>
                               <input type="checkbox" checked={checked} disabled={full}
                                 onChange={() => toggleQuestion(q)} style={{ width: 16, height: 16, cursor: full ? 'not-allowed' : 'pointer' }} />
                             </td>
-                            <td><strong>{q.questionDisplayKey}</strong></td>
-                            <td>{q.subject}</td>
-                            <td>{q.chapter}</td>
-                            <td><span className="status-pill">{q.questionType}</span></td>
-                            <td><span className="status-pill" style={{ background: q.level === 1 ? '#15803d' : q.level === 2 ? '#b45309' : '#b42318' }}>{LEVEL_LABEL[q.level]}</span></td>
+                            <td><strong>#{q.id}</strong></td>
+                            <td>{q.subject || '—'}</td>
+                            <td>{q.chapter || '—'}</td>
+                            <td>{q.level ? <span className="status-pill" style={{ background: LEVEL_COLOR[q.level] }}>{q.level}</span> : '—'}</td>
+                            <td>{q.verified ? 'Yes' : 'No'}</td>
                           </tr>
                         );
                       })}
@@ -765,10 +771,9 @@ export default function ExamCreationWizardPage() {
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 {[
-                  { label: 'Marking Scheme', value: activeScheme.label },
+                  { label: 'Marking Scheme', value: MARKING_LABEL },
                   { label: 'Challenge',      value: exam.challengeQuestionAllowed ? 'Allowed' : 'Disabled' },
                   { label: 'Switching',      value: exam.switchSectionsAllowed    ? 'Allowed' : 'Locked'   },
-                  { label: 'Section Timer',  value: exam.sectionTimerEnabled      ? 'On'      : 'Off'       },
                 ].map((item) => (
                   <div key={item.label} style={{ background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: '8px 14px', minWidth: 100, textAlign: 'center' }}>
                     <div style={{ fontSize: '0.72rem', opacity: 0.75, marginBottom: 2 }}>{item.label}</div>
@@ -782,8 +787,7 @@ export default function ExamCreationWizardPage() {
           {/* Section cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
             {exam.sections.map((sec) => {
-              const scheme = MARKING_SCHEMES.find((m) => m.id === Number(sec.sectionMarkingScheme)) || activeScheme;
-              const secMax = sec.questions.length * scheme.correct;
+              const secMax = sec.questions.length * EXAM_MARKS_CORRECT;
               return (
                 <div key={sec.id} className="detail-panel" style={{ borderTop: '3px solid var(--brand)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -797,7 +801,6 @@ export default function ExamCreationWizardPage() {
                   <div className="muted-copy" style={{ fontSize: '0.82rem', marginTop: 8, display: 'grid', gap: 4 }}>
                     <div>⏱ Duration: <strong>{sec.duration} min</strong></div>
                     <div>❓ Questions: <strong>{sec.questions.length} / {sec.totalQuestions}</strong></div>
-                    <div>📊 Scheme: <strong>{scheme.label}</strong></div>
                     <div>🏆 Max Marks: <strong>{secMax}</strong></div>
                   </div>
                 </div>
@@ -854,10 +857,9 @@ export default function ExamCreationWizardPage() {
           )}
         </div>
         <div className="action-row">
-          <button className="ghost-button" type="button" onClick={() => saveExam(0)}>Save Draft</button>
           {step === 4 && (
-            <button className="primary-button" type="button" onClick={() => saveExam(1)}>
-              {editId ? '✓ Update Exam' : '🚀 Publish Exam'}
+            <button className="primary-button" type="button" onClick={publishExam} disabled={publishing}>
+              {publishing ? 'Publishing…' : '🚀 Publish Exam'}
             </button>
           )}
         </div>
@@ -896,9 +898,9 @@ export default function ExamCreationWizardPage() {
                 </div>
 
                 {randomConfig.map((row, ri) => {
-                  const levelColor = row.level === 1 ? '#15803d' : row.level === 2 ? '#b45309' : '#b42318';
+                  const levelColor = LEVEL_COLOR[row.label];
                   return (
-                    <div key={row.level} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 18 }}>
+                    <div key={row.label} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 18 }}>
                       {/* Level + count row */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
                         <span style={{ background: levelColor, color: 'white', borderRadius: 8, padding: '4px 14px', fontWeight: 700, fontSize: '0.82rem', minWidth: 64, textAlign: 'center' }}>
@@ -1069,18 +1071,17 @@ export default function ExamCreationWizardPage() {
                 <div style={{ border: '1px solid var(--line)', borderRadius: 18, padding: 28, background: '#fafbfb' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                      <span style={{ background: 'var(--brand)', color: 'white', borderRadius: 8, padding: '4px 12px', fontWeight: 700, fontSize: '0.88rem' }}>{current.questionDisplayKey || `Q-${current.qi}`}</span>
-                      <span className="status-pill">{current.questionType || 'MCQ'}</span>
-                      <span className="status-pill" style={{ background: current.level === 1 ? '#15803d' : current.level === 2 ? '#b45309' : '#b42318' }}>
-                        {LEVEL_LABEL[current.level] || 'Medium'}
-                      </span>
+                      <span style={{ background: 'var(--brand)', color: 'white', borderRadius: 8, padding: '4px 12px', fontWeight: 700, fontSize: '0.88rem' }}>Question #{current.qi}</span>
+                      {current.level && (
+                        <span className="status-pill" style={{ background: LEVEL_COLOR[current.level] }}>{current.level}</span>
+                      )}
+                      {current.verified === false && <span className="status-pill" style={{ background: '#b45309' }}>Unverified</span>}
                     </div>
-                    <span className="muted-copy" style={{ fontSize: '0.8rem' }}>⏱ ~{current.averageTimeToSolveProblem || 60}s</span>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
                     {[
-                      { label: 'Subject',  value: current.subject  || SUBJECT_MAP[current.classificationLevel1] || '—' },
+                      { label: 'Subject',  value: current.subject  || '—' },
                       { label: 'Chapter',  value: current.chapter  || '—' },
                       { label: 'Section',  value: current.sectionName },
                       { label: 'Order in Section', value: `Q${sectionLocal + 1}` },
@@ -1092,10 +1093,7 @@ export default function ExamCreationWizardPage() {
                     ))}
                   </div>
 
-                  <div style={{ padding: '14px 18px', background: '#e8f4f5', borderRadius: 10, color: 'var(--muted)', fontSize: '0.9rem', textAlign: 'center' }}>
-                    <em>Question content preview not available in demo mode.</em>
-                    <br /><small>Question ID: {current.qi} · Display Key: {current.questionDisplayKey || '—'}</small>
-                  </div>
+                  <QuestionImage questionId={current.qi} />
                 </div>
 
                 {/* Progress dots */}

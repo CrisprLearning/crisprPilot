@@ -15,6 +15,7 @@ import {
   validateInvoiceFile,
 } from '../lib/assetsApi';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
 
@@ -847,13 +848,13 @@ export default function AssetsPage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {showingStart} to {showingEnd} of {total} entries</span>
-              <select
+              <Select
                 className="page-size-select"
                 value={pageSize}
                 onChange={(e) => setPageSize(Number(e.target.value))}
               >
                 {PAGE_SIZE_OPTIONS.map((s) => <option key={s} value={s}>Show {s}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
@@ -925,22 +926,22 @@ export default function AssetsPage() {
               <div className="af-grid-2">
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select className="float-control" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                    <Select className="float-control" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                       <option value="all">All Statuses</option>
                       <option value="active">Active</option>
                       <option value="inactive">Inactive</option>
-                    </select>
+                    </Select>
                     <span className="float-label">Status</span>
                   </div>
                 </label>
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select className="float-control" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                    <Select className="float-control" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
                       <option value="">All Types</option>
                       {ASSET_TYPE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>{opt.label}</option>
                       ))}
-                    </select>
+                    </Select>
                     <span className="float-label">Asset Type</span>
                   </div>
                 </label>
@@ -1093,12 +1094,12 @@ export default function AssetsPage() {
                   </label>
                   <label className="field-cell">
                     <div className={`float-field float-always ${formErrors.type ? 'has-error' : ''}`}>
-                      <select className="float-control" value={draft.type} onChange={(e) => updateDraft('type', e.target.value)}>
+                      <Select className="float-control" value={draft.type} onChange={(e) => updateDraft('type', e.target.value)}>
                         <option value="">Select Type</option>
                         {ASSET_TYPE_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>{opt.label}</option>
                         ))}
-                      </select>
+                      </Select>
                       <span className="float-label">Type <span className="req">*</span></span>
                     </div>
                     {formErrors.type && <span className="field-error">{formErrors.type}</span>}
@@ -1208,10 +1209,10 @@ export default function AssetsPage() {
                   <div className="asset-form-grid">
                     <label className="field-cell">
                       <div className="float-field float-always">
-                        <select className="float-control" value={draft.status} onChange={(e) => updateDraft('status', Number(e.target.value))}>
+                        <Select className="float-control" value={draft.status} onChange={(e) => updateDraft('status', Number(e.target.value))}>
                           <option value={1}>Active</option>
                           <option value={0}>Inactive</option>
-                        </select>
+                        </Select>
                         <span className="float-label">Status</span>
                       </div>
                     </label>

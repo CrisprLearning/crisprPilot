@@ -9,6 +9,7 @@ import { listUsers } from '../lib/userAccountsApi';
 import { listDefaultLocations } from '../lib/attendanceDefaultLocationApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 // Audience tabs for the calendar-view people picker (mirrors the Forms dispatch modal).
 const AUDIENCES = [
@@ -772,12 +773,12 @@ export default function OfflineAttendancePage() {
           .fb-batch { width:260px; max-width:100%; }
         `}</style>
         <div className={`am-combo${userTypeFilter ? '' : ' collapsed'}`}>
-          <select className="am-combo-select" value={userTypeFilter} onChange={(e) => { const v = e.target.value; setUserTypeFilter(v); if (!v) setSearchUserId(''); }}>
+          <Select className="am-combo-select" value={userTypeFilter} onChange={(e) => { const v = e.target.value; setUserTypeFilter(v); if (!v) setSearchUserId(''); }}>
             <option value="">All User Types</option>
             {Object.entries(USER_TYPES).map(([val, label]) => (
               <option key={val} value={val}>{label}</option>
             ))}
-          </select>
+          </Select>
           {userTypeFilter && (
             <div className="am-combo-field">
               <input
@@ -985,9 +986,9 @@ export default function OfflineAttendancePage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {showingStart} to {showingEnd} of {total} entries</span>
-              <select className="page-size-select" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
+              <Select className="page-size-select" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
                 {PAGE_SIZE_OPTIONS.map((s) => <option key={s} value={s}>Show {s}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
@@ -1181,7 +1182,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
   }
 
   return (
-    <div className="legacy-modal-backdrop active" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="legacy-modal-backdrop active is-drawer drawer-xl" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .att-cal-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
         .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#16353c); }
@@ -1631,7 +1632,7 @@ function MonthlyReportModal({ onClose, showToast }) {
   }
 
   return (
-    <div className="legacy-modal-backdrop active" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="legacy-modal-backdrop active is-drawer" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .att-cal-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
         .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#16353c); }
@@ -1692,11 +1693,11 @@ function MonthlyReportModal({ onClose, showToast }) {
               <div className="asset-form-grid">
                 <label className="field-cell full-span">
                   <div className="float-field float-always">
-                    <select className="float-control" value={criteria} onChange={(e) => setCriteria(e.target.value)}>
+                    <Select className="float-control" value={criteria} onChange={(e) => setCriteria(e.target.value)}>
                       {REPORT_CRITERIA.map((c) => (
                         <option key={c.value} value={c.value}>{c.label}</option>
                       ))}
-                    </select>
+                    </Select>
                     <span className="float-label">Criteria</span>
                   </div>
                 </label>
@@ -1927,7 +1928,7 @@ function NotifyParentsModal({ onClose, showToast }) {
   }
 
   return (
-    <div className="legacy-modal-backdrop active" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="legacy-modal-backdrop active is-drawer drawer-wide" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .np-selectall { background:none; border:none; color:#006073; font-size:12px; font-weight:700; cursor:pointer; padding:0; }
         .np-selectall:disabled { color:#94a3b8; cursor:default; }

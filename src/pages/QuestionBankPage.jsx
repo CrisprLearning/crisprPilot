@@ -1,111 +1,62 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
-import { questionBankDemoLite } from '../data/adminRemainingDemo';
+import {
+  CHAPTERS_BY_SUBJECT, SUBJECTS, getQuestion, getQuestionBankSummary, listAllQuestions,
+  questionBankError, resetQuestionChallenge, setQuestionVerified, updateQuestionDetails,
+} from '../lib/questionBankApi';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
-// ─── Chapter data (keyed by subject, grouped by grade) ───────────────────────
-const CHAPTER_MAP = {
-  Physics: [
-    { group: 'Physics — Plus One', chapters: [
-      { id: '1P01', name: 'Ch 1: Physical World' }, { id: '1P02', name: 'Ch 2: Units & Measurements' },
-      { id: '1P03', name: 'Ch 3: Motion in a Straight Line' }, { id: '1P04', name: 'Ch 4: Motion in a Plane' },
-      { id: '1P05', name: 'Ch 5: Laws of Motion' }, { id: '1P06', name: 'Ch 6: Work, Energy & Power' },
-      { id: '1P07', name: 'Ch 7: Rotational Motion' }, { id: '1P08', name: 'Ch 8: Gravitation' },
-      { id: '1P09', name: 'Ch 9: Mech. Properties Solids' }, { id: '1P10', name: 'Ch 10: Mech. Properties Fluids' },
-      { id: '1P11', name: 'Ch 11: Thermal Properties' }, { id: '1P12', name: 'Ch 12: Thermodynamics' },
-      { id: '1P13', name: 'Ch 13: Kinetic Theory' }, { id: '1P14', name: 'Ch 14: Oscillations' },
-      { id: '1P15', name: 'Ch 15: Waves' },
-    ]},
-    { group: 'Physics — Plus Two', chapters: [
-      { id: '2P01', name: 'Ch 1: Electric Charges & Fields' }, { id: '2P02', name: 'Ch 2: Electrostatic Potential' },
-      { id: '2P03', name: 'Ch 3: Current Electricity' }, { id: '2P04', name: 'Ch 4: Moving Charges & Mag.' },
-      { id: '2P05', name: 'Ch 5: Magnetism & Matter' }, { id: '2P06', name: 'Ch 6: EM Induction' },
-      { id: '2P07', name: 'Ch 7: Alternating Current' }, { id: '2P08', name: 'Ch 8: EM Waves' },
-      { id: '2P09', name: 'Ch 9: Ray Optics' }, { id: '2P10', name: 'Ch 10: Wave Optics' },
-      { id: '2P11', name: 'Ch 11: Dual Nature of Radiation' }, { id: '2P12', name: 'Ch 12: Atoms' },
-      { id: '2P13', name: 'Ch 13: Nuclei' }, { id: '2P14', name: 'Ch 14: Semiconductors' },
-    ]},
-  ],
-  Chemistry: [
-    { group: 'Chemistry — Plus One', chapters: [
-      { id: '1C01', name: 'Ch 1: Basic Concepts of Chemistry' }, { id: '1C02', name: 'Ch 2: Structure of Atom' },
-      { id: '1C03', name: 'Ch 3: Classification of Elements' }, { id: '1C04', name: 'Ch 4: Chemical Bonding' },
-      { id: '1C05', name: 'Ch 5: States of Matter' }, { id: '1C06', name: 'Ch 6: Thermodynamics' },
-      { id: '1C07', name: 'Ch 7: Equilibrium' }, { id: '1C08', name: 'Ch 8: Redox Reactions' },
-      { id: '1C09', name: 'Ch 9: Hydrogen' }, { id: '1C10', name: 'Ch 10: s-Block Elements' },
-      { id: '1C11', name: 'Ch 11: p-Block Elements' }, { id: '1C12', name: 'Ch 12: Organic Chemistry Basics' },
-      { id: '1C13', name: 'Ch 13: Hydrocarbons' }, { id: '1C14', name: 'Ch 14: Environmental Chemistry' },
-    ]},
-    { group: 'Chemistry — Plus Two', chapters: [
-      { id: '2C01', name: 'Ch 1: Solid State' }, { id: '2C02', name: 'Ch 2: Solutions' },
-      { id: '2C03', name: 'Ch 3: Electrochemistry' }, { id: '2C04', name: 'Ch 4: Chemical Kinetics' },
-      { id: '2C05', name: 'Ch 5: Surface Chemistry' }, { id: '2C06', name: 'Ch 6: Extraction of Elements' },
-      { id: '2C07', name: 'Ch 7: p-Block Elements II' }, { id: '2C08', name: 'Ch 8: d & f Block Elements' },
-      { id: '2C09', name: 'Ch 9: Coordination Compounds' }, { id: '2C10', name: 'Ch 10: Haloalkanes' },
-      { id: '2C11', name: 'Ch 11: Alcohols, Phenols & Ethers' }, { id: '2C12', name: 'Ch 12: Aldehydes & Ketones' },
-      { id: '2C13', name: 'Ch 13: Amines' }, { id: '2C14', name: 'Ch 14: Biomolecules' },
-    ]},
-  ],
-  Mathematics: [
-    { group: 'Mathematics — Plus One', chapters: [
-      { id: '1M01', name: 'Ch 1: Sets' }, { id: '1M02', name: 'Ch 2: Relations & Functions' },
-      { id: '1M03', name: 'Ch 3: Trigonometric Functions' }, { id: '1M04', name: 'Ch 4: Mathematical Induction' },
-      { id: '1M05', name: 'Ch 5: Complex Numbers' }, { id: '1M06', name: 'Ch 6: Linear Inequalities' },
-      { id: '1M07', name: 'Ch 7: Permutations & Combinations' }, { id: '1M08', name: 'Ch 8: Binomial Theorem' },
-      { id: '1M09', name: 'Ch 9: Sequence & Series' }, { id: '1M10', name: 'Ch 10: Straight Lines' },
-      { id: '1M11', name: 'Ch 11: Conic Sections' }, { id: '1M12', name: 'Ch 12: 3D Geometry' },
-      { id: '1M13', name: 'Ch 13: Limits & Derivatives' }, { id: '1M14', name: 'Ch 14: Mathematical Reasoning' },
-      { id: '1M15', name: 'Ch 15: Statistics' }, { id: '1M16', name: 'Ch 16: Probability' },
-    ]},
-    { group: 'Mathematics — Plus Two', chapters: [
-      { id: '2M01', name: 'Ch 1: Relations & Functions' }, { id: '2M02', name: 'Ch 2: Inverse Trig. Functions' },
-      { id: '2M03', name: 'Ch 3: Matrices' }, { id: '2M04', name: 'Ch 4: Determinants' },
-      { id: '2M05', name: 'Ch 5: Continuity' }, { id: '2M06', name: 'Ch 6: App. of Derivatives' },
-      { id: '2M07', name: 'Ch 7: Integrals' }, { id: '2M08', name: 'Ch 8: App. of Integrals' },
-      { id: '2M09', name: 'Ch 9: Differential Equations' }, { id: '2M10', name: 'Ch 10: Vector Algebra' },
-      { id: '2M11', name: 'Ch 11: 3D Geometry' }, { id: '2M12', name: 'Ch 12: Linear Programming' },
-      { id: '2M13', name: 'Ch 13: Probability' },
-    ]},
-  ],
-  Biology: [
-    { group: 'Biology — Plus One', chapters: [
-      { id: '1B01', name: 'Ch 1: Diversity of Living World' }, { id: '1B02', name: 'Ch 2: Biological Classification' },
-      { id: '1B03', name: 'Ch 3: Plant Kingdom' }, { id: '1B04', name: 'Ch 4: Animal Kingdom' },
-      { id: '1B05', name: 'Ch 5: Morphology of Plants' }, { id: '1B06', name: 'Ch 6: Anatomy of Plants' },
-      { id: '1B07', name: 'Ch 7: Structural Org. in Animals' }, { id: '1B08', name: 'Ch 8: Cell — The Unit of Life' },
-      { id: '1B09', name: 'Ch 9: Biomolecules' }, { id: '1B10', name: 'Ch 10: Cell Cycle' },
-      { id: '1B11', name: 'Ch 11: Transport in Plants' }, { id: '1B12', name: 'Ch 12: Mineral Nutrition' },
-      { id: '1B13', name: 'Ch 13: Photosynthesis' }, { id: '1B14', name: 'Ch 14: Respiration in Plants' },
-      { id: '1B15', name: 'Ch 15: Plant Growth' }, { id: '1B16', name: 'Ch 16: Digestion & Absorption' },
-      { id: '1B17', name: 'Ch 17: Breathing & Exchange of Gases' }, { id: '1B18', name: 'Ch 18: Body Fluids' },
-      { id: '1B19', name: 'Ch 19: Excretory Products' }, { id: '1B20', name: 'Ch 20: Locomotion' },
-      { id: '1B21', name: 'Ch 21: Neural Control' }, { id: '1B22', name: 'Ch 22: Chemical Coordination' },
-    ]},
-    { group: 'Biology — Plus Two', chapters: [
-      { id: '2B01', name: 'Ch 1: Reproduction in Organisms' }, { id: '2B02', name: 'Ch 2: Sexual Reproduction' },
-      { id: '2B03', name: 'Ch 3: Human Reproduction' }, { id: '2B04', name: 'Ch 4: Reproductive Health' },
-      { id: '2B05', name: 'Ch 5: Inheritance & Variation' }, { id: '2B06', name: 'Ch 6: Molecular Basis' },
-      { id: '2B07', name: 'Ch 7: Evolution' }, { id: '2B08', name: 'Ch 8: Human Health' },
-      { id: '2B09', name: 'Ch 9: Food Production' }, { id: '2B10', name: 'Ch 10: Microbes' },
-      { id: '2B11', name: 'Ch 11: Biotech Principles' }, { id: '2B12', name: 'Ch 12: Biotech Applications' },
-      { id: '2B13', name: 'Ch 13: Organisms & Populations' }, { id: '2B14', name: 'Ch 14: Ecosystem' },
-      { id: '2B15', name: 'Ch 15: Biodiversity' }, { id: '2B16', name: 'Ch 16: Environmental Issues' },
-    ]},
-  ],
-};
-
-const PYQ_TYPES = ['IAT', 'NEST', 'NEET', 'JEE Mains', 'KEAM'];
-const SUBJECTS = ['Biology', 'Chemistry', 'Mathematics', 'Physics'];
+// The exams the API knows a previous-year question can be from.
+const PYQ_TYPES = ['IAT', 'NEET', 'JEE Mains'];
 
 function getPYQLabel(q) {
-  if (q.pyqType && q.pyqYear) return `${q.pyqType} ${q.pyqYear}`;
+  if (q.pyqType && Number(q.pyqYear) > 0) return `${q.pyqType} ${q.pyqYear}`;
   if (q.pyqType) return q.pyqType;
-  return 'Practice';
+  return '—';
+}
+
+function levelClass(level) {
+  if (level === 'Easy') return 'active';
+  if (level === 'Medium') return 'pending';
+  return 'inactive';
+}
+
+// Loads one question in full (read-single: both images, answer, timings).
+function useQuestionDetail(id) {
+  const [state, setState] = useState({ detail: null, loading: true, error: '' });
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ detail: null, loading: true, error: '' });
+    getQuestion(id)
+      .then((detail) => { if (!cancelled) setState({ detail, loading: false, error: '' }); })
+      .catch((err) => { if (!cancelled) setState({ detail: null, loading: false, error: questionBankError(err).message }); });
+    return () => { cancelled = true; };
+  }, [id, reloadKey]);
+
+  return { ...state, retry: () => setReloadKey((key) => key + 1) };
+}
+
+function DetailStatus({ loading, error, onRetry }) {
+  if (loading) return <div className="qb-empty-cell">Loading question…</div>;
+  if (!error) return null;
+  return (
+    <div className="empty-state">
+      <Icon className="ti ti-alert" />
+      <h4>Could not load the question</h4>
+      <p>{error}</p>
+      <button type="button" className="page-action-button" style={{ marginTop: 16 }} onClick={onRetry}>
+        <Icon className="ti ti-reload" /> Retry
+      </button>
+    </div>
+  );
 }
 
 // ─── KebabMenu ────────────────────────────────────────────────────────────────
-function KebabMenu({ question, onView, onEdit, onToggleVerify, onToggleChallenge }) {
+function KebabMenu({ question, onView, onEdit, onToggleVerify, onResetChallenge }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -149,13 +100,15 @@ function KebabMenu({ question, onView, onEdit, onToggleVerify, onToggleChallenge
           >
             <Icon className={`ti ${question.verified ? 'ti-close' : 'ti-check'}`} /> {question.verified ? 'Unverify' : 'Mark Verified'}
           </button>
-          <button
-            type="button"
-            className={`kebab-dropdown-item${question.challenged ? ' qb-challenge-remove' : ' qb-challenge-add'}`}
-            onClick={() => { setOpen(false); onToggleChallenge(); }}
-          >
-            <Icon className="ti ti-alert" /> {question.challenged ? 'Remove Challenge' : 'Flag Challenge'}
-          </button>
+          {question.challenged && (
+            <button
+              type="button"
+              className="kebab-dropdown-item qb-challenge-remove"
+              onClick={() => { setOpen(false); onResetChallenge(); }}
+            >
+              <Icon className="ti ti-alert" /> Remove Challenge
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -164,6 +117,8 @@ function KebabMenu({ question, onView, onEdit, onToggleVerify, onToggleChallenge
 
 // ─── View Modal ───────────────────────────────────────────────────────────────
 function ViewModal({ question, onClose, onEdit }) {
+  const { detail, loading, error, retry } = useQuestionDetail(question.id);
+
   return (
     <div className="crispr-modal-backdrop active" onClick={onClose}>
       <div className="crispr-modal-dialog" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
@@ -185,34 +140,45 @@ function ViewModal({ question, onClose, onEdit }) {
               <span className="qb-flag challenged"><Icon className="ti ti-alert" /> Challenged</span>
             )}
           </div>
-          <table className="qb-detail-table">
-            <tbody>
-              <tr><td>Subject</td><td><span className="crispr-badge">{question.subject}</span></td></tr>
-              <tr><td>Chapter</td><td>{question.chapter}</td></tr>
-              <tr><td>Type</td><td>{question.questionType}</td></tr>
-              <tr>
-                <td>Level</td>
-                <td>
-                  <span className={`crispr-status ${question.level === 'Easy' ? 'active' : question.level === 'Medium' ? 'pending' : 'inactive'}`}>
-                    {question.level}
-                  </span>
-                </td>
-              </tr>
-              <tr><td>Answer</td><td><strong>{question.answer || '—'}</strong></td></tr>
-              {question.pyqType && (
-                <tr><td>PYQ</td><td><span className="qb-pyq-label">{getPYQLabel(question)}</span></td></tr>
-              )}
-              {question.averageTimeTaken > 0 && (
-                <tr><td>Avg Time</td><td>{(question.averageTimeTaken / 60).toFixed(1)} min</td></tr>
-              )}
-              {question.solution && (
-                <tr>
-                  <td>Solution</td>
-                  <td className="qb-solution-text">{question.solution}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+          <DetailStatus loading={loading} error={error} onRetry={retry} />
+          {detail && (
+            <>
+              {detail.url ? (
+                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid #dee2e6', borderRadius: 6, marginBottom: 16 }} />
+              ) : null}
+              <table className="qb-detail-table">
+                <tbody>
+                  <tr><td>Subject</td><td>{detail.subject ? <span className="crispr-badge">{detail.subject}</span> : '—'}</td></tr>
+                  <tr><td>Chapter</td><td>{detail.chapter || '—'}</td></tr>
+                  <tr>
+                    <td>Level</td>
+                    <td>
+                      {detail.level ? <span className={`crispr-status ${levelClass(detail.level)}`}>{detail.level}</span> : '—'}
+                    </td>
+                  </tr>
+                  <tr><td>Answer</td><td><strong>{detail.answer || '—'}</strong></td></tr>
+                  {detail.pyqType && (
+                    <tr><td>PYQ</td><td><span className="qb-pyq-label">{getPYQLabel(detail)}</span></td></tr>
+                  )}
+                  {Number(detail.averageTimeTaken) > 0 && (
+                    <tr><td>Avg Time</td><td>{(Number(detail.averageTimeTaken) / 60).toFixed(1)} min</td></tr>
+                  )}
+                  {detail.solutionStorePath && (
+                    <tr>
+                      <td>Solution File</td>
+                      <td className="qb-solution-text">{detail.solutionStorePath}</td>
+                    </tr>
+                  )}
+                  {detail.solutionURL && (
+                    <tr>
+                      <td>Solution</td>
+                      <td><img src={detail.solutionURL} alt="Solution" style={{ maxWidth: '100%', border: '1px solid #dee2e6', borderRadius: 6 }} /></td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </>
+          )}
         </div>
         <div className="crispr-modal-footer">
           <button type="button" className="btn-modal-cancel" onClick={onClose}>Close</button>
@@ -226,35 +192,57 @@ function ViewModal({ question, onClose, onEdit }) {
 }
 
 // ─── Edit Modal ───────────────────────────────────────────────────────────────
-function EditModal({ question, onClose, onSave }) {
-  const [form, setForm] = useState({
-    level: question.level || '',
-    chapterId: question.chapterId || '',
-    chapter: question.chapter || '',
-    pyqType: question.pyqType || '',
-    pyqYear: question.pyqYear ? String(question.pyqYear) : '',
-    averageTimeTaken: question.averageTimeTaken ? String(question.averageTimeTaken) : '',
-    answer: question.answer || '',
-    solution: question.solution || '',
-  });
+// update-question-details writes every field, so the form starts from the
+// question as stored (read-single) and sends all of them back.
+function EditModal({ question, onClose, onSaved, onError }) {
+  const { detail, loading, error, retry } = useQuestionDetail(question.id);
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
 
-  const groups = CHAPTER_MAP[question.subject] || [];
-  const allChapters = groups.flatMap((g) => g.chapters);
-
-  function setLevel(lvl) { setForm((f) => ({ ...f, level: lvl })); }
-
-  function handleChapterChange(id) {
-    const found = allChapters.find((c) => c.id === id);
-    setForm((f) => ({ ...f, chapterId: id, chapter: found ? found.name.replace(/^Ch \d+: /, '') : '' }));
-  }
-
-  function handleSave() {
-    onSave({
-      ...question,
-      ...form,
-      pyqYear: form.pyqYear ? Number(form.pyqYear) : null,
-      averageTimeTaken: form.averageTimeTaken ? Number(form.averageTimeTaken) : 0,
+  useEffect(() => {
+    if (!detail) { setForm(null); return; }
+    setForm({
+      level: detail.level || '',
+      chapterCode: detail.chapterCode || '',
+      pyqType: detail.pyqType || '',
+      pyqYear: Number(detail.pyqYear) > 0 ? String(detail.pyqYear) : '',
+      averageTime: Number(detail.averageTimeTaken) > 0 ? String(detail.averageTimeTaken) : '',
+      answer: detail.answer || '',
+      solutionPath: detail.solutionStorePath || '',
     });
+  }, [detail]);
+
+  const subject = detail?.subject || question.subject;
+  const groups = CHAPTERS_BY_SUBJECT[subject] || [];
+  const allChapters = groups.flatMap((g) => g.items);
+
+  async function handleSave() {
+    if (!form || saving) return;
+    setSaving(true);
+    try {
+      await updateQuestionDetails(question.id, {
+        answer: form.answer.trim(),
+        pyqType: form.pyqType,
+        pyqYear: form.pyqYear ? Number(form.pyqYear) : 0,
+        chapter: form.chapterCode,
+        level: form.level,
+        solutionPath: form.solutionPath.trim(),
+        averageTime: form.averageTime ? Number(form.averageTime) : 0,
+        verified: Boolean(detail.verified),
+      });
+      onSaved({
+        id: question.id,
+        level: form.level,
+        chapter: allChapters.find((c) => c.code === form.chapterCode)?.label || '',
+        pyqType: form.pyqType,
+        pyqYear: form.pyqYear ? Number(form.pyqYear) : 0,
+        hasSolution: Boolean(detail.solutionURL) || Boolean(form.solutionPath.trim()),
+      });
+    } catch (err) {
+      onError(questionBankError(err).message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   const avgTimePresets = [30, 60, 90, 120, 150, 180, 240, 300, 360];
@@ -269,152 +257,150 @@ function EditModal({ question, onClose, onSave }) {
           </button>
         </div>
         <div className="crispr-modal-body" style={{ padding: 24 }}>
+          <DetailStatus loading={loading} error={error} onRetry={retry} />
+          {form && (
+            <>
+              {detail.url ? (
+                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid #dee2e6', borderRadius: 6, marginBottom: 16 }} />
+              ) : null}
 
-          {/* Level */}
-          <div className="qb-form-group">
-            <label>Level of Question</label>
-            <div className="qb-level-buttons">
-              {['Easy', 'Medium', 'Hard'].map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  className={`qb-level-btn ${lvl.toLowerCase()}${form.level === lvl ? ' selected' : ''}`}
-                  onClick={() => setLevel(lvl)}
-                >
-                  {lvl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Answer */}
-          <div className="qb-form-group">
-            <label>Correct Answer</label>
-            {question.questionType === 'MCQ' ? (
-              <div className="qb-answer-buttons">
-                {['A', 'B', 'C', 'D'].map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    className={`qb-answer-btn${form.answer === opt ? ' selected' : ''}`}
-                    onClick={() => setForm((f) => ({ ...f, answer: opt }))}
-                  >
-                    Option {opt}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <input
-                type="text"
-                className="qb-input"
-                value={form.answer}
-                maxLength={10}
-                placeholder="Enter integer answer"
-                onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
-              />
-            )}
-          </div>
-
-          <div className="qb-form-row">
-            {/* PYQ Type */}
-            <div className="qb-form-group">
-              <label>Previous Year Question</label>
-              <select
-                className="qb-select"
-                value={form.pyqType}
-                onChange={(e) => setForm((f) => ({ ...f, pyqType: e.target.value }))}
-              >
-                <option value="">None</option>
-                <optgroup label="Relevant">
-                  {['IAT', 'NEST', 'NEET', 'JEE Mains'].map((t) => (
-                    <option key={t} value={t}>{t}</option>
+              {/* Level */}
+              <div className="qb-form-group">
+                <label>Level of Question</label>
+                <div className="qb-level-buttons">
+                  {['Easy', 'Medium', 'Hard'].map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      className={`qb-level-btn ${lvl.toLowerCase()}${form.level === lvl ? ' selected' : ''}`}
+                      onClick={() => setForm((f) => ({ ...f, level: lvl }))}
+                    >
+                      {lvl}
+                    </button>
                   ))}
-                </optgroup>
-                <optgroup label="Others">
-                  <option value="KEAM">KEAM</option>
-                </optgroup>
-              </select>
-              <div className="qb-year-presets">
-                <span className="qb-preset" onClick={() => setForm((f) => ({ ...f, pyqType: '', pyqYear: '' }))}>None</span>
-                {[2019, 2020, 2021, 2022, 2023, 2024].map((y) => (
-                  <span key={y} className="qb-preset" onClick={() => setForm((f) => ({ ...f, pyqYear: String(y) }))}>{y}</span>
-                ))}
+                </div>
               </div>
-            </div>
 
-            {/* PYQ Year */}
-            <div className="qb-form-group">
-              <label>Year Asked</label>
-              <input
-                type="text"
-                className="qb-input"
-                value={form.pyqYear}
-                maxLength={4}
-                placeholder="e.g. 2022"
-                onChange={(e) => setForm((f) => ({ ...f, pyqYear: e.target.value }))}
-              />
-            </div>
-          </div>
+              {/* Answer */}
+              <div className="qb-form-group">
+                <label>Correct Answer</label>
+                <div className="qb-answer-buttons">
+                  {['A', 'B', 'C', 'D'].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      className={`qb-answer-btn${form.answer === opt ? ' selected' : ''}`}
+                      onClick={() => setForm((f) => ({ ...f, answer: opt }))}
+                    >
+                      Option {opt}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  className="qb-input"
+                  style={{ marginTop: 8 }}
+                  value={form.answer}
+                  maxLength={10}
+                  placeholder="Or type the answer (e.g. an integer)"
+                  onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
+                />
+              </div>
 
-          <div className="qb-form-row">
-            {/* Chapter */}
-            <div className="qb-form-group">
-              <label>Chapter ({question.subject})</label>
-              <select
-                className="qb-select"
-                value={form.chapterId}
-                onChange={(e) => handleChapterChange(e.target.value)}
-              >
-                <option value="">Select chapter</option>
-                {groups.map((g) => (
-                  <optgroup key={g.group} label={g.group}>
-                    {g.chapters.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
+              <div className="qb-form-row">
+                {/* PYQ Type */}
+                <div className="qb-form-group">
+                  <label>Previous Year Question</label>
+                  <Select
+                    className="qb-select"
+                    value={form.pyqType}
+                    onChange={(e) => setForm((f) => ({ ...f, pyqType: e.target.value }))}
+                  >
+                    <option value="">None</option>
+                    {PYQ_TYPES.map((t) => (
+                      <option key={t} value={t}>{t}</option>
                     ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
+                  </Select>
+                  <div className="qb-year-presets">
+                    <span className="qb-preset" onClick={() => setForm((f) => ({ ...f, pyqType: '', pyqYear: '' }))}>None</span>
+                  </div>
+                </div>
 
-            {/* Avg Time */}
-            <div className="qb-form-group">
-              <label>
-                Avg Time{form.averageTimeTaken > 0 ? ` = ${(Number(form.averageTimeTaken) / 60).toFixed(1)}m` : ''}
-              </label>
-              <input
-                type="text"
-                className="qb-input"
-                value={form.averageTimeTaken}
-                maxLength={4}
-                placeholder="in seconds"
-                onChange={(e) => setForm((f) => ({ ...f, averageTimeTaken: e.target.value }))}
-              />
-              <div className="qb-year-presets">
-                {avgTimePresets.map((s) => (
-                  <span key={s} className="qb-preset" onClick={() => setForm((f) => ({ ...f, averageTimeTaken: String(s) }))}>
-                    {s < 60 ? `${s}s` : `${s / 60}m`}
-                  </span>
-                ))}
+                {/* PYQ Year */}
+                <div className="qb-form-group">
+                  <label>Year Asked</label>
+                  <input
+                    type="text"
+                    className="qb-input"
+                    value={form.pyqYear}
+                    maxLength={4}
+                    placeholder="e.g. 2022"
+                    onChange={(e) => setForm((f) => ({ ...f, pyqYear: e.target.value.replace(/\D/g, '') }))}
+                  />
+                </div>
               </div>
-            </div>
-          </div>
 
-          {/* Solution */}
-          <div className="qb-form-group">
-            <label>Solution Notes</label>
-            <textarea
-              className="qb-textarea"
-              value={form.solution}
-              rows={3}
-              placeholder="Enter solution explanation..."
-              onChange={(e) => setForm((f) => ({ ...f, solution: e.target.value }))}
-            />
-          </div>
+              <div className="qb-form-row">
+                {/* Chapter */}
+                <div className="qb-form-group">
+                  <label>Chapter{subject ? ` (${subject})` : ''}</label>
+                  <Select
+                    className="qb-select"
+                    value={form.chapterCode}
+                    onChange={(e) => setForm((f) => ({ ...f, chapterCode: e.target.value }))}
+                  >
+                    <option value="">Select chapter</option>
+                    {groups.map((g) => (
+                      <optgroup key={g.group} label={g.group}>
+                        {g.items.map((c) => (
+                          <option key={c.code} value={c.code}>{c.label}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </Select>
+                </div>
+
+                {/* Avg Time */}
+                <div className="qb-form-group">
+                  <label>
+                    Avg Time{Number(form.averageTime) > 0 ? ` = ${(Number(form.averageTime) / 60).toFixed(1)}m` : ''}
+                  </label>
+                  <input
+                    type="text"
+                    className="qb-input"
+                    value={form.averageTime}
+                    maxLength={4}
+                    placeholder="in seconds"
+                    onChange={(e) => setForm((f) => ({ ...f, averageTime: e.target.value.replace(/\D/g, '') }))}
+                  />
+                  <div className="qb-year-presets">
+                    {avgTimePresets.map((s) => (
+                      <span key={s} className="qb-preset" onClick={() => setForm((f) => ({ ...f, averageTime: String(s) }))}>
+                        {s < 60 ? `${s}s` : `${s / 60}m`}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Solution */}
+              <div className="qb-form-group">
+                <label>Solution File Path</label>
+                <input
+                  type="text"
+                  className="qb-input"
+                  value={form.solutionPath}
+                  placeholder="Path of the stored solution file, if any"
+                  onChange={(e) => setForm((f) => ({ ...f, solutionPath: e.target.value }))}
+                />
+              </div>
+            </>
+          )}
         </div>
         <div className="crispr-modal-footer">
           <button type="button" className="btn-modal-cancel" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-modal-primary" onClick={handleSave}>
-            <Icon className="ti ti-save" /> Save Changes
+          <button type="button" className="btn-modal-primary" onClick={handleSave} disabled={!form || saving}>
+            <Icon className="ti ti-save" /> {saving ? 'Saving…' : 'Save Changes'}
           </button>
         </div>
       </div>
@@ -424,8 +410,10 @@ function EditModal({ question, onClose, onSave }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function QuestionBankPage() {
-  const [questions, setQuestions] = useState(questionBankDemoLite);
+  const [questions, setQuestions] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchText, setSearchText] = useState('');
   const [filterSubject, setFilterSubject] = useState('');
   const [filterChapter, setFilterChapter] = useState('');
@@ -436,17 +424,47 @@ export default function QuestionBankPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [viewQuestion, setViewQuestion] = useState(null);
   const [editQuestion, setEditQuestion] = useState(null);
+  const [busyId, setBusyId] = useState(null);
   const [toasts, setToasts] = useState([]);
 
-  useEffect(() => {
-    const t = window.setTimeout(() => setIsLoading(false), 700);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  function showToast(type, title, message) {
+  const showToast = useCallback((type, title, message) => {
     const id = Date.now() + Math.random();
     setToasts((cur) => [...cur, { id, type, title, message }]);
     window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4000);
+  }, []);
+
+  // The header counts; a failure here leaves the tiles at "—" and is not
+  // fatal to the page.
+  const loadSummary = useCallback(async () => {
+    try {
+      setSummary(await getQuestionBankSummary());
+    } catch {
+      setSummary(null);
+    }
+  }, []);
+
+  // The list endpoint only pages and filters by status, so the whole bank
+  // (rows carry no images) is loaded once and searched / sorted here.
+  const loadQuestions = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const [rows] = await Promise.all([listAllQuestions(), loadSummary()]);
+      setQuestions(rows);
+    } catch (err) {
+      const message = questionBankError(err).message;
+      setQuestions([]);
+      setLoadError(message);
+      showToast('error', 'Could not load the question bank', message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [loadSummary, showToast]);
+
+  useEffect(() => { loadQuestions(); }, [loadQuestions]);
+
+  function patchQuestion(id, patch) {
+    setQuestions((cur) => cur.map((q) => (q.id === id ? { ...q, ...patch } : q)));
   }
 
   function handleSort(key) {
@@ -466,18 +484,14 @@ export default function QuestionBankPage() {
     ...SUBJECTS.map((s) => ({ value: s, label: s })),
   ];
 
-  // Build chapter options for selected subject (grouped)
+  // Chapter options for the selected subject: the chapters its questions
+  // are filed under (the list returns chapters by name).
   const chapterOptions = useMemo(() => {
     if (!filterSubject) return [];
-    const groups = CHAPTER_MAP[filterSubject] || [];
-    return [
-      { value: '', label: 'All Chapters' },
-      ...groups.map((g) => ({
-        group: g.group,
-        options: g.chapters.map((c) => ({ value: c.id, label: c.name })),
-      })),
-    ];
-  }, [filterSubject]);
+    const names = [...new Set(questions.filter((q) => q.subject === filterSubject && q.chapter).map((q) => q.chapter))];
+    names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return [{ value: '', label: 'All Chapters' }, ...names.map((name) => ({ value: name, label: name }))];
+  }, [filterSubject, questions]);
 
   const statusOptions = [
     { value: '', label: 'All Questions' },
@@ -491,7 +505,7 @@ export default function QuestionBankPage() {
   const filteredQuestions = useMemo(() => {
     let result = questions.filter((q) => {
       if (filterSubject && q.subject !== filterSubject) return false;
-      if (filterChapter && q.chapterId !== filterChapter) return false;
+      if (filterChapter && q.chapter !== filterChapter) return false;
       if (filterStatus === 'UNVERIFIED' && q.verified) return false;
       if (filterStatus === 'VERIFIED' && !q.verified) return false;
       if (filterStatus === 'NOSOLUTION' && q.hasSolution) return false;
@@ -499,7 +513,7 @@ export default function QuestionBankPage() {
       if (filterStatus === 'PYQ' && !q.pyqType) return false;
       if (searchText.trim()) {
         const q2 = searchText.trim().toLowerCase();
-        if (![String(q.id), q.displayKey, q.chapter, q.subject].some((s) => s.toLowerCase().includes(q2))) return false;
+        if (![q.id, q.displayKey, q.chapter, q.subject].some((v) => String(v ?? '').toLowerCase().includes(q2))) return false;
       }
       return true;
     });
@@ -538,30 +552,53 @@ export default function QuestionBankPage() {
     navigator.clipboard.writeText(text).then(() => showToast('success', 'Copied', `"${text}" copied.`));
   }
 
-  function handleToggleVerify(question) {
-    setQuestions((cur) => cur.map((q) => q.id === question.id ? { ...q, verified: !q.verified } : q));
-    showToast('success', 'Updated', `${question.displayKey} ${question.verified ? 'unverified' : 'verified'}.`);
+  async function handleToggleVerify(question) {
+    if (busyId) return;
+    setBusyId(question.id);
+    try {
+      await setQuestionVerified(question.id, !question.verified);
+      patchQuestion(question.id, { verified: !question.verified });
+      showToast('success', 'Updated', `${question.displayKey} ${question.verified ? 'unverified' : 'verified'}.`);
+      loadSummary();
+    } catch (err) {
+      showToast('error', 'Update failed', questionBankError(err).message);
+    } finally {
+      setBusyId(null);
+    }
   }
 
-  function handleToggleChallenge(question) {
-    setQuestions((cur) => cur.map((q) => q.id === question.id ? { ...q, challenged: !q.challenged } : q));
-    showToast(question.challenged ? 'success' : 'warning', 'Updated',
-      `Challenge ${question.challenged ? 'removed from' : 'flagged on'} ${question.displayKey}.`);
+  async function handleResetChallenge(question) {
+    if (busyId) return;
+    setBusyId(question.id);
+    try {
+      await resetQuestionChallenge(question.id);
+      patchQuestion(question.id, { challenged: false });
+      showToast('success', 'Updated', `Challenge removed from ${question.displayKey}.`);
+      loadSummary();
+    } catch (err) {
+      showToast('error', 'Update failed', questionBankError(err).message);
+    } finally {
+      setBusyId(null);
+    }
   }
 
-  function handleSaveEdit(updated) {
-    setQuestions((cur) => cur.map((q) => q.id === updated.id ? updated : q));
+  function handleSaved(patch) {
+    const { id, ...fields } = patch;
+    patchQuestion(id, fields);
     setEditQuestion(null);
-    showToast('success', 'Saved', `${updated.displayKey} updated successfully.`);
+    showToast('success', 'Saved', `Question #${id} updated successfully.`);
+    loadSummary();
   }
 
-  // Summary counts
-  const stats = useMemo(() => ({
-    total: questions.length,
-    verified: questions.filter((q) => q.verified).length,
-    challenged: questions.filter((q) => q.challenged).length,
-    withoutSolution: questions.filter((q) => !q.hasSolution).length,
-  }), [questions]);
+  // Header counts: from list-summary where it has them; "without solution"
+  // is counted over the loaded rows.
+  const stats = {
+    total: summary ? summary.total : null,
+    verified: summary ? summary.total - summary.totalUnverified : null,
+    challenged: summary ? summary.totalChallenged : null,
+    withoutSolution: isLoading || loadError ? null : questions.filter((q) => !q.hasSolution).length,
+  };
+  const stat = (value) => (value == null ? '—' : value);
 
   const skeletonRows = Array.from({ length: Math.min(5, pageSize) });
 
@@ -584,28 +621,28 @@ export default function QuestionBankPage() {
         <div className="qb-stat-tile" onClick={() => setFilterStatus('')}>
           <div className="qb-stat-icon total"><Icon className="ti ti-help-alt" /></div>
           <div className="qb-stat-body">
-            <div className="qb-stat-value">{stats.total}</div>
+            <div className="qb-stat-value">{stat(stats.total)}</div>
             <div className="qb-stat-label">Total Questions</div>
           </div>
         </div>
         <div className="qb-stat-tile" onClick={() => setFilterStatus('VERIFIED')}>
           <div className="qb-stat-icon verified"><Icon className="ti ti-check-box" /></div>
           <div className="qb-stat-body">
-            <div className="qb-stat-value">{stats.verified}</div>
+            <div className="qb-stat-value">{stat(stats.verified)}</div>
             <div className="qb-stat-label">Verified</div>
           </div>
         </div>
         <div className="qb-stat-tile" onClick={() => setFilterStatus('CHALLENGED')}>
           <div className="qb-stat-icon challenged"><Icon className="ti ti-alert" /></div>
           <div className="qb-stat-body">
-            <div className="qb-stat-value">{stats.challenged}</div>
+            <div className="qb-stat-value">{stat(stats.challenged)}</div>
             <div className="qb-stat-label">Challenged</div>
           </div>
         </div>
         <div className="qb-stat-tile" onClick={() => setFilterStatus('NOSOLUTION')}>
           <div className="qb-stat-icon nosolution"><Icon className="ti ti-book" /></div>
           <div className="qb-stat-body">
-            <div className="qb-stat-value">{stats.withoutSolution}</div>
+            <div className="qb-stat-value">{stat(stats.withoutSolution)}</div>
             <div className="qb-stat-label">Without Solution</div>
           </div>
         </div>
@@ -653,6 +690,16 @@ export default function QuestionBankPage() {
       </div>
 
       {/* Table */}
+      {loadError ? (
+        <div className="empty-state">
+          <Icon className="ti ti-alert" />
+          <h4>Could not load the question bank</h4>
+          <p>{loadError}</p>
+          <button type="button" className="page-action-button" style={{ marginTop: 16 }} onClick={loadQuestions}>
+            <Icon className="ti ti-reload" /> Retry
+          </button>
+        </div>
+      ) : (
       <div className="students-table-container">
         <table className={`students-table ${isLoading ? 'thead-loading' : ''}`}>
           <thead>
@@ -696,7 +743,7 @@ export default function QuestionBankPage() {
             <tbody>
               {paginatedQuestions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="qb-empty-cell">No questions found matching your filters.</td>
+                  <td colSpan={7} className="qb-empty-cell">{questions.length === 0 ? 'The question bank has no questions yet.' : 'No questions found matching your filters.'}</td>
                 </tr>
               ) : paginatedQuestions.map((q) => (
                 <tr
@@ -732,14 +779,12 @@ export default function QuestionBankPage() {
                     </span>
                   </td>
                   {/* Subject badge */}
-                  <td><span className="crispr-badge">{q.subject}</span></td>
+                  <td>{q.subject ? <span className="crispr-badge">{q.subject}</span> : '—'}</td>
                   {/* Chapter */}
-                  <td className="profile-subtext">{q.chapter}</td>
+                  <td className="profile-subtext">{q.chapter || '—'}</td>
                   {/* Level */}
                   <td>
-                    <span className={`crispr-status ${q.level === 'Easy' ? 'active' : q.level === 'Medium' ? 'pending' : 'inactive'}`}>
-                      {q.level}
-                    </span>
+                    {q.level ? <span className={`crispr-status ${levelClass(q.level)}`}>{q.level}</span> : '—'}
                   </td>
                   {/* PYQ label */}
                   <td>
@@ -752,7 +797,7 @@ export default function QuestionBankPage() {
                       onView={() => setViewQuestion(q)}
                       onEdit={() => setEditQuestion(q)}
                       onToggleVerify={() => handleToggleVerify(q)}
-                      onToggleChallenge={() => handleToggleChallenge(q)}
+                      onResetChallenge={() => handleResetChallenge(q)}
                     />
                   </td>
                 </tr>
@@ -768,13 +813,13 @@ export default function QuestionBankPage() {
               <span>
                 Showing {startIdx + 1} to {Math.min(startIdx + pageSize, filteredQuestions.length)} of {filteredQuestions.length} questions
               </span>
-              <select
+              <Select
                 className="page-size-select"
                 value={pageSize}
                 onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
               >
                 {[10, 20, 50, 200].map((s) => <option key={s} value={s}>Show {s}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button
@@ -807,6 +852,7 @@ export default function QuestionBankPage() {
           </div>
         )}
       </div>
+      )}
 
       {/* View Modal */}
       {viewQuestion && (
@@ -822,7 +868,8 @@ export default function QuestionBankPage() {
         <EditModal
           question={editQuestion}
           onClose={() => setEditQuestion(null)}
-          onSave={handleSaveEdit}
+          onSaved={handleSaved}
+          onError={(message) => showToast('error', 'Save failed', message)}
         />
       )}
     </section>

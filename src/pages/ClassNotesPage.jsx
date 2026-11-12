@@ -24,9 +24,10 @@ import {
   updateClassNoteVisibility,
   uploadClassNotePdf,
 } from '../lib/classNotesApi';
-import { CLASS_NOTES_DEMO, CLASS_NOTES_DEMO_BATCHES, CLASS_NOTES_DEMO_COURSES } from '../data/classNotesDemo';
 import Icon from '../components/Icon';
 import PdfPrepPanel, { usePdfPrep } from '../components/PdfPrepPanel';
+import { confirmDialog } from '../components/DialogHost';
+import Select from '../components/Select';
 
 // Standard 7-slot pagination window with '…' ellipsis, shared across pages.
 function getPageNumbers(currentPage, totalPages) {
@@ -43,12 +44,6 @@ function getPageNumbers(currentPage, totalPages) {
   if (currentPage < totalPages - 3) pages.push('...');
   pages.push(totalPages);
   return pages;
-}
-
-// Demo mode is only for an unreachable backend (no HTTP response at all);
-// a real API error is shown as an error, not papered over with demo rows.
-function isNetworkError(err) {
-  return apiError(err).code === 'network_error';
 }
 
 const HIDDEN_FILTER_OPTIONS = [
@@ -227,14 +222,14 @@ function VisibilityModal({ note, chapterGroups, courses, courseById, batches, ba
           <div className="crispr-modal-body cn-visibility-body">
             <div className="cn-field">
               <label>Chapter <span className="cn-required">*</span></label>
-              <select className="cn-select" value={chapterId} onChange={(e) => setChapterId(e.target.value)} disabled={saving}>
+              <Select className="cn-select" value={chapterId} onChange={(e) => setChapterId(e.target.value)} disabled={saving}>
                 <option value="">Select the chapter…</option>
                 {chapterGroups.map((g) => (
                   <optgroup key={g.group} label={g.group}>
                     {g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </optgroup>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="cn-field">
               <label>Courses <span className="cn-required">*</span></label>
@@ -320,9 +315,7 @@ export default function ClassNotesPage() {
         if (!cancelled) setBatches(rows);
       } catch (err) {
         if (cancelled) return;
-        // Backend unreachable → demo batches so the form stays usable.
-        if (isNetworkError(err)) setBatches(CLASS_NOTES_DEMO_BATCHES);
-        else showToast('error', 'Could not load batches', apiErrorMessage(err, 'Could not load the batches.'));
+        showToast('error', 'Could not load batches', apiErrorMessage(err, 'Could not load the batches.'));
       }
     })();
     return () => { cancelled = true; };
@@ -343,9 +336,7 @@ export default function ClassNotesPage() {
         if (!cancelled) setCourses(rows);
       } catch (err) {
         if (cancelled) return;
-        // Backend unreachable → demo courses so the form stays usable.
-        if (isNetworkError(err)) setCourses(CLASS_NOTES_DEMO_COURSES);
-        else showToast('error', 'Could not load courses', apiErrorMessage(err, 'Could not load the courses.'));
+        showToast('error', 'Could not load courses', apiErrorMessage(err, 'Could not load the courses.'));
       }
     })();
     return () => { cancelled = true; };
@@ -373,9 +364,7 @@ export default function ClassNotesPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
-  const [isDemo, setIsDemo] = useState(false);
-  // Demo-mode uploads are appended here so the page stays explorable offline.
-  const demoRowsRef = useRef(CLASS_NOTES_DEMO);
+  const [loadError, setLoadError] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [searchQuery, setSearchQuery] = useState('');
@@ -397,6 +386,7 @@ export default function ClassNotesPage() {
 
   const loadNotes = useCallback(async () => {
     setIsLoading(true);
+    setLoadError('');
     try {
       const res = await listClassNotes({
         page,
@@ -410,34 +400,13 @@ export default function ClassNotesPage() {
       setNotes(res.rows);
       setTotal(res.total);
       setTotalPages(res.totalPages);
-      setIsDemo(false);
     } catch (err) {
-      if (!isNetworkError(err)) {
-        // A real API error (403, 422, 5xx…) — say so instead of faking rows.
-        setNotes([]);
-        setTotal(0);
-        setTotalPages(1);
-        setIsDemo(false);
-        showToast('error', 'Could not load class notes', apiErrorMessage(err, 'Could not load the class notes.'));
-        return;
-      }
-      // Backend unreachable → demo rows, filtered + paged locally.
-      const q = debouncedSearch.trim().toLowerCase();
-      let rows = demoRowsRef.current;
-      if (filterHidden !== 'all') rows = rows.filter((n) => !n.hidden);
-      if (filterChapter) rows = rows.filter((n) => String(n.chapterId) === String(filterChapter));
-      if (filterCourse) rows = rows.filter((n) => (n.courses || []).some((c) => String(c.id) === String(filterCourse)));
-      if (filterBatch) rows = rows.filter((n) => n.batches.length === 0 || n.batches.some((b) => String(b.id) === String(filterBatch)));
-      if (q) {
-        rows = rows.filter((n) =>
-          [n.displayName, n.fileName, n.chapterTitle, n.subject, ...(n.courses || []).map((c) => c.title)]
-            .filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
-      }
-      const start = (page - 1) * pageSize;
-      setNotes(rows.slice(start, start + pageSize));
-      setTotal(rows.length);
-      setTotalPages(Math.max(1, Math.ceil(rows.length / pageSize)));
-      setIsDemo(true);
+      const message = apiErrorMessage(err, 'Could not load the class notes.');
+      setNotes([]);
+      setTotal(0);
+      setTotalPages(1);
+      setLoadError(message);
+      showToast('error', 'Could not load class notes', message);
     } finally {
       setIsLoading(false);
     }
@@ -454,10 +423,9 @@ export default function ClassNotesPage() {
       const hex = await sha256Hex(picked);
       // Duplicate probe: ask the backend; if the probe is unavailable, fall
       // back to whatever rows we can see (dedupe is re-enforced at save time).
-      let dup;
-      if (!isDemo) dup = await findClassNoteByChecksum(hex);
-      if (dup === undefined || isDemo) {
-        dup = demoRowsRef.current.concat(notes).find((n) => n.checksumSha256 === hex) || null;
+      let dup = await findClassNoteByChecksum(hex);
+      if (dup === undefined) {
+        dup = notes.find((n) => n.checksumSha256 === hex) || null;
       }
       if (!isCurrent()) return;
       setProbe({ file: picked, checksum: hex, duplicateOf: dup || null });
@@ -468,7 +436,7 @@ export default function ClassNotesPage() {
       if (isCurrent()) showToast('error', 'Checksum failed', 'Could not compute the file checksum. Try picking the file again.');
       return false;
     }
-  }, [isDemo, notes, showToast]);
+  }, [notes, showToast]);
 
   // Pick, compress, watermark and size-check the PDF (shared with the Attach
   // Material modal on /course-management); `prep.file` is what gets uploaded.
@@ -510,41 +478,22 @@ export default function ClassNotesPage() {
     setUploadPhase('uploading');
     setProgress(0);
     try {
-      if (isDemo) {
-        // Backend unreachable — simulate so the flow stays demonstrable.
-        demoRowsRef.current = [{
-          id: Date.now(),
-          chapterId: Number(formChapterId),
-          chapterTitle: chapter?.title || '',
-          subject: chapter?.subject || '',
-          fileName: `${checksum}.pdf`,
-          displayName: title,
-          fileUrl: '#',
-          fileSize: file.size,
-          checksumSha256: checksum,
-          batches: formBatchIds.map((id) => ({ id, name: batchById.get(id)?.name || id })),
-          courses: formCourseIds.map((id) => ({ id, title: courseById.get(id)?.title || id })),
-          uploadedOn: Math.round(Date.now() / 1000),
-        }, ...demoRowsRef.current];
-        showToast('warning', 'Demo mode', 'Backend unreachable — the upload was simulated locally.');
-      } else {
-        const stored = await uploadClassNotePdf(file, {
-          checksumSha256: checksum,
-          onProgress: setProgress,
-        });
-        setUploadPhase('saving');
-        await saveClassNoteMetadata({
-          chapterId: Number(formChapterId),
-          courseIds: formCourseIds,
-          fileUrl: stored.fileUrl,
-          fileName: stored.fileName,
-          displayName: title,
-          fileSize: stored.fileSize,
-          checksumSha256: checksum,
-          batchIds: formBatchIds,
-        });
-        showToast('success', 'Class note uploaded', `“${title}” is now in ${chapter?.title || 'the chapter'}. The chapter, courses and batches are kept for your next note.`);
-      }
+      const stored = await uploadClassNotePdf(file, {
+        checksumSha256: checksum,
+        onProgress: setProgress,
+      });
+      setUploadPhase('saving');
+      await saveClassNoteMetadata({
+        chapterId: Number(formChapterId),
+        courseIds: formCourseIds,
+        fileUrl: stored.fileUrl,
+        fileName: stored.fileName,
+        displayName: title,
+        fileSize: stored.fileSize,
+        checksumSha256: checksum,
+        batchIds: formBatchIds,
+      });
+      showToast('success', 'Class note uploaded', `“${title}” is now in ${chapter?.title || 'the chapter'}. The chapter, courses and batches are kept for your next note.`);
       // Keep chapter, courses and batches: notes usually go up several at a time for the same class.
       clearFile();
       setPage(1);
@@ -560,7 +509,7 @@ export default function ClassNotesPage() {
       setUploading(false);
       setProgress(0);
     }
-  }, [file, title, formChapterId, formCourseIds, formBatchIds, checksum, preparing, duplicateOf, isDemo, chapterById, courseById, batchById, clearFile, loadNotes, showToast]);
+  }, [file, title, formChapterId, formCourseIds, formBatchIds, checksum, preparing, duplicateOf, chapterById, clearFile, loadNotes, showToast]);
 
   const handleVisibilitySave = useCallback(async ({ chapterId, courseIds, batchIds }) => {
     const note = visibilityNote;
@@ -568,21 +517,8 @@ export default function ClassNotesPage() {
     const chapter = chapterById.get(String(chapterId));
     setVisibilitySaving(true);
     try {
-      if (isDemo) {
-        // Backend unreachable — apply the change to the local demo rows.
-        demoRowsRef.current = demoRowsRef.current.map((n) => (n.id === note.id ? {
-          ...n,
-          chapterId,
-          chapterTitle: chapter?.title || n.chapterTitle,
-          subject: chapter?.subject || n.subject,
-          courses: courseIds.map((id) => ({ id, title: courseById.get(id)?.title || id })),
-          batches: batchIds.map((id) => ({ id, name: batchById.get(id)?.name || id })),
-        } : n));
-        showToast('warning', 'Demo mode', 'Backend unreachable — the visibility change was applied locally.');
-      } else {
-        await updateClassNoteVisibility({ id: note.id, chapterId, courseIds, batchIds });
-        showToast('success', 'Visibility updated', `“${note.displayName}” now sits under ${chapter?.title || 'the selected chapter'}.`);
-      }
+      await updateClassNoteVisibility({ id: note.id, chapterId, courseIds, batchIds });
+      showToast('success', 'Visibility updated', `“${note.displayName}” now sits under ${chapter?.title || 'the selected chapter'}.`);
       setVisibilityNote(null);
       loadNotes();
     } catch (err) {
@@ -590,40 +526,32 @@ export default function ClassNotesPage() {
     } finally {
       setVisibilitySaving(false);
     }
-  }, [visibilityNote, isDemo, chapterById, courseById, batchById, loadNotes, showToast]);
+  }, [visibilityNote, chapterById, loadNotes, showToast]);
 
   const handleToggleHidden = useCallback(async (note) => {
     setOpenKebabId(null);
     const hidden = !note.hidden;
     try {
-      if (isDemo) {
-        demoRowsRef.current = demoRowsRef.current.map((n) => (n.id === note.id ? { ...n, hidden } : n));
-      } else {
-        await setClassNoteHidden(note.id, hidden);
-      }
+      await setClassNoteHidden(note.id, hidden);
       showToast('success', hidden ? 'Note hidden' : 'Note visible',
         hidden ? `“${note.displayName}” is hidden from students.` : `“${note.displayName}” is visible to students again.`);
       loadNotes();
     } catch (err) {
       showToast('error', 'Update failed', apiErrorMessage(err, 'Could not change the note.'));
     }
-  }, [isDemo, loadNotes, showToast]);
+  }, [loadNotes, showToast]);
 
   const handleDelete = useCallback(async (note) => {
     setOpenKebabId(null);
-    if (!window.confirm(`Delete “${note.displayName}”? Students will no longer see it.`)) return;
+    if (!(await confirmDialog({ title: 'Delete Note', message: `Delete “${note.displayName}”? Students will no longer see it.`, confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true }))) return;
     try {
-      if (isDemo) {
-        demoRowsRef.current = demoRowsRef.current.filter((n) => n.id !== note.id);
-      } else {
-        await deleteClassNote(note.id);
-      }
+      await deleteClassNote(note.id);
       showToast('success', 'Note deleted', `“${note.displayName}” was deleted.`);
       loadNotes();
     } catch (err) {
       showToast('error', 'Delete failed', apiErrorMessage(err, 'Could not delete the note.'));
     }
-  }, [isDemo, loadNotes, showToast]);
+  }, [loadNotes, showToast]);
 
   const copyLink = useCallback((note) => {
     if (!note.fileUrl || note.fileUrl === '#') return;
@@ -696,8 +624,6 @@ export default function ClassNotesPage() {
           </div>
         </div>
       </div>
-
-      {isDemo ? <div className="courses-demo-banner">Showing demo class notes because the class-notes APIs are currently unreachable.</div> : null}
 
       <Can permission={PERMS.CLASS_NOTES_EDIT}>
         <div className="cn-upload-card">
@@ -830,7 +756,16 @@ export default function ClassNotesPage() {
         ) : null}
       </div>
 
-      {(isLoading || notes.length > 0) ? (
+      {(!isLoading && loadError) ? (
+        <div className="empty-state" role="alert">
+          <Icon className="ti ti-alert" />
+          <h4>Could not load class notes</h4>
+          <p>{loadError}</p>
+          <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => loadNotes()}>
+            <Icon className="ti ti-reload" /> Retry
+          </button>
+        </div>
+      ) : (isLoading || notes.length > 0) ? (
         <div className="students-table-container">
           <table className={`students-table ${isLoading ? 'thead-loading' : ''}`}>
             <thead>
@@ -967,9 +902,9 @@ export default function ClassNotesPage() {
             <div className="pagination-container">
               <div className="pagination-info">
                 <span>Showing {start + 1} to {Math.min(start + pageSize, total)} of {total} entries</span>
-                <select className="page-size-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}>
+                <Select className="page-size-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}>
                   {[10, 20, 50, 100].map((s) => <option key={s} value={s}>Show {s}</option>)}
-                </select>
+                </Select>
               </div>
               <div className="pagination-controls">
                 <button type="button" className="pagination-btn" disabled={page === 1} onClick={() => setPage((c) => Math.max(1, c - 1))}><Icon className="ti ti-angle-left" /> Previous</button>

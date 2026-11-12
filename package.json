@@ -10,7 +10,8 @@
     "dev:api": "nodemon bunny-proxy-server.js",
     "dev:web": "vite --host",
     "build:web": "NODE_ENV=production vite build --config vite.config.js",
-    "preview:web": "vite preview --host"
+    "preview:web": "vite preview --host",
+    "test:web": "node --test \"src/lib/__tests__/*.test.mjs\""
   },
   "keywords": [
     "bunnynet",

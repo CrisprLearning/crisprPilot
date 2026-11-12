@@ -1,30 +1,27 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import './CourseManagementPage.css';
-import { courseManagementDemo } from '../data/courseManagementDemo';
 import ToastRegion from '../components/ToastRegion';
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
 import SelectDropdown from '../components/SelectDropdown';
-import PdfPrepPanel, { usePdfPrep } from '../components/PdfPrepPanel';
-
-const data = courseManagementDemo;
+import { apiErrorMessage } from '../lib/api';
+import {
+    assignInstructorToChapter,
+    createBundle,
+    getBundleContent,
+    getChapterParts,
+    listAllBundles,
+    listInstructorOptions,
+    listQuizOptions,
+    listSyllabusOptions,
+    saveChapterParts as saveChapterPartsApi,
+    toggleChapter as toggleChapterApi,
+} from '../lib/courseApi';
+import { listVideos, videoThumbnailUrl } from '../lib/videoLibraryApi';
 
 function deepCopy(obj) {
     return JSON.parse(JSON.stringify(obj));
-}
-
-// Bunny Stream thumbnails live at https://<cdn-host>/<video-guid>/<thumbnailFileName>,
-// the same shape bunny-proxy-server.js returns as `thumbnail`. A part may carry that
-// full URL, or just the guid (+ optional file name) when VITE_BUNNY_CDN_HOSTNAME is set.
-const BUNNY_CDN_HOSTNAME = import.meta.env?.VITE_BUNNY_CDN_HOSTNAME || '';
-
-function getVideoThumbnail(part) {
-    if (part.thumbnail) return part.thumbnail;
-    if (part.guid && BUNNY_CDN_HOSTNAME) {
-        return `https://${BUNNY_CDN_HOSTNAME}/${part.guid}/${part.thumbnailFileName || 'thumbnail.jpg'}`;
-    }
-    return '';
 }
 
 // Stable tint per video so placeholder tiles are easy to tell apart.
@@ -35,11 +32,12 @@ function placeholderHue(id) {
 }
 
 // Thumbnail that falls back to the placeholder when the image is missing or fails.
+// (A thumbnail URL needs the video host's CDN, VITE_BUNNY_CDN_HOSTNAME.)
 function VideoThumb({ part }) {
-    const src = getVideoThumbnail(part);
+    const src = videoThumbnailUrl(part.guid);
     const [failed, setFailed] = useState(false);
     if (!src || failed) {
-        const hue = placeholderHue(part.libraryId);
+        const hue = placeholderHue(part.libraryId || part.ref);
         return (
             <div
                 className="cm-vtile-placeholder"
@@ -53,36 +51,61 @@ function VideoThumb({ part }) {
     return <img className="cm-vtile-img" src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 
-function generateUUID() {
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
-        const r = (Math.random() * 16) | 0;
-        const v = c === 'x' ? r : (r & 0x3) | 0x8;
-        return v.toString(16);
-    });
+// One identity for a part wherever it appears: its type and what it points at.
+function partKey(part) {
+    return `${part.type}:${part.ref}`;
 }
+
+// A chapter's ordered parts as the editor holds them: { 1: part, 2: part, ... }.
+function partsToMap(parts) {
+    const map = {};
+    parts.forEach((p, i) => { map[i + 1] = p; });
+    return map;
+}
+
+function partsSequence(partsIncluded) {
+    return Object.keys(partsIncluded || {})
+        .sort((a, b) => parseInt(a) - parseInt(b))
+        .map(key => partKey(partsIncluded[key]))
+        .join('|');
+}
+
+// instructor_portfolio.qualifications is free text in some rows and a list in others.
+function formatQualifications(value) {
+    if (Array.isArray(value)) return value.filter(v => typeof v === 'string' && v).join(', ');
+    return typeof value === 'string' ? value : '';
+}
+
+const VIDEO_LIBRARY_PAGE_SIZE = 100;
 
 export default function CourseManagementPage() {
     // The open view lives in the URL so it can be linked, refreshed and walked with Back/Forward:
-    //   ?course=<bundleCode>                        -> modules of that course
-    //   ?course=<bundleCode>&module=<key>           -> chapters of that module
-    //   ?course=<bundleCode>&module=<key>&chapter=<code> -> parts editor for that chapter
+    //   ?course=<catalog code or bundle id>                       -> modules of that course
+    //   ?course=...&module=<segment>-<moduleId>                   -> chapters of that module
+    //   ?course=...&module=<segment>-<moduleId>&chapter=<chapterId> -> parts editor for that chapter
     const [searchParams, setSearchParams] = useSearchParams();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [bundles, setBundles] = useState([]);
-    const [availableModules] = useState(data.availableModules);
-    const [chapters, setChapters] = useState([]);
-    const [videoParts] = useState(data.videoParts);
-    const [uniqueSyllabi] = useState(data.uniqueSyllabi);
-    const [availableInstructors] = useState(data.availableInstructors);
 
+    // The selected bundle's syllabus: modules and chapters, from course/get-content.
     const [selectedCourseBundle, setSelectedCourseBundle] = useState(null);
+    const [contentState, setContentState] = useState('idle'); // idle | loading | ready | error
+    const [contentError, setContentError] = useState('');
     const [filteredModules, setFilteredModules] = useState([]);
     const [filteredChapters, setFilteredChapters] = useState([]);
+    // Bumped whenever chapters' parts finish loading, so the URL is applied again.
+    const [partsVersion, setPartsVersion] = useState(0);
+    const selectedBundleIdRef = useRef(null);
 
     const [selectedModule, setSelectedModule] = useState(null);
     const [activeTab, setActiveTab] = useState('modules');
     const [editingChapterParts, setEditingChapterParts] = useState(false);
+    // The chapter the URL asks for while its parts are still loading (or failed to).
+    const [pendingChapterId, setPendingChapterId] = useState(null);
+    const [savingParts, setSavingParts] = useState(false);
+    const [togglingChapterId, setTogglingChapterId] = useState(null);
     // "Add Video Content" opens the video library (search + tiles) in a modal.
     const [showVideoLibraryModal, setShowVideoLibraryModal] = useState(false);
     const videoSearchRef = useRef(null);
@@ -111,21 +134,42 @@ export default function CourseManagementPage() {
     const [showVideoPreviewModal, setShowVideoPreviewModal] = useState(false);
     const [showVideoModal, setShowVideoModal] = useState(false);
     const [showLinkQuizModal, setShowLinkQuizModal] = useState(false);
-    const [showAttachMaterialModal, setShowAttachMaterialModal] = useState(false);
 
     // Modal data
     const [selectedTeacherProfile, setSelectedTeacherProfile] = useState(null);
     const [currentChapterForTeacherChange, setCurrentChapterForTeacherChange] = useState(null);
     const [selectedNewInstructor, setSelectedNewInstructor] = useState(null);
+    const [assigningInstructor, setAssigningInstructor] = useState(false);
     const [videoPreviewPart, setVideoPreviewPart] = useState(null);
     const [selectedVideo, setSelectedVideo] = useState(null);
     const [selectedQuizForLink, setSelectedQuizForLink] = useState(null);
-    const [materialUpload, setMaterialUpload] = useState({ title: '', file: null, fileName: '', brief: '' });
-    // Same compress + watermark prep as "Upload a class note" on /class-notes.
-    const materialPrep = usePdfPrep({ onError: (title, message) => showToast('error', title, message) });
 
-    // Form state for new bundle
-    const [newBundle, setNewBundle] = useState({ title: '', bundleCode: '', syllabusCode: '' });
+    // New bundle form; syllabuses come from syllabus/list when the modal opens.
+    const [newBundle, setNewBundle] = useState({ title: '', bundleCode: '', syllabusId: '' });
+    const [creatingBundle, setCreatingBundle] = useState(false);
+    const [syllabi, setSyllabi] = useState([]);
+    const [syllabiState, setSyllabiState] = useState('idle'); // idle | loading | ready | error
+    const [syllabiError, setSyllabiError] = useState('');
+
+    // Instructors (people/instructor/list), loaded when the picker opens.
+    const [availableInstructors, setAvailableInstructors] = useState([]);
+    const [instructorsState, setInstructorsState] = useState('idle');
+    const [instructorsError, setInstructorsError] = useState('');
+
+    // Video library (video-library/list-videos), searched on the server.
+    const [libraryVideos, setLibraryVideos] = useState([]);
+    const [libraryTotal, setLibraryTotal] = useState(0);
+    const [libraryState, setLibraryState] = useState('idle');
+    const [libraryError, setLibraryError] = useState('');
+    const [libraryReload, setLibraryReload] = useState(0);
+
+    // Quizzes (quiz/list-all-quizzes), searched on the server. quizTitles
+    // remembers every quiz seen, by displayKey, to name a chapter's quiz parts.
+    const [quizzes, setQuizzes] = useState([]);
+    const [quizzesState, setQuizzesState] = useState('idle');
+    const [quizzesError, setQuizzesError] = useState('');
+    const [quizzesReload, setQuizzesReload] = useState(0);
+    const [quizIndex, setQuizIndex] = useState({});
 
     // Search queries
     const [courseBundleSearchQuery, setCourseBundleSearchQuery] = useState('');
@@ -135,34 +179,146 @@ export default function CourseManagementPage() {
 
     const [toasts, setToasts] = useState([]);
 
-    // Load data on mount
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            const loadedBundles = data.courseBundles;
-            const loadedChapters = data.chapters;
-            // Which bundle, module and chapter to show comes from the URL (see applyCourseParams).
-            setBundles(loadedBundles);
-            setChapters(loadedChapters);
-            setLoading(false);
-        }, 700);
-        return () => clearTimeout(timer);
-    }, []);
-
     function showToast(type, title, message) {
         const id = Date.now() + Math.random();
         setToasts(prev => [...prev, { id, type, title, message }]);
         setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 5000);
     }
 
-    // ===== Utility functions =====
+    // ===== Loading =====
 
-    function getVideoTitle(libraryId) {
-        const part = videoParts.find(p => p.libraryId === libraryId);
-        return part ? part.title : libraryId || 'Unknown Part';
+    // course/list-bundles row -> the bundle the page works with.
+    function toBundle(row) {
+        return {
+            id: row.id,
+            title: row.title || '',
+            bundleCode: row.code || '',
+            category: row.category || '',
+            moduleCount: typeof row.totalModules === 'number' ? row.totalModules : null,
+            status: row.status || '',
+        };
     }
 
-    function getPartByLibraryId(libraryId) {
-        return videoParts.find(p => p.libraryId === libraryId);
+    async function loadBundles() {
+        setLoading(true);
+        setLoadError('');
+        try {
+            const rows = await listAllBundles();
+            const list = rows.map(toBundle);
+            setBundles(list);
+            return list;
+        } catch (err) {
+            const message = apiErrorMessage(err, 'Could not load course bundles.');
+            setLoadError(message);
+            showToast('error', 'Could not load course bundles', message);
+            return null;
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        loadBundles();
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    async function loadBundleContent(bundle) {
+        setContentState('loading');
+        setContentError('');
+        setFilteredModules([]);
+        setFilteredChapters([]);
+        try {
+            const content = await getBundleContent(bundle.id);
+            if (selectedBundleIdRef.current !== bundle.id) return;
+            const modules = [];
+            const chapters = [];
+            (content.content || []).forEach(segment => {
+                (segment.modules || []).forEach(module => {
+                    const moduleKey = `${segment.segment}-${module.moduleId}`;
+                    modules.push({
+                        moduleKey,
+                        segment: segment.segment,
+                        segmentName: segment.name || '',
+                        moduleId: module.moduleId,
+                        title: module.moduleName || '',
+                    });
+                    (module.chapters || []).forEach((chapter, index) => {
+                        chapters.push({
+                            id: `${moduleKey}-${chapter.chapterId}`,
+                            chapterId: chapter.chapterId,
+                            segment: segment.segment,
+                            moduleId: module.moduleId,
+                            moduleCode: moduleKey,
+                            // Chapters are numbered by their order within the module.
+                            code: String(index + 1),
+                            title: chapter.title || '',
+                            enabled: chapter.enabled === true,
+                            // Parts are loaded per chapter, when its module is opened.
+                            partsState: 'idle', // idle | loading | ready | error
+                            partsIncluded: null,
+                            // The API does not return a chapter's instructor; this is
+                            // only set after an assignment made on this page.
+                            teacher: null,
+                        });
+                    });
+                });
+            });
+            setFilteredModules(modules);
+            setFilteredChapters(chapters);
+            setContentState('ready');
+        } catch (err) {
+            if (selectedBundleIdRef.current !== bundle.id) return;
+            const message = apiErrorMessage(err, 'Could not load this course.');
+            setContentError(message);
+            setContentState('error');
+            showToast('error', 'Could not load course', message);
+        }
+    }
+
+    // Load the parts of every chapter of a module that has not been loaded yet.
+    function ensureModuleParts(moduleKey, { retry = false } = {}) {
+        const bundleId = selectedBundleIdRef.current;
+        const wanted = filteredChapters.filter(ch =>
+            ch.moduleCode === moduleKey && (ch.partsState === 'idle' || (retry && ch.partsState === 'error'))
+        );
+        if (!bundleId || wanted.length === 0) return;
+        const ids = new Set(wanted.map(ch => ch.id));
+        setFilteredChapters(prev => prev.map(ch => (ids.has(ch.id) ? { ...ch, partsState: 'loading' } : ch)));
+
+        const queue = [...wanted];
+        let failed = 0;
+        async function worker() {
+            while (queue.length) {
+                const chapter = queue.shift();
+                let patch;
+                try {
+                    const { enabled, parts } = await getChapterParts(bundleId, chapter.segment, chapter.moduleId, chapter.chapterId);
+                    patch = { partsState: 'ready', partsIncluded: partsToMap(parts), enabled };
+                } catch (err) {
+                    failed += 1;
+                    patch = { partsState: 'error', partsError: apiErrorMessage(err, 'Could not load this chapter\'s parts.') };
+                }
+                if (selectedBundleIdRef.current !== bundleId) return;
+                setFilteredChapters(prev => prev.map(ch => (ch.id === chapter.id ? { ...ch, ...patch } : ch)));
+            }
+        }
+        Promise.all(Array.from({ length: Math.min(4, wanted.length) }, worker)).then(() => {
+            if (selectedBundleIdRef.current !== bundleId) return;
+            if (failed > 0) showToast('error', 'Could not load parts', `${failed} chapter${failed === 1 ? '' : 's'} could not be loaded.`);
+            setPartsVersion(v => v + 1);
+        });
+    }
+
+    // ===== Utility functions =====
+
+    function getPartTitle(part) {
+        if (part.title) return part.title;
+        if (part.type === 'QUIZ') {
+            const quiz = quizIndex[String(part.ref)];
+            return quiz && quiz.title ? quiz.title : `Quiz ${part.ref}`;
+        }
+        if (part.type === 'MATERIAL') return `Material ${part.ref}`;
+        if (part.type === 'VIDEO') return `Video ${part.ref}`;
+        return String(part.ref);
     }
 
     function getPartsCount(partsIncluded) {
@@ -178,14 +334,21 @@ export default function CourseManagementPage() {
     }
 
     function formatDuration(seconds) {
-        if (!seconds) return '0:00';
+        if (seconds == null) return '—';
         const mins = Math.floor(seconds / 60);
         const secs = seconds % 60;
         return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
     }
 
+    // "…" while a chapter's parts are loading, "—" when they could not be loaded.
+    function partsPlaceholder(chapter) {
+        if (chapter.partsState === 'ready') return null;
+        return chapter.partsState === 'error' ? '—' : '…';
+    }
+
     function calculateChapterDuration(chapter) {
-        if (!chapter.partsIncluded) return '0m';
+        const placeholder = partsPlaceholder(chapter);
+        if (placeholder) return placeholder;
         let totalSeconds = 0;
         for (const key in chapter.partsIncluded) {
             const part = chapter.partsIncluded[key];
@@ -198,7 +361,8 @@ export default function CourseManagementPage() {
     }
 
     function getPartsCountByType(chapter) {
-        if (!chapter || !chapter.partsIncluded) return 'No parts';
+        const placeholder = partsPlaceholder(chapter);
+        if (placeholder) return placeholder;
         let videoCount = 0, fileCount = 0, testCount = 0;
         for (const key in chapter.partsIncluded) {
             const p = chapter.partsIncluded[key];
@@ -213,21 +377,8 @@ export default function CourseManagementPage() {
         return parts.length > 0 ? parts.join(' | ') : 'No parts';
     }
 
-    function getStarClass(rating, starIndex) {
-        if (!rating) return 'fa-star-o';
-        if (starIndex < Math.floor(rating)) return 'fa-star';
-        if (starIndex === Math.floor(rating) && rating % 1 !== 0) return 'fa-star-half-o';
-        return 'fa-star-o';
-    }
-
-    function getChapterCountForBundle(bundle) {
-        if (!bundle || !bundle.modulesIncluded) return 0;
-        return bundle.modulesIncluded.reduce((acc, m) => acc + (m.chapterIds ? m.chapterIds.length : 0), 0);
-    }
-
-    function getChaptersForModule(moduleKey, chapList) {
-        const source = chapList || filteredChapters;
-        return source.filter(ch => ch.moduleCode.toString() === moduleKey.toString());
+    function getChaptersForModule(moduleKey) {
+        return filteredChapters.filter(ch => ch.moduleCode === moduleKey);
     }
 
     // ===== Module/Chapter navigation =====
@@ -244,7 +395,7 @@ export default function CourseManagementPage() {
         if (!value) return null;
         const v = value.toLowerCase();
         return list.find(b =>
-            (b.bundleCode && b.bundleCode.toLowerCase() === v) || String(b.id) === value || b.displayKey === value
+            (b.bundleCode && b.bundleCode.toLowerCase() === v) || String(b.id) === value
         ) || null;
     }
 
@@ -257,7 +408,7 @@ export default function CourseManagementPage() {
             next.set('course', bundleParam(bundle));
             if (moduleKey != null) {
                 next.set('module', String(moduleKey));
-                if (chapter) next.set('chapter', String(chapter.code ?? chapter.id));
+                if (chapter) next.set('chapter', String(chapter.chapterId));
             }
         }
         return next;
@@ -281,6 +432,18 @@ export default function CourseManagementPage() {
         setOriginalChapterData(null);
     }
 
+    function selectBundle(bundle) {
+        selectedBundleIdRef.current = bundle.id;
+        setSelectedCourseBundle(bundle);
+        setSelectedModule(null);
+        setActiveTab('modules');
+        closeChapterEditor();
+        setPendingChapterId(null);
+        setExpandedModules({});
+        setExpandedChapters({});
+        loadBundleContent(bundle);
+    }
+
     // Make page state match ?course / ?module / ?chapter. Safe to run repeatedly:
     // it only resets what actually changed. Unknown values fall back to the
     // nearest valid view, with a toast, and the URL is corrected in place.
@@ -290,42 +453,56 @@ export default function CourseManagementPage() {
         const chapterValue = params.get('chapter');
 
         let bundle = findBundleByParam(courseValue, bundles);
-        if (courseValue && !bundle) showToast('error', 'Course not found', `No course matches "${courseValue}".`);
-        if (!bundle) bundle = (!courseValue && selectedCourseBundle && bundles.find(b => b.id === selectedCourseBundle.id)) || bundles[0];
+        if (courseValue && !bundle) {
+            showToast('error', 'Course not found', `No course matches "${courseValue}".`);
+            const fallback = bundles[0] || null;
+            setSearchParams(buildViewParams(params, { bundle: fallback }), { replace: true });
+            return;
+        }
+        if (!bundle) bundle = (selectedCourseBundle && bundles.find(b => b.id === selectedCourseBundle.id)) || bundles[0];
         if (!bundle) return;
 
-        const bundleChanged = !selectedCourseBundle || selectedCourseBundle.id !== bundle.id;
-        if (bundleChanged) onCourseBundleChangeWithChapters(bundle, chapters);
+        if (!selectedCourseBundle || selectedCourseBundle.id !== bundle.id) {
+            // Its modules and chapters load next; this runs again once they are in.
+            selectBundle(bundle);
+            return;
+        }
+        if (selectedCourseBundle !== bundle) setSelectedCourseBundle(bundle);
+        if (contentState !== 'ready') return;
 
-        const module = moduleValue == null ? null : availableModules.find(m =>
-            String(m.moduleKey) === moduleValue && bundle.modulesIncluded.some(bm => bm.moduleKey === m.moduleKey)
-        ) || null;
+        const module = moduleValue == null ? null : filteredModules.find(m => m.moduleKey === moduleValue) || null;
         if (moduleValue != null && !module) showToast('error', 'Module not found', `This course has no module "${moduleValue}".`);
 
         let chapter = null;
         if (module && chapterValue != null) {
-            const inModule = chapters.filter(ch => ch.moduleCode.toString() === module.moduleKey.toString());
-            chapter = inModule.find(ch => String(ch.code) === chapterValue)
-                || inModule.find(ch => String(ch.id) === chapterValue)
-                || null;
+            chapter = filteredChapters.find(ch => ch.moduleCode === module.moduleKey && String(ch.chapterId) === chapterValue) || null;
             if (!chapter) showToast('error', 'Chapter not found', `Module "${module.title}" has no chapter "${chapterValue}".`);
         }
 
-        const moduleChanged = bundleChanged || !selectedModule || selectedModule.moduleKey !== (module && module.moduleKey);
+        const moduleChanged = !selectedModule || selectedModule.moduleKey !== (module && module.moduleKey);
         if (module && moduleChanged) {
             setSelectedModule(module);
             setExpandedChapters({});
         }
+        if (module) ensureModuleParts(module.moduleKey);
 
-        if (chapter) {
+        if (chapter && chapter.partsState === 'ready') {
+            setPendingChapterId(null);
             if (!editingChapterParts || !editingChapterData || editingChapterData.id !== chapter.id) startChapterEdit(chapter);
             else setActiveTab('parts');
+        } else if (chapter) {
+            // Its parts are still on the way (or failed): the editor opens when they arrive.
+            closeChapterEditor();
+            setPendingChapterId(chapter.id);
+            setActiveTab('parts');
         } else if (module) {
             closeChapterEditor();
+            setPendingChapterId(null);
             setActiveTab('chapters');
         } else {
             // Keep a previously opened module so its Chapters tab stays one click away.
             closeChapterEditor();
+            setPendingChapterId(null);
             setActiveTab('modules');
         }
 
@@ -343,6 +520,7 @@ export default function CourseManagementPage() {
     }
 
     function toggleModule(moduleKey) {
+        if (!expandedModules[moduleKey]) ensureModuleParts(moduleKey);
         setExpandedModules(prev => ({ ...prev, [moduleKey]: !prev[moduleKey] }));
     }
 
@@ -351,6 +529,21 @@ export default function CourseManagementPage() {
             ...Object.fromEntries(Object.keys(prev).map(k => [k, false])),
             [chapterId]: !prev[chapterId],
         }));
+    }
+
+    // Switch a chapter on or off for this bundle (course/toggle-content).
+    async function toggleChapterEnabled(chapter) {
+        if (!selectedCourseBundle || togglingChapterId) return;
+        setTogglingChapterId(chapter.id);
+        try {
+            const enabled = await toggleChapterApi(selectedCourseBundle.id, chapter.segment, chapter.moduleId, chapter.chapterId);
+            setFilteredChapters(prev => prev.map(ch => (ch.id === chapter.id ? { ...ch, enabled } : ch)));
+            showToast('success', enabled ? 'Chapter switched on' : 'Chapter switched off', `"${chapter.title}" is now ${enabled ? 'active' : 'inactive'} in this course.`);
+        } catch (err) {
+            showToast('error', 'Could not update chapter', apiErrorMessage(err, 'The chapter could not be switched.'));
+        } finally {
+            setTogglingChapterId(null);
+        }
     }
 
     // ===== Chapter parts editing =====
@@ -364,38 +557,34 @@ export default function CourseManagementPage() {
         goToView({ bundle: selectedCourseBundle, moduleKey });
     }
 
-    function saveChapterParts() {
-        if (!editingChapterData) return;
-        const updatedChapters = chapters.map(ch =>
-            ch.id === editingChapterData.id
-                ? { ...ch, partsIncluded: editingChapterData.partsIncluded, lastUpdatedOn: Math.floor(Date.now() / 1000) }
-                : ch
-        );
-        setChapters(updatedChapters);
-        const chaps = updatedChapters.filter(ch =>
-            selectedCourseBundle && selectedCourseBundle.modulesIncluded.some(bm => bm.moduleKey === ch.moduleCode.toString())
-        );
-        setFilteredChapters(chaps);
-        showToast('success', 'Saved', 'Chapter parts updated successfully!');
-        cancelChapterPartsEdit();
+    async function saveChapterParts() {
+        if (!editingChapterData || !selectedCourseBundle || savingParts) return;
+        const chapter = editingChapterData;
+        const parts = getPartsArray(chapter.partsIncluded).map(({ _key, ...part }) => part);
+        setSavingParts(true);
+        try {
+            await saveChapterPartsApi(selectedCourseBundle.id, chapter.segment, chapter.moduleId, chapter.chapterId, parts);
+            const saved = partsToMap(parts);
+            setFilteredChapters(prev => prev.map(ch => (ch.id === chapter.id ? { ...ch, partsIncluded: saved, partsState: 'ready' } : ch)));
+            showToast('success', 'Saved', 'Chapter parts updated successfully!');
+            cancelChapterPartsEdit();
+        } catch (err) {
+            showToast('error', 'Could not save parts', apiErrorMessage(err, 'The chapter\'s parts could not be saved.'));
+        } finally {
+            setSavingParts(false);
+        }
     }
 
     function hasChapterChanges() {
         if (!editingChapterData || !originalChapterData) return false;
-        const curr = editingChapterData.partsIncluded || {};
-        const orig = originalChapterData.partsIncluded || {};
-        if (Object.keys(curr).length !== Object.keys(orig).length) return true;
-        for (const key in curr) {
-            if (!orig[key]) return true;
-            if (curr[key].libraryId !== orig[key].libraryId || curr[key].type !== orig[key].type || curr[key].skipToNext !== orig[key].skipToNext) return true;
-        }
-        return false;
+        return partsSequence(editingChapterData.partsIncluded) !== partsSequence(originalChapterData.partsIncluded);
     }
 
-    function isPartSelected(libraryId) {
+    function isPartSelected(part) {
         if (!editingChapterData || !editingChapterData.partsIncluded) return false;
+        const wanted = partKey(part);
         for (const key in editingChapterData.partsIncluded) {
-            if (editingChapterData.partsIncluded[key].libraryId === libraryId) return true;
+            if (partKey(editingChapterData.partsIncluded[key]) === wanted) return true;
         }
         return false;
     }
@@ -405,44 +594,36 @@ export default function CourseManagementPage() {
         return Object.keys(editingChapterData.partsIncluded).length;
     }
 
-    function togglePartSelection(part) {
-        if (!editingChapterData) return;
-        const parts = { ...editingChapterData.partsIncluded };
-        if (isPartSelected(part.libraryId)) {
-            for (const key in parts) {
-                if (parts[key].libraryId === part.libraryId) delete parts[key];
-            }
-            // Reindex
-            const reindexed = {};
-            let idx = 1;
-            for (const key of Object.keys(parts).sort((a, b) => parseInt(a) - parseInt(b))) {
-                reindexed[idx++] = parts[key];
-            }
-            setEditingChapterData({ ...editingChapterData, partsIncluded: reindexed });
-        } else {
-            const nextKey = Object.keys(parts).length + 1;
-            parts[nextKey] = { type: part.type, libraryId: part.libraryId, skipToNext: true, duration: part.duration || 0 };
-            setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
-        }
-    }
-
-    function removePartFromChapter(partKey) {
-        if (!editingChapterData) return;
-        const parts = { ...editingChapterData.partsIncluded };
-        delete parts[partKey];
+    function reindexParts(parts) {
         const reindexed = {};
         let idx = 1;
         for (const key of Object.keys(parts).sort((a, b) => parseInt(a) - parseInt(b))) {
             reindexed[idx++] = parts[key];
         }
-        setEditingChapterData({ ...editingChapterData, partsIncluded: reindexed });
+        return reindexed;
     }
 
-    function updateSkipToNext(partKey, value) {
+    function togglePartSelection(part) {
         if (!editingChapterData) return;
         const parts = { ...editingChapterData.partsIncluded };
-        parts[partKey] = { ...parts[partKey], skipToNext: value };
-        setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
+        if (isPartSelected(part)) {
+            const wanted = partKey(part);
+            for (const key in parts) {
+                if (partKey(parts[key]) === wanted) delete parts[key];
+            }
+            setEditingChapterData({ ...editingChapterData, partsIncluded: reindexParts(parts) });
+        } else {
+            const nextKey = Object.keys(parts).length + 1;
+            parts[nextKey] = { type: part.type, ref: part.ref, libraryId: part.libraryId ?? null, title: part.title ?? null, duration: part.duration ?? null };
+            setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
+        }
+    }
+
+    function removePartFromChapter(partKeyInMap) {
+        if (!editingChapterData) return;
+        const parts = { ...editingChapterData.partsIncluded };
+        delete parts[partKeyInMap];
+        setEditingChapterData({ ...editingChapterData, partsIncluded: reindexParts(parts) });
     }
 
     // ===== Drag and drop =====
@@ -498,6 +679,20 @@ export default function CourseManagementPage() {
 
     // ===== Teacher/Instructor =====
 
+    async function loadInstructors() {
+        setInstructorsState('loading');
+        setInstructorsError('');
+        try {
+            setAvailableInstructors(await listInstructorOptions());
+            setInstructorsState('ready');
+        } catch (err) {
+            const message = apiErrorMessage(err, 'Could not load instructors.');
+            setInstructorsError(message);
+            setInstructorsState('error');
+            showToast('error', 'Could not load instructors', message);
+        }
+    }
+
     function showTeacherProfile(chapter) {
         if (chapter && chapter.teacher) {
             setSelectedTeacherProfile(chapter.teacher);
@@ -506,57 +701,55 @@ export default function CourseManagementPage() {
         }
     }
 
-    function assignInstructorToChapter(chapter) {
+    function assignInstructorToChapterPicker(chapter) {
         setCurrentChapterForTeacherChange(chapter);
         setSelectedNewInstructor(null);
         setInstructorSearchQuery('');
         setShowChangeInstructorModal(true);
+        if (instructorsState === 'idle' || instructorsState === 'error') loadInstructors();
     }
 
     function openChangeInstructorModal() {
         setShowTeacherModal(false);
         setSelectedNewInstructor(null);
         setInstructorSearchQuery('');
-        setTimeout(() => setShowChangeInstructorModal(true), 50);
+        setShowChangeInstructorModal(true);
+        if (instructorsState === 'idle' || instructorsState === 'error') loadInstructors();
     }
 
-    function confirmInstructorChange() {
-        if (!selectedNewInstructor || !currentChapterForTeacherChange) return;
-        const newTeacher = {
-            name: selectedNewInstructor.name,
-            photo: selectedNewInstructor.photo || 'assets/img/default_user.png',
-            about: selectedNewInstructor.brief,
-            specialization: selectedNewInstructor.expertSubject,
-            experience: selectedNewInstructor.experience + '+ years',
-            education: selectedNewInstructor.qualifications,
-            rating: selectedNewInstructor.rating || 4.5,
-            studentsCount: 0,
-        };
-        const chapterId = currentChapterForTeacherChange.id;
-        const updatedChapters = chapters.map(ch =>
-            ch.id === chapterId ? { ...ch, teacher: newTeacher } : ch
-        );
-        setChapters(updatedChapters);
-        setFilteredChapters(updatedChapters.filter(ch =>
-            selectedCourseBundle && selectedCourseBundle.modulesIncluded.some(bm => bm.moduleKey === ch.moduleCode.toString())
-        ));
-        setShowChangeInstructorModal(false);
-        setSelectedNewInstructor(null);
-        setCurrentChapterForTeacherChange(null);
-        showToast('success', 'Updated', `Instructor changed to ${newTeacher.name}`);
+    async function confirmInstructorChange() {
+        if (!selectedNewInstructor || !currentChapterForTeacherChange || !selectedCourseBundle || assigningInstructor) return;
+        const chapter = currentChapterForTeacherChange;
+        const instructor = selectedNewInstructor;
+        setAssigningInstructor(true);
+        try {
+            await assignInstructorToChapter(instructor.id, selectedCourseBundle.id, chapter.segment, chapter.moduleId, chapter.chapterId);
+            setFilteredChapters(prev => prev.map(ch => (ch.id === chapter.id ? { ...ch, teacher: instructor } : ch)));
+            setShowChangeInstructorModal(false);
+            setSelectedNewInstructor(null);
+            setCurrentChapterForTeacherChange(null);
+            showToast('success', 'Updated', `Instructor changed to ${instructor.name}`);
+        } catch (err) {
+            let message = apiErrorMessage(err, 'The instructor could not be assigned.');
+            // The API keeps the instructor on the chapter's saved parts record.
+            if (/chapter config not found/i.test(message)) message = 'Save this chapter\'s parts first, then assign its instructor.';
+            showToast('error', 'Could not assign instructor', message);
+        } finally {
+            setAssigningInstructor(false);
+        }
     }
 
     // ===== Video modal =====
 
     function openVideoModal(part, chapter, partNumber) {
+        const module = filteredModules.find(m => m.moduleKey === chapter.moduleCode);
         setSelectedVideo({
-            title: getVideoTitle(part.libraryId),
-            libraryId: part.libraryId,
+            title: getPartTitle(part),
+            reference: part.libraryId || part.ref,
             partNumber,
             chapterTitle: chapter.title,
-            moduleCode: chapter.moduleCode,
+            moduleTitle: module ? module.title : '',
             type: part.type,
-            skipToNext: part.skipToNext,
         });
         setShowVideoModal(true);
     }
@@ -570,12 +763,59 @@ export default function CourseManagementPage() {
         setShowVideoPreviewModal(true);
     }
 
+    // Clicking a part in the chapter's list: video -> preview modal,
+    // quiz -> the quiz's report in a new tab. The API gives no file link for a material.
+    function openPart(part) {
+        if (part.type === 'VIDEO') {
+            showVideoPreview({ ...part, title: getPartTitle(part) });
+        } else if (part.type === 'MATERIAL') {
+            showToast('info', 'No file link', 'This material\'s file is not available from the API yet.');
+        } else if (part.type === 'QUIZ') {
+            const quiz = quizIndex[String(part.ref)];
+            if (quiz && quiz.id != null) window.open(`/quiz-attempt-report?quiz=${encodeURIComponent(quiz.id)}`, '_blank', 'noopener');
+            else showToast('info', 'Quiz not loaded', 'Open the quiz from the Practice Quizzes page.');
+        }
+    }
+
     // ===== Video library modal =====
 
     function openVideoLibraryModal() {
         setContentLibrarySearch('');
         setShowVideoLibraryModal(true);
     }
+
+    // The library is searched on the server; the first page of matches is shown.
+    useEffect(() => {
+        if (!showVideoLibraryModal) return undefined;
+        let cancelled = false;
+        setLibraryState('loading');
+        setLibraryError('');
+        const timer = setTimeout(async () => {
+            try {
+                const { items, meta } = await listVideos({ page: 1, size: VIDEO_LIBRARY_PAGE_SIZE, sortBy: 'title', order: 'ASC', searchKey: contentLibrarySearch.trim() });
+                if (cancelled) return;
+                setLibraryVideos(items.map(v => ({
+                    type: 'VIDEO',
+                    ref: v.videoId,
+                    libraryId: v.videoDisplayKey ?? null,
+                    title: v.titleName ?? null,
+                    duration: v.durationInSeconds == null ? null : Number(v.durationInSeconds),
+                    guid: v.sourceKey || '',
+                })));
+                setLibraryTotal(Number(meta.total) || items.length);
+                setLibraryState('ready');
+            } catch (err) {
+                if (cancelled) return;
+                const message = apiErrorMessage(err, 'Could not load the video library.');
+                setLibraryVideos([]);
+                setLibraryTotal(0);
+                setLibraryError(message);
+                setLibraryState('error');
+                showToast('error', 'Could not load videos', message);
+            }
+        }, contentLibrarySearch ? 300 : 0);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [showVideoLibraryModal, contentLibrarySearch, libraryReload]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ===== Link Quiz =====
 
@@ -585,162 +825,109 @@ export default function CourseManagementPage() {
         setShowLinkQuizModal(true);
     }
 
+    // Quizzes are searched on the server. They are also loaded while a chapter
+    // with quiz parts is being edited, to show those parts by title.
+    const editingHasQuizParts = !!editingChapterData
+        && Object.values(editingChapterData.partsIncluded || {}).some(p => p.type === 'QUIZ');
+    const quizzesWanted = showLinkQuizModal || editingHasQuizParts;
+    useEffect(() => {
+        if (!quizzesWanted) return undefined;
+        let cancelled = false;
+        setQuizzesState('loading');
+        setQuizzesError('');
+        const searchKey = showLinkQuizModal ? quizSearchQuery.trim() : '';
+        const timer = setTimeout(async () => {
+            try {
+                const { items } = await listQuizOptions({ searchKey });
+                if (cancelled) return;
+                setQuizzes(items);
+                setQuizIndex(prev => {
+                    const next = { ...prev };
+                    items.forEach(q => { if (q.displayKey) next[String(q.displayKey)] = q; });
+                    return next;
+                });
+                setQuizzesState('ready');
+            } catch (err) {
+                if (cancelled) return;
+                const message = apiErrorMessage(err, 'Could not load quizzes.');
+                setQuizzes([]);
+                setQuizzesError(message);
+                setQuizzesState('error');
+                showToast('error', 'Could not load quizzes', message);
+            }
+        }, searchKey ? 300 : 0);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [quizzesWanted, showLinkQuizModal, quizSearchQuery, quizzesReload]); // eslint-disable-line react-hooks/exhaustive-deps
+
     function linkQuizToChapter() {
         if (!selectedQuizForLink || !editingChapterData) return;
-        const parts = { ...editingChapterData.partsIncluded };
-        const nextKey = Object.keys(parts).length + 1;
-        parts[nextKey] = {
+        const quiz = selectedQuizForLink;
+        const part = {
             type: 'QUIZ',
-            libraryId: 'QUIZ_' + selectedQuizForLink.id,
-            skipToNext: false,
-            duration: 0,
-            title: selectedQuizForLink.title,
+            ref: quiz.displayKey,
+            libraryId: null,
+            title: quiz.title ?? null,
+            duration: quiz.duration == null ? null : Number(quiz.duration) * 60,
         };
+        if (isPartSelected(part)) {
+            showToast('info', 'Already linked', `Quiz "${quiz.title}" is already in this chapter.`);
+            return;
+        }
+        const parts = { ...editingChapterData.partsIncluded };
+        parts[Object.keys(parts).length + 1] = part;
         setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
-        showToast('success', 'Linked', `Quiz "${selectedQuizForLink.title}" linked successfully!`);
         setShowLinkQuizModal(false);
         setSelectedQuizForLink(null);
     }
 
-    // ===== Attach Material =====
-
-    function openAttachMaterialModal() {
-        setMaterialUpload({ title: '', file: null, fileName: '', brief: '' });
-        materialPrep.reset();
-        setShowAttachMaterialModal(true);
-    }
-
-    function closeAttachMaterialModal() {
-        materialPrep.reset(); // also stops any compression still running
-        setShowAttachMaterialModal(false);
-    }
-
-    // A PDF was picked: fill the title from its name when the user hasn't typed one.
-    function onMaterialPicked(file) {
-        setMaterialUpload(prev => ({
-            ...prev,
-            fileName: file.name,
-            title: prev.title || file.name.replace(/\.pdf$/i, ''),
-        }));
-    }
-
-    function attachMaterialToChapter() {
-        const preparedFile = materialPrep.file;
-        if (!preparedFile || !materialUpload.title || !editingChapterData) {
-            showToast('error', 'Error', 'Please provide title and select a PDF file');
-            return;
-        }
-        const parts = { ...editingChapterData.partsIncluded };
-        const materialId = 'MATERIAL_' + Date.now();
-        const nextKey = Object.keys(parts).length + 1;
-        parts[nextKey] = {
-            type: 'MATERIAL',
-            libraryId: materialId,
-            skipToNext: false,
-            duration: 0,
-            title: materialUpload.title,
-            fileName: preparedFile.name,
-            fileSize: preparedFile.size,
-            compression: materialPrep.level,
-            watermarked: materialPrep.watermark,
-            brief: materialUpload.brief || '',
-        };
-        setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
-        showToast('success', 'Attached', `Material "${materialUpload.title}" attached successfully!`);
-        closeAttachMaterialModal();
-        setMaterialUpload({ title: '', file: null, fileName: '', brief: '' });
-    }
-
     // ===== New Bundle creation =====
 
-    function saveCourseBundle() {
-        if (!newBundle.title || !newBundle.bundleCode || !newBundle.syllabusCode) {
+    async function loadSyllabi() {
+        setSyllabiState('loading');
+        setSyllabiError('');
+        try {
+            setSyllabi(await listSyllabusOptions());
+            setSyllabiState('ready');
+        } catch (err) {
+            const message = apiErrorMessage(err, 'Could not load syllabuses.');
+            setSyllabiError(message);
+            setSyllabiState('error');
+            showToast('error', 'Could not load syllabuses', message);
+        }
+    }
+
+    function openBundleModal() {
+        setNewBundle({ title: '', bundleCode: '', syllabusId: '' });
+        setShowBundleModal(true);
+        loadSyllabi();
+    }
+
+    async function saveCourseBundle() {
+        const title = newBundle.title.trim();
+        const courseCode = newBundle.bundleCode.trim();
+        if (!title || !courseCode || !newBundle.syllabusId) {
             showToast('error', 'Error', 'Please fill in all required fields.');
             return;
         }
-        const syllabus = uniqueSyllabi.find(s => s.code === newBundle.syllabusCode);
-        if (!syllabus) {
-            showToast('error', 'Error', 'Invalid syllabus selected.');
-            return;
+        if (creatingBundle) return;
+        setCreatingBundle(true);
+        try {
+            const created = await createBundle({ courseCode, title, syllabusId: Number(newBundle.syllabusId) });
+            setShowBundleModal(false);
+            setNewBundle({ title: '', bundleCode: '', syllabusId: '' });
+            if (created && created.catalogUpdated === false) {
+                showToast('info', 'Created as a draft', `No catalog item has the code "${courseCode}", so the bundle is not on sale yet.`);
+            } else {
+                showToast('success', 'Created', 'Course bundle created successfully! Modules and chapters initialized from syllabus.');
+            }
+            const list = await loadBundles();
+            const bundle = list && created ? list.find(b => b.id === created.bundleId) : null;
+            if (bundle) goToView({ bundle });
+        } catch (err) {
+            showToast('error', 'Could not create bundle', apiErrorMessage(err, 'The course bundle could not be created.'));
+        } finally {
+            setCreatingBundle(false);
         }
-
-        // Build modulesIncluded and create chapters
-        const newChapters = [...chapters];
-        const modulesIncluded = [];
-        let chapterIdCounter = Math.max(...chapters.map(c => c.id), 200) + 1;
-        const timestamp = Math.floor(Date.now() / 1000);
-
-        syllabus.segments.forEach(segment => {
-            segment.modules.forEach(syllabusModule => {
-                const moduleKey = syllabusModule.id.toString();
-                const chapterIds = [];
-                syllabusModule.chapters.forEach(syllabusChapter => {
-                    const newChap = {
-                        id: chapterIdCounter++,
-                        moduleCode: moduleKey,
-                        code: syllabusChapter.chapterNumber,
-                        title: syllabusChapter.title,
-                        label: `${syllabusModule.moduleName} - Chapter ${syllabusChapter.chapterNumber}: ${syllabusChapter.title}`,
-                        partsIncluded: {},
-                        status: 1,
-                        teacher: { name: 'Unassigned', photo: 'assets/img/default_user.png', rating: 0, studentsCount: 0, specialization: 'To be determined', experience: 'N/A' },
-                    };
-                    newChapters.push(newChap);
-                    chapterIds.push(newChap.id);
-                });
-                modulesIncluded.push({ moduleKey, title: syllabusModule.moduleName, chapterIds, disabledCourseIds: [] });
-            });
-        });
-
-        const newBundleObj = {
-            id: Date.now(),
-            displayKey: generateUUID(),
-            title: newBundle.title,
-            bundleCode: newBundle.bundleCode,
-            modulesIncluded,
-            active: 1,
-        };
-
-        const updatedBundles = [...bundles, newBundleObj];
-        setBundles(updatedBundles);
-        setChapters(newChapters);
-        setShowBundleModal(false);
-        setNewBundle({ title: '', bundleCode: '', syllabusCode: '' });
-        goToView({ bundle: newBundleObj });
-        showToast('success', 'Created', 'Course bundle created successfully! Modules and chapters initialized from syllabus.');
-    }
-
-    function onCourseBundleChangeWithChapters(bundle, chapList) {
-        setSelectedCourseBundle(bundle);
-        setSelectedModule(null);
-        setActiveTab('modules');
-        setEditingChapterParts(false);
-        setEditingChapterData(null);
-        setOriginalChapterData(null);
-        setExpandedModules({});
-        setExpandedChapters({});
-        if (bundle) {
-            const mods = availableModules.filter(m =>
-                bundle.modulesIncluded.some(bm => bm.moduleKey === m.moduleKey)
-            );
-            const chaps = chapList.filter(ch =>
-                bundle.modulesIncluded.some(bm => bm.moduleKey === ch.moduleCode.toString())
-            );
-            setFilteredModules(mods);
-            setFilteredChapters(chaps);
-        }
-    }
-
-    // ===== Content library filter =====
-
-    function filterContentLibrary(part) {
-        if (part.type !== 'VIDEO') return false;
-        if (!contentLibrarySearch) return true;
-        const s = contentLibrarySearch.toLowerCase();
-        return (
-            part.title.toLowerCase().includes(s) ||
-            part.libraryId.toLowerCase().includes(s)
-        );
     }
 
     // ===== Course switcher dropdown =====
@@ -764,11 +951,11 @@ export default function CourseManagementPage() {
 
     // ===== Render helpers =====
 
-    const visibleVideoParts = videoParts.filter(filterContentLibrary);
-
     const chaptersForSelectedModule = selectedModule
-        ? filteredChapters.filter(ch => ch.moduleCode.toString() === selectedModule.moduleKey.toString())
+        ? filteredChapters.filter(ch => ch.moduleCode === selectedModule.moduleKey)
         : [];
+
+    const pendingChapter = pendingChapterId ? filteredChapters.find(ch => ch.id === pendingChapterId) || null : null;
 
     const filteredBundles = bundles.filter(b => {
         if (!courseBundleSearchQuery) return true;
@@ -843,22 +1030,24 @@ export default function CourseManagementPage() {
     const filteredInstructors = availableInstructors.filter(i => {
         if (!instructorSearchQuery) return true;
         const s = instructorSearchQuery.toLowerCase();
-        return i.name.toLowerCase().includes(s) || i.expertSubject.toLowerCase().includes(s);
+        return (i.name || '').toLowerCase().includes(s) || (i.expertSubject || '').toLowerCase().includes(s);
     });
 
     // Apply the URL to the page once data is loaded, and again on every URL change
-    // (tab clicks, Back/Forward, links). Layout effect so the first paint is already right.
+    // (tab clicks, Back/Forward, links) and whenever the course or its parts arrive.
+    // Layout effect so the first paint is already right.
     const viewParamsKey = searchParams.toString();
     useLayoutEffect(() => {
-        if (loading) return;
+        if (loading || loadError) return;
         applyCourseParams(searchParams);
-    }, [loading, viewParamsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [loading, loadError, bundles, contentState, partsVersion, viewParamsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ===== Skeleton =====
 
     if (loading) {
         return (
             <div className="course-management-page-wrapper data-table-page">
+                <ToastRegion toasts={toasts} setToasts={setToasts} />
                 <div className="page-header-section cm-page-header">
                     <div className="page-header-title-group">
                         <span className="page-header-icon-box"><Icon className="ti ti-book" /></span>
@@ -873,6 +1062,37 @@ export default function CourseManagementPage() {
                         {[1, 2, 3].map(i => (
                             <div key={i} className="skeleton" style={{ height: 70, marginBottom: 15, borderRadius: 8, background: '#f0f0f0' }}></div>
                         ))}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    // ===== Load error =====
+
+    if (loadError) {
+        return (
+            <div className="course-management-page-wrapper data-table-page">
+                <ToastRegion toasts={toasts} setToasts={setToasts} />
+                <div className="page-header-section cm-page-header">
+                    <div className="page-header-title-group">
+                        <span className="page-header-icon-box"><Icon className="ti ti-layers" /></span>
+                        <div className="cm-page-header-text">
+                            <h2>Course Management</h2>
+                            <p>Course bundles could not be loaded.</p>
+                        </div>
+                    </div>
+                </div>
+                <div className="panel panel-default">
+                    <div className="panel-body">
+                        <div className="empty-state" role="alert" style={{ textAlign: 'center', padding: '48px 20px' }}>
+                            <Icon className="ti ti-alert" />
+                            <h4>Could not load course bundles</h4>
+                            <p>{loadError}</p>
+                            <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => loadBundles()}>
+                                <Icon className="ti ti-reload" /> Retry
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -950,12 +1170,14 @@ export default function CourseManagementPage() {
                                                         <span className="cm-course-option-main">
                                                             <span className="cm-course-option-title">{bundle.title}</span>
                                                             <span className="cm-course-option-meta">
-                                                                {bundle.bundleCode}
-                                                                <span aria-hidden="true"> · </span>
-                                                                {bundle.modulesIncluded ? bundle.modulesIncluded.length : 0} modules
-                                                                <span aria-hidden="true"> · </span>
-                                                                {getChapterCountForBundle(bundle)} chapters
-                                                                {bundle.active !== 1 && <span className="cm-course-option-inactive">Inactive</span>}
+                                                                {bundle.bundleCode || 'No catalog code'}
+                                                                {bundle.moduleCount != null && (
+                                                                    <>
+                                                                        <span aria-hidden="true"> · </span>
+                                                                        {bundle.moduleCount} {bundle.moduleCount === 1 ? 'module' : 'modules'}
+                                                                    </>
+                                                                )}
+                                                                {bundle.status && bundle.status !== 'Active' && <span className="cm-course-option-inactive">{bundle.status}</span>}
                                                             </span>
                                                         </span>
                                                         {isCurrent && <Icon className="ti ti-check cm-course-option-check" />}
@@ -971,9 +1193,15 @@ export default function CourseManagementPage() {
                             </span>
                                 </h2>
                                 <p className="cm-page-header-meta">
-                                    <span>{filteredModules.length} {filteredModules.length === 1 ? 'Module' : 'Modules'}</span>
-                                    <span className="cm-page-header-dot" aria-hidden="true">&middot;</span>
-                                    <span>{filteredChapters.length} {filteredChapters.length === 1 ? 'Chapter' : 'Chapters'}</span>
+                                    {contentState === 'ready' ? (
+                                        <>
+                                            <span>{filteredModules.length} {filteredModules.length === 1 ? 'Module' : 'Modules'}</span>
+                                            <span className="cm-page-header-dot" aria-hidden="true">&middot;</span>
+                                            <span>{filteredChapters.length} {filteredChapters.length === 1 ? 'Chapter' : 'Chapters'}</span>
+                                        </>
+                                    ) : (
+                                        <span>{contentState === 'error' ? 'Course content could not be loaded' : 'Loading course content…'}</span>
+                                    )}
                                     {selectedCourseBundle.bundleCode && (
                                         <>
                                             <span className="cm-page-header-dot" aria-hidden="true">&middot;</span>
@@ -985,13 +1213,46 @@ export default function CourseManagementPage() {
                         )}
                     </div>
                 </div>
-                <button type="button" className="page-action-button" onClick={() => { setNewBundle({ title: '', bundleCode: '', syllabusCode: '' }); setShowBundleModal(true); }}>
+                <button type="button" className="page-action-button" onClick={openBundleModal}>
                     <Icon className="ti ti-plus" /> New Bundle
                 </button>
             </div>
 
+            {/* No bundles yet */}
+            {!selectedCourseBundle && bundles.length === 0 && (
+                <div className="panel panel-default">
+                    <div className="panel-body">
+                        <div className="alert alert-info" style={{ marginBottom: 0 }}>
+                            <Icon className="ti ti-info-alt" /> There are no course bundles yet. Use <strong>New Bundle</strong> to create one from a syllabus.
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Course content loading / failed */}
+            {selectedCourseBundle && contentState !== 'ready' && (
+                <div className="panel panel-default">
+                    <div className="panel-body">
+                        {contentState === 'error' ? (
+                            <div className="empty-state" role="alert" style={{ textAlign: 'center', padding: '48px 20px' }}>
+                                <Icon className="ti ti-alert" />
+                                <h4>Could not load this course</h4>
+                                <p>{contentError}</p>
+                                <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => loadBundleContent(selectedCourseBundle)}>
+                                    <Icon className="ti ti-reload" /> Retry
+                                </button>
+                            </div>
+                        ) : (
+                            [1, 2, 3].map(i => (
+                                <div key={i} className="skeleton" style={{ height: 70, marginBottom: 15, borderRadius: 8, background: '#f0f0f0' }}></div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            )}
+
             {/* Main content */}
-            {selectedCourseBundle && (
+            {selectedCourseBundle && contentState === 'ready' && (
                 <div className="row">
                     <div className="col-md-12">
                         <div className="panel panel-default">
@@ -1101,7 +1362,7 @@ export default function CourseManagementPage() {
                                                                                                 <td>{getPartsCountByType(chapter)}</td>
                                                                                                 <td>{calculateChapterDuration(chapter)}</td>
                                                                                                 <td>
-                                                                                                    {chapter.teacher && (
+                                                                                                    {chapter.teacher ? (
                                                                                                         <div className="teacher-info-compact">
                                                                                                             <Avatar src={chapter.teacher.photo} name={chapter.teacher.name} className="teacher-photo-tiny" placeholderClassName="teacher-photo-tiny placeholder" />
                                                                                                             <button
@@ -1113,11 +1374,13 @@ export default function CourseManagementPage() {
                                                                                                                 {chapter.teacher.name}
                                                                                                             </button>
                                                                                                         </div>
+                                                                                                    ) : (
+                                                                                                        <span className="text-muted" title="The API does not return a chapter's instructor yet">—</span>
                                                                                                     )}
                                                                                                 </td>
                                                                                                 <td>
-                                                                                                    <span className={`badge ${chapter.status === 1 ? 'badge-success' : 'badge-warning'}`}>
-                                                                                                        {chapter.status === 1 ? 'Active' : 'Inactive'}
+                                                                                                    <span className={`badge ${chapter.enabled ? 'badge-success' : 'badge-warning'}`}>
+                                                                                                        {chapter.enabled ? 'Active' : 'Inactive'}
                                                                                                     </span>
                                                                                                 </td>
                                                                                             </tr>
@@ -1183,13 +1446,23 @@ export default function CourseManagementPage() {
                                                                                         <div className="chapter-details">
                                                                                             <h4 className="chapter-title">{chapter.title}</h4>
                                                                                             <p className="chapter-meta">
-                                                                                                <span><b>Chapter {chapter.code}</b> | {getPartsCount(chapter.partsIncluded)} parts<Icon className="fa fa-circle separator-dot" aria-hidden="true" />{calculateChapterDuration(chapter)}</span>
+                                                                                                <span><b>Chapter {chapter.code}</b> | {partsPlaceholder(chapter) || getPartsCount(chapter.partsIncluded)} parts<Icon className="fa fa-circle separator-dot" aria-hidden="true" />{calculateChapterDuration(chapter)}</span>
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    className={`badge ${chapter.enabled ? 'badge-success' : 'badge-warning'}`}
+                                                                                                    style={{ marginLeft: 10, border: 'none', cursor: 'pointer' }}
+                                                                                                    disabled={togglingChapterId === chapter.id}
+                                                                                                    title={chapter.enabled ? 'Active in this course. Click to switch off.' : 'Inactive in this course. Click to switch on.'}
+                                                                                                    onClick={e => { e.stopPropagation(); toggleChapterEnabled(chapter); }}
+                                                                                                >
+                                                                                                    {togglingChapterId === chapter.id ? 'Saving…' : chapter.enabled ? 'Active' : 'Inactive'}
+                                                                                                </button>
                                                                                             </p>
                                                                                         </div>
                                                                                     </div>
                                                                                 </div>
                                                                                 <div className="col-md-3">
-                                                                                    {chapter.teacher && chapter.teacher.name && chapter.teacher.name !== 'Unassigned' ? (
+                                                                                    {chapter.teacher ? (
                                                                                         <div
                                                                                             className="teacher-info-simple"
                                                                                             style={{ cursor: 'pointer' }}
@@ -1203,25 +1476,18 @@ export default function CourseManagementPage() {
                                                                                             />
                                                                                             <div className="teacher-details-simple">
                                                                                                 <span className="teacher-name-simple">{chapter.teacher.name}</span>
-                                                                                                <div className="teacher-rating-simple">
-                                                                                                    <div className="star-rating">
-                                                                                                        {[0, 1, 2, 3, 4].map(i => (
-                                                                                                            <Icon key={i} className={`fa ${getStarClass(chapter.teacher.rating, i)}`} />
-                                                                                                        ))}
-                                                                                                    </div>
-                                                                                                    <span className="rating-value">({chapter.teacher.rating})</span>
-                                                                                                </div>
                                                                                             </div>
                                                                                         </div>
                                                                                     ) : (
                                                                                         <div
                                                                                             className="teacher-not-mapped"
-                                                                                            onClick={e => { e.stopPropagation(); assignInstructorToChapter(chapter); }}
+                                                                                            title="The API does not return a chapter's current instructor yet. Assigning one here saves it."
+                                                                                            onClick={e => { e.stopPropagation(); assignInstructorToChapterPicker(chapter); }}
                                                                                             style={{ cursor: 'pointer', padding: '8px 10px', border: '2px dashed #ccc', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8, background: '#f9f9f9', transition: 'all 0.3s ease' }}
                                                                                         >
                                                                                             <Icon className="ti ti-user" style={{ fontSize: 20, color: '#999' }} />
                                                                                             <div style={{ textAlign: 'left', flex: 1 }}>
-                                                                                                <div style={{ color: '#666', fontSize: 12, fontWeight: 500, lineHeight: 1.2 }}>Not Mapped</div>
+                                                                                                <div style={{ color: '#666', fontSize: 12, fontWeight: 500, lineHeight: 1.2 }}>Instructor</div>
                                                                                                 <div style={{ color: '#999', fontSize: 10, lineHeight: 1.2 }}>Click to assign</div>
                                                                                             </div>
                                                                                         </div>
@@ -1242,7 +1508,22 @@ export default function CourseManagementPage() {
 
                                                                         {expandedChapters[chapter.id] && (
                                                                             <div className="parts-list expanded">
-                                                                                {getPartsCount(chapter.partsIncluded) > 0 ? (
+                                                                                {chapter.partsState !== 'ready' ? (
+                                                                                    <div className="empty-parts">
+                                                                                        {chapter.partsState === 'error' ? (
+                                                                                            <>
+                                                                                                <Icon className="ti ti-alert" />
+                                                                                                <h6>Could not load parts</h6>
+                                                                                                <p>{chapter.partsError}</p>
+                                                                                                <button className="btn btn-default btn-sm" onClick={() => ensureModuleParts(chapter.moduleCode, { retry: true })}>
+                                                                                                    <Icon className="ti ti-reload" /> Retry
+                                                                                                </button>
+                                                                                            </>
+                                                                                        ) : (
+                                                                                            <p>Loading parts…</p>
+                                                                                        )}
+                                                                                    </div>
+                                                                                ) : getPartsCount(chapter.partsIncluded) > 0 ? (
                                                                                     <div style={{ padding: 20, background: '#f8f9fa' }}>
                                                                                         <h5 style={{ margin: '0 0 15px 0', color: '#006073', fontWeight: 600 }}>
                                                                                             <Icon className="ti ti-layers" /> Parts Included in This Chapter ({getPartsCount(chapter.partsIncluded)})
@@ -1265,7 +1546,7 @@ export default function CourseManagementPage() {
                                                                                                             </div>
                                                                                                         </div>
                                                                                                         <div className="col-md-6">
-                                                                                                            <div><strong>{part.title || getVideoTitle(part.libraryId)}</strong></div>
+                                                                                                            <div><strong>{getPartTitle(part)}</strong></div>
                                                                                                             <div className="text-muted" style={{ fontSize: 12 }}>
                                                                                                                 <span className={`badge badge-${part.type === 'VIDEO' ? 'primary' : part.type === 'MATERIAL' ? 'info' : 'secondary'}`}>{part.type}</span>
                                                                                                                 {part.type === 'VIDEO' && part.duration > 0 && (
@@ -1273,12 +1554,8 @@ export default function CourseManagementPage() {
                                                                                                                 )}
                                                                                                             </div>
                                                                                                         </div>
-                                                                                                        <div className="col-md-4 text-right">
-                                                                                                            {part.skipToNext ? (
-                                                                                                                <span className="badge badge-success"><Icon className="ti ti-forward" /> Skip to Next Enabled</span>
-                                                                                                            ) : (
-                                                                                                                <span className="badge badge-secondary"><Icon className="ti ti-control-pause" /> No Auto-Skip</span>
-                                                                                                            )}
+                                                                                                        <div className="col-md-4 text-right text-muted" style={{ fontSize: 12 }}>
+                                                                                                            {part.libraryId || part.ref}
                                                                                                         </div>
                                                                                                     </div>
                                                                                                 </div>
@@ -1307,6 +1584,31 @@ export default function CourseManagementPage() {
                                         </div>
                                     )}
 
+                                    {/* === PARTS TAB: chapter still loading, or failed === */}
+                                    {activeTab === 'parts' && !editingChapterParts && pendingChapter && (
+                                        <div className="tab-pane active">
+                                            <div style={{ marginBottom: 20 }}>
+                                                <button className="btn btn-default" onClick={() => goToView({ bundle: selectedCourseBundle, moduleKey: pendingChapter.moduleCode })}>
+                                                    <Icon className="ti ti-arrow-left" /> Back to Chapters
+                                                </button>
+                                            </div>
+                                            {pendingChapter.partsState === 'error' ? (
+                                                <div className="empty-state" role="alert" style={{ textAlign: 'center', padding: '48px 20px' }}>
+                                                    <Icon className="ti ti-alert" />
+                                                    <h4>Could not load "{pendingChapter.title}"</h4>
+                                                    <p>{pendingChapter.partsError}</p>
+                                                    <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => ensureModuleParts(pendingChapter.moduleCode, { retry: true })}>
+                                                        <Icon className="ti ti-reload" /> Retry
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                [1, 2, 3].map(i => (
+                                                    <div key={i} className="skeleton" style={{ height: 60, marginBottom: 12, borderRadius: 8, background: '#f0f0f0' }}></div>
+                                                ))
+                                            )}
+                                        </div>
+                                    )}
+
                                     {/* === PARTS TAB === */}
                                     {activeTab === 'parts' && editingChapterParts && editingChapterData && (
                                         <div className="tab-pane active">
@@ -1326,11 +1628,11 @@ export default function CourseManagementPage() {
                                                                     <span className="cm-parts-head-dot" aria-hidden="true" />
                                                                     {hasChapterChanges() ? 'Unsaved changes' : 'No changes yet'}
                                                                 </span>
-                                                                <button type="button" className="cm-btn cm-btn-ghost" onClick={cancelChapterPartsEdit}>
+                                                                <button type="button" className="cm-btn cm-btn-ghost" onClick={cancelChapterPartsEdit} disabled={savingParts}>
                                                                     <Icon className="ti ti-close" /> Cancel
                                                                 </button>
-                                                                <button type="button" className="cm-btn cm-btn-primary" onClick={saveChapterParts} disabled={!hasChapterChanges()}>
-                                                                    <Icon className="ti ti-save" /> Save changes
+                                                                <button type="button" className="cm-btn cm-btn-primary" onClick={saveChapterParts} disabled={!hasChapterChanges() || savingParts}>
+                                                                    <Icon className="ti ti-save" /> {savingParts ? 'Saving…' : 'Save changes'}
                                                                 </button>
                                                             </div>
                                                         </div>
@@ -1361,7 +1663,9 @@ export default function CourseManagementPage() {
                                                                                 onDragOver={e => handleDragOver(e, idx)}
                                                                                 onDrop={e => handleDrop(e, idx)}
                                                                                 onDragEnd={handleDragEnd}
-                                                                                style={{ transition: 'all 0.3s ease', position: 'relative' }}
+                                                                                onClick={() => openPart(part)}
+                                                                                title={part.type === 'VIDEO' ? 'Video details' : part.type === 'QUIZ' ? 'Open quiz in a new tab' : undefined}
+                                                                                style={{ transition: 'all 0.3s ease', position: 'relative', cursor: 'pointer' }}
                                                                             >
                                                                                 <div className="row">
                                                                                     <div className="col-md-1">
@@ -1373,7 +1677,7 @@ export default function CourseManagementPage() {
                                                                                         </div>
                                                                                     </div>
                                                                                     <div className="col-md-5">
-                                                                                        <div><strong>{part.title || getVideoTitle(part.libraryId)}</strong></div>
+                                                                                        <div><strong>{getPartTitle(part)}</strong></div>
                                                                                         <div className="text-muted" style={{ fontSize: 12 }}>
                                                                                             <span className={`badge badge-${part.type === 'VIDEO' ? 'primary' : part.type === 'MATERIAL' ? 'info' : 'secondary'}`}>{part.type}</span>
                                                                                             {part.type === 'VIDEO' && part.duration > 0 && (
@@ -1381,14 +1685,8 @@ export default function CourseManagementPage() {
                                                                                             )}
                                                                                         </div>
                                                                                     </div>
-                                                                                    <div className="col-md-3">
-                                                                                        <label className="checkbox-inline">
-                                                                                            <input
-                                                                                                type="checkbox"
-                                                                                                checked={!!part.skipToNext}
-                                                                                                onChange={e => updateSkipToNext(part._key, e.target.checked)}
-                                                                                            /> Skip to Next
-                                                                                        </label>
+                                                                                    <div className="col-md-3 text-muted" style={{ fontSize: 12 }}>
+                                                                                        {part.libraryId || part.ref}
                                                                                     </div>
                                                                                     <div className="col-md-2 text-right">
                                                                                         <button
@@ -1407,7 +1705,8 @@ export default function CourseManagementPage() {
 
                                                             {/* Add more parts: Material / Quiz / Video Content */}
                                                             <div className="cm-add-parts">
-                                                                <button type="button" className="cm-btn cm-btn-outline" onClick={openAttachMaterialModal}>
+                                                                {/* No API uploads a chapter material yet. */}
+                                                                <button type="button" className="cm-btn cm-btn-outline" disabled title="Uploading chapter materials is not available yet">
                                                                     <Icon className="ti ti-file" /> Add Material
                                                                 </button>
                                                                 <button type="button" className="cm-btn cm-btn-outline" onClick={openLinkQuizModal}>
@@ -1471,16 +1770,16 @@ export default function CourseManagementPage() {
                                                 />
                                                 <span className="float-label">Bundle Code <span className="req">*</span></span>
                                             </div>
-                                            <span className="field-hint">Unique identifier for the course bundle</span>
+                                            <span className="field-hint">The catalog course code this bundle is sold under</span>
                                         </label>
                                         {/* div, not label: a label would forward clicks on menu rows to the trigger. */}
                                         <div className="field-cell">
                                             <div className="float-field float-always">
                                                 <SelectDropdown
-                                                    value={newBundle.syllabusCode}
-                                                    onChange={code => setNewBundle({ ...newBundle, syllabusCode: code })}
-                                                    options={uniqueSyllabi.map(syl => ({ value: syl.code, label: syl.name }))}
-                                                    placeholder="Select a syllabus"
+                                                    value={newBundle.syllabusId}
+                                                    onChange={id => setNewBundle({ ...newBundle, syllabusId: id })}
+                                                    options={syllabi.map(syl => ({ value: String(syl.id), label: syl.code ? `${syl.name} (${syl.code})` : syl.name }))}
+                                                    placeholder={syllabiState === 'loading' ? 'Loading syllabuses…' : 'Select a syllabus'}
                                                     searchPlaceholder="Search syllabi..."
                                                     ariaLabel="Select Syllabus"
                                                     buttonClassName="float-control"
@@ -1493,16 +1792,23 @@ export default function CourseManagementPage() {
                                                 />
                                                 <span className="float-label">Select Syllabus <span className="req">*</span></span>
                                             </div>
-                                            <span className="field-hint">Select a syllabus to initialize modules and chapters.</span>
+                                            {syllabiState === 'error' ? (
+                                                <span className="field-hint" role="alert">
+                                                    {syllabiError}{' '}
+                                                    <button type="button" className="name-link" onClick={loadSyllabi}>Retry</button>
+                                                </span>
+                                            ) : (
+                                                <span className="field-hint">Select a syllabus to initialize modules and chapters.</span>
+                                            )}
                                         </div>
                                     </div>
 
-                                    {newBundle.syllabusCode && (
+                                    {newBundle.syllabusId && (
                                         <div className="cmb-info-note">
                                             <Icon className="ti ti-info-alt" />
                                             <div>
-                                                <strong>Syllabus Selected:</strong> {uniqueSyllabi.find(s => s.code === newBundle.syllabusCode)?.name}
-                                                <div className="cmb-info-sub">Modules will be organized by segments for easier classification</div>
+                                                <strong>Syllabus Selected:</strong> {syllabi.find(s => String(s.id) === String(newBundle.syllabusId))?.name}
+                                                <div className="cmb-info-sub">Every chapter starts switched off; switch chapters on from the module's chapter list.</div>
                                             </div>
                                         </div>
                                     )}
@@ -1510,8 +1816,8 @@ export default function CourseManagementPage() {
                             </div>
                             <div className="legacy-modal-footer">
                                 <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowBundleModal(false)}>Cancel</button>
-                                <button type="submit" className="legacy-btn legacy-btn-success" disabled={!newBundle.title || !newBundle.bundleCode || !newBundle.syllabusCode}>
-                                    Create Course Bundle
+                                <button type="submit" className="legacy-btn legacy-btn-success" disabled={creatingBundle || !newBundle.title.trim() || !newBundle.bundleCode.trim() || !newBundle.syllabusId}>
+                                    {creatingBundle ? 'Creating…' : 'Create Course Bundle'}
                                 </button>
                             </div>
                         </form>
@@ -1538,35 +1844,23 @@ export default function CourseManagementPage() {
                                         style={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid #006073' }}
                                         placeholderStyle={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid #006073', background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 40, fontWeight: 700 }}
                                     />
-                                    <div className="cm-profile-rating">
-                                        {[0, 1, 2, 3, 4].map(i => (
-                                            <Icon key={i} className={`fa ${getStarClass(selectedTeacherProfile.rating, i)}`} />
-                                        ))}
-                                    </div>
-                                    <div className="cm-profile-score">{selectedTeacherProfile.rating}/5.0</div>
-                                    <div className="cm-profile-students">{selectedTeacherProfile.studentsCount || 0} Students</div>
+
                                 </div>
                                 <div className="cm-profile-main">
                                     <h4 className="cm-profile-name">{selectedTeacherProfile.name}</h4>
-                                    <p className="cm-profile-brief">{selectedTeacherProfile.brief || selectedTeacherProfile.about}</p>
+                                    {selectedTeacherProfile.brief && <p className="cm-profile-brief">{selectedTeacherProfile.brief}</p>}
                                     <div className="cm-profile-row">
                                         <strong><Icon className="ti ti-bookmark" /> Specialization</strong>
-                                        <p>{selectedTeacherProfile.specialization || selectedTeacherProfile.expertSubject}</p>
+                                        <p>{selectedTeacherProfile.expertSubject || '—'}</p>
                                     </div>
                                     <div className="cm-profile-row">
                                         <strong><Icon className="ti ti-briefcase" /> Experience</strong>
-                                        <p>{selectedTeacherProfile.experience || 'N/A'}</p>
+                                        <p>{selectedTeacherProfile.experienceYears != null ? `${selectedTeacherProfile.experienceYears} years` : '—'}</p>
                                     </div>
-                                    {(selectedTeacherProfile.education || selectedTeacherProfile.qualifications) && (
+                                    {formatQualifications(selectedTeacherProfile.qualifications) && (
                                         <div className="cm-profile-row">
                                             <strong><Icon className="ti ti-medall" /> Education</strong>
-                                            <p>{selectedTeacherProfile.education || selectedTeacherProfile.qualifications}</p>
-                                        </div>
-                                    )}
-                                    {selectedTeacherProfile.about && (
-                                        <div className="cm-profile-row">
-                                            <strong><Icon className="ti ti-info-alt" /> About</strong>
-                                            <p>{selectedTeacherProfile.about}</p>
+                                            <p>{formatQualifications(selectedTeacherProfile.qualifications)}</p>
                                         </div>
                                     )}
                                 </div>
@@ -1605,13 +1899,25 @@ export default function CourseManagementPage() {
                                         <input
                                             type="text"
                                             className="search-input"
-                                            placeholder="Search instructors by name, subject, or expertise..."
+                                            placeholder="Search instructors by name or subject..."
                                             value={instructorSearchQuery}
                                             onChange={e => setInstructorSearchQuery(e.target.value)}
                                         />
                                     </div>
                                     <div className="cm-instructor-list">
-                                        {filteredInstructors.map(instructor => (
+                                        {instructorsState === 'loading' && (
+                                            <div className="cm-empty"><p>Loading instructors…</p></div>
+                                        )}
+                                        {instructorsState === 'error' && (
+                                            <div className="cm-empty" role="alert">
+                                                <Icon className="ti ti-alert" />
+                                                <p>{instructorsError}</p>
+                                                <button type="button" className="legacy-btn legacy-btn-default" onClick={loadInstructors}>
+                                                    <Icon className="ti ti-reload" /> Retry
+                                                </button>
+                                            </div>
+                                        )}
+                                        {instructorsState === 'ready' && filteredInstructors.map(instructor => (
                                             <div
                                                 key={instructor.id}
                                                 className={`cm-instructor-card${selectedNewInstructor && selectedNewInstructor.id === instructor.id ? ' is-selected' : ''}`}
@@ -1632,17 +1938,16 @@ export default function CourseManagementPage() {
                                                     </div>
                                                     <div className="cm-instructor-brief">{instructor.brief}</div>
                                                     <div className="cm-instructor-meta">
-                                                        <span><Icon className="ti ti-bookmark-alt" /> <strong>Subject:</strong> {instructor.expertSubject}</span>
-                                                        <span><Icon className="ti ti-briefcase" /> <strong>Experience:</strong> {instructor.experience} years</span>
-                                                        <span><Icon className="ti ti-star" /> <strong>Rating:</strong> {instructor.rating}/5</span>
+                                                        <span><Icon className="ti ti-bookmark-alt" /> <strong>Subject:</strong> {instructor.expertSubject || '—'}</span>
+                                                        <span><Icon className="ti ti-briefcase" /> <strong>Experience:</strong> {instructor.experienceYears != null ? `${instructor.experienceYears} years` : '—'}</span>
                                                     </div>
                                                 </div>
                                             </div>
                                         ))}
-                                        {filteredInstructors.length === 0 && (
+                                        {instructorsState === 'ready' && filteredInstructors.length === 0 && (
                                             <div className="cm-empty">
                                                 <Icon className="ti ti-search" />
-                                                <p>No instructors found matching your search.</p>
+                                                <p>{availableInstructors.length === 0 ? 'No instructors yet.' : 'No instructors found matching your search.'}</p>
                                             </div>
                                         )}
                                     </div>
@@ -1651,7 +1956,7 @@ export default function CourseManagementPage() {
                         </div>
                         <div className="legacy-modal-footer">
                             <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowChangeInstructorModal(false)}>Cancel</button>
-                            <button type="button" className="legacy-btn legacy-btn-success" onClick={confirmInstructorChange} disabled={!selectedNewInstructor}>Assign Instructor</button>
+                            <button type="button" className="legacy-btn legacy-btn-success" onClick={confirmInstructorChange} disabled={!selectedNewInstructor || assigningInstructor}>{assigningInstructor ? 'Assigning…' : 'Assign Instructor'}</button>
                         </div>
                     </div>
                 </div>
@@ -1672,20 +1977,18 @@ export default function CourseManagementPage() {
                                 <div className="cm-video-frame">
                                     <div>
                                         <Icon className="ti ti-video-camera" />
-                                        <p>Video Player</p>
-                                        <small>Video URL: {selectedVideo.libraryId}</small>
+                                        <p>Preview is not available here yet</p>
+                                        <small>{selectedVideo.reference}</small>
                                     </div>
                                 </div>
                                 <div className="cm-video-side">
-                                    <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Video Details</div>
+                                    <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Part Details</div>
                                     <ul className="cm-detail-list">
                                         <li><strong>Part</strong> <span>{selectedVideo.partNumber}</span></li>
                                         <li><strong>Chapter</strong> <span>{selectedVideo.chapterTitle}</span></li>
-                                        <li><strong>Module</strong> <span>{selectedVideo.moduleCode}</span></li>
+                                        <li><strong>Module</strong> <span>{selectedVideo.moduleTitle || '—'}</span></li>
                                         <li><strong>Type</strong> <span>{selectedVideo.type}</span></li>
-                                        <li><strong>Skip to Next</strong> <span className={`cm-status ${selectedVideo.skipToNext ? 'active' : 'inactive'}`}>{selectedVideo.skipToNext ? 'Yes' : 'No'}</span></li>
                                     </ul>
-                                    <button type="button" className="legacy-btn legacy-btn-default cm-video-action" onClick={() => showToast('info', '', 'Added to playlist!')}>Add to Playlist</button>
                                 </div>
                             </div>
                         </div>
@@ -1698,7 +2001,7 @@ export default function CourseManagementPage() {
 
             {/* Add Video Content Modal — search + video tiles */}
             {showVideoLibraryModal && (
-                <div className="legacy-modal-backdrop active" onClick={() => setShowVideoLibraryModal(false)}>
+                <div className="legacy-modal-backdrop active is-drawer drawer-xl" onClick={() => setShowVideoLibraryModal(false)}>
                     <div className="legacy-modal-dialog legacy-large form-modal cm-video-library-modal" role="dialog" aria-modal="true" aria-labelledby="cm-video-library-title" onClick={e => e.stopPropagation()}>
                         <div className="legacy-modal-header">
                             <h3 id="cm-video-library-title">Add Video Content</h3>
@@ -1729,22 +2032,26 @@ export default function CourseManagementPage() {
                                         ref={videoSearchRef}
                                         type="text"
                                         aria-label="Search videos"
-                                        placeholder="Search videos by title or library ID..."
+                                        placeholder="Search videos by title or video ID..."
                                         value={contentLibrarySearch}
                                         onChange={e => setContentLibrarySearch(e.target.value)}
                                         onKeyDown={e => { if (e.key === 'Escape' && contentLibrarySearch) { e.stopPropagation(); setContentLibrarySearch(''); } }}
                                     />
                                 </div>
                                 <span className="cm-vlib-count">
-                                    Showing {visibleVideoParts.length} video{visibleVideoParts.length === 1 ? '' : 's'}
+                                    {libraryState === 'ready'
+                                        ? (libraryTotal > libraryVideos.length
+                                            ? `Showing the first ${libraryVideos.length} of ${libraryTotal} videos. Search to narrow down.`
+                                            : `Showing ${libraryVideos.length} video${libraryVideos.length === 1 ? '' : 's'}`)
+                                        : libraryState === 'loading' ? 'Loading videos…' : ''}
                                 </span>
                             </div>
 
                             <div className="cm-vtile-grid">
-                                {visibleVideoParts.map(part => {
-                                    const added = isPartSelected(part.libraryId);
+                                {libraryState === 'ready' && libraryVideos.map(part => {
+                                    const added = isPartSelected(part);
                                     return (
-                                        <div key={part.libraryId} className={`cm-vtile${added ? ' is-added' : ''}`}>
+                                        <div key={part.ref} className={`cm-vtile${added ? ' is-added' : ''}`}>
                                             <button
                                                 type="button"
                                                 className="cm-vtile-media"
@@ -1773,10 +2080,19 @@ export default function CourseManagementPage() {
                                 })}
                             </div>
 
-                            {visibleVideoParts.length === 0 && (
+                            {libraryState === 'error' && (
+                                <div role="alert" style={{ textAlign: 'center', padding: 40, background: '#f8f9fa', borderRadius: 8 }}>
+                                    <Icon className="ti ti-alert" style={{ fontSize: 48, color: '#dee2e6' }} />
+                                    <p className="text-muted" style={{ marginTop: 15 }}>{libraryError}</p>
+                                    <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setLibraryReload(n => n + 1)}>
+                                        <Icon className="ti ti-reload" /> Retry
+                                    </button>
+                                </div>
+                            )}
+                            {libraryState === 'ready' && libraryVideos.length === 0 && (
                                 <div style={{ textAlign: 'center', padding: 40, background: '#f8f9fa', borderRadius: 8 }}>
                                     <Icon className="ti ti-video-camera" style={{ fontSize: 48, color: '#dee2e6' }} />
-                                    <p className="text-muted" style={{ marginTop: 15 }}>No videos found matching your search.</p>
+                                    <p className="text-muted" style={{ marginTop: 15 }}>{contentLibrarySearch ? 'No videos found matching your search.' : 'The video library is empty.'}</p>
                                 </div>
                             )}
                                 </div>
@@ -1807,23 +2123,23 @@ export default function CourseManagementPage() {
                                 <div className="cm-video-embed-inner">
                                     <div>
                                         <Icon className="ti ti-video-camera" />
-                                        <p>Video preview not available in demo</p>
+                                        <p>Video preview is not available here yet</p>
                                     </div>
                                 </div>
                             </div>
                             <div className="cm-video-meta">
                                 <span><Icon className="ti ti-time" /> {formatDuration(videoPreviewPart.duration)}</span>
-                                <span><Icon className="ti ti-bookmark" /> {videoPreviewPart.libraryId}</span>
+                                <span><Icon className="ti ti-bookmark" /> {videoPreviewPart.libraryId || videoPreviewPart.ref}</span>
                             </div>
                         </div>
                         <div className="legacy-modal-footer">
                             <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowVideoPreviewModal(false)}>Hide</button>
                             <button
                                 type="button"
-                                className={`legacy-btn ${isPartSelected(videoPreviewPart.libraryId) ? 'legacy-btn-danger' : 'legacy-btn-success'}`}
+                                className={`legacy-btn ${isPartSelected(videoPreviewPart) ? 'legacy-btn-danger' : 'legacy-btn-success'}`}
                                 onClick={() => togglePartSelection(videoPreviewPart)}
                             >
-                                {isPartSelected(videoPreviewPart.libraryId) ? 'Remove from Parts' : 'Add to Parts'}
+                                {isPartSelected(videoPreviewPart) ? 'Remove from Parts' : 'Add to Parts'}
                             </button>
                         </div>
                     </div>
@@ -1832,7 +2148,7 @@ export default function CourseManagementPage() {
 
             {/* Link Quiz Modal — standard modal + table */}
             {showLinkQuizModal && (
-                <div className="legacy-modal-backdrop active" onClick={() => setShowLinkQuizModal(false)}>
+                <div className="legacy-modal-backdrop active is-drawer drawer-wide" onClick={() => setShowLinkQuizModal(false)}>
                     <div className="legacy-modal-dialog legacy-large form-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
                         <div className="legacy-modal-header">
                             <h3>Link Quiz to Chapter</h3>
@@ -1862,7 +2178,7 @@ export default function CourseManagementPage() {
                                             ref={quizSearchRef}
                                             type="text"
                                             aria-label="Search quizzes"
-                                            placeholder="Search quizzes by title or description..."
+                                            placeholder="Search quizzes by title, description or ID..."
                                             value={quizSearchQuery}
                                             onChange={e => setQuizSearchQuery(e.target.value)}
                                             onKeyDown={e => { if (e.key === 'Escape' && quizSearchQuery) { e.stopPropagation(); setQuizSearchQuery(''); } }}
@@ -1880,14 +2196,48 @@ export default function CourseManagementPage() {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                <tr>
-                                                    <td colSpan={5}>
-                                                        <div className="cm-empty">
-                                                            <Icon className="ti ti-clipboard" />
-                                                            <p>No published quizzes available. Create quizzes in the Practice Quizzes section.</p>
-                                                        </div>
-                                                    </td>
-                                                </tr>
+                                                {quizzesState === 'ready' && quizzes.map(quiz => {
+                                                    const picked = !!selectedQuizForLink && selectedQuizForLink.id === quiz.id;
+                                                    const linked = isPartSelected({ type: 'QUIZ', ref: quiz.displayKey });
+                                                    const usable = !!quiz.displayKey && !linked;
+                                                    return (
+                                                        <tr
+                                                            key={quiz.id}
+                                                            style={{ cursor: usable ? 'pointer' : 'not-allowed', opacity: usable ? 1 : 0.55 }}
+                                                            title={linked ? 'Already in this chapter' : !quiz.displayKey ? 'This quiz has no key to link by' : undefined}
+                                                            onClick={() => { if (usable) setSelectedQuizForLink(quiz); }}
+                                                        >
+                                                            <td>
+                                                                <input type="radio" name="cm-link-quiz" checked={picked} disabled={!usable} onChange={() => setSelectedQuizForLink(quiz)} aria-label={`Select ${quiz.title || 'quiz'}`} />
+                                                            </td>
+                                                            <td>{quiz.title || '—'}</td>
+                                                            <td className="cm-center">{quiz.totalQuestions ?? '—'}</td>
+                                                            <td className="cm-center">{quiz.calculatedTotalMarks ?? '—'}</td>
+                                                            <td className="cm-center">{quiz.duration != null ? `${quiz.duration} min` : '—'}</td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                                {quizzesState !== 'ready' || quizzes.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={5}>
+                                                            <div className="cm-empty" role={quizzesState === 'error' ? 'alert' : undefined}>
+                                                                <Icon className={`ti ${quizzesState === 'error' ? 'ti-alert' : 'ti-clipboard'}`} />
+                                                                {quizzesState === 'error' ? (
+                                                                    <>
+                                                                        <p>{quizzesError}</p>
+                                                                        <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setQuizzesReload(n => n + 1)}>
+                                                                            <Icon className="ti ti-reload" /> Retry
+                                                                        </button>
+                                                                    </>
+                                                                ) : quizzesState === 'ready' ? (
+                                                                    <p>{quizSearchQuery ? 'No quizzes match your search.' : 'No quizzes yet. Create quizzes in the Practice Quizzes section.'}</p>
+                                                                ) : (
+                                                                    <p>Loading quizzes…</p>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ) : null}
                                             </tbody>
                                         </table>
                                     </div>
@@ -1902,67 +2252,6 @@ export default function CourseManagementPage() {
                 </div>
             )}
 
-            {/* Attach Material Modal — standard modal + form */}
-            {showAttachMaterialModal && (
-                <div className="legacy-modal-backdrop active" onClick={closeAttachMaterialModal}>
-                    <div className="legacy-modal-dialog legacy-large form-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
-                        <div className="legacy-modal-header">
-                            <h3>Attach Material (PDF)</h3>
-                            <button type="button" className="legacy-modal-close" onClick={closeAttachMaterialModal}>
-                                <Icon className="ti ti-close" />
-                            </button>
-                        </div>
-                        <form className="batch-modal-form form-modal" onSubmit={e => { e.preventDefault(); attachMaterialToChapter(); }}>
-                            <div className="legacy-modal-body">
-                                <div className="asset-form-section">
-                                    <div className="asset-form-grid">
-                                        {/* div, not label: a label would turn clicks in the panel into file-picker opens. */}
-                                        <div className="field-cell full-span">
-                                            <span className="cm-field-label">PDF File <span className="req">*</span></span>
-                                            <PdfPrepPanel
-                                                prep={materialPrep}
-                                                onPicked={onMaterialPicked}
-                                                onPreviewBlocked={() => showToast('error', 'Preview blocked', 'Allow pop-ups for this site to preview the PDF in a new tab.')}
-                                            />
-                                        </div>
-                                        <label className="field-cell full-span">
-                                            <div className="float-field">
-                                                <input
-                                                    type="text"
-                                                    className="float-control"
-                                                    placeholder=" "
-                                                    value={materialUpload.title}
-                                                    onChange={e => setMaterialUpload({ ...materialUpload, title: e.target.value })}
-                                                />
-                                                <span className="float-label">Material Title <span className="req">*</span></span>
-                                            </div>
-                                            <span className="field-hint">This will be shown to students</span>
-                                        </label>
-                                        <label className="field-cell full-span">
-                                            <div className="float-field float-textarea">
-                                                <textarea
-                                                    className="float-control"
-                                                    placeholder=" "
-                                                    value={materialUpload.brief}
-                                                    onChange={e => setMaterialUpload({ ...materialUpload, brief: e.target.value })}
-                                                />
-                                                <span className="float-label">Brief Description</span>
-                                            </div>
-                                        </label>
-                                    </div>
-
-                                </div>
-                            </div>
-                            <div className="legacy-modal-footer">
-                                <button type="button" className="legacy-btn legacy-btn-default" onClick={closeAttachMaterialModal}>Cancel</button>
-                                <button type="submit" className="legacy-btn legacy-btn-success" disabled={!materialPrep.file || materialPrep.preparing || !materialUpload.title}>
-                                    {materialPrep.preparing ? 'Preparing PDF…' : 'Attach Material'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

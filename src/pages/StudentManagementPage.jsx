@@ -1,124 +1,96 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { api, apiErrorMessage } from '../lib/api';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiErrorMessage } from '../lib/api';
+import {
+  enrollCandidate,
+  getCandidateCounts,
+  listCandidateEnrollments,
+  listCandidates,
+  listEnrollableCatalog,
+} from '../lib/enrollmentApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
-import { availableCourses, demoCandidates } from '../data/candidateProfileDemo';
 import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Avatar from '../components/Avatar';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
-// Map the API status to a badge key. Numeric: 1 = active, 0 = inactive,
-// 2 = blocked. Falls back to a lowercased string for legacy/demo data.
-function mapStatus(rawStatus, blocked) {
-  if (blocked) return 'blocked';
-  const numeric = { 0: 'inactive', 1: 'active', 2: 'blocked' };
-  if (rawStatus === 0 || rawStatus === 1 || rawStatus === 2) return numeric[rawStatus];
-  const str = String(rawStatus ?? '').trim().toLowerCase();
-  if (str in numeric) return numeric[str];
-  return str || 'active';
-}
-
+// A candidate/list row is the stored registered_candidates row plus
+// statusText ('Active' | 'Inactive' | 'Blocked') and the enrollment counts.
 function normalizeCandidate(candidate) {
   return {
     id: candidate.candidateKey || candidate.id,
+    candidateId: candidate.id,
     candidateKey: candidate.candidateKey || candidate.id,
-    name: candidate.name || 'Unknown',
+    name: candidate.name || '—',
     email: candidate.email || '',
-    mobile: candidate.mobile || candidate.registeredMobile || candidate.communicationMobile || '',
-    avatar: candidate.photo || candidate.avatar || null,
-    status: mapStatus(candidate.status, candidate.blocked),
-    blocked: Boolean(candidate.blocked) || candidate.status === 2,
-    joinedDate: candidate.joinedDate || null,
-    enrollmentDate: candidate.joinedDate ? new Date(candidate.joinedDate) : null,
-    totalCourseEnrollments: candidate.totalCourseEnrollments || 0,
-    totalTestSeriesEnrollments: candidate.totalTestSeriesEnrollments || 0,
-    enrolledCourses: [...(candidate.enrolledCourses || [])],
+    mobile: candidate.registeredMobile || candidate.communicationMobile || '',
+    avatar: candidate.photo || null,
+    status: String(candidate.statusText || '').toLowerCase(),
+    blocked: Number(candidate.blocked) === 1,
+    joinedAt: Number(candidate.createdAt) || null,
+    totalCourseEnrollments: Number(candidate.totalCourseEnrollments) || 0,
+    totalTestSeriesEnrollments: Number(candidate.totalTestSeriesEnrollments) || 0,
   };
 }
 
-function sortDemoRows(rows, sortColumn, sortReverse) {
-  const items = [...rows];
-  items.sort((left, right) => {
-    let a = left[sortColumn];
-    let b = right[sortColumn];
-
-    if (sortColumn === 'joinedDate') {
-      a = new Date(a || 0).getTime();
-      b = new Date(b || 0).getTime();
-    }
-
-    a = a ?? '';
-    b = b ?? '';
-
-    if (typeof a === 'string') a = a.toLowerCase();
-    if (typeof b === 'string') b = b.toLowerCase();
-
-    if (a < b) return sortReverse ? 1 : -1;
-    if (a > b) return sortReverse ? -1 : 1;
-    return 0;
-  });
-  return items;
-}
-
-function getDemoResponse({ searchQuery, filterStatus, currentPage, itemsPerPage, sortColumn, sortReverse }) {
-  let rows = demoCandidates.map(normalizeCandidate);
-  const query = searchQuery.trim().toLowerCase();
-
-  if (query) {
-    rows = rows.filter((candidate) =>
-      [candidate.name, candidate.email, candidate.mobile, candidate.candidateKey]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(query))
-    );
-  }
-
-  if (filterStatus) {
-    rows = rows.filter((candidate) => candidate.status === filterStatus);
-  }
-
-  rows = sortDemoRows(rows, sortColumn, sortReverse);
-
-  const totalStudents = rows.length;
-  const totalPages = Math.max(1, Math.ceil(totalStudents / itemsPerPage));
-  const page = Math.min(currentPage, totalPages);
-  const start = (page - 1) * itemsPerPage;
-
+// An enrollment row of get-course-enrollments-for-given-candidate.
+function normalizeEnrollment(row) {
   return {
-    students: rows.slice(start, start + itemsPerPage),
-    totalStudents,
-    totalPages,
-    currentPage: page,
+    enrollmentId: row.enrollmentId,
+    courseId: row.courseId,
+    courseCode: row.courseCode || '',
+    courseName: row.courseTitle || '—',
+    isTestSeries: Number(row.courseType) === 2,
+    prepJourney: row.prepJourneyType && row.prepJourneyYear ? `${row.prepJourneyType} ${row.prepJourneyYear}` : '',
+    enrollmentDate: Number(row.enrollmentDate) || null,
+    // 0 means the enrollment does not expire.
+    validUntil: Number(row.expiry) || null,
+    isActive: Number(row.enrollmentStatus) === 1,
   };
 }
-
 
 function formatDateFromSeconds(timestamp) {
-  if (!timestamp) return 'Unknown';
+  if (!timestamp) return '—';
   return new Date(timestamp * 1000).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-function getValidityStatus(validUntil) {
-  if (!validUntil) return 'UNKNOWN';
-  const daysRemaining = Math.ceil((validUntil - Date.now() / 1000) / 86400);
+// 'ACTIVE' | 'EXPIRING SOON' | 'EXPIRED' | 'INACTIVE' for an enrollment.
+function getEnrollmentStatus(enrollment) {
+  if (!enrollment.isActive) return 'INACTIVE';
+  if (!enrollment.validUntil) return 'ACTIVE';
+  const daysRemaining = Math.ceil((enrollment.validUntil - Date.now() / 1000) / 86400);
   if (daysRemaining < 0) return 'EXPIRED';
   if (daysRemaining <= 30) return 'EXPIRING SOON';
   return 'ACTIVE';
 }
 
-function getValidityClass(validUntil) {
-  const status = getValidityStatus(validUntil);
+function getValidityClass(status) {
   if (status === 'ACTIVE') return 'validity-active';
   if (status === 'EXPIRING SOON') return 'validity-expiring';
-  if (status === 'EXPIRED') return 'validity-expired';
+  if (status === 'EXPIRED' || status === 'INACTIVE') return 'validity-expired';
   return '';
 }
 
 function getDaysRemaining(validUntil) {
-  if (!validUntil) return 0;
   return Math.abs(Math.ceil((validUntil - Date.now() / 1000) / 86400));
 }
+
+// Catalog prices are stored in paise.
+function formatPrice(paise) {
+  const value = Number(paise);
+  if (!Number.isFinite(value)) return '—';
+  return `₹${(value / 100).toLocaleString('en-IN')}`;
+}
+
+// yyyy-mm-dd (date input) to the dd-mm-yyyy the enrollment API reads.
+function toApiDate(value) {
+  const [year, month, day] = String(value || '').split('-');
+  return year && month && day ? `${day}-${month}-${year}` : '';
+}
+
+const NOT_AVAILABLE = 'Not available from the API yet';
 
 function getPageNumbers(currentPage, totalPages) {
   const maxVisible = 5;
@@ -130,21 +102,11 @@ function getPageNumbers(currentPage, totalPages) {
   return pages;
 }
 
-function mapSortColumn(column) {
-  const map = {
-    name: 'name',
-    email: 'email',
-    mobile: 'mobile',
-    coursesCount: 'totalCourseEnrollments',
-    enrollmentDate: 'joinedDate',
-    status: 'status',
-  };
-  return map[column] || column;
-}
+// The columns candidate/list can sort by, and the sortBy value for each.
+const SORT_FIELDS = { name: 'name', email: 'email', mobile: 'mobile', joined: 'joined' };
 
 function sortIcon(column, activeColumn, isReverse) {
-  const mapped = mapSortColumn(column);
-  if (activeColumn !== mapped) return 'ti-arrows-vertical';
+  if (activeColumn !== column) return 'ti-arrows-vertical';
   return isReverse ? 'ti-arrow-down' : 'ti-arrow-up';
 }
 
@@ -167,16 +129,24 @@ export default function StudentManagementPage() {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [totalStudents, setTotalStudents] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-  const [isLoading, setIsLoading] = useState(false);
-  const [loadingMessage] = useState('Loading students...');
-  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [counts, setCounts] = useState({ total: null, active: null, inactive: null });
+  const [enrollments, setEnrollments] = useState([]);
+  const [isEnrollmentsLoading, setIsEnrollmentsLoading] = useState(false);
+  const [enrollmentsError, setEnrollmentsError] = useState('');
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [isCatalogLoading, setIsCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [enrollDraft, setEnrollDraft] = useState(null);
+  const [enrollErrors, setEnrollErrors] = useState({});
+  const [isEnrolling, setIsEnrolling] = useState(false);
   const [selectedStudentForCourses, setSelectedStudentForCourses] = useState(null);
   const [coursesModalOpen, setCoursesModalOpen] = useState(false);
   const [enrollCourseModalOpen, setEnrollCourseModalOpen] = useState(false);
   const [courseSearchQuery, setCourseSearchQuery] = useState('');
-  const [studentToBlacklist, setStudentToBlacklist] = useState(null);
-  const [blacklistModalOpen, setBlacklistModalOpen] = useState(false);
-  const [blacklistConfirmMessage, setBlacklistConfirmMessage] = useState('');
+  const debouncedCourseSearchQuery = useDebouncedValue(courseSearchQuery);
   const [activeKebabId, setActiveKebabId] = useState(null);
   const [toasts, setToasts] = useState([]);
   const kebabRef = useRef(null);
@@ -206,50 +176,30 @@ export default function StudentManagementPage() {
 
     async function loadStudents() {
       setIsLoading(true);
-      const isLocalWebPreview = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      setLoadError('');
 
       try {
-        const response = await api.get('/admin/people/candidate/list', {
-          params: {
-            page: currentPage,
-            size: itemsPerPage,
-            sortBy: sortColumn,
-            searchKey: debouncedSearchQuery.trim() || undefined,
-            status: filterStatus || undefined,
-          },
+        const { rows, meta } = await listCandidates({
+          page: currentPage,
+          size: itemsPerPage,
+          sortBy: SORT_FIELDS[sortColumn] || 'name',
+          order: sortReverse ? 'DESC' : 'ASC',
+          searchKey: debouncedSearchQuery.trim(),
+          filterBy: filterStatus,
         });
-
-        const rows = (response.data.data || []).map(normalizeCandidate);
-        if (!isCancelled) {
-          setStudents(rows);
-          setTotalStudents(response.data.meta?.total || 0);
-          setTotalPages(response.data.meta?.totalPages || 1);
-          setCurrentPage(response.data.meta?.page || 1);
-          setIsDemoMode(false);
-        }
-        return;
+        if (isCancelled) return;
+        setStudents(rows.map(normalizeCandidate));
+        setTotalStudents(meta.total || 0);
+        setTotalPages(meta.totalPages || 1);
+        setCurrentPage(meta.page || 1);
       } catch (error) {
-        const demo = getDemoResponse({
-          searchQuery: debouncedSearchQuery,
-          filterStatus,
-          currentPage,
-          itemsPerPage,
-          sortColumn,
-          sortReverse,
-        });
-
-        if (!isCancelled) {
-          setStudents(demo.students);
-          setTotalStudents(demo.totalStudents);
-          setTotalPages(demo.totalPages);
-          setCurrentPage(demo.currentPage);
-          setIsDemoMode(true);
-          if (isLocalWebPreview) {
-            showToast('info', 'Demo Data', 'Loaded demo candidate data because the candidate API is not reachable.');
-          } else {
-            showToast('error', 'Network Error', apiErrorMessage(error, 'Error loading students.'));
-          }
-        }
+        if (isCancelled) return;
+        const message = apiErrorMessage(error, 'Error loading students.');
+        setStudents([]);
+        setTotalStudents(0);
+        setTotalPages(1);
+        setLoadError(message);
+        showToast('error', 'Could not load students', message);
       } finally {
         if (!isCancelled) setIsLoading(false);
       }
@@ -259,42 +209,65 @@ export default function StudentManagementPage() {
     return () => {
       isCancelled = true;
     };
-  }, [currentPage, filterStatus, itemsPerPage, debouncedSearchQuery, sortColumn, sortReverse]);
+  }, [currentPage, filterStatus, itemsPerPage, debouncedSearchQuery, sortColumn, sortReverse, reloadKey]);
 
-  const activeStudents = useMemo(
-    () => students.filter((student) => student.status === 'active' && !student.blocked).length,
-    [students]
-  );
+  // The stat tiles count every student, not just the page on screen.
+  useEffect(() => {
+    let isCancelled = false;
+    getCandidateCounts()
+      .then((next) => { if (!isCancelled) setCounts(next); })
+      .catch(() => { if (!isCancelled) setCounts({ total: null, active: null, inactive: null }); });
+    return () => {
+      isCancelled = true;
+    };
+  }, [reloadKey]);
 
-  const totalEnrollments = useMemo(
-    () => students.reduce((sum, student) => sum + (student.totalCourseEnrollments || 0), 0),
-    [students]
-  );
+  const loadEnrollments = useCallback(async (student) => {
+    if (!student) return;
+    setIsEnrollmentsLoading(true);
+    setEnrollmentsError('');
+    try {
+      const rows = await listCandidateEnrollments(student.candidateId);
+      setEnrollments(rows.map(normalizeEnrollment));
+    } catch (error) {
+      setEnrollments([]);
+      setEnrollmentsError(apiErrorMessage(error, 'Could not load this student\'s enrollments.'));
+    } finally {
+      setIsEnrollmentsLoading(false);
+    }
+  }, []);
 
-  const blockedStudents = useMemo(
-    () => students.filter((student) => student.status === 'blocked' || student.blocked).length,
-    [students]
-  );
+  const loadCatalog = useCallback(async (searchKey) => {
+    setIsCatalogLoading(true);
+    setCatalogError('');
+    try {
+      const { rows } = await listEnrollableCatalog(searchKey);
+      setCatalogItems(rows);
+    } catch (error) {
+      setCatalogItems([]);
+      setCatalogError(apiErrorMessage(error, 'Could not load the catalog.'));
+    } finally {
+      setIsCatalogLoading(false);
+    }
+  }, []);
 
+  useEffect(() => {
+    if (enrollCourseModalOpen) loadCatalog(debouncedCourseSearchQuery.trim());
+  }, [enrollCourseModalOpen, debouncedCourseSearchQuery, loadCatalog]);
+
+  // Catalog items the student is not already enrolled in.
   const filteredAvailableCourses = useMemo(() => {
-    if (!selectedStudentForCourses) return [];
-    const enrolledCourseIds = new Set((selectedStudentForCourses.enrolledCourses || []).map((course) => course.courseId));
-    return availableCourses.filter((course) => {
-      if (enrolledCourseIds.has(course.courseId)) return false;
-      if (!courseSearchQuery.trim()) return true;
-      const query = courseSearchQuery.trim().toLowerCase();
-      return course.courseName.toLowerCase().includes(query) || course.courseCode.toLowerCase().includes(query);
-    });
-  }, [courseSearchQuery, selectedStudentForCourses]);
+    const enrolledCourseIds = new Set(enrollments.map((enrollment) => Number(enrollment.courseId)));
+    return catalogItems.filter((item) => !enrolledCourseIds.has(Number(item.id)));
+  }, [catalogItems, enrollments]);
 
   const paginationPages = useMemo(() => getPageNumbers(currentPage, totalPages), [currentPage, totalPages]);
 
   function handleSort(column) {
-    const mapped = mapSortColumn(column);
-    if (sortColumn === mapped) {
+    if (sortColumn === column) {
       setSortReverse((value) => !value);
     } else {
-      setSortColumn(mapped);
+      setSortColumn(column);
       setSortReverse(false);
     }
     setCurrentPage(1);
@@ -302,6 +275,8 @@ export default function StudentManagementPage() {
 
   function openStudentCourses(student) {
     setSelectedStudentForCourses(student);
+    setEnrollments([]);
+    loadEnrollments(student);
     setCoursesModalOpen(true);
     setEnrollCourseModalOpen(false);
     setCourseSearchQuery('');
@@ -314,50 +289,68 @@ export default function StudentManagementPage() {
     setActiveKebabId(null);
   }
 
-  function toggleBlacklist(student) {
-    setStudentToBlacklist(student);
-    setBlacklistConfirmMessage(`Do you really want to blacklist the profile of ${student.name}. By doing this, the candidate won't be able to login to the application anymore. You can re-enable access anytime.`);
-    setBlacklistModalOpen(true);
-    setActiveKebabId(null);
+  function openEnrollModal() {
+    setCourseSearchQuery('');
+    setEnrollDraft(null);
+    setEnrollErrors({});
+    setEnrollCourseModalOpen(true);
   }
 
-  function confirmBlacklist() {
-    if (!studentToBlacklist) return;
-    showToast('success', 'Profile Blacklisted', `${studentToBlacklist.name} has been successfully blacklisted.`);
-    setBlacklistModalOpen(false);
-    setStudentToBlacklist(null);
+  function closeEnrollModal() {
+    setEnrollCourseModalOpen(false);
+    setEnrollDraft(null);
+    setEnrollErrors({});
   }
 
-  function enrollStudentToCourse(course) {
-    if (!selectedStudentForCourses) return;
-    const newEnrollment = {
-      courseId: course.courseId,
-      courseCode: course.courseCode,
-      courseName: course.courseName,
-      enrollmentDate: Math.floor(Date.now() / 1000),
-      validUntil: Math.floor(Date.now() / 1000) + 180 * 86400,
-      enrollmentStatusText: 'ACTIVE',
-    };
+  // The API needs an access level, an expiry (for Premium) and a prep journey
+  // with every enrollment, so picking a course opens a short form for them.
+  function startEnroll(course) {
+    setEnrollErrors({});
+    setEnrollDraft({ course, accessLevel: '', expiry: '', prepJourneyType: '', prepJourneyYear: '' });
+  }
 
-    setSelectedStudentForCourses((current) => ({
-      ...current,
-      enrolledCourses: [...(current?.enrolledCourses || []), newEnrollment],
-      totalCourseEnrollments: (current?.totalCourseEnrollments || 0) + 1,
-    }));
+  function updateEnrollDraft(field, value) {
+    setEnrollDraft((current) => ({ ...current, [field]: value }));
+    setEnrollErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }
 
-    setStudents((current) =>
-      current.map((student) =>
-        student.id === selectedStudentForCourses.id
-          ? {
-              ...student,
-              enrolledCourses: [...student.enrolledCourses, newEnrollment],
-              totalCourseEnrollments: student.totalCourseEnrollments + 1,
-            }
-          : student
-      )
-    );
+  async function confirmEnroll() {
+    if (!selectedStudentForCourses || !enrollDraft || isEnrolling) return;
+    const errors = {};
+    if (!enrollDraft.accessLevel) errors.accessLevel = 'Select an access level.';
+    if (enrollDraft.accessLevel === 'Premium' && !enrollDraft.expiry) errors.expiry = 'Premium access needs an expiry date.';
+    if (!enrollDraft.prepJourneyType) errors.prepJourneyType = 'Select a prep journey type.';
+    if (!(Number(enrollDraft.prepJourneyYear) > 0)) errors.prepJourneyYear = 'Enter the prep journey year.';
+    if (Object.keys(errors).length > 0) {
+      setEnrollErrors(errors);
+      return;
+    }
 
-    showToast('success', 'Enrollment Successful', `Successfully enrolled ${selectedStudentForCourses.name} to ${course.courseName}!`);
+    const student = selectedStudentForCourses;
+    setIsEnrolling(true);
+    try {
+      const message = await enrollCandidate({
+        candidateId: student.candidateId,
+        code: enrollDraft.course.code,
+        accessLevel: enrollDraft.accessLevel,
+        expiry: toApiDate(enrollDraft.expiry),
+        prepJourneyType: enrollDraft.prepJourneyType,
+        prepJourneyYear: Number(enrollDraft.prepJourneyYear),
+      });
+      showToast('success', 'Enrollment Successful', message || `Enrolled ${student.name} to ${enrollDraft.course.title}.`);
+      setEnrollDraft(null);
+      loadEnrollments(student);
+      setReloadKey((key) => key + 1);
+    } catch (error) {
+      showToast('error', 'Enrollment Failed', apiErrorMessage(error, 'Could not enroll the student.'));
+    } finally {
+      setIsEnrolling(false);
+    }
   }
 
   const showingStart = totalStudents === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
@@ -381,38 +374,32 @@ export default function StudentManagementPage() {
         <div className="stat-card">
           <div className="stat-icon teal"><Icon className="ti ti-user" /></div>
           <div className="stat-info">
-            <h3>{totalStudents}</h3>
+            <h3>{counts.total ?? '—'}</h3>
             <p>Total Students</p>
           </div>
         </div>
         <div className="stat-card">
           <div className="stat-icon green"><Icon className="ti ti-check-box" /></div>
           <div className="stat-info">
-            <h3>{activeStudents}</h3>
+            <h3>{counts.active ?? '—'}</h3>
             <p>Active Students</p>
           </div>
         </div>
-        <div className="stat-card">
+        <div className="stat-card" title={NOT_AVAILABLE}>
           <div className="stat-icon orange"><Icon className="ti ti-book" /></div>
           <div className="stat-info">
-            <h3>{totalEnrollments}</h3>
+            <h3>—</h3>
             <p>Total Enrollments</p>
           </div>
         </div>
         <div className="stat-card">
           <div className="stat-icon purple"><Icon className="ti ti-na" /></div>
           <div className="stat-info">
-            <h3>{blockedStudents}</h3>
-            <p>Blocked Students</p>
+            <h3>{counts.inactive ?? '—'}</h3>
+            <p>Inactive / Blocked</p>
           </div>
         </div>
       </div>
-
-      {isDemoMode ? (
-        <div className="candidate-profile-info-banner">
-          Showing demo candidate records mapped to the current API response structure for local preview.
-        </div>
-      ) : null}
 
       <div className="filter-bar">
         <div className="search-wrapper">
@@ -425,7 +412,7 @@ export default function StudentManagementPage() {
           <input
             type="text"
             className="search-input"
-            placeholder="Search by name, email, mobile number, or enrolled courses..."
+            placeholder="Search by name, email or mobile number..."
             value={searchQuery}
             onChange={(event) => {
               setSearchQuery(event.target.value);
@@ -440,8 +427,7 @@ export default function StudentManagementPage() {
           options={[
             { value: '', label: 'All Status' },
             { value: 'active', label: 'Active' },
-            { value: 'inactive', label: 'Inactive' },
-            { value: 'blocked', label: 'Blocked' },
+            { value: 'inactive', label: 'Inactive / Blocked' },
           ]}
           onChange={(value) => { setFilterStatus(value); setCurrentPage(1); }}
         />
@@ -463,18 +449,12 @@ export default function StudentManagementPage() {
                 Mobile
                 <Icon className={`sort-icon ti ${sortIcon('mobile', sortColumn, sortReverse)}`} />
               </th>
-              <th className={`sortable ${sortColumn === 'totalCourseEnrollments' ? 'active' : ''}`} onClick={() => handleSort('coursesCount')}>
-                Enrolled Courses
-                <Icon className={`sort-icon ti ${sortIcon('coursesCount', sortColumn, sortReverse)}`} />
+              <th>Enrolled Courses</th>
+              <th className={`sortable ${sortColumn === 'joined' ? 'active' : ''}`} onClick={() => handleSort('joined')}>
+                Joined
+                <Icon className={`sort-icon ti ${sortIcon('joined', sortColumn, sortReverse)}`} />
               </th>
-              <th className={`sortable ${sortColumn === 'joinedDate' ? 'active' : ''}`} onClick={() => handleSort('enrollmentDate')}>
-                Prep Journey
-                <Icon className={`sort-icon ti ${sortIcon('enrollmentDate', sortColumn, sortReverse)}`} />
-              </th>
-              <th className={`sortable ${sortColumn === 'status' ? 'active' : ''}`} onClick={() => handleSort('status')}>
-                Status
-                <Icon className={`sort-icon ti ${sortIcon('status', sortColumn, sortReverse)}`} />
-              </th>
+              <th>Status</th>
               <th style={{ width: '50px' }} />
             </tr>
           </thead>
@@ -499,6 +479,19 @@ export default function StudentManagementPage() {
                   <td />
                 </tr>
               ))
+            ) : loadError ? (
+              <tr>
+                <td colSpan="7">
+                  <div className="empty-state" role="alert">
+                    <Icon className="ti ti-alert" />
+                    <h3>Could not load students</h3>
+                    <p>{loadError}</p>
+                    <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => setReloadKey((key) => key + 1)}>
+                      <Icon className="ti ti-reload" /> Retry
+                    </button>
+                  </div>
+                </td>
+              </tr>
             ) : students.length > 0 ? (
               students.map((student) => (
                 <tr key={student.id} className={activeKebabId === student.id ? 'row-active-menu' : ''}>
@@ -526,13 +519,13 @@ export default function StudentManagementPage() {
                   <td>
                     <div className="contact-info">
                       <Icon className="ti ti-email" />
-                      {student.email}
+                      {student.email || '—'}
                     </div>
                   </td>
                   <td>
                     <div className="contact-info">
                       <Icon className="ti ti-mobile" />
-                      {student.mobile}
+                      {student.mobile || '—'}
                     </div>
                   </td>
                   <td>
@@ -543,17 +536,17 @@ export default function StudentManagementPage() {
                         openStudentCourses(student);
                       }}
                     >
-                      {student.totalCourseEnrollments || 0} Course{student.totalCourseEnrollments !== 1 ? 's' : ''}
+                      {student.totalCourseEnrollments} Course{student.totalCourseEnrollments !== 1 ? 's' : ''}
                     </span>
                   </td>
                   <td>
                     <div className="enrollment-date">
-                      {student.enrollmentDate ? student.enrollmentDate.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }) : 'Unknown'}
+                      {formatDateFromSeconds(student.joinedAt)}
                     </div>
                   </td>
                   <td>
                     <span className={`status-badge ${statusBadgeClass(student.status)}`}>
-                      {student.status}
+                      {student.status || '—'}
                     </span>
                   </td>
                   <td
@@ -577,7 +570,12 @@ export default function StudentManagementPage() {
                           <span className="item-label">View Profile</span>
                         </div>
                         {can(PERMS.STUDENTS_BLACKLIST) && (
-                          <div className="kebab-dropdown-item blacklist-profile" onClick={() => toggleBlacklist(student)}>
+                          <div
+                            className="kebab-dropdown-item blacklist-profile"
+                            aria-disabled="true"
+                            title="Blacklisting is not available yet: the API has no endpoint for it."
+                            style={{ opacity: 0.5, cursor: 'not-allowed' }}
+                          >
                             <Icon className="ti ti-na" />
                             <span className="item-label">Blacklist Profile</span>
                           </div>
@@ -593,7 +591,7 @@ export default function StudentManagementPage() {
                   <div className="empty-state">
                     <Icon className="ti ti-user" />
                     <h3>No Students Found</h3>
-                    <p>{searchQuery || filterStatus ? 'No students match your search criteria.' : 'Get started by adding your first student.'}</p>
+                    <p>{searchQuery || filterStatus ? 'No students match your search criteria.' : 'No students have registered yet.'}</p>
                   </div>
                 </td>
               </tr>
@@ -605,7 +603,7 @@ export default function StudentManagementPage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {showingStart} to {showingEnd} of {totalStudents} students</span>
-              <select
+              <Select
                 className="page-size-select"
                 value={itemsPerPage}
                 onChange={(event) => {
@@ -616,7 +614,7 @@ export default function StudentManagementPage() {
                 {[10, 20, 50, 200].map((size) => (
                   <option key={size} value={size}>{`Show ${size}`}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
@@ -635,7 +633,7 @@ export default function StudentManagementPage() {
         ) : null}
       </div>
 
-      <div className={`legacy-modal-backdrop ${coursesModalOpen ? 'active' : ''}`}>
+      <div className={`legacy-modal-backdrop is-drawer drawer-wide ${coursesModalOpen ? 'active' : ''}`}>
         <div className="legacy-modal-dialog legacy-large" onClick={(event) => event.stopPropagation()}>
           <div className="legacy-modal-header">
             <h3><Icon className="ti ti-book" /> Enrolled Courses - {selectedStudentForCourses?.name}</h3>
@@ -657,13 +655,26 @@ export default function StudentManagementPage() {
                   <div className="legacy-candidate-email">{selectedStudentForCourses.email}</div>
                 </div>
                 <div className="legacy-candidate-total">
-                  <div>{selectedStudentForCourses.totalCourseEnrollments || 0}</div>
+                  <div>{isEnrollmentsLoading || enrollmentsError ? '—' : enrollments.length}</div>
                   <span>Total Enrollments</span>
                 </div>
               </div>
             ) : null}
 
-            {selectedStudentForCourses?.enrolledCourses?.length ? (
+            {isEnrollmentsLoading ? (
+              <div className="legacy-empty-modal">
+                <Icon className="ti ti-reload" />
+                <p>Loading enrollments…</p>
+              </div>
+            ) : enrollmentsError ? (
+              <div className="legacy-empty-modal" role="alert">
+                <Icon className="ti ti-alert" />
+                <p>{enrollmentsError}</p>
+                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => loadEnrollments(selectedStudentForCourses)}>
+                  <Icon className="ti ti-reload" /> Retry
+                </button>
+              </div>
+            ) : enrollments.length ? (
               <table className="legacy-modal-table">
                 <thead>
                   <tr>
@@ -673,28 +684,37 @@ export default function StudentManagementPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedStudentForCourses.enrolledCourses.map((course) => (
-                    <tr key={`${selectedStudentForCourses.id}-${course.courseId}`}>
-                      <td>
-                        <div className="legacy-table-title">{course.courseName}</div>
-                        <div className="legacy-table-subtitle">{course.courseCode}</div>
-                        <div className="legacy-table-meta">
-                          Enrolled: {course.enrollmentDate ? formatDateFromSeconds(course.enrollmentDate) : 'Unknown'}
-                        </div>
-                      </td>
-                      <td>
-                        <div>{formatDateFromSeconds(course.validUntil)}</div>
-                        <div className="legacy-table-meta">
-                          {getDaysRemaining(course.validUntil)} days {getValidityStatus(course.validUntil) === 'EXPIRED' ? 'expired' : 'remaining'}
-                        </div>
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        <span className={`validity-badge ${getValidityClass(course.validUntil)}`}>
-                          {course.enrollmentStatusText || getValidityStatus(course.validUntil)}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {enrollments.map((course) => {
+                    const status = getEnrollmentStatus(course);
+                    return (
+                      <tr key={course.enrollmentId}>
+                        <td>
+                          <div className="legacy-table-title">{course.courseName}</div>
+                          <div className="legacy-table-subtitle">
+                            {[course.courseCode, course.isTestSeries ? 'Test series' : '', course.prepJourney].filter(Boolean).join(' · ')}
+                          </div>
+                          <div className="legacy-table-meta">
+                            Enrolled: {formatDateFromSeconds(course.enrollmentDate)}
+                          </div>
+                        </td>
+                        <td>
+                          {course.validUntil ? (
+                            <>
+                              <div>{formatDateFromSeconds(course.validUntil)}</div>
+                              <div className="legacy-table-meta">
+                                {getDaysRemaining(course.validUntil)} days {course.validUntil < Date.now() / 1000 ? 'expired' : 'remaining'}
+                              </div>
+                            </>
+                          ) : (
+                            <div>No expiry</div>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <span className={`validity-badge ${getValidityClass(status)}`}>{status}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             ) : (
@@ -709,7 +729,7 @@ export default function StudentManagementPage() {
               <Icon className="ti ti-close" /> Close
             </button>
             <Can permission={PERMS.STUDENTS_ENROLL}>
-              <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setEnrollCourseModalOpen(true)}>
+              <button type="button" className="legacy-btn legacy-btn-success" onClick={openEnrollModal} disabled={isEnrollmentsLoading || Boolean(enrollmentsError)}>
                 <Icon className="ti ti-plus" /> Enroll Course
               </button>
             </Can>
@@ -717,109 +737,164 @@ export default function StudentManagementPage() {
         </div>
       </div>
 
-      <div className={`legacy-modal-backdrop ${enrollCourseModalOpen ? 'active' : ''}`}>
+      <div className={`legacy-modal-backdrop is-drawer drawer-xl ${enrollCourseModalOpen ? 'active' : ''}`}>
         <div className="legacy-modal-dialog legacy-xl" onClick={(event) => event.stopPropagation()}>
           <div className="legacy-modal-header">
             <h3><Icon className="ti ti-book" /> Enroll Course - {selectedStudentForCourses?.name}</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setEnrollCourseModalOpen(false)}>
+            <button type="button" className="legacy-modal-close" onClick={closeEnrollModal}>
               <Icon className="ti ti-close" />
             </button>
           </div>
-          <div className="legacy-modal-body">
-            <div className="legacy-search-group">
-              <span className="legacy-input-addon"><Icon className="ti ti-search" /></span>
-              <input
-                type="text"
-                className="legacy-form-control"
-                placeholder="Search courses by name or code..."
-                value={courseSearchQuery}
-                onChange={(event) => setCourseSearchQuery(event.target.value)}
-              />
-              {courseSearchQuery ? (
-                <button type="button" className="legacy-input-clear" onClick={() => setCourseSearchQuery('')}>
-                  <Icon className="ti ti-close" />
-                </button>
-              ) : null}
-            </div>
-
-            {filteredAvailableCourses.length > 0 ? (
-              <>
-                <p className="legacy-list-caption">Showing <strong>{filteredAvailableCourses.length}</strong> available course(s).</p>
-                <div className="legacy-scroll-box">
-                  <table className="legacy-modal-table">
-                    <thead>
-                      <tr>
-                        <th>Course Name</th>
-                        <th>Code</th>
-                        <th style={{ textAlign: 'center' }}>Duration</th>
-                        <th style={{ textAlign: 'center' }}>Price</th>
-                        <th style={{ textAlign: 'center' }}>Status</th>
-                        <th style={{ textAlign: 'center' }}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredAvailableCourses.map((course) => (
-                        <tr key={course.courseId}>
-                          <td>
-                            <div className="legacy-table-title">{course.courseName}</div>
-                            <div className="legacy-table-subtitle">{course.modules || 0} modules</div>
-                          </td>
-                          <td>{course.courseCode}</td>
-                          <td style={{ textAlign: 'center' }}>
-                            <Icon className="ti ti-calendar" style={{ marginRight: 5, color: '#6c757d' }} />
-                            {course.duration || 'N/A'}
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <strong style={{ color: '#006073' }}>${course.price || 0}</strong>
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <span className="legacy-inline-active">{course.status || 'Active'}</span>
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <button type="button" className="legacy-btn legacy-btn-success legacy-btn-small" onClick={() => enrollStudentToCourse(course)}>
-                              <Icon className="ti ti-plus" /> Enroll
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          {enrollDraft ? (
+            <>
+              <div className="legacy-modal-body form-modal">
+                <div className="legacy-candidate-card">
+                  <div className="legacy-candidate-info">
+                    <div className="legacy-candidate-name">{enrollDraft.course.title}</div>
+                    <div className="legacy-candidate-email">{enrollDraft.course.code}</div>
+                  </div>
                 </div>
-              </>
-            ) : (
-              <div className="legacy-empty-modal">
-                <Icon className="ti ti-book" />
-                <p>{courseSearchQuery ? `No courses found matching "${courseSearchQuery}"` : 'No courses available for enrollment'}</p>
+                <div className="asset-form-section">
+                  <div className="asset-form-section-title"><Icon className="ti ti-settings" /> Enrollment Details</div>
+                  <div className="asset-form-grid">
+                    <label className="field-cell">
+                      <div className={`float-field float-always ${enrollErrors.accessLevel ? 'has-error' : ''}`}>
+                        <Select className="float-control" value={enrollDraft.accessLevel} onChange={(event) => updateEnrollDraft('accessLevel', event.target.value)}>
+                          <option value="">Select access</option>
+                          <option value="Free">Free</option>
+                          <option value="Premium">Premium</option>
+                        </Select>
+                        <span className="float-label">Access Level <span className="req">*</span></span>
+                      </div>
+                      {enrollErrors.accessLevel && <span className="field-error">{enrollErrors.accessLevel}</span>}
+                    </label>
+                    <label className="field-cell">
+                      <div className={`float-field float-always ${enrollErrors.expiry ? 'has-error' : ''}`}>
+                        <input type="date" className="float-control" value={enrollDraft.expiry} onChange={(event) => updateEnrollDraft('expiry', event.target.value)} />
+                        <span className="float-label">Active Till {enrollDraft.accessLevel === 'Premium' ? <span className="req">*</span> : null}</span>
+                      </div>
+                      {enrollErrors.expiry
+                        ? <span className="field-error">{enrollErrors.expiry}</span>
+                        : <span className="field-hint">Leave empty for access that does not expire (Free only).</span>}
+                    </label>
+                    <label className="field-cell">
+                      <div className={`float-field float-always ${enrollErrors.prepJourneyType ? 'has-error' : ''}`}>
+                        <Select className="float-control" value={enrollDraft.prepJourneyType} onChange={(event) => updateEnrollDraft('prepJourneyType', event.target.value)}>
+                          <option value="">Select type</option>
+                          <option value="IAT">IAT</option>
+                          <option value="NEST">NEST</option>
+                        </Select>
+                        <span className="float-label">Prep Journey Type <span className="req">*</span></span>
+                      </div>
+                      {enrollErrors.prepJourneyType && <span className="field-error">{enrollErrors.prepJourneyType}</span>}
+                    </label>
+                    <label className="field-cell">
+                      <div className={`float-field ${enrollErrors.prepJourneyYear ? 'has-error' : ''}`}>
+                        <input type="number" min="2000" step="1" className="float-control" placeholder=" " value={enrollDraft.prepJourneyYear} onChange={(event) => updateEnrollDraft('prepJourneyYear', event.target.value)} />
+                        <span className="float-label">Prep Journey Year <span className="req">*</span></span>
+                      </div>
+                      {enrollErrors.prepJourneyYear && <span className="field-error">{enrollErrors.prepJourneyYear}</span>}
+                    </label>
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setEnrollCourseModalOpen(false)}>
-              <Icon className="ti ti-close" /> Close
-            </button>
-          </div>
+              <div className="legacy-modal-footer">
+                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setEnrollDraft(null)} disabled={isEnrolling}>
+                  <Icon className="ti ti-angle-left" /> Back
+                </button>
+                <button type="button" className="legacy-btn legacy-btn-success" onClick={confirmEnroll} disabled={isEnrolling}>
+                  <Icon className="ti ti-plus" /> {isEnrolling ? 'Enrolling…' : 'Enroll'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="legacy-modal-body">
+                <div className="legacy-search-group">
+                  <span className="legacy-input-addon"><Icon className="ti ti-search" /></span>
+                  <input
+                    type="text"
+                    className="legacy-form-control"
+                    placeholder="Search courses by name or code..."
+                    value={courseSearchQuery}
+                    onChange={(event) => setCourseSearchQuery(event.target.value)}
+                  />
+                  {courseSearchQuery ? (
+                    <button type="button" className="legacy-input-clear" onClick={() => setCourseSearchQuery('')}>
+                      <Icon className="ti ti-close" />
+                    </button>
+                  ) : null}
+                </div>
+
+                {catalogError ? (
+                  <div className="legacy-empty-modal" role="alert">
+                    <Icon className="ti ti-alert" />
+                    <p>{catalogError}</p>
+                    <button type="button" className="legacy-btn legacy-btn-default" onClick={() => loadCatalog(courseSearchQuery.trim())}>
+                      <Icon className="ti ti-reload" /> Retry
+                    </button>
+                  </div>
+                ) : isCatalogLoading && catalogItems.length === 0 ? (
+                  <div className="legacy-empty-modal">
+                    <Icon className="ti ti-reload" />
+                    <p>Loading courses…</p>
+                  </div>
+                ) : filteredAvailableCourses.length > 0 ? (
+                  <>
+                    <p className="legacy-list-caption">Showing <strong>{filteredAvailableCourses.length}</strong> available course(s).</p>
+                    <div className="legacy-scroll-box">
+                      <table className="legacy-modal-table">
+                        <thead>
+                          <tr>
+                            <th>Course Name</th>
+                            <th>Code</th>
+                            <th style={{ textAlign: 'center' }}>Price</th>
+                            <th style={{ textAlign: 'center' }}>Status</th>
+                            <th style={{ textAlign: 'center' }}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredAvailableCourses.map((course) => (
+                            <tr key={course.id}>
+                              <td>
+                                <div className="legacy-table-title">{course.title}</div>
+                                <div className="legacy-table-subtitle">{course.typeText}</div>
+                              </td>
+                              <td>{course.code}</td>
+                              <td style={{ textAlign: 'center' }}>
+                                <strong style={{ color: '#006073' }}>{formatPrice(course.sellingPrice)}</strong>
+                              </td>
+                              <td style={{ textAlign: 'center' }}>
+                                <span className="legacy-inline-active">{course.statusText}</span>
+                              </td>
+                              <td style={{ textAlign: 'center' }}>
+                                <button type="button" className="legacy-btn legacy-btn-success legacy-btn-small" onClick={() => startEnroll(course)}>
+                                  <Icon className="ti ti-plus" /> Enroll
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <div className="legacy-empty-modal">
+                    <Icon className="ti ti-book" />
+                    <p>{courseSearchQuery ? `No courses found matching "${courseSearchQuery}"` : 'No courses available for enrollment'}</p>
+                  </div>
+                )}
+              </div>
+              <div className="legacy-modal-footer">
+                <button type="button" className="legacy-btn legacy-btn-default" onClick={closeEnrollModal}>
+                  <Icon className="ti ti-close" /> Close
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-      <div className={`legacy-modal-backdrop ${blacklistModalOpen ? 'active' : ''}`}>
-        <div className="legacy-modal-dialog legacy-confirm" onClick={(event) => event.stopPropagation()}>
-          <div className="legacy-modal-header legacy-danger-header">
-            <h3><Icon className="ti ti-alert" /> Confirm Blacklist</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setBlacklistModalOpen(false)}>
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <div className="legacy-modal-body">
-            <p className="legacy-confirm-copy">{blacklistConfirmMessage}</p>
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setBlacklistModalOpen(false)}>Cancel</button>
-            <button type="button" className="legacy-btn legacy-btn-danger" onClick={confirmBlacklist}>
-              <Icon className="ti ti-na" /> Blacklist Profile
-            </button>
-          </div>
-        </div>
-      </div>
     </section>
   );
 }

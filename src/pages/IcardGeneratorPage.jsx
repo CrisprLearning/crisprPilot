@@ -24,6 +24,8 @@ import {
   wrapForFrame,
 } from '../lib/icardTemplate';
 import Icon from '../components/Icon';
+import { alertDialog } from '../components/DialogHost';
+import Select from '../components/Select';
 
 const TEMPLATE_ROOT = '/templates/id-card-student';
 
@@ -187,7 +189,7 @@ function valuesForStudent(student, mapping, defaults, metadata) {
 function openInNewTab(html) {
   const win = window.open('', '_blank');
   if (!win) {
-    alert('Pop-up blocked. Please allow pop-ups for this site.');
+    alertDialog({ title: 'Pop-up Blocked', message: 'Please allow pop-ups for this site.' });
     return false;
   }
   win.document.open();
@@ -216,7 +218,8 @@ export default function IcardGeneratorPage() {
   const [studentFields, setStudentFields] = useState([]);
   const [profileError, setProfileError] = useState(null);
 
-  // Audit log
+  // Audit log (shown in the history modal)
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [audit, setAudit] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState(null);
@@ -341,8 +344,9 @@ export default function IcardGeneratorPage() {
   }, [page, pageSize, debouncedAuditSearch]);
 
   // The 2s-debounced search value (debouncedAuditSearch) already keeps us from
-  // hammering the API on every keystroke; reload whenever it (or paging) changes.
-  useEffect(() => { loadAudit(); }, [loadAudit]);
+  // hammering the API on every keystroke; reload whenever it (or paging) changes
+  // while the history modal is open.
+  useEffect(() => { if (historyOpen) loadAudit(); }, [historyOpen, loadAudit]);
 
   useEffect(() => { setPage(1); }, [debouncedAuditSearch]);
 
@@ -738,8 +742,16 @@ export default function IcardGeneratorPage() {
             <p>Generate and print student ID cards from your saved templates.</p>
           </div>
         </div>
-        <Can permission={PERMS.ICARD_EDIT}>
-          <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid rgba(255,255,255,0.6)', borderRadius: 6, padding: '10px 18px', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
+          >
+            <Icon className="ti ti-history" />
+            History
+          </button>
+          <Can permission={PERMS.ICARD_EDIT}>
             <button
               type="button"
               onClick={openStudentsModal}
@@ -759,8 +771,8 @@ export default function IcardGeneratorPage() {
               <Icon className="fa fa-id-card-o" />
               Generate for Batches
             </button>
-          </div>
-        </Can>
+          </Can>
+        </div>
       </div>
 
       {!template && (
@@ -768,7 +780,7 @@ export default function IcardGeneratorPage() {
           <label htmlFor="icard-template-select" style={{ fontSize: 12, color: '#374151', fontWeight: 600 }}>
             Template:
           </label>
-          <select
+          <Select
             id="icard-template-select"
             value={selectedTemplatePath || ''}
             onChange={(e) => setSelectedTemplatePath(e.target.value)}
@@ -779,7 +791,7 @@ export default function IcardGeneratorPage() {
             {templates.map((t) => (
               <option key={t.path} value={t.path}>{t.reference}</option>
             ))}
-          </select>
+          </Select>
           <span style={{ fontSize: 12, color: '#6b7280' }}>
             {templatesError ? '' : 'loading…'}
           </span>
@@ -805,7 +817,7 @@ export default function IcardGeneratorPage() {
             <div style={{ ...cardHead, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span>Choose a Template</span>
-                <select
+                <Select
                   id="icard-template-select"
                   value={selectedTemplatePath || ''}
                   onChange={(e) => setSelectedTemplatePath(e.target.value)}
@@ -816,7 +828,7 @@ export default function IcardGeneratorPage() {
                   {templates.map((t) => (
                     <option key={t.path} value={t.path}>{t.reference}</option>
                   ))}
-                </select>
+                </Select>
               </div>
               <button
                 type="button"
@@ -908,140 +920,149 @@ export default function IcardGeneratorPage() {
         </Can>
       )}
 
-      {/* ── History table ─────────────────────────────────────────────── */}
-      <div style={{ marginTop: 24 }}>
-        <div className="filter-bar">
-          <div className="search-wrapper">
-            <Icon className={`ti ${auditSearch ? 'ti-close' : 'ti-search'}`} onClick={() => setAuditSearch('')} aria-hidden="true" />
-            <input
-              type="text"
-              className="search-input"
-              value={auditSearch}
-              onChange={(e) => setAuditSearch(e.target.value)}
-              placeholder="Search by student, admin, type…"
-            />
-          </div>
-          <h3 style={{ margin: 0, marginLeft: 'auto', fontSize: 20, fontWeight: 300, color: '#aab2bd', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Icon className="ti ti-history" /> ID Card Generation History
-          </h3>
-        </div>
-        <div className="students-table-container">
-          <table className={`students-table ${auditLoading ? 'thead-loading' : ''}`}>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Student</th>
-                <th>Type</th>
-                <th>Style</th>
-                <th>Date</th>
-                <th>Admin</th>
-              </tr>
-            </thead>
-            {auditLoading ? (
-            <tbody>
-              {Array.from({ length: 8 }, (_, i) => (
-                <tr key={`sk-${i}`}>
-                  {Array.from({ length: 6 }, (_, j) => (
-                    <td key={j}><div className="table-skeleton medium" /></td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-            ) : (
-            <tbody>
-              {audit.length === 0 && (
-                <tr>
-                  <td colSpan={6} style={{ color: '#6b7280', textAlign: 'center', padding: 32 }}>
-                    {auditError
-                      ? `No audit log available (${auditError}).`
-                      : 'No ID cards have been printed yet.'}
-                  </td>
-                </tr>
-              )}
-              {audit.map((row, idx) => {
-                const id = row.candidateId || row.studentId || row.id || '—';
-                const name = row.candidateName || row.studentName || row.name || '—';
-                const type = row.type || row.batchName || 'Individual';
-                const printedAt = row.printedAt || row.createdAt || row.generatedAt;
-                const admin = row.admin || row.adminName || row.generatedByName || row.createdByName || '—';
-                const tplPath = row.templatePath || '';
-                const matched = templates.find((t) => t.path === tplPath);
-                // Prefer the resolved `reference` from metadata; fall back to
-                // the last path segment (e.g. "template-1") when unknown.
-                const style = matched?.reference
-                  || matched?.metadata?.reference
-                  || (tplPath ? tplPath.split('/').filter(Boolean).pop() : '—');
-                return (
-                  <tr key={row.id || `${id}-${printedAt}-${idx}`}>
-                    <td style={{ fontFamily: 'ui-monospace, monospace' }}>{id}</td>
-                    <td>{name}</td>
-                    <td>
-                      <span className="status-pill" style={{
-                        background: type === 'Individual' ? '#fef3c7' : '#dbeafe',
-                        color: type === 'Individual' ? '#92400e' : '#1d4ed8',
-                      }}>
-                        {type}
-                      </span>
-                    </td>
-                    <td title={tplPath || undefined}>{style}</td>
-                    <td>printed on {formatTimestamp(printedAt)}</td>
-                    <td>{admin}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            )}
-          </table>
-          {total > 0 && (
-            <div className="pagination-container">
-              <div className="pagination-info">
-                <span>Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, total)} of {total} entries</span>
-                <select
-                  className="page-size-select"
-                  value={pageSize}
-                  onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-                >
-                  {[10, 20, 50, 100].map((n) => (
-                    <option key={n} value={n}>Show {n}</option>
-                  ))}
-                </select>
+      {/* ── Generation history modal ──────────────────────────────────── */}
+      {historyOpen && (
+        <div className="legacy-modal-backdrop active" onClick={() => setHistoryOpen(false)}>
+          <div className="legacy-modal-dialog legacy-xl" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="legacy-modal-header">
+              <h3><Icon className="ti ti-history" /> ID Card Generation History</h3>
+              <button type="button" className="legacy-modal-close" onClick={() => setHistoryOpen(false)}>
+                <Icon className="ti ti-close" />
+              </button>
+            </div>
+            <div className="legacy-modal-body">
+              <div className="filter-bar">
+                <div className="search-wrapper">
+                  <Icon className={`ti ${auditSearch ? 'ti-close' : 'ti-search'}`} onClick={() => setAuditSearch('')} aria-hidden="true" />
+                  <input
+                    type="text"
+                    className="search-input"
+                    value={auditSearch}
+                    onChange={(e) => setAuditSearch(e.target.value)}
+                    placeholder="Search by student, admin, type…"
+                  />
+                </div>
               </div>
-              <div className="pagination-controls">
-                <button
-                  type="button"
-                  className="pagination-btn"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <Icon className="ti ti-angle-left" /> Previous
-                </button>
-                {getPageNumbers(page, totalPages).map((p, i) => (
-                  p === '...' ? (
-                    <span key={`e${i}`} className="pagination-ellipsis">...</span>
+              <div className="students-table-container">
+                <table className={`students-table ${auditLoading ? 'thead-loading' : ''}`}>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Student</th>
+                      <th>Type</th>
+                      <th>Style</th>
+                      <th>Date</th>
+                      <th>Admin</th>
+                    </tr>
+                  </thead>
+                  {auditLoading ? (
+                  <tbody>
+                    {Array.from({ length: 8 }, (_, i) => (
+                      <tr key={`sk-${i}`}>
+                        {Array.from({ length: 6 }, (_, j) => (
+                          <td key={j}><div className="table-skeleton medium" /></td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
                   ) : (
-                    <button
-                      type="button"
-                      key={p}
-                      className={`pagination-btn${p === page ? ' active' : ''}`}
-                      onClick={() => setPage(p)}
-                    >
-                      {p}
-                    </button>
-                  )
-                ))}
-                <button
-                  type="button"
-                  className="pagination-btn"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  Next <Icon className="ti ti-angle-right" />
-                </button>
+                  <tbody>
+                    {audit.length === 0 && (
+                      <tr>
+                        <td colSpan={6} style={{ color: '#6b7280', textAlign: 'center', padding: 32 }}>
+                          {auditError
+                            ? `No audit log available (${auditError}).`
+                            : 'No ID cards have been printed yet.'}
+                        </td>
+                      </tr>
+                    )}
+                    {audit.map((row, idx) => {
+                      const id = row.candidateId || row.studentId || row.id || '—';
+                      const name = row.candidateName || row.studentName || row.name || '—';
+                      const type = row.type || row.batchName || 'Individual';
+                      const printedAt = row.printedAt || row.createdAt || row.generatedAt;
+                      const admin = row.admin || row.adminName || row.generatedByName || row.createdByName || '—';
+                      const tplPath = row.templatePath || '';
+                      const matched = templates.find((t) => t.path === tplPath);
+                      // Prefer the resolved `reference` from metadata; fall back to
+                      // the last path segment (e.g. "template-1") when unknown.
+                      const style = matched?.reference
+                        || matched?.metadata?.reference
+                        || (tplPath ? tplPath.split('/').filter(Boolean).pop() : '—');
+                      return (
+                        <tr key={row.id || `${id}-${printedAt}-${idx}`}>
+                          <td style={{ fontFamily: 'ui-monospace, monospace' }}>{id}</td>
+                          <td>{name}</td>
+                          <td>
+                            <span className="status-pill" style={{
+                              background: type === 'Individual' ? '#fef3c7' : '#dbeafe',
+                              color: type === 'Individual' ? '#92400e' : '#1d4ed8',
+                            }}>
+                              {type}
+                            </span>
+                          </td>
+                          <td title={tplPath || undefined}>{style}</td>
+                          <td>printed on {formatTimestamp(printedAt)}</td>
+                          <td>{admin}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  )}
+                </table>
+                {total > 0 && (
+                  <div className="pagination-container">
+                    <div className="pagination-info">
+                      <span>Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, total)} of {total} entries</span>
+                      <Select
+                        className="page-size-select"
+                        value={pageSize}
+                        onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+                      >
+                        {[10, 20, 50, 100].map((n) => (
+                          <option key={n} value={n}>Show {n}</option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div className="pagination-controls">
+                      <button
+                        type="button"
+                        className="pagination-btn"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      >
+                        <Icon className="ti ti-angle-left" /> Previous
+                      </button>
+                      {getPageNumbers(page, totalPages).map((p, i) => (
+                        p === '...' ? (
+                          <span key={`e${i}`} className="pagination-ellipsis">...</span>
+                        ) : (
+                          <button
+                            type="button"
+                            key={p}
+                            className={`pagination-btn${p === page ? ' active' : ''}`}
+                            onClick={() => setPage(p)}
+                          >
+                            {p}
+                          </button>
+                        )
+                      ))}
+                      <button
+                        type="button"
+                        className="pagination-btn"
+                        disabled={page >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      >
+                        Next <Icon className="ti ti-angle-right" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── Generate modal ────────────────────────────────────────────── */}
       {modalOpen && (
@@ -1103,7 +1124,7 @@ export default function IcardGeneratorPage() {
 
       {/* ── Students picker modal ─────────────────────────────────────── */}
       {studentsModalOpen && (
-        <div className="legacy-modal-backdrop active" onClick={() => !generating && setStudentsModalOpen(false)}>
+        <div className="legacy-modal-backdrop active is-drawer drawer-wide" onClick={() => !generating && setStudentsModalOpen(false)}>
           <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="legacy-modal-header">
               <h3><Icon className="ti ti-id-badge" /> Generate ID Cards for Selected Students</h3>
@@ -1287,7 +1308,7 @@ export default function IcardGeneratorPage() {
       {/* ── Single-student preview + edit modal ───────────────────────── */}
       {singleEditOpen && template && (
         <div
-          className="crispr-modal-backdrop active"
+          className="crispr-modal-backdrop active is-drawer drawer-xl"
           role="presentation"
           onMouseDown={(e) => { if (e.target === e.currentTarget && !generating) setSingleEditOpen(false); }}
         >

@@ -131,3 +131,24 @@ export async function updateActivity(classId, activityId, body) {
 export async function deleteActivity(classId, activityId) {
   await api.delete(`${BASE}/${classId}/activities/${activityId}`); // 204
 }
+
+// ── Host access & attendance (LIVE_CLASS_ROOM_API_CONTRACT.md §3, §4) ─────────
+
+// { room_id, host_url, start_secret, rotated_at }
+export async function getHostAccess(id) {
+  const { data } = await api.get(`${BASE}/${id}/host-access`);
+  return data.data;
+}
+
+// New link token and start secret; the old ones stop working.
+export async function rotateHostAccess(id) {
+  const { data } = await api.post(`${BASE}/${id}/host-access/rotate`);
+  return data.data;
+}
+
+// { summary: {...}, rows: [{ student_id, name, batch_name, first_joined_at,
+//   last_left_at, duration_seconds, join_count }] }
+export async function getAttendance(id) {
+  const { data } = await api.get(`${BASE}/${id}/attendance`);
+  return data.data;
+}

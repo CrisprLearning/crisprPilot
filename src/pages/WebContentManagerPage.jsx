@@ -1,7 +1,12 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import ToastRegion from '../components/ToastRegion';
-import { vouchersDemo, autoEnrollCoursesDemo, catalogItemsDemo } from '../data/adminRemainingDemo';
 import Icon from '../components/Icon';
+import useDebouncedValue from '../hooks/useDebouncedValue';
+import { api, apiErrorMessage } from '../lib/api';
+import { listAllCatalog } from '../lib/catalogApi';
+import { addVoucher, listAllVouchers, listVoucherUsers, revokeVoucher } from '../lib/vouchersApi';
+import { getAutoEnrollmentMappings, saveAutoEnrollmentMappings } from '../lib/autoEnrollmentApi';
+import Select from '../components/Select';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -91,14 +96,62 @@ function VoucherKebabMenu({ voucher, onViewUsers, onRevoke }) {
   );
 }
 
+// dd-mm-yyyy (as the voucher API sends it) → yyyy-mm-dd.
+function isoFromDmy(value) {
+  const [day, month, year] = String(value || '').split('-');
+  return day && month && year ? `${year}-${month}-${day}` : '';
+}
+
+// yyyy-mm-dd (a date input) → dd-mm-yyyy (what the voucher API expects).
+function dmyFromIso(value) {
+  const [year, month, day] = String(value || '').split('-');
+  return day && month && year ? `${day}-${month}-${year}` : '';
+}
+
+function toVoucher(row) {
+  return {
+    id: row.id,
+    code: row.code || '',
+    amountType: row.discountType,
+    amount: row.value,
+    minOrderValue: row.minOrderValue,
+    maxDiscount: row.maxDiscount,
+    status: Number(row.status) === 1 ? 'active' : 'revoked',
+    validUntil: isoFromDmy(row.validityUntil),
+    limitedUsers: Number(row.userSpecific) === 1,
+    userCount: Array.isArray(row.limitedOn) ? row.limitedOn.length : 0,
+  };
+}
+
+// An auto-enrollment mapping as the API sends it → an editable row.
+function toMapping(row) {
+  return {
+    id: row.id,
+    code: row.course,
+    type: row.validityType === 'FIXED_DATE' ? 'fixed-date' : 'duration',
+    value: row.validityDuration == null ? '' : String(row.validityDuration),
+  };
+}
+
+const EMPTY_DISCOUNT = { code: '', type: 'percentage', value: '', minOrderValue: '', maxDiscount: '', validUntil: '', limitUsers: false };
+
 export default function WebContentManagerPage() {
   const [toasts, setToasts] = useState([]);
-  
-  // States
-  const [vouchers, setVouchers] = useState(vouchersDemo);
-  const [autoEnrollCourses, setAutoEnrollCourses] = useState(autoEnrollCoursesDemo);
+
+  // Discount codes
+  const [vouchers, setVouchers] = useState([]);
+  const [vouchersLoading, setVouchersLoading] = useState(true);
+  const [vouchersError, setVouchersError] = useState('');
   const [discountStatusFilter, setDiscountStatusFilter] = useState('all');
-  
+
+  // Auto-enrollment: the saved mappings, the editable copy, and the catalog
+  const [savedMappings, setSavedMappings] = useState([]);
+  const [selectedCourses, setSelectedCourses] = useState([]);
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [enrollLoading, setEnrollLoading] = useState(true);
+  const [enrollError, setEnrollError] = useState('');
+  const [enrollSaving, setEnrollSaving] = useState(false);
+
   // Discount Pagination
   const [discountPage, setDiscountPage] = useState(1);
   const [discountsPerPage, setDiscountsPerPage] = useState(20);
@@ -106,68 +159,141 @@ export default function WebContentManagerPage() {
   // Modals
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
   const [courseSearch, setCourseSearch] = useState('');
-  const [selectedCourses, setSelectedCourses] = useState([...autoEnrollCourses]);
 
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
-  const [newDiscount, setNewDiscount] = useState({ code: '', type: 'percentage', value: '', validUntil: '', limitUsers: false });
+  const [newDiscount, setNewDiscount] = useState(EMPTY_DISCOUNT);
+  const [discountSaving, setDiscountSaving] = useState(false);
 
   // User selection for limited discount codes
   const [userSearchQuery, setUserSearchQuery] = useState('');
+  const debouncedUserSearch = useDebouncedValue(userSearchQuery.trim());
   const [selectedUsers, setSelectedUsers] = useState([]);
-  const sampleUsers = [
-    { id: 'U001', name: 'Aarav Nair', phone: '9876500001', email: 'aarav@test.com' },
-    { id: 'U002', name: 'Diya Joseph', phone: '9876500002', email: 'diya@test.com' },
-    { id: 'U003', name: 'Sneha Menon', phone: '9876500003', email: 'sneha@test.com' },
-    { id: 'U004', name: 'Rahul Prasad', phone: '9876500004', email: 'rahul@test.com' },
-    { id: 'U005', name: 'Amit Patel', phone: '9876500005', email: 'amit@test.com' },
-  ];
-  const filteredUsers = useMemo(() => {
-    if (!userSearchQuery) return [];
-    const q = userSearchQuery.toLowerCase();
-    return sampleUsers.filter(u => !selectedUsers.some(s => s.id === u.id) && (u.name.toLowerCase().includes(q) || u.phone.includes(q) || u.email.toLowerCase().includes(q)));
-  }, [userSearchQuery, selectedUsers]);
-  
+  const [userResults, setUserResults] = useState([]);
+  const [userSearchState, setUserSearchState] = useState('idle'); // idle | loading | done | error
+
   const [viewUsersModalOpen, setViewUsersModalOpen] = useState(false);
   const [selectedVoucherForUsers, setSelectedVoucherForUsers] = useState(null);
   const [voucherUserSearch, setVoucherUserSearch] = useState('');
+  const debouncedVoucherUserSearch = useDebouncedValue(voucherUserSearch.trim());
   const [voucherUserPage, setVoucherUserPage] = useState(1);
   const voucherUsersPerPage = 10;
-  
+  const [voucherUsers, setVoucherUsers] = useState([]);
+  const [voucherUsersTotal, setVoucherUsersTotal] = useState(0);
+  const [voucherUsersLoading, setVoucherUsersLoading] = useState(false);
+  const [voucherUsersError, setVoucherUsersError] = useState('');
+  const [voucherUsersReload, setVoucherUsersReload] = useState(0);
+
   const [revokeModalOpen, setRevokeModalOpen] = useState(false);
   const [voucherToRevoke, setVoucherToRevoke] = useState(null);
+  const [revoking, setRevoking] = useState(false);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const isLoading = vouchersLoading;
 
-  useEffect(() => {
-    const t = window.setTimeout(() => setIsLoading(false), 700);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  function showToast(type, title, message) {
+  const showToast = useCallback((type, title, message) => {
     const id = Date.now() + Math.random();
     setToasts((current) => [...current, { id, type, title, message }]);
     window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4000);
-  }
+  }, []);
+
+  const loadVouchers = useCallback(async () => {
+    setVouchersLoading(true);
+    setVouchersError('');
+    try {
+      const rows = await listAllVouchers();
+      // The API lists oldest first; the table shows the newest first.
+      setVouchers(rows.map(toVoucher).reverse());
+    } catch (err) {
+      const message = apiErrorMessage(err, 'Failed to load discount codes.');
+      setVouchers([]);
+      setVouchersError(message);
+      showToast('error', 'Load Error', message);
+    } finally {
+      setVouchersLoading(false);
+    }
+  }, [showToast]);
+
+  const loadAutoEnrollment = useCallback(async () => {
+    setEnrollLoading(true);
+    setEnrollError('');
+    try {
+      const [mappings, catalog] = await Promise.all([getAutoEnrollmentMappings(), listAllCatalog()]);
+      const rows = mappings.map(toMapping);
+      setSavedMappings(rows);
+      setSelectedCourses(rows);
+      setCatalogItems(catalog);
+    } catch (err) {
+      const message = apiErrorMessage(err, 'Failed to load auto-enrollment courses.');
+      setSavedMappings([]);
+      setSelectedCourses([]);
+      setCatalogItems([]);
+      setEnrollError(message);
+      showToast('error', 'Load Error', message);
+    } finally {
+      setEnrollLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => { loadVouchers(); }, [loadVouchers]);
+  useEffect(() => { loadAutoEnrollment(); }, [loadAutoEnrollment]);
 
   // Auto-Enrollment Logic
+  const catalogTitleByCode = useMemo(() => {
+    const map = {};
+    catalogItems.forEach((item) => { map[item.code] = item.title; });
+    return map;
+  }, [catalogItems]);
+
   const handleCourseSelectionToggle = (course) => {
     const isSelected = selectedCourses.some(c => c.code === course.code);
     if (isSelected) {
       setSelectedCourses(selectedCourses.filter(c => c.code !== course.code));
     } else {
-      setSelectedCourses([...selectedCourses, course]);
+      // Put back the saved mapping when there is one, else start a new one.
+      const saved = savedMappings.filter(m => m.code === course.code);
+      setSelectedCourses([...selectedCourses, ...(saved.length ? saved : [{ id: -1, code: course.code, type: 'duration', value: '' }])]);
     }
   };
 
-  const saveAutoEnrollCourses = () => {
-    setAutoEnrollCourses([...selectedCourses]);
-    showToast('success', 'Saved', 'Auto-enrollment courses saved successfully.');
+  const updateSelectedCourse = (index, changes) => {
+    setSelectedCourses(selectedCourses.map((c, i) => (i === index ? { ...c, ...changes } : c)));
+  };
+
+  const enrollDirty = useMemo(
+    () => JSON.stringify(selectedCourses) !== JSON.stringify(savedMappings),
+    [selectedCourses, savedMappings],
+  );
+
+  const saveAutoEnrollCourses = async () => {
+    if (enrollSaving) return;
+    const invalid = selectedCourses.find(c => (c.type === 'duration' ? !(Number(c.value) > 0) : !c.value));
+    if (invalid) {
+      showToast('error', 'Validation Error', `Set the validity for ${catalogTitleByCode[invalid.code] || invalid.code}.`);
+      return;
+    }
+    const keptIds = new Set(selectedCourses.filter(c => c.id !== -1).map(c => c.id));
+    const items = [
+      ...selectedCourses.map(c => ({ id: c.id, type: c.type, value: c.type === 'duration' ? String(Number(c.value)) : c.value, course: c.code, status: 1 })),
+      // A mapping taken out of the selection is switched off.
+      ...savedMappings.filter(m => !keptIds.has(m.id)).map(m => ({ id: m.id, type: m.type, value: m.value, course: m.code, status: 0 })),
+    ];
+    if (items.length === 0) return;
+    setEnrollSaving(true);
+    try {
+      await saveAutoEnrollmentMappings(items);
+      showToast('success', 'Saved', 'Auto-enrollment courses saved successfully.');
+      await loadAutoEnrollment();
+    } catch (err) {
+      showToast('error', 'Save Failed', apiErrorMessage(err, 'Could not save auto-enrollment courses.'));
+    } finally {
+      setEnrollSaving(false);
+    }
   };
 
   const filteredCatalogForEnrollment = useMemo(() => {
-    if (!courseSearch) return catalogItemsDemo;
-    return catalogItemsDemo.filter(c => c.title.toLowerCase().includes(courseSearch.toLowerCase()) || c.code.toLowerCase().includes(courseSearch.toLowerCase()));
-  }, [courseSearch]);
+    const q = courseSearch.trim().toLowerCase();
+    if (!q) return catalogItems;
+    return catalogItems.filter(c => String(c.title || '').toLowerCase().includes(q) || String(c.code || '').toLowerCase().includes(q));
+  }, [courseSearch, catalogItems]);
 
   // Discount Logic
   const filteredVouchers = useMemo(() => {
@@ -181,55 +307,144 @@ export default function WebContentManagerPage() {
   const totalDiscountPages = Math.ceil(filteredVouchers.length / discountsPerPage) || 1;
   const paginatedVouchers = filteredVouchers.slice((discountPage - 1) * discountsPerPage, discountPage * discountsPerPage);
 
-  const handleCreateDiscount = (e) => {
+  // Student search for a code limited to specific users.
+  useEffect(() => {
+    if (!discountModalOpen || !newDiscount.limitUsers || !debouncedUserSearch) {
+      setUserResults([]);
+      setUserSearchState('idle');
+      return undefined;
+    }
+    let cancelled = false;
+    setUserSearchState('loading');
+    api.get('/admin/people/candidate/list', { params: { searchKey: debouncedUserSearch, page: 1, size: 8, sortBy: 'name' } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data?.data) ? data.data : [];
+        setUserResults(rows.map(r => ({ id: r.id, name: r.name || '—', phone: r.registeredMobile || '', email: r.email || '' })));
+        setUserSearchState('done');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setUserResults([]);
+        setUserSearchState('error');
+        showToast('error', 'Search Failed', apiErrorMessage(err, 'Could not search students.'));
+      });
+    return () => { cancelled = true; };
+  }, [discountModalOpen, newDiscount.limitUsers, debouncedUserSearch, showToast]);
+
+  const filteredUsers = useMemo(
+    () => userResults.filter(u => !selectedUsers.some(s => s.id === u.id)),
+    [userResults, selectedUsers],
+  );
+
+  const openDiscountModal = () => {
+    setNewDiscount(EMPTY_DISCOUNT);
+    setSelectedUsers([]);
+    setUserSearchQuery('');
+    setDiscountModalOpen(true);
+  };
+
+  // The checks the API makes (VoucherService::create): code, discountType,
+  // value, minOrderValue and maxDiscount are required, amounts are whole
+  // rupees, a percentage is 0–100, and a user-specific code lists its users.
+  const handleCreateDiscount = async (e) => {
     e.preventDefault();
-    if (!newDiscount.code || !newDiscount.value || !newDiscount.validUntil) {
+    if (discountSaving) return;
+    const code = newDiscount.code.trim().toUpperCase();
+    const isPercentage = newDiscount.type === 'percentage';
+    const value = Number(newDiscount.value);
+    const minOrderValue = Number(newDiscount.minOrderValue);
+    const maxDiscount = isPercentage ? Number(newDiscount.maxDiscount) : value;
+    if (!code || newDiscount.value === '' || newDiscount.minOrderValue === '' || (isPercentage && newDiscount.maxDiscount === '') || !newDiscount.validUntil) {
        showToast('error', 'Error', 'Please fill all required fields');
        return;
     }
-    const created = {
-      id: 'VOC-' + Date.now(),
-      code: newDiscount.code.toUpperCase(),
-      title: 'Custom Discount',
-      amountType: newDiscount.type,
-      amount: Number(newDiscount.value),
-      status: 'active',
-      validUntil: newDiscount.validUntil,
-      limitedUsers: newDiscount.limitUsers,
-      users: []
+    if (![value, minOrderValue, maxDiscount].every(n => Number.isInteger(n) && n >= 0)) {
+       showToast('error', 'Error', 'Amounts must be whole numbers, zero or more.');
+       return;
+    }
+    if (isPercentage && value > 100) {
+       showToast('error', 'Error', 'A percentage discount must be between 0 and 100.');
+       return;
+    }
+    if (newDiscount.limitUsers && selectedUsers.length === 0) {
+       showToast('error', 'Error', 'Select at least one user for a limited code.');
+       return;
+    }
+    const payload = {
+      code,
+      discountType: newDiscount.type,
+      value,
+      minOrderValue,
+      maxDiscount,
+      validityUntil: dmyFromIso(newDiscount.validUntil),
+      userSpecific: newDiscount.limitUsers ? 1 : 0,
     };
-    setVouchers([created, ...vouchers]);
-    setDiscountModalOpen(false);
-    showToast('success', 'Created', 'New discount code added.');
+    if (newDiscount.limitUsers) payload.limitedOn = selectedUsers.map(u => u.id);
+    setDiscountSaving(true);
+    try {
+      await addVoucher(payload);
+      setDiscountModalOpen(false);
+      showToast('success', 'Created', 'New discount code added.');
+      setDiscountPage(1);
+      await loadVouchers();
+    } catch (err) {
+      showToast('error', 'Create Failed', apiErrorMessage(err, 'Could not create the discount code.'));
+    } finally {
+      setDiscountSaving(false);
+    }
   };
 
-  const handleRevokeConfirm = () => {
-    setVouchers(vouchers.map(v => v.id === voucherToRevoke.id ? { ...v, status: 'revoked' } : v));
-    setRevokeModalOpen(false);
-    showToast('success', 'Revoked', 'Discount code has been revoked.');
+  const handleRevokeConfirm = async () => {
+    if (revoking || !voucherToRevoke) return;
+    setRevoking(true);
+    try {
+      await revokeVoucher(voucherToRevoke.id);
+      setRevokeModalOpen(false);
+      showToast('success', 'Revoked', 'Discount code has been revoked.');
+      await loadVouchers();
+    } catch (err) {
+      showToast('error', 'Revoke Failed', apiErrorMessage(err, 'Could not revoke the discount code.'));
+    } finally {
+      setRevoking(false);
+    }
   };
 
   const openViewUsers = (voucher) => {
     setSelectedVoucherForUsers(voucher);
     setVoucherUserSearch('');
     setVoucherUserPage(1);
+    setVoucherUsers([]);
+    setVoucherUsersTotal(0);
     setViewUsersModalOpen(true);
   };
 
-  // Voucher users: search + pagination
-  const voucherUsersAll = selectedVoucherForUsers?.users || [];
-  const filteredVoucherUsers = useMemo(() => {
-    const q = voucherUserSearch.trim().toLowerCase();
-    if (!q) return voucherUsersAll;
-    return voucherUsersAll.filter(u =>
-      (u.name || '').toLowerCase().includes(q) || (u.phone || '').toLowerCase().includes(q)
-    );
-  }, [voucherUsersAll, voucherUserSearch]);
-  const totalVoucherUserPages = Math.ceil(filteredVoucherUsers.length / voucherUsersPerPage) || 1;
-  const paginatedVoucherUsers = filteredVoucherUsers.slice(
-    (voucherUserPage - 1) * voucherUsersPerPage,
-    voucherUserPage * voucherUsersPerPage
-  );
+  // Voucher users: server-side search + pagination
+  const voucherForUsersId = viewUsersModalOpen ? selectedVoucherForUsers?.id : null;
+  useEffect(() => {
+    if (!voucherForUsersId) return undefined;
+    let cancelled = false;
+    setVoucherUsersLoading(true);
+    setVoucherUsersError('');
+    listVoucherUsers(voucherForUsersId, { page: voucherUserPage, size: voucherUsersPerPage, searchKey: debouncedVoucherUserSearch })
+      .then((body) => {
+        if (cancelled) return;
+        setVoucherUsers(Array.isArray(body?.data) ? body.data : []);
+        setVoucherUsersTotal(Number(body?.pagination?.totalRecords) || 0);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = apiErrorMessage(err, 'Could not load the users of this code.');
+        setVoucherUsers([]);
+        setVoucherUsersTotal(0);
+        setVoucherUsersError(message);
+        showToast('error', 'Load Error', message);
+      })
+      .finally(() => { if (!cancelled) setVoucherUsersLoading(false); });
+    return () => { cancelled = true; };
+  }, [voucherForUsersId, voucherUserPage, debouncedVoucherUserSearch, voucherUsersReload, showToast]);
+
+  const totalVoucherUserPages = Math.ceil(voucherUsersTotal / voucherUsersPerPage) || 1;
 
   return (
     <div className="container-fluid data-table-page" style={{ paddingTop: '1%' }}>
@@ -239,26 +454,62 @@ export default function WebContentManagerPage() {
         <div className="wcm-section-card">
             <div className="wcm-section-header">
                 <h2 className="wcm-section-title"><Icon className="ti ti-user" style={{ marginRight: '10px' }} />New User Auto-Enrollment</h2>
-                <button className="wcm-btn wcm-btn-primary-custom" onClick={saveAutoEnrollCourses}>
-                    <Icon className="ti ti-save" /> Save Changes
+                <button className="wcm-btn wcm-btn-primary-custom" onClick={saveAutoEnrollCourses} disabled={enrollLoading || enrollSaving || !!enrollError || !enrollDirty}>
+                    <Icon className="ti ti-save" /> {enrollSaving ? 'Saving…' : 'Save Changes'}
                 </button>
             </div>
 
             <div className="wcm-form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
                     <label style={{ fontWeight: 600, color: '#4b5563', margin: 0 }}>Selected Courses</label>
-                    <button className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={() => setEnrollModalOpen(true)}>
+                    <button className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={() => { setCourseSearch(''); setEnrollModalOpen(true); }} disabled={enrollLoading || !!enrollError}>
                         <Icon className="ti ti-plus" /> Select Courses
                     </button>
                 </div>
 
                 <div className="wcm-course-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(30%, 1fr))' }}>
-                    {autoEnrollCourses.length > 0 ? autoEnrollCourses.map(course => (
-                       <div key={course.code} className="wcm-course-card" style={{ cursor: 'default', borderColor: '#006073', background: '#e5faff' }}>
+                    {enrollLoading ? (
+                       <div style={{ padding: '30px', background: '#f9fafb', borderRadius: '8px', border: '1px dashed #d1d5db', color: '#6b7280', textAlign: 'center', gridColumn: '1 / -1' }}>
+                           Loading auto-enrollment courses…
+                       </div>
+                    ) : enrollError ? (
+                       <div style={{ padding: '30px', background: '#fef2f2', borderRadius: '8px', border: '1px dashed #fca5a5', color: '#b91c1c', textAlign: 'center', gridColumn: '1 / -1' }}>
+                           <Icon className="ti ti-alert" style={{ fontSize: '24px', marginBottom: '10px', display: 'block' }} />
+                           {enrollError}
+                           <div style={{ marginTop: '12px' }}>
+                               <button type="button" className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={loadAutoEnrollment}>
+                                   <Icon className="ti ti-reload" /> Retry
+                               </button>
+                           </div>
+                       </div>
+                    ) : selectedCourses.length > 0 ? selectedCourses.map((course, index) => (
+                       <div key={`${course.code}-${course.id}-${index}`} className="wcm-course-card" style={{ cursor: 'default', borderColor: '#006073', background: '#e5faff' }}>
                            <div className="wcm-course-icon" style={{ background: '#006073', color: 'white' }}><Icon className="ti ti-book" /></div>
-                           <div>
-                               <strong>{course.title || course.code}</strong>
+                           <div style={{ flex: 1, minWidth: 0 }}>
+                               <strong>{catalogTitleByCode[course.code] || course.code}</strong>
                                <div style={{ fontSize: '12px', color: '#666' }}>{course.code}</div>
+                               <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
+                                   <Select
+                                       className="wcm-form-control"
+                                       style={{ flex: '1 1 110px', padding: '4px 8px', fontSize: '12px' }}
+                                       aria-label="Access validity type"
+                                       value={course.type}
+                                       onChange={e => updateSelectedCourse(index, { type: e.target.value, value: '' })}
+                                   >
+                                       <option value="duration">Valid for (days)</option>
+                                       <option value="fixed-date">Valid until (date)</option>
+                                   </Select>
+                                   <input
+                                       className="wcm-form-control"
+                                       style={{ flex: '1 1 110px', padding: '4px 8px', fontSize: '12px' }}
+                                       aria-label="Access validity"
+                                       type={course.type === 'duration' ? 'number' : 'date'}
+                                       min={course.type === 'duration' ? '1' : undefined}
+                                       placeholder={course.type === 'duration' ? 'Days' : undefined}
+                                       value={course.value}
+                                       onChange={e => updateSelectedCourse(index, { value: e.target.value })}
+                                   />
+                               </div>
                            </div>
                        </div>
                     )) : (
@@ -276,11 +527,11 @@ export default function WebContentManagerPage() {
             <div className="wcm-section-header">
                 <h2 className="wcm-section-title"><Icon className="ti ti-ticket" style={{ marginRight: '10px' }} />Discount Codes</h2>
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <select id="wcm-statusFilter" style={{ padding: '8px 35px 8px 15px', border: '1px solid #d1d5db', borderRadius: '6px', background: 'white', color: '#4b5563', fontSize: '14px', fontWeight: 500 }} value={discountStatusFilter} onChange={(e) => { setDiscountStatusFilter(e.target.value); setDiscountPage(1); }}>
+                    <Select id="wcm-statusFilter" style={{ padding: '8px 35px 8px 15px', border: '1px solid #d1d5db', borderRadius: '6px', background: 'white', color: '#4b5563', fontSize: '14px', fontWeight: 500 }} value={discountStatusFilter} onChange={(e) => { setDiscountStatusFilter(e.target.value); setDiscountPage(1); }}>
                         <option value="all">All Codes</option>
                         <option value="active">Active Only</option>
-                    </select>
-                    <button className="wcm-btn wcm-btn-success-custom" onClick={() => { setNewDiscount({ code: '', type: 'percentage', value: '', validUntil: '', limitUsers: false }); setDiscountModalOpen(true); }}>
+                    </Select>
+                    <button className="wcm-btn wcm-btn-success-custom" onClick={openDiscountModal}>
                         <Icon className="ti ti-plus" /> Add New Code
                     </button>
                 </div>
@@ -313,11 +564,11 @@ export default function WebContentManagerPage() {
                     <tbody>
                         {paginatedVouchers.map(v => (
                             <tr key={v.id}>
-                                <td><strong>{v.code}</strong><br /><small style={{ color: '#666' }}>{v.title}</small></td>
+                                <td><strong>{v.code}</strong></td>
                                 <td>{v.amountType === 'percentage' ? 'Percentage' : 'Fixed Amount'}</td>
                                 <td>{v.amountType === 'percentage' ? `${v.amount}%` : `₹${v.amount}`}</td>
-                                <td>{new Date(v.validUntil).toLocaleDateString()}</td>
-                                <td>{v.limitedUsers ? `${v.users.length} Users` : 'Unlimited'}</td>
+                                <td>{v.validUntil ? formatDateLabel(v.validUntil) : 'No expiry'}</td>
+                                <td>{v.limitedUsers ? `${v.userCount} Users` : 'Unlimited'}</td>
                                 <td style={{ textAlign: 'center' }}>
                                     <span className={`status-pill status-${v.status === 'active' ? 'active' : 'inactive'}`}>
                                         {v.status.toUpperCase()}
@@ -332,9 +583,18 @@ export default function WebContentManagerPage() {
                                 </td>
                             </tr>
                         ))}
-                        {paginatedVouchers.length === 0 && (
+                        {paginatedVouchers.length === 0 && (vouchersError ? (
+                            <tr><td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: '#b91c1c' }}>
+                                {vouchersError}
+                                <div style={{ marginTop: '12px' }}>
+                                    <button type="button" className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={loadVouchers}>
+                                        <Icon className="ti ti-reload" /> Retry
+                                    </button>
+                                </div>
+                            </td></tr>
+                        ) : (
                             <tr><td colSpan="7" style={{ textAlign: 'center', padding: '30px' }}>No discount codes found.</td></tr>
-                        )}
+                        ))}
                     </tbody>
                     )}
                 </table>
@@ -343,13 +603,13 @@ export default function WebContentManagerPage() {
                     <div className="pagination-container">
                         <div className="pagination-info">
                             <span>Showing {(discountPage - 1) * discountsPerPage + 1} to {Math.min(discountPage * discountsPerPage, filteredVouchers.length)} of {filteredVouchers.length} entries</span>
-                            <select
+                            <Select
                                 className="page-size-select"
                                 value={discountsPerPage}
                                 onChange={(e) => { setDiscountsPerPage(Number(e.target.value)); setDiscountPage(1); }}
                             >
                                 {[5, 10, 20, 50, 100].map((size) => <option key={size} value={size}>Show {size}</option>)}
-                            </select>
+                            </Select>
                         </div>
                         <div className="pagination-controls">
                             <button type="button" className="pagination-btn" onClick={() => setDiscountPage(p => Math.max(1, p - 1))} disabled={discountPage === 1}>
@@ -371,7 +631,7 @@ export default function WebContentManagerPage() {
 
         {/* Enroll Modal */}
         {enrollModalOpen && (
-            <div className="crispr-modal-backdrop active" onClick={() => setEnrollModalOpen(false)}>
+            <div className="crispr-modal-backdrop active is-drawer drawer-wide" onClick={() => setEnrollModalOpen(false)}>
                 <div className="crispr-modal-dialog" style={{ maxWidth: '800px', width: '100%' }} onClick={e => e.stopPropagation()}>
                     <div className="crispr-modal-header">
                         <h3>Select Courses</h3>
@@ -419,7 +679,7 @@ export default function WebContentManagerPage() {
 
         {/* Add Discount Modal */}
         {discountModalOpen && (
-            <div className="legacy-modal-backdrop active" onClick={() => setDiscountModalOpen(false)}>
+            <div className="legacy-modal-backdrop active is-drawer" onClick={() => setDiscountModalOpen(false)}>
                 <div className="legacy-modal-dialog" role="dialog" aria-modal="true" style={{ maxWidth: '640px' }} onClick={e => e.stopPropagation()}>
                     <div className="legacy-modal-header">
                         <h3>Add Discount Code</h3>
@@ -450,14 +710,14 @@ export default function WebContentManagerPage() {
                                 </label>
                                 <label className="field-cell">
                                     <div className="float-field float-always">
-                                        <select
+                                        <Select
                                             className="float-control"
                                             value={newDiscount.type}
                                             onChange={e => setNewDiscount({...newDiscount, type: e.target.value})}
                                         >
                                             <option value="percentage">Percentage (%)</option>
                                             <option value="fixed">Fixed Amount (₹)</option>
-                                        </select>
+                                        </Select>
                                         <span className="float-label">Discount Type</span>
                                     </div>
                                 </label>
@@ -468,6 +728,8 @@ export default function WebContentManagerPage() {
                                             className="float-control"
                                             placeholder=" "
                                             min="0"
+                                            max={newDiscount.type === 'percentage' ? '100' : undefined}
+                                            step="1"
                                             value={newDiscount.value}
                                             onChange={e => setNewDiscount({...newDiscount, value: e.target.value})}
                                             required
@@ -475,6 +737,38 @@ export default function WebContentManagerPage() {
                                         <span className="float-label">Discount Value <span className="req">*</span></span>
                                     </div>
                                 </label>
+                                <label className="field-cell">
+                                    <div className="float-field">
+                                        <input
+                                            type="number"
+                                            className="float-control"
+                                            placeholder=" "
+                                            min="0"
+                                            step="1"
+                                            value={newDiscount.minOrderValue}
+                                            onChange={e => setNewDiscount({...newDiscount, minOrderValue: e.target.value})}
+                                            required
+                                        />
+                                        <span className="float-label">Minimum Order Value (₹) <span className="req">*</span></span>
+                                    </div>
+                                </label>
+                                {newDiscount.type === 'percentage' && (
+                                <label className="field-cell">
+                                    <div className="float-field">
+                                        <input
+                                            type="number"
+                                            className="float-control"
+                                            placeholder=" "
+                                            min="0"
+                                            step="1"
+                                            value={newDiscount.maxDiscount}
+                                            onChange={e => setNewDiscount({...newDiscount, maxDiscount: e.target.value})}
+                                            required
+                                        />
+                                        <span className="float-label">Maximum Discount (₹) <span className="req">*</span></span>
+                                    </div>
+                                </label>
+                                )}
                                 <label className="field-cell">
                                     <div className="float-field float-always date-custom">
                                         <input
@@ -532,7 +826,7 @@ export default function WebContentManagerPage() {
                                                 <div key={u.id} style={{ padding: '10px 15px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between', alignItems: 'center', transition: 'background 0.15s' }} className="wcm-user-result-hover" onClick={() => { setSelectedUsers([...selectedUsers, u]); setUserSearchQuery(''); }}>
                                                     <div>
                                                         <strong style={{ fontSize: '14px' }}>{u.name}</strong>
-                                                        <div style={{ fontSize: '12px', color: '#6b7280' }}>{u.email} · {u.phone}</div>
+                                                        <div style={{ fontSize: '12px', color: '#6b7280' }}>{[u.email, u.phone].filter(Boolean).join(' · ') || '—'}</div>
                                                     </div>
                                                     <Icon className="ti ti-plus" style={{ color: '#006073' }} />
                                                 </div>
@@ -540,7 +834,11 @@ export default function WebContentManagerPage() {
                                         </div>
                                     )}
 
-                                    {userSearchQuery && filteredUsers.length === 0 && (
+                                    {userSearchState === 'loading' && (
+                                        <div style={{ textAlign: 'center', padding: '15px', color: '#9ca3af', fontSize: '13px' }}>Searching…</div>
+                                    )}
+
+                                    {userSearchState === 'done' && userSearchQuery.trim() === debouncedUserSearch && filteredUsers.length === 0 && (
                                         <div style={{ textAlign: 'center', padding: '15px', color: '#9ca3af', fontSize: '13px' }}>
                                             No users found matching "{userSearchQuery}"
                                         </div>
@@ -550,8 +848,8 @@ export default function WebContentManagerPage() {
                         </div>
                       </div>
                       <div className="legacy-modal-footer">
-                          <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setDiscountModalOpen(false)}>Cancel</button>
-                          <button type="submit" className="legacy-btn legacy-btn-success">Create Code</button>
+                          <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setDiscountModalOpen(false)} disabled={discountSaving}>Cancel</button>
+                          <button type="submit" className="legacy-btn legacy-btn-success" disabled={discountSaving}>{discountSaving ? 'Creating…' : 'Create Code'}</button>
                       </div>
                     </form>
                 </div>
@@ -590,11 +888,20 @@ export default function WebContentManagerPage() {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {paginatedVoucherUsers.length > 0 ? (
-                                           paginatedVoucherUsers.map((u, i) => (
-                                               <tr key={i}>
-                                                   <td>{u.name}</td>
-                                                   <td>{u.phone}</td>
+                                        {voucherUsersLoading ? (
+                                           <tr><td colSpan="2" style={{ textAlign: 'center', padding: '20px' }}>Loading…</td></tr>
+                                        ) : voucherUsersError ? (
+                                           <tr><td colSpan="2" style={{ textAlign: 'center', padding: '20px', color: '#b91c1c' }}>
+                                               {voucherUsersError}
+                                               <div style={{ marginTop: '10px' }}>
+                                                   <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setVoucherUsersReload(n => n + 1)}>Retry</button>
+                                               </div>
+                                           </td></tr>
+                                        ) : voucherUsers.length > 0 ? (
+                                           voucherUsers.map((u) => (
+                                               <tr key={u.id}>
+                                                   <td>{u.name || '—'}</td>
+                                                   <td>{u.registeredMobile || '—'}</td>
                                                </tr>
                                            ))
                                         ) : (
@@ -603,10 +910,10 @@ export default function WebContentManagerPage() {
                                     </tbody>
                                 </table>
 
-                                {filteredVoucherUsers.length > 0 && (
+                                {voucherUsersTotal > 0 && (
                                     <div className="pagination-container">
                                         <div className="pagination-info">
-                                            <span>Showing {(voucherUserPage - 1) * voucherUsersPerPage + 1} to {Math.min(voucherUserPage * voucherUsersPerPage, filteredVoucherUsers.length)} of {filteredVoucherUsers.length} entries</span>
+                                            <span>Showing {(voucherUserPage - 1) * voucherUsersPerPage + 1} to {Math.min(voucherUserPage * voucherUsersPerPage, voucherUsersTotal)} of {voucherUsersTotal} entries</span>
                                         </div>
                                         <div className="pagination-controls">
                                             <button type="button" className="pagination-btn" onClick={() => setVoucherUserPage(p => Math.max(1, p - 1))} disabled={voucherUserPage === 1}>
@@ -654,7 +961,7 @@ export default function WebContentManagerPage() {
                     </div>
                     <div className="crispr-modal-footer">
                         <button className="btn btn-default" onClick={() => setRevokeModalOpen(false)}>Cancel</button>
-                        <button className="btn btn-danger" style={{ background: '#dc2626', color: 'white', border: 'none', fontWeight: 600 }} onClick={handleRevokeConfirm}>
+                        <button className="btn btn-danger" style={{ background: '#dc2626', color: 'white', border: 'none', fontWeight: 600 }} onClick={handleRevokeConfirm} disabled={revoking}>
                             <Icon className="ti ti-ban" /> Revoke Code
                         </button>
                     </div>

@@ -16,9 +16,12 @@ import {
   extractApiError,
   getApiErrorCode,
 } from '../lib/supportApi';
+import { api, apiErrorMessage } from '../lib/api';
 import { useUser, usePermission } from '../lib/userStore';
 import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import { alertDialog } from '../components/DialogHost';
+import Select from '../components/Select';
 
 const TAGS = ['None', 'Escalation', 'Feedback', 'Purchase', 'Complaint', 'Legal', 'Technical Issue', 'Other'];
 
@@ -30,6 +33,140 @@ const TEMPLATES = [
   { id: 't5', label: 'Issue Resolved', text: 'I have checked the system and your issue should now be resolved. Let us know if you face any further difficulties.' },
   { id: 't6', label: 'Closing', text: 'If there is nothing else, I will be closing this ticket. Have a great day ahead!' },
 ];
+
+// The candidate a thread belongs to, when the API carries one. Threads list
+// `studentId` (null for WhatsApp leads); the active ticket may carry it too.
+function threadCandidateId(thread) {
+  const id = thread?.studentId ?? thread?.activeTicket?.studentId ?? null;
+  return id === null || id === undefined || id === '' ? null : id;
+}
+
+function formatMemberSince(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  const d = Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+// Student Profile modal: shows the real candidate
+// (GET /admin/people/candidate/profile?id=) when the thread carries a
+// candidate id, otherwise only what the thread itself has.
+function StudentProfileModal({ thread, onClose }) {
+  const candidateId = threadCandidateId(thread);
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (candidateId === null) return undefined;
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    api
+      .get('/admin/people/candidate/profile', { params: { id: candidateId } })
+      .then((res) => {
+        if (cancelled) return;
+        const d = res?.data?.data;
+        setProfile(d && typeof d === 'object' ? d : null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setProfile(null);
+        setError(apiErrorMessage(err, 'Failed to load the student profile.'));
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [candidateId, attempt]);
+
+  const name = profile?.name || thread.studentName || '—';
+  const email = profile?.email || null;
+  const mobile = profile?.communicationMobile || profile?.registeredMobile || thread.mobile || null;
+  const memberSince = formatMemberSince(profile?.createdAt);
+
+  return (
+    <div className="legacy-modal-backdrop active" onClick={onClose}>
+      <div className="legacy-modal-dialog" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
+        <div className="legacy-modal-header">
+          <h3><Icon className="ti ti-user" /> Student Profile</h3>
+          <button type="button" className="legacy-modal-close" onClick={onClose}>
+            <Icon className="ti ti-close" />
+          </button>
+        </div>
+        <div className="legacy-modal-body">
+          <div className="profile-summary-card">
+            <div className="profile-avatar-circle">
+              {String(name).charAt(0).toUpperCase()}
+            </div>
+            <div className="profile-details-col">
+              <h4>{name}</h4>
+              {email && (
+                <div className="profile-subtle-text">
+                  <Icon className="ti ti-email" /> {email}
+                </div>
+              )}
+              {mobile && (
+                <div className="profile-subtle-text">
+                  <Icon className="ti ti-mobile" /> {mobile}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {loading && (
+            <div className="profile-subtle-text" style={{ marginTop: '10px' }}>Loading student profile…</div>
+          )}
+          {!loading && error && (
+            <div className="profile-subtle-text" style={{ marginTop: '10px', color: '#b91c1c' }}>
+              {error}{' '}
+              <button type="button" className="legacy-btn legacy-btn-default" style={{ marginLeft: '8px' }} onClick={() => setAttempt(n => n + 1)}>
+                Retry
+              </button>
+            </div>
+          )}
+          {!loading && !error && candidateId === null && (
+            <div className="profile-subtle-text" style={{ marginTop: '10px' }}>
+              This conversation is not linked to a student account, so only the details from the thread are shown.
+            </div>
+          )}
+          {!loading && profile && (profile.classText || profile.aspirationText || memberSince) && (
+            <div className="profile-enrolled-section">
+              {profile.classText && (
+                <div className="profile-subtle-text">Class: {profile.classText}</div>
+              )}
+              {profile.aspirationText && (
+                <div className="profile-subtle-text">Aspiration: {profile.aspirationText}</div>
+              )}
+              {memberSince && (
+                <div className="profile-subtle-text" style={{ marginTop: '10px' }}>
+                  Member since: {memberSince}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="legacy-modal-footer">
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>
+            Close
+          </button>
+          <button
+            type="button"
+            className="legacy-btn legacy-btn-success"
+            disabled={candidateId === null}
+            title={candidateId === null ? 'This conversation is not linked to a student account' : undefined}
+            onClick={() => {
+              window.open(`/student-360?id=${encodeURIComponent(candidateId)}`, '_blank');
+              onClose();
+            }}
+          >
+            Open Full Profile <Icon className="ti ti-arrow-right" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const TICKET_STATUS_LABEL = { DRAFT: 'Draft', IN_PROGRESS: 'In Progress', RESOLVED: 'Resolved' };
 
@@ -182,7 +319,7 @@ export default function SupportPage() {
       bumpThreadsRefresh();
       setConfirmBlockAction(null);
     } catch (err) {
-      window.alert(extractApiError(err, 'Failed to block this thread.'));
+      alertDialog({ title: 'Block Failed', message: extractApiError(err, 'Failed to block this thread.'), danger: true });
     } finally {
       setBlocking(false);
     }
@@ -198,7 +335,7 @@ export default function SupportPage() {
       bumpThreadsRefresh();
       setConfirmBlockAction(null);
     } catch (err) {
-      window.alert(extractApiError(err, 'Failed to unblock this thread.'));
+      alertDialog({ title: 'Unblock Failed', message: extractApiError(err, 'Failed to unblock this thread.'), danger: true });
     } finally {
       setBlocking(false);
     }
@@ -728,14 +865,14 @@ export default function SupportPage() {
             </div>
 
             <div className="support-filter-row">
-              <select
+              <Select
                 className="legacy-select support-filter-select"
                 value={assigneeFilter}
                 onChange={e => setAssigneeFilter(e.target.value)}
               >
                 <option value="All">All Assignees</option>
                 {assigneeFilterOptions.map(a => <option key={a} value={a}>{a}</option>)}
-              </select>
+              </Select>
 
               <label className="support-toggle-label">
                 <input
@@ -1038,12 +1175,12 @@ export default function SupportPage() {
                       Reply to {sourceOf(selectedThread) === 'APP' ? 'Student' : 'Lead'}
                     </span>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                      <select className="legacy-select" onChange={handleTemplateChange} defaultValue="">
+                      <Select className="legacy-select" onChange={handleTemplateChange} value="">
                         <option value="" disabled>Insert Quick Template...</option>
                         {TEMPLATES.map(t => (
                           <option key={t.id} value={t.id}>{t.label}</option>
                         ))}
-                      </select>
+                      </Select>
                       <button
                         type="button"
                         className="reply-close-btn"
@@ -1154,7 +1291,7 @@ export default function SupportPage() {
                     <div className="ticket-view-left">
                       <div className="ticket-form-row">
                         <label className="ticket-form-label">Assignee</label>
-                        <select
+                        <Select
                           className="legacy-select"
                           value={activeTicket.assigneeId || ''}
                           onChange={e => handleTicketAssigneeChange(e.target.value)}
@@ -1163,21 +1300,21 @@ export default function SupportPage() {
                           {activeAssociates.map(a => (
                             <option key={a.id} value={a.id}>{a.name}</option>
                           ))}
-                        </select>
+                        </Select>
                       </div>
                       <div className="ticket-form-row">
                         <label className="ticket-form-label">Tag</label>
-                        <select
+                        <Select
                           className="legacy-select"
                           value={activeTicket.tag}
                           onChange={e => handleTicketTagChange(e.target.value)}
                         >
                           {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
-                        </select>
+                        </Select>
                       </div>
                       <div className="ticket-form-row">
                         <label className="ticket-form-label">Status</label>
-                        <select
+                        <Select
                           className="legacy-select"
                           value={activeTicket.status}
                           onChange={e => handleTicketStatusChange(e.target.value)}
@@ -1185,7 +1322,7 @@ export default function SupportPage() {
                           <option value="DRAFT">Draft</option>
                           <option value="IN_PROGRESS">In Progress</option>
                           <option value="RESOLVED">Resolved</option>
-                        </select>
+                        </Select>
                       </div>
                       <div className="ticket-form-row">
                         <label className="ticket-form-label">Created</label>
@@ -1350,61 +1487,7 @@ export default function SupportPage() {
 
       {/* Profile Modal */}
       {showProfileModal && (
-        <div className="legacy-modal-backdrop active" onClick={() => setShowProfileModal(null)}>
-          <div className="legacy-modal-dialog" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
-            <div className="legacy-modal-header">
-              <h3><Icon className="ti ti-user" /> Student Profile</h3>
-              <button type="button" className="legacy-modal-close" onClick={() => setShowProfileModal(null)}>
-                <Icon className="ti ti-close" />
-              </button>
-            </div>
-            <div className="legacy-modal-body">
-              <div className="profile-summary-card">
-                <div className="profile-avatar-circle">
-                  {showProfileModal.studentName.charAt(0).toUpperCase()}
-                </div>
-                <div className="profile-details-col">
-                  <h4>{showProfileModal.studentName}</h4>
-                  <div className="profile-subtle-text">
-                    <Icon className="ti ti-email" /> {showProfileModal.studentName.toLowerCase().replace(/\s+/g, '.')}@example.com
-                  </div>
-                  <div className="profile-subtle-text">
-                    <Icon className="ti ti-mobile" /> +91 9999999999
-                  </div>
-                </div>
-              </div>
-
-              <div className="profile-enrolled-section">
-                <div className="enrolled-sect-title">Currently Enrolled</div>
-                <div className="enrolled-badge">
-                  <Icon className="ti ti-crown" /> Crash Course + 2 others
-                </div>
-                <div className="profile-subtle-text" style={{ marginTop: '10px' }}>
-                  Member since: January 14, 2026
-                </div>
-              </div>
-            </div>
-            <div className="legacy-modal-footer">
-              <button
-                type="button"
-                className="legacy-btn legacy-btn-default"
-                onClick={() => setShowProfileModal(null)}
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                className="legacy-btn legacy-btn-success"
-                onClick={() => {
-                  window.open('/candidate-detail', '_blank');
-                  setShowProfileModal(null);
-                }}
-              >
-                Open Full Profile <Icon className="ti ti-arrow-right" />
-              </button>
-            </div>
-          </div>
-        </div>
+        <StudentProfileModal thread={showProfileModal} onClose={() => setShowProfileModal(null)} />
       )}
 
       {/* Create Ticket Modal */}
@@ -1452,7 +1535,7 @@ export default function SupportPage() {
 
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select
+                    <Select
                       className="float-control"
                       value={ticketForm.assigneeId}
                       onChange={e => setTicketForm(f => ({ ...f, assigneeId: e.target.value }))}
@@ -1461,34 +1544,34 @@ export default function SupportPage() {
                       {activeAssociates.map(a => (
                         <option key={a.id} value={a.id}>{a.name}</option>
                       ))}
-                    </select>
+                    </Select>
                     <span className="float-label">Assignee</span>
                   </div>
                 </label>
 
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select
+                    <Select
                       className="float-control"
                       value={ticketForm.tag}
                       onChange={e => setTicketForm(f => ({ ...f, tag: e.target.value }))}
                     >
                       {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
+                    </Select>
                     <span className="float-label">Tag</span>
                   </div>
                 </label>
 
                 <label className="field-cell full-span">
                   <div className="float-field float-always">
-                    <select
+                    <Select
                       className="float-control"
                       value={ticketForm.status}
                       onChange={e => setTicketForm(f => ({ ...f, status: e.target.value }))}
                     >
                       <option value="DRAFT">Draft</option>
                       <option value="IN_PROGRESS">In Progress</option>
-                    </select>
+                    </Select>
                     <span className="float-label">Initial Status</span>
                   </div>
                 </label>
@@ -1525,7 +1608,7 @@ export default function SupportPage() {
 
       {/* Previous Tickets Modal */}
       {showPreviousTickets && (
-        <div className="legacy-modal-backdrop active" onClick={() => { setShowPreviousTickets(false); setDrillTicket(null); setDrillNotesVisible(false); setDrillNotes([]); }}>
+        <div className="legacy-modal-backdrop active is-drawer" onClick={() => { setShowPreviousTickets(false); setDrillTicket(null); setDrillNotesVisible(false); setDrillNotes([]); }}>
           <div className="legacy-modal-dialog" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()} style={{ maxWidth: 640 }}>
             <div className="legacy-modal-header">
               <h3><Icon className="ti ti-list" /> {drillTicket ? `Ticket ${drillTicket.ticketCode}` : 'Support Tickets'}</h3>

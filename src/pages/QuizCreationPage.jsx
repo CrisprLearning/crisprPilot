@@ -1,11 +1,18 @@
-import React, { useMemo, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { createQuiz, quizError } from '../lib/quizApi';
+import {
+  LEVEL_CODES, addPracticeQuestion, createQuestionBundle, createQuiz, listAllQuestionBundles,
+  listAllStudentBatches, listBundleQuestions, quizError,
+} from '../lib/quizApi';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
+import { WizardFooter, WizardStepper } from '../components/Wizard';
+import Select from '../components/Select';
 
-/* Map the UI marking-scheme preset to the backend's numeric code. */
-const MARKING_SCHEME_CODE = { default: 1, 'no-negative': 2, custom: 3 };
+/* Marks awarded per correct answer. The quiz engine has no negative marking:
+   a wrong or unanswered question scores 0. */
+const MARKING_PRESETS = { four: 4, one: 1 };
 
 /* Convert a date (YYYY-MM-DD) + time (HH:MM) pair to a unix-seconds timestamp. */
 function toUnixSeconds(dateVal, timeVal) {
@@ -14,9 +21,7 @@ function toUnixSeconds(dateVal, timeVal) {
 }
 
 /* ── Helpers ── */
-function genUUID() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16); }); }
-function shortId() { return genUUID().split('-')[0].toUpperCase(); }
-function fmtDate(ts) { if (!ts) return 'N/A'; const d = new Date(ts); const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return `${m[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; }
+function fmtDate(ts) { if (!ts) return '—'; const d = new Date(ts); const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return `${m[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; }
 function fmtDateTime(dateVal, timeVal) {
   if (!dateVal || !timeVal) return 'Not set';
   const d = new Date(`${dateVal}T${timeVal}`);
@@ -30,44 +35,43 @@ function fmtDateTime(dateVal, timeVal) {
 /* ── Inline styles matching legacy CSS ── */
 const sty = {
   pageHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' },
-  stepNav: { display: 'flex', justifyContent: 'space-between', marginBottom: '30px', background: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' },
   sectionCard: { background: 'white', padding: '25px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: '20px' },
   sectionTitle: { fontSize: '18px', fontWeight: 600, color: '#333', marginBottom: '20px', paddingBottom: '10px', borderBottom: '2px solid #e9ecef' },
-  actionButtons: { display: 'flex', justifyContent: 'space-between', gap: '15px', marginTop: '30px', paddingTop: '20px', borderTop: '2px solid #e9ecef' },
   formGrid: { display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '20px' },
   formGroup: { marginBottom: '15px' },
   formLabel: { display: 'block', fontSize: '13px', fontWeight: 600, color: '#495057', marginBottom: '8px' },
   formInput: { width: '100%', padding: '10px 15px', border: '1px solid #ced4da', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' },
+  retryBtn: { marginTop: '15px', background: '#006073', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: 'pointer', fontWeight: 600 },
 };
 
 export default function QuizCreationPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const params = new URLSearchParams(location.search);
-  const preselectedBundles = (params.get('bundlesSelected') || '').replace(/[\[\]\s]/g, '').split(',').filter(Boolean);
+  const preselectedBundles = useMemo(
+    () => (new URLSearchParams(location.search).get('bundlesSelected') || '').replace(/[\[\]\s]/g, '').split(',').filter(Boolean),
+    [location.search],
+  );
 
   const [currentStep, setCurrentStep] = useState(1);
   const [toasts, setToasts] = useState([]);
   const customFileRef = useRef(null);
+  const customSeqRef = useRef(0);
+  // The bundle created on publish to hold this quiz's custom questions; kept
+  // so a retried publish does not create it (or upload the questions) twice.
+  const customBundleIdRef = useRef(null);
 
-  // Load questions: prefer route state (from practice-questions navigate),
-  // then localStorage, then in-memory cache (if localStorage quota was exceeded)
-  const [allQuestions] = useState(() => {
-    // 1. Route state: passed directly from PracticeQuestionsPage via navigate({ state })
-    if (location.state?.questions?.length > 0) {
-      return location.state.questions;
-    }
-    // 2. localStorage: standard persistence
-    try {
-      const stored = JSON.parse(localStorage.getItem('practiceQuestions') || '[]');
-      if (stored.length > 0) return stored;
-    } catch { /* parse error */ }
-    // 3. Memory cache: fallback when localStorage quota was exceeded
-    if (window.__practiceQuestionsCache?.length > 0) {
-      return window.__practiceQuestionsCache;
-    }
-    return [];
-  });
+  // Question bundles (practice question bank), from the API.
+  const [bundles, setBundles] = useState([]);
+  const [bundlesLoading, setBundlesLoading] = useState(true);
+  const [bundlesError, setBundlesError] = useState('');
+  // Questions per selected bundle: { [bundleId]: { status: 'loading' | 'ready' | 'error', rows, error } }
+  const [bundleQuestions, setBundleQuestions] = useState({});
+
+  // Student batches the quiz can be limited to (enrollment module).
+  const [studentBatches, setStudentBatches] = useState([]);
+  const [studentBatchesLoading, setStudentBatchesLoading] = useState(true);
+  const [studentBatchesError, setStudentBatchesError] = useState('');
+  const [limitedBatchIds, setLimitedBatchIds] = useState([]);
 
   const [customQuestions, setCustomQuestions] = useState([]);
 
@@ -76,88 +80,139 @@ export default function QuizCreationPage() {
     const tomorrow = new Date(today.getTime() + 86400000);
     return {
       title: '', description: '', duration: 180,
-      markingScheme: 'default',
-      customMarking: { correct: 4, incorrect: -1, unanswered: 0 },
+      markingScheme: 'four',
+      customMarks: 2,
       startDate: today.toISOString().slice(0, 10), startTime: '09:00',
       endDate: tomorrow.toISOString().slice(0, 10), endTime: '18:00',
       allowMultipleAttempts: false,
     };
   });
 
-  const [quizUrl, setQuizUrl] = useState('');
-
-  function showToast(type, title, msg) { const id = Date.now() + Math.random(); setToasts(c => [...c, { id, type, title, message: msg }]); setTimeout(() => setToasts(c => c.filter(t => t.id !== id)), 5000); }
+  const showToast = useCallback((type, title, msg) => {
+    const id = Date.now() + Math.random();
+    setToasts(c => [...c, { id, type, title, message: msg }]);
+    setTimeout(() => setToasts(c => c.filter(t => t.id !== id)), 5000);
+  }, []);
 
   const upd = (field, val) => setQuizConfig(c => ({ ...c, [field]: val }));
-  const updCustom = (field, val) => setQuizConfig(c => ({ ...c, customMarking: { ...c.customMarking, [field]: val } }));
 
-  /* ── Batches ── */
-  const allBatches = useMemo(() => {
-    const map = {};
-    allQuestions.forEach(q => {
-      const bid = q.batchId || 'UNBATCHED';
-      if (!map[bid]) map[bid] = { id: bid, count: 0, createdAt: q.createdAt };
-      map[bid].count++;
-      if (q.createdAt < map[bid].createdAt) map[bid].createdAt = q.createdAt;
-    });
-    return Object.values(map).sort((a, b) => b.createdAt - a.createdAt);
-  }, [allQuestions]);
-
-  // If preselectedBundles provided via URL, filter to only those batches
-  const availableBatches = useMemo(() => {
-    if (preselectedBundles.length > 0) {
-      return allBatches.filter(b => preselectedBundles.includes(b.id));
+  /* ── Load bundles and student batches ── */
+  const loadBundles = useCallback(async () => {
+    setBundlesLoading(true);
+    setBundlesError('');
+    try {
+      setBundles(await listAllQuestionBundles());
+    } catch (err) {
+      const message = quizError(err).message;
+      setBundles([]);
+      setBundlesError(message);
+      showToast('error', 'Could not load question bundles', message);
+    } finally {
+      setBundlesLoading(false);
     }
-    return allBatches;
-  }, [allBatches, preselectedBundles]);
+  }, [showToast]);
 
-  // Pre-select all available batches when coming from practice-questions
-  const [selectedBatchIds, setSelectedBatchIds] = useState(() => {
-    if (preselectedBundles.length > 0) return [...new Set(preselectedBundles)];
-    return [];
-  });
+  const loadStudentBatches = useCallback(async () => {
+    setStudentBatchesLoading(true);
+    setStudentBatchesError('');
+    try {
+      setStudentBatches(await listAllStudentBatches());
+    } catch (err) {
+      const message = quizError(err).message;
+      setStudentBatches([]);
+      setStudentBatchesError(message);
+      showToast('error', 'Could not load batches', message);
+    } finally {
+      setStudentBatchesLoading(false);
+    }
+  }, [showToast]);
 
-  const toggleBatch = (bid) => {
-    setSelectedBatchIds(prev => prev.includes(bid) ? prev.filter(id => id !== bid) : [...prev, bid]);
+  useEffect(() => { loadBundles(); }, [loadBundles]);
+  useEffect(() => { loadStudentBatches(); }, [loadStudentBatches]);
+
+  const loadBundleQuestions = useCallback(async (bundleId) => {
+    setBundleQuestions(prev => ({ ...prev, [bundleId]: { status: 'loading', rows: [], error: '' } }));
+    try {
+      const rows = await listBundleQuestions(bundleId);
+      setBundleQuestions(prev => ({ ...prev, [bundleId]: { status: 'ready', rows, error: '' } }));
+    } catch (err) {
+      const message = quizError(err).message;
+      setBundleQuestions(prev => ({ ...prev, [bundleId]: { status: 'error', rows: [], error: message } }));
+      showToast('error', 'Could not load bundle questions', message);
+    }
+  }, [showToast]);
+
+  /* ── Bundles ── */
+  // If preselectedBundles provided via URL, show only those bundles
+  const availableBundles = useMemo(() => {
+    if (preselectedBundles.length > 0) return bundles.filter(b => preselectedBundles.includes(String(b.id)));
+    return bundles;
+  }, [bundles, preselectedBundles]);
+
+  const [selectedBundleIds, setSelectedBundleIds] = useState([]);
+
+  // Pre-select the bundles named in the URL once the bundle list is in.
+  const preselectedAppliedRef = useRef(false);
+  useEffect(() => {
+    if (preselectedAppliedRef.current || bundlesLoading || bundlesError || preselectedBundles.length === 0) return;
+    preselectedAppliedRef.current = true;
+    const ids = bundles.filter(b => preselectedBundles.includes(String(b.id))).map(b => b.id);
+    setSelectedBundleIds(ids);
+    ids.forEach(id => loadBundleQuestions(id));
+  }, [bundles, bundlesLoading, bundlesError, preselectedBundles, loadBundleQuestions]);
+
+  const toggleBundle = (bid) => {
+    if (selectedBundleIds.includes(bid)) {
+      setSelectedBundleIds(prev => prev.filter(id => id !== bid));
+      return;
+    }
+    setSelectedBundleIds(prev => [...prev, bid]);
+    if (bundleQuestions[bid]?.status !== 'ready') loadBundleQuestions(bid);
   };
 
-  const selectedBatchCount = selectedBatchIds.length;
+  const selectedBundleCount = selectedBundleIds.length;
+  const selectedBundlesReady = selectedBundleIds.every(id => bundleQuestions[id]?.status === 'ready');
+  const bundleTitle = (id) => bundles.find(b => b.id === id)?.title || `Bundle ${id}`;
 
-  /* ── Questions from selected batches ── */
-  const [removedBatchQIds, setRemovedBatchQIds] = useState([]);
-  const questionsFromBatches = useMemo(
-    () => allQuestions.filter(q => selectedBatchIds.includes(q.batchId) && !removedBatchQIds.includes(q.uuid)),
-    [allQuestions, selectedBatchIds, removedBatchQIds]
+  /* ── Questions from selected bundles ── */
+  const [removedQuestionIds, setRemovedQuestionIds] = useState([]);
+  const questionsFromBundles = useMemo(
+    () => selectedBundleIds
+      .flatMap(id => bundleQuestions[id]?.rows || [])
+      .filter(q => !removedQuestionIds.includes(q.id)),
+    [selectedBundleIds, bundleQuestions, removedQuestionIds]
   );
 
-  const totalQuestions = questionsFromBatches.length + customQuestions.length;
-  const totalQuestionsFromBatches = useMemo(() => {
-    return availableBatches.filter(b => selectedBatchIds.includes(b.id)).reduce((sum, b) => sum + b.count, 0);
-  }, [availableBatches, selectedBatchIds]);
+  const totalQuestions = questionsFromBundles.length + customQuestions.length;
+  const totalQuestionsFromBundles = useMemo(
+    () => selectedBundleIds.reduce((sum, id) => sum + (bundleQuestions[id]?.rows.length || 0), 0),
+    [selectedBundleIds, bundleQuestions]
+  );
 
-  const maxMarks = quizConfig.markingScheme === 'custom'
-    ? totalQuestions * Number(quizConfig.customMarking.correct || 0)
-    : totalQuestions * (quizConfig.markingScheme === 'no-negative' ? 1 : 4);
+  const marksPerQuestion = quizConfig.markingScheme === 'custom'
+    ? Math.floor(Number(quizConfig.customMarks) || 0)
+    : MARKING_PRESETS[quizConfig.markingScheme];
+  const maxMarks = totalQuestions * marksPerQuestion;
 
-  const isConfigValid = quizConfig.title && quizConfig.duration > 0 && quizConfig.startDate && quizConfig.startTime && quizConfig.endDate && quizConfig.endTime;
+  const isConfigValid = quizConfig.title && quizConfig.duration > 0 && marksPerQuestion >= 1 && quizConfig.startDate && quizConfig.startTime && quizConfig.endDate && quizConfig.endTime;
 
   /* ── Step Navigation ── */
   const steps = [
-    { num: 1, title: 'Select Questions' },
-    { num: 2, title: 'Review & Add Custom' },
-    { num: 3, title: 'Configure Quiz' },
-    { num: 4, title: 'Preview & Publish' },
+    { num: 1, title: 'Select Questions', hint: 'Pick question bundles' },
+    { num: 2, title: 'Review & Add Custom', hint: 'Check and add questions' },
+    { num: 3, title: 'Configure Quiz', hint: 'Title, timing, marking' },
+    { num: 4, title: 'Preview & Publish', hint: 'Check & publish' },
   ];
 
   const validateStep = () => {
-    if (currentStep === 1 && selectedBatchCount === 0) { showToast('info', 'Info', 'Please select at least one batch to continue.'); return false; }
+    if (currentStep === 1 && selectedBundleCount === 0) { showToast('info', 'Info', 'Please select at least one bundle to continue.'); return false; }
+    if (currentStep === 1 && !selectedBundlesReady) { showToast('info', 'Info', 'The selected bundles are still loading, or one failed to load.'); return false; }
     return true;
   };
 
   const goToStep = (s) => {
     if (s > currentStep && !validateStep()) return;
     setCurrentStep(s);
-    if (s === 4 && !quizUrl) setQuizUrl(`https://candidate.crisprlearning.com/quiz/${shortId()}`);
   };
   const nextStep = () => { if (validateStep()) goToStep(Math.min(4, currentStep + 1)); };
   const prevStep = () => { if (currentStep > 1) goToStep(currentStep - 1); };
@@ -171,16 +226,14 @@ export default function QuizCreationPage() {
       if (file.size > 10 * 1024 * 1024) { showToast('info', 'Info', `"${file.name}" exceeds 10MB.`); return; }
       const reader = new FileReader();
       reader.onload = () => {
+        customSeqRef.current += 1;
         setCustomQuestions(prev => [...prev, {
-          id: 'CQ' + String(prev.length + 1).padStart(4, '0'),
-          uuid: genUUID(),
+          key: `custom-${customSeqRef.current}`,
           imageData: reader.result,
-          answerType: 'MCQ',
-          correctAnswer: 'A',
-          level: 'Medium',
-          createdAt: Date.now(),
+          correctAnswer: '',
+          level: '',
           fileName: file.name,
-          isCustom: true,
+          serverId: null,
         }]);
       };
       reader.readAsDataURL(file);
@@ -191,111 +244,98 @@ export default function QuizCreationPage() {
   /* ── Remove question ── */
   const removeQuestion = (idx, type) => {
     if (type === 'batch') {
-      const q = questionsFromBatches[idx];
-      if (q) setRemovedBatchQIds(prev => [...prev, q.uuid]);
+      const q = questionsFromBundles[idx];
+      if (q) setRemovedQuestionIds(prev => [...prev, q.id]);
     } else {
       setCustomQuestions(prev => prev.filter((_, i) => i !== idx));
     }
   };
 
-  /* ── Copy URL ── */
-  const copyUrl = () => {
-    navigator.clipboard?.writeText(quizUrl).then(() => showToast('info', 'Copied', 'Quiz URL copied to clipboard!')).catch(() => {
-      const ta = document.createElement('textarea');
-      ta.value = quizUrl;
-      ta.style.position = 'fixed';
-      ta.style.left = '-9999px';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showToast('info', 'Copied', 'Quiz URL copied to clipboard!');
-    });
-  };
-
   const [submitting, setSubmitting] = useState(false);
 
-  /* ── Save / Publish ── */
-  const persistQuiz = async (status) => {
+  /* ── Publish ── */
+  // Custom questions are stored in the practice question bank first (in a
+  // bundle of their own), then the quiz is created from the question ids.
+  const uploadCustomQuestions = async () => {
+    const pending = customQuestions.filter(q => !q.serverId);
+    if (pending.length === 0) return customQuestions;
+    if (!customBundleIdRef.current) {
+      customBundleIdRef.current = await createQuestionBundle(`${quizConfig.title.trim()} — custom questions`);
+    }
+    const uploaded = [];
+    for (const q of customQuestions) {
+      if (q.serverId) { uploaded.push(q); continue; }
+      const { id } = await addPracticeQuestion({
+        questionSetReferenceNumber: customBundleIdRef.current,
+        imageData: q.imageData,
+        questionType: 'MCQ',
+        answerType: 'SINGLE_CORRECT',
+        questionMode: 'IMAGE',
+        answerValue: q.correctAnswer,
+        level: LEVEL_CODES[q.level] || 0,
+      });
+      const saved = { ...q, serverId: id };
+      uploaded.push(saved);
+      // Record each upload as it lands so a failure part-way is not repeated.
+      setCustomQuestions(prev => prev.map(cq => (cq.key === q.key ? saved : cq)));
+    }
+    return uploaded;
+  };
+
+  const publishQuiz = async () => {
+    if (submitting) return;
     if (!quizConfig.title.trim()) { showToast('error', 'Error', 'Quiz title is required.'); return; }
     if (totalQuestions === 0) { showToast('error', 'Error', 'Add at least one question.'); return; }
-    if (status === 'published' && !window.confirm('Publish this quiz? Students will be able to access it.')) return;
-    if (submitting) return;
+    if (customQuestions.some(q => !q.correctAnswer)) { showToast('error', 'Error', 'Set the correct answer for every custom question.'); return; }
+    if (!(await confirmDialog({ title: 'Publish Quiz', message: 'Publish this quiz? Students will be able to access it.', confirmLabel: 'Publish', confirmIcon: 'ti-share' }))) return;
 
-    const resolvedUrl = quizUrl || `https://candidate.crisprlearning.com/quiz/${shortId()}`;
-    if (!quizUrl) setQuizUrl(resolvedUrl);
-
-    const allQ = [...questionsFromBatches, ...customQuestions];
-    const uniqueID = resolvedUrl.split('/').pop();
-
-    // On publish, create the quiz on the backend before persisting locally so the
-    // listing only shows quizzes the server accepted.
-    if (status === 'published') {
+    setSubmitting(true);
+    try {
+      const customs = await uploadCustomQuestions();
+      const questionIds = [...questionsFromBundles.map(q => q.id), ...customs.map(q => q.serverId)];
       const payload = {
-        title: quizConfig.title,
+        title: quizConfig.title.trim(),
         brief: quizConfig.description || '',
         terms: '',
         duration: Number(quizConfig.duration),
-        totalQuestions: allQ.length,
-        markingScheme: MARKING_SCHEME_CODE[quizConfig.markingScheme] ?? 1,
+        totalQuestions: questionIds.length,
+        markingScheme: marksPerQuestion,
         challengeQuestionAllowed: 1,
         multipleAttemptsAllowed: quizConfig.allowMultipleAttempts ? 1 : 0,
-        uniqueID,
-        quizLimitedToBatches: selectedBatchIds,
+        quizLimitedToBatches: limitedBatchIds.map(Number),
         scheduledStart: toUnixSeconds(quizConfig.startDate, quizConfig.startTime),
         scheduledEnd: toUnixSeconds(quizConfig.endDate, quizConfig.endTime),
-        questionsData: allQ.map((q, i) => ({
-          o: i + 1,
-          qi: q.qi ?? q.questionId ?? q.id,
-          ms: 1,
-        })),
+        questionsData: questionIds.map((qi, i) => ({ o: i + 1, qi, ms: marksPerQuestion })),
       };
 
-      setSubmitting(true);
+      let created;
       try {
-        await createQuiz(payload);
+        created = await createQuiz(payload);
       } catch (err) {
         const e = quizError(err);
-        showToast('error', 'Publish failed', e.message);
-        return;
-      } finally {
-        setSubmitting(false);
+        if (e.code !== 'unverified_questions') throw err;
+        const proceed = await confirmDialog({
+          title: 'Unverified Questions',
+          message: `${e.message}. Publish the quiz anyway?`,
+          confirmLabel: 'Publish Anyway',
+          confirmIcon: 'ti-share',
+        });
+        if (!proceed) return;
+        created = await createQuiz(payload, { skipVerification: true });
       }
+
+      showToast('success', 'Published', created.uniqueID ? `Quiz published. Unique ID: ${created.uniqueID}` : 'Quiz published.');
+      setTimeout(() => navigate('/quiz-listing'), 1200);
+    } catch (err) {
+      showToast('error', 'Publish failed', quizError(err).message);
+    } finally {
+      setSubmitting(false);
     }
-
-    const quiz = {
-      id: uniqueID,
-      uuid: genUUID(),
-      title: quizConfig.title,
-      description: quizConfig.description,
-      duration: Number(quizConfig.duration),
-      markingScheme: quizConfig.markingScheme,
-      customMarking: quizConfig.customMarking,
-      startDateTime: `${quizConfig.startDate}T${quizConfig.startTime}`,
-      endDateTime: `${quizConfig.endDate}T${quizConfig.endTime}`,
-      questions: allQ,
-      totalQuestions: allQ.length,
-      maximumMarks: maxMarks,
-      url: resolvedUrl,
-      batches: selectedBatchIds,
-      createdAt: Date.now(),
-      createdBy: 'Abhijith',
-      status,
-      allowMultipleAttempts: quizConfig.allowMultipleAttempts,
-      attempts: [],
-    };
-
-    const key = status === 'draft' ? 'quizDrafts' : 'publishedQuizzes';
-    const existing = JSON.parse(localStorage.getItem(key) || '[]').filter(q => q.id !== quiz.id);
-    existing.unshift(quiz);
-    localStorage.setItem(key, JSON.stringify(existing));
-
-    showToast('success', status === 'draft' ? 'Saved' : 'Published', status === 'draft' ? 'Quiz saved as draft.' : `Quiz published! URL: ${resolvedUrl}`);
-    setTimeout(() => navigate('/quiz-listing'), 1200);
   };
 
   /* ─── Marking Scheme Label ─── */
-  const markingLabel = quizConfig.markingScheme === 'default' ? '+4 / -1 / 0' : quizConfig.markingScheme === 'no-negative' ? '+1 / 0 / 0' : `+${quizConfig.customMarking.correct} / ${quizConfig.customMarking.incorrect} / ${quizConfig.customMarking.unanswered}`;
+  const markingLabel = `+${marksPerQuestion} per correct answer, no negative marking`;
+  const limitedBatchNames = studentBatches.filter(b => limitedBatchIds.includes(b.id)).map(b => b.name);
 
   return (
     <div className="container-fluid" style={{ paddingTop: '1%' }}>
@@ -316,33 +356,37 @@ export default function QuizCreationPage() {
       </div>
 
       {/* ═══ Step Navigation ═══ */}
-      <div style={sty.stepNav}>
-        {steps.map(s => {
-          const isActive = currentStep === s.num;
-          const isCompleted = currentStep > s.num;
-          return (
-            <div key={s.num} onClick={() => goToStep(s.num)} style={{ flex: 1, textAlign: 'center', padding: '15px', position: 'relative', cursor: 'pointer', background: isActive ? '#e3f2f5' : 'transparent', borderRadius: '6px', opacity: isCompleted ? 0.7 : 1 }}>
-              {s.num < 4 && (
-                <div style={{ position: 'absolute', right: '-10px', top: '50%', transform: 'translateY(-50%)', width: '20px', height: '2px', background: '#dee2e6', zIndex: 0 }} />
-              )}
-              <div style={{ display: 'inline-block', width: '36px', height: '36px', lineHeight: '36px', borderRadius: '50%', background: isActive ? '#006073' : isCompleted ? '#28a745' : '#dee2e6', color: isActive || isCompleted ? 'white' : '#6c757d', fontWeight: 600, marginBottom: '8px', position: 'relative', zIndex: 1 }}>{s.num}</div>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: isActive ? '#006073' : '#495057' }}>{s.title}</div>
-            </div>
-          );
-        })}
-      </div>
+      <WizardStepper
+        steps={steps.map(st => ({ key: st.num, label: st.title, hint: st.hint }))}
+        current={currentStep - 1}
+        onSelect={i => goToStep(i + 1)}
+      />
 
-      {/* ═══ Step 1: Select Questions from Batches ═══ */}
+      {/* ═══ Step 1: Select Questions from Bundles ═══ */}
       {currentStep === 1 && (
         <>
           <div style={sty.sectionCard}>
-            <div style={sty.sectionTitle}><Icon className="ti ti-package" style={{ marginRight: '8px' }} />Select Question Batches</div>
-            {availableBatches.length === 0 ? (
+            <div style={sty.sectionTitle}><Icon className="ti ti-package" style={{ marginRight: '8px' }} />Select Question Bundles</div>
+            {bundlesLoading ? (
+              <div style={{ padding: '40px', textAlign: 'center', color: '#6c757d' }}>
+                <Icon className="ti ti-reload" style={{ fontSize: '32px', marginBottom: '15px', display: 'block' }} />
+                <p style={{ fontSize: '14px' }}>Loading question bundles…</p>
+              </div>
+            ) : bundlesError ? (
+              <div style={{ padding: '40px', textAlign: 'center', color: '#6c757d' }}>
+                <Icon className="ti ti-alert" style={{ fontSize: '48px', marginBottom: '15px', display: 'block' }} />
+                <p style={{ fontSize: '16px', marginBottom: '10px' }}>Could not load question bundles</p>
+                <p style={{ fontSize: '14px' }}>{bundlesError}</p>
+                <button onClick={loadBundles} style={sty.retryBtn}>
+                  <Icon className="ti ti-reload" /> Retry
+                </button>
+              </div>
+            ) : availableBundles.length === 0 ? (
               <div style={{ padding: '40px', textAlign: 'center', color: '#6c757d' }}>
                 <Icon className="ti ti-info-alt" style={{ fontSize: '48px', marginBottom: '15px', display: 'block' }} />
-                <p style={{ fontSize: '16px', marginBottom: '10px' }}>No batches available</p>
+                <p style={{ fontSize: '16px', marginBottom: '10px' }}>No bundles available</p>
                 <p style={{ fontSize: '14px' }}>Please upload questions in Practice Questions page first.</p>
-                <button onClick={() => navigate('/practice-questions')} style={{ marginTop: '15px', background: '#006073', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: 'pointer', fontWeight: 600 }}>
+                <button onClick={() => navigate('/practice-questions')} style={sty.retryBtn}>
                   <Icon className="ti ti-upload" /> Go to Practice Questions
                 </button>
               </div>
@@ -350,26 +394,34 @@ export default function QuizCreationPage() {
               <div>
                 <p style={{ marginBottom: '20px', color: '#6c757d' }}>Click on a bundle to select or deselect it for this quiz</p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '15px', marginBottom: '20px' }}>
-                  {availableBatches.map(batch => {
-                    const sel = selectedBatchIds.includes(batch.id);
+                  {availableBundles.map(bundle => {
+                    const sel = selectedBundleIds.includes(bundle.id);
+                    const loaded = bundleQuestions[bundle.id];
                     return (
-                      <div key={batch.id} onClick={() => toggleBatch(batch.id)} style={{ border: `2px solid ${sel ? '#006073' : '#e9ecef'}`, borderRadius: '6px', padding: '15px', cursor: 'pointer', transition: 'all 0.2s', background: sel ? '#e3f2f5' : 'white' }}>
+                      <div key={bundle.id} onClick={() => toggleBundle(bundle.id)} style={{ border: `2px solid ${sel ? '#006073' : '#e9ecef'}`, borderRadius: '6px', padding: '15px', cursor: 'pointer', transition: 'all 0.2s', background: sel ? '#e3f2f5' : 'white' }}>
                         <div style={{ display: 'flex', alignItems: 'center', marginBottom: '10px' }}>
-                          <input type="checkbox" checked={sel} onChange={() => toggleBatch(batch.id)} onClick={e => e.stopPropagation()} style={{ width: '18px', height: '18px', cursor: 'pointer', marginRight: '10px' }} />
-                          <strong style={{ fontSize: '15px' }}>{batch.id}</strong>
+                          <input type="checkbox" checked={sel} onChange={() => toggleBundle(bundle.id)} onClick={e => e.stopPropagation()} style={{ width: '18px', height: '18px', cursor: 'pointer', marginRight: '10px' }} />
+                          <strong style={{ fontSize: '15px' }}>{bundle.title || `Bundle ${bundle.id}`}</strong>
                         </div>
                         <div style={{ fontSize: '13px', color: '#6c757d' }}>
-                          <div><Icon className="ti ti-files" /> {batch.count} question(s)</div>
-                          <div style={{ marginTop: '5px' }}><Icon className="ti ti-calendar" /> {fmtDate(batch.createdAt)}</div>
+                          {sel && loaded?.status === 'loading' && <div><Icon className="ti ti-reload" /> Loading questions…</div>}
+                          {sel && loaded?.status === 'ready' && <div><Icon className="ti ti-files" /> {loaded.rows.length} question(s)</div>}
+                          {sel && loaded?.status === 'error' && (
+                            <div style={{ color: '#b42318' }}>
+                              <Icon className="ti ti-alert" /> {loaded.error}{' '}
+                              <button type="button" onClick={e => { e.stopPropagation(); loadBundleQuestions(bundle.id); }} style={{ background: 'none', border: 'none', color: '#006073', cursor: 'pointer', fontWeight: 600, padding: 0 }}>Retry</button>
+                            </div>
+                          )}
+                          <div style={{ marginTop: '5px' }}><Icon className="ti ti-calendar" /> {fmtDate(bundle.createdAt)}</div>
                         </div>
                       </div>
                     );
                   })}
                 </div>
-                {selectedBatchCount > 0 ? (
+                {selectedBundleCount > 0 ? (
                   <div style={{ marginTop: '20px', padding: '15px', background: '#e3f2f5', borderRadius: '6px', borderLeft: '4px solid #006073' }}>
                     <strong style={{ color: '#006073' }}><Icon className="ti ti-check" /> Selected: </strong>
-                    <span>{selectedBatchCount} bundle(s), {totalQuestionsFromBatches} question(s) ready</span>
+                    <span>{selectedBundleCount} bundle(s){selectedBundlesReady ? `, ${totalQuestionsFromBundles} question(s) ready` : ''}</span>
                   </div>
                 ) : (
                   <div style={{ marginTop: '20px', padding: '15px', background: '#fff3cd', borderRadius: '6px', borderLeft: '4px solid #ffc107' }}>
@@ -380,12 +432,6 @@ export default function QuizCreationPage() {
               </div>
             )}
           </div>
-          <div style={sty.actionButtons}>
-            <div></div>
-            <button onClick={nextStep} disabled={selectedBatchCount === 0} style={{ padding: '12px 28px', fontSize: '14px', fontWeight: 600, background: '#006073', color: 'white', border: 'none', borderRadius: '6px', cursor: selectedBatchCount > 0 ? 'pointer' : 'not-allowed', opacity: selectedBatchCount > 0 ? 1 : 0.5 }}>
-              Next: Review Questions <Icon className="ti ti-arrow-right" />
-            </button>
-          </div>
         </>
       )}
 
@@ -393,25 +439,20 @@ export default function QuizCreationPage() {
       {currentStep === 2 && (
         <>
           <div style={sty.sectionCard}>
-            <div style={sty.sectionTitle}><Icon className="ti ti-list" style={{ marginRight: '8px' }} />Questions from Batches ({questionsFromBatches.length})</div>
-            {questionsFromBatches.length > 0 ? (
+            <div style={sty.sectionTitle}><Icon className="ti ti-list" style={{ marginRight: '8px' }} />Questions from Bundles ({questionsFromBundles.length})</div>
+            {questionsFromBundles.length > 0 ? (
               <div style={{ maxHeight: '500px', overflowY: 'auto' }}>
-                {questionsFromBatches.map((q, idx) => (
-                  <div key={q.uuid || q.id} style={{ background: 'white', border: '1px solid #dee2e6', borderRadius: '6px', padding: '15px', marginBottom: '15px', display: 'flex', gap: '15px' }}>
-                    {q.imageData && <img src={q.imageData} alt={`Q${idx + 1}`} style={{ width: '150px', height: '150px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #dee2e6' }} />}
+                {questionsFromBundles.map((q, idx) => (
+                  <div key={q.id} style={{ background: 'white', border: '1px solid #dee2e6', borderRadius: '6px', padding: '15px', marginBottom: '15px', display: 'flex', gap: '15px' }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ marginBottom: '8px' }}>
-                        <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginRight: '5px', background: '#e3f2f5', color: '#006073' }}><Icon className="ti ti-package" /> {q.batchId}</span>
-                        <strong>{q.id}</strong>
+                        <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginRight: '5px', background: '#e3f2f5', color: '#006073' }}><Icon className="ti ti-package" /> {bundleTitle(q.bundleId)}</span>
+                        <strong>Question #{q.id}</strong>
+                        <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginLeft: '8px', background: q.verified ? '#d4edda' : '#fff3cd', color: q.verified ? '#155724' : '#856404' }}>{q.verified ? 'Verified' : 'Unverified'}</span>
                       </div>
                       <div style={{ fontSize: '12px', color: '#6c757d', marginBottom: '8px' }}>
-                        Answer: <strong>{q.correctAnswer}</strong> • Level: <strong>{q.level || 'Not set'}</strong> • Subject: <strong>{q.subject || 'Not set'}</strong>
+                        Level: <strong>{q.level || 'Not set'}</strong> • Subject: <strong>{q.subject || 'Not set'}</strong> • Chapter: <strong>{q.chapter || 'Not set'}</strong>
                       </div>
-                      {q.ocrText && (
-                        <div style={{ fontSize: '12px', color: '#495057', maxHeight: '60px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {q.ocrText.substring(0, 200)}{q.ocrText.length > 200 ? '...' : ''}
-                        </div>
-                      )}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                       <button onClick={() => removeQuestion(idx, 'batch')} style={{ padding: '4px 8px', fontSize: '11px', background: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
@@ -422,7 +463,7 @@ export default function QuizCreationPage() {
                 ))}
               </div>
             ) : (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#6c757d' }}>No questions from selected batches.</div>
+              <div style={{ padding: '20px', textAlign: 'center', color: '#6c757d' }}>No questions from selected bundles.</div>
             )}
           </div>
 
@@ -431,8 +472,8 @@ export default function QuizCreationPage() {
             <div onClick={() => customFileRef.current?.click()} style={{ border: '2px dashed #006073', borderRadius: '8px', padding: '40px', textAlign: 'center', cursor: 'pointer', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = '#f0f8fa'} onMouseLeave={e => e.currentTarget.style.background = 'white'}>
               <Icon className="ti ti-image" style={{ fontSize: '48px', color: '#006073', marginBottom: '15px', display: 'block' }} />
               <div style={{ fontSize: '16px', fontWeight: 600, color: '#333', marginBottom: '8px' }}>Upload Custom Question Images</div>
-              <div style={{ fontSize: '14px', color: '#6c757d' }}>Click to browse or drag and drop image files here</div>
-              <div style={{ fontSize: '12px', color: '#adb5bd', marginTop: '8px' }}>Supported formats: JPG, PNG • Maximum 10MB per image</div>
+              <div style={{ fontSize: '14px', color: '#6c757d' }}>Click to browse for image files</div>
+              <div style={{ fontSize: '12px', color: '#adb5bd', marginTop: '8px' }}>Supported formats: JPG, PNG • Maximum 10MB per image • Saved to the practice question bank when the quiz is published</div>
             </div>
 
             {customQuestions.length > 0 && (
@@ -440,25 +481,27 @@ export default function QuizCreationPage() {
                 <h5 style={{ marginBottom: '15px', color: '#333' }}>Custom Questions ({customQuestions.length})</h5>
                 <div style={{ maxHeight: '500px', overflowY: 'auto' }}>
                   {customQuestions.map((q, idx) => (
-                    <div key={q.uuid} style={{ background: 'white', border: '1px solid #dee2e6', borderRadius: '6px', padding: '15px', marginBottom: '15px', display: 'flex', gap: '15px' }}>
+                    <div key={q.key} style={{ background: 'white', border: '1px solid #dee2e6', borderRadius: '6px', padding: '15px', marginBottom: '15px', display: 'flex', gap: '15px' }}>
                       {q.imageData && <img src={q.imageData} alt={`CQ${idx + 1}`} style={{ width: '150px', height: '150px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #dee2e6' }} />}
                       <div style={{ flex: 1 }}>
                         <div style={{ marginBottom: '8px' }}>
                           <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginRight: '5px', background: '#fff3cd', color: '#856404' }}><Icon className="ti ti-image" /> Custom</span>
-                          <strong>{q.id}</strong>
+                          <strong>{q.fileName}</strong>
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', marginTop: '10px' }}>
                           <div>
-                            <label style={{ fontSize: '11px', color: '#6c757d' }}>Correct Answer</label>
-                            <select value={q.correctAnswer} onChange={e => setCustomQuestions(prev => prev.map((cq, i) => i === idx ? { ...cq, correctAnswer: e.target.value } : cq))} className="form-control" style={{ padding: '5px', fontSize: '13px' }}>
+                            <label style={{ fontSize: '11px', color: '#6c757d' }}>Correct Answer *</label>
+                            <Select value={q.correctAnswer} disabled={Boolean(q.serverId)} onChange={e => setCustomQuestions(prev => prev.map((cq, i) => i === idx ? { ...cq, correctAnswer: e.target.value } : cq))} className="form-control" style={{ padding: '5px', fontSize: '13px' }}>
+                              <option value="">Select</option>
                               <option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option>
-                            </select>
+                            </Select>
                           </div>
                           <div>
                             <label style={{ fontSize: '11px', color: '#6c757d' }}>Level</label>
-                            <select value={q.level} onChange={e => setCustomQuestions(prev => prev.map((cq, i) => i === idx ? { ...cq, level: e.target.value } : cq))} className="form-control" style={{ padding: '5px', fontSize: '13px' }}>
+                            <Select value={q.level} disabled={Boolean(q.serverId)} onChange={e => setCustomQuestions(prev => prev.map((cq, i) => i === idx ? { ...cq, level: e.target.value } : cq))} className="form-control" style={{ padding: '5px', fontSize: '13px' }}>
+                              <option value="">Not set</option>
                               <option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option>
-                            </select>
+                            </Select>
                           </div>
                         </div>
                       </div>
@@ -474,14 +517,6 @@ export default function QuizCreationPage() {
             )}
           </div>
 
-          <div style={sty.actionButtons}>
-            <button onClick={prevStep} style={{ padding: '12px 28px', fontSize: '14px', fontWeight: 600, background: '#e9ecef', color: '#495057', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-              <Icon className="ti ti-arrow-left" /> Previous
-            </button>
-            <button onClick={nextStep} style={{ padding: '12px 28px', fontSize: '14px', fontWeight: 600, background: '#006073', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-              Next: Configure Quiz <Icon className="ti ti-arrow-right" />
-            </button>
-          </div>
         </>
       )}
 
@@ -510,11 +545,11 @@ export default function QuizCreationPage() {
           {/* Marking Scheme */}
           <div style={sty.sectionCard}>
             <div style={sty.sectionTitle}><Icon className="ti ti-check-box" style={{ marginRight: '8px' }} />Marking Scheme</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '15px' }}>
               {[
-                { key: 'default', title: 'Default (NEET/JEE Pattern)', icon: 'ti-check', details: '+4 marks for correct answer\n-1 mark for incorrect answer\n0 marks for unanswered' },
-                { key: 'no-negative', title: 'No Negative Marking', icon: 'ti-check', details: '+1 mark for correct answer\n0 marks for incorrect answer\n0 marks for unanswered' },
-                { key: 'custom', title: 'Custom Marking', icon: 'ti-pencil', details: 'Define your own marking scheme' },
+                { key: 'four', title: '4 Marks per Question', icon: 'ti-check', details: '+4 marks for correct answer\n0 marks for incorrect answer\n0 marks for unanswered' },
+                { key: 'one', title: '1 Mark per Question', icon: 'ti-check', details: '+1 mark for correct answer\n0 marks for incorrect answer\n0 marks for unanswered' },
+                { key: 'custom', title: 'Custom Marks', icon: 'ti-pencil', details: 'Set the marks for a correct answer' },
               ].map(preset => (
                 <div key={preset.key} onClick={() => upd('markingScheme', preset.key)} style={{ border: `2px solid ${quizConfig.markingScheme === preset.key ? '#006073' : '#e9ecef'}`, borderRadius: '6px', padding: '15px', cursor: 'pointer', transition: 'all 0.2s', background: quizConfig.markingScheme === preset.key ? '#e3f2f5' : 'white' }}>
                   <div style={{ fontWeight: 600, color: '#333', marginBottom: '8px' }}><Icon className={`ti ${preset.icon}`} /> {preset.title}</div>
@@ -525,12 +560,13 @@ export default function QuizCreationPage() {
             {quizConfig.markingScheme === 'custom' && (
               <div style={{ marginTop: '20px', padding: '20px', background: '#f8f9fa', borderRadius: '6px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '15px' }}>
-                  <div style={sty.formGroup}><label style={sty.formLabel}>Correct Answer Marks</label><input type="number" value={quizConfig.customMarking.correct} onChange={e => updCustom('correct', Number(e.target.value))} style={sty.formInput} /></div>
-                  <div style={sty.formGroup}><label style={sty.formLabel}>Incorrect Answer Marks</label><input type="number" value={quizConfig.customMarking.incorrect} onChange={e => updCustom('incorrect', Number(e.target.value))} style={sty.formInput} /></div>
-                  <div style={sty.formGroup}><label style={sty.formLabel}>Unanswered Marks</label><input type="number" value={quizConfig.customMarking.unanswered} onChange={e => updCustom('unanswered', Number(e.target.value))} style={sty.formInput} /></div>
+                  <div style={sty.formGroup}><label style={sty.formLabel}>Correct Answer Marks (whole number)</label><input type="number" min="1" step="1" value={quizConfig.customMarks} onChange={e => upd('customMarks', e.target.value)} style={sty.formInput} /></div>
                 </div>
               </div>
             )}
+            <div style={{ marginTop: '15px', fontSize: '12px', color: '#6c757d' }}>
+              <Icon className="ti ti-info-alt" /> Quizzes have no negative marking: incorrect and unanswered questions score 0.
+            </div>
           </div>
 
           {/* Schedule */}
@@ -561,14 +597,36 @@ export default function QuizCreationPage() {
             </div>
           </div>
 
-          <div style={sty.actionButtons}>
-            <button onClick={prevStep} style={{ padding: '12px 28px', fontSize: '14px', fontWeight: 600, background: '#e9ecef', color: '#495057', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-              <Icon className="ti ti-arrow-left" /> Previous
-            </button>
-            <button onClick={nextStep} disabled={!isConfigValid} style={{ padding: '12px 28px', fontSize: '14px', fontWeight: 600, background: '#006073', color: 'white', border: 'none', borderRadius: '6px', cursor: isConfigValid ? 'pointer' : 'not-allowed', opacity: isConfigValid ? 1 : 0.5 }}>
-              Next: Preview & Publish <Icon className="ti ti-arrow-right" />
-            </button>
+          {/* Batches */}
+          <div style={sty.sectionCard}>
+            <div style={sty.sectionTitle}><Icon className="ti ti-user" style={{ marginRight: '8px' }} />Limit to Batches (optional)</div>
+            {studentBatchesLoading ? (
+              <div style={{ color: '#6c757d', fontSize: '14px' }}><Icon className="ti ti-reload" /> Loading batches…</div>
+            ) : studentBatchesError ? (
+              <div style={{ color: '#6c757d', fontSize: '14px' }}>
+                <Icon className="ti ti-alert" /> Could not load batches: {studentBatchesError}
+                <div><button onClick={loadStudentBatches} style={sty.retryBtn}><Icon className="ti ti-reload" /> Retry</button></div>
+              </div>
+            ) : studentBatches.length === 0 ? (
+              <div style={{ color: '#6c757d', fontSize: '14px' }}>No student batches exist yet.</div>
+            ) : (
+              <>
+                <p style={{ marginBottom: '15px', color: '#6c757d', fontSize: '13px' }}>Select the student batches this quiz is limited to. Leave all unselected for no batch limit.</p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px', maxHeight: '260px', overflowY: 'auto' }}>
+                  {studentBatches.map(batch => {
+                    const sel = limitedBatchIds.includes(batch.id);
+                    return (
+                      <label key={batch.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', border: `1px solid ${sel ? '#006073' : '#e9ecef'}`, background: sel ? '#e3f2f5' : 'white', borderRadius: '6px', padding: '10px 12px', cursor: 'pointer', margin: 0, fontSize: '13px' }}>
+                        <input type="checkbox" checked={sel} onChange={() => setLimitedBatchIds(prev => sel ? prev.filter(id => id !== batch.id) : [...prev, batch.id])} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
+                        <span>{batch.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
+
         </>
       )}
 
@@ -589,53 +647,56 @@ export default function QuizCreationPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px', fontSize: '13px' }}>
                   <div><strong>Marking Scheme:</strong> <span>{markingLabel}</span></div>
                   <div><strong>Schedule:</strong> {fmtDateTime(quizConfig.startDate, quizConfig.startTime)} to {fmtDateTime(quizConfig.endDate, quizConfig.endTime)}</div>
+                  <div><strong>Multiple Attempts:</strong> {quizConfig.allowMultipleAttempts ? 'Allowed' : 'Not allowed'}</div>
+                  <div><strong>Limited to Batches:</strong> {limitedBatchNames.length > 0 ? limitedBatchNames.join(', ') : 'No batch limit'}</div>
                 </div>
               </div>
             </div>
             <div style={{ background: 'white', border: '1px solid #dee2e6', borderRadius: '6px', padding: '20px' }}>
               <h5 style={{ margin: '0 0 15px 0' }}>Questions Breakdown</h5>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px', fontSize: '14px' }}>
-                <div><Icon className="ti ti-package" style={{ color: '#006073' }} /> <strong>From Batches:</strong> {questionsFromBatches.length} questions</div>
+                <div><Icon className="ti ti-package" style={{ color: '#006073' }} /> <strong>From Bundles:</strong> {questionsFromBundles.length} questions</div>
                 <div><Icon className="ti ti-image" style={{ color: '#856404' }} /> <strong>Custom Questions:</strong> {customQuestions.length} questions</div>
               </div>
             </div>
           </div>
 
           <div style={sty.sectionCard}>
-            <div style={sty.sectionTitle}><Icon className="ti ti-link" style={{ marginRight: '8px' }} />Quiz URL</div>
-            <div style={{ background: '#e3f2f5', border: '2px solid #006073', borderRadius: '6px', padding: '20px', marginTop: '20px' }}>
-              <div style={{ fontSize: '13px', fontWeight: 600, color: '#495057', marginBottom: '10px' }}><Icon className="ti ti-world" /> Share this URL with students:</div>
-              <div style={{ fontSize: '16px', color: '#006073', fontWeight: 600, wordBreak: 'break-all', fontFamily: "'Courier New', monospace" }}>{quizUrl}</div>
-              <button onClick={copyUrl} style={{ marginTop: '10px', background: '#006073', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}>
-                <Icon className="ti ti-files" /> Copy URL
-              </button>
-            </div>
-            <div style={{ marginTop: '20px', padding: '15px', background: '#d1ecf1', borderLeft: '4px solid #17a2b8', borderRadius: '4px' }}>
+            <div style={{ padding: '15px', background: '#d1ecf1', borderLeft: '4px solid #17a2b8', borderRadius: '4px' }}>
               <strong style={{ color: '#0c5460' }}><Icon className="ti ti-info-alt" /> Next Steps</strong>
               <ul style={{ margin: '8px 0 0 20px', color: '#0c5460', fontSize: '13px' }}>
-                <li>Click "Publish Quiz" to make it available to students</li>
-                <li>Share the quiz URL with your students</li>
+                <li>Click "Publish Quiz" to create the quiz; the server assigns its unique ID</li>
                 <li>Students can access the quiz during the scheduled window</li>
-                <li>Monitor quiz attempts and results in real-time</li>
+                <li>Review quiz attempts and results from the Quiz Listing page</li>
               </ul>
             </div>
           </div>
 
-          <div style={sty.actionButtons}>
-            <button onClick={prevStep} style={{ padding: '12px 28px', fontSize: '14px', fontWeight: 600, background: '#e9ecef', color: '#495057', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-              <Icon className="ti ti-arrow-left" /> Previous
-            </button>
-            <div style={{ display: 'flex', gap: '15px' }}>
-              <button onClick={() => persistQuiz('draft')} style={{ padding: '12px 28px', fontSize: '14px', fontWeight: 600, background: '#e9ecef', color: '#495057', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-                <Icon className="ti ti-save" /> Save as Draft
-              </button>
-              <button onClick={() => persistQuiz('published')} disabled={submitting} style={{ padding: '12px 28px', fontSize: '14px', fontWeight: 600, background: '#28a745', color: 'white', border: 'none', borderRadius: '6px', cursor: submitting ? 'not-allowed' : 'pointer', opacity: submitting ? 0.6 : 1 }}>
-                <Icon className={`ti ${submitting ? 'ti-reload' : 'ti-check'}`} /> {submitting ? 'Publishing…' : 'Publish Quiz'}
-              </button>
-            </div>
-          </div>
         </>
       )}
+      {/* ═══ Wizard navigator (pinned to the bottom) ═══ */}
+      <WizardFooter current={currentStep - 1} total={steps.length} onBack={prevStep}>
+        {currentStep === 1 && (
+          <button type="button" className="wz-btn primary" onClick={nextStep} disabled={selectedBundleCount === 0 || !selectedBundlesReady}>
+            Next: Review Questions <Icon className="ti ti-arrow-right" />
+          </button>
+        )}
+        {currentStep === 2 && (
+          <button type="button" className="wz-btn primary" onClick={nextStep}>
+            Next: Configure Quiz <Icon className="ti ti-arrow-right" />
+          </button>
+        )}
+        {currentStep === 3 && (
+          <button type="button" className="wz-btn primary" onClick={nextStep} disabled={!isConfigValid}>
+            Next: Preview & Publish <Icon className="ti ti-arrow-right" />
+          </button>
+        )}
+        {currentStep === 4 && (
+          <button type="button" className="wz-btn primary" onClick={publishQuiz} disabled={submitting}>
+            <Icon className={`ti ${submitting ? 'ti-reload' : 'ti-check'}`} /> {submitting ? 'Publishing…' : 'Publish Quiz'}
+          </button>
+        )}
+      </WizardFooter>
     </div>
   );
 }

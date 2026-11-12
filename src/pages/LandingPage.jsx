@@ -3,10 +3,18 @@ import { useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import { apiErrorMessage, handleUnauthorized } from '../lib/api';
 import { changePassword } from '../lib/userProfileApi';
-import { allScreens } from '../lib/legacyScreens';
+import { listAttendanceRecords } from '../lib/attendanceApi';
+import { getLeadStats } from '../lib/leadsApi';
+import { listLiveClasses } from '../lib/liveClassApi';
+import { fetchSchedules } from '../lib/schedulesApi';
+import { listThreads } from '../lib/supportApi';
+import { listSurveys, SURVEY_STATUS } from '../lib/surveysApi';
+import { allScreens, NAV_GROUPS } from '../lib/legacyScreens';
 import { canAccess } from '../lib/roles';
 import { useUser } from '../lib/userStore';
 import Icon from '../components/Icon';
+import './LandingPage.css';
+import Select from '../components/Select';
 
 function getGreeting(date) {
   const h = date.getHours();
@@ -14,13 +22,6 @@ function getGreeting(date) {
   if (h < 17) return 'Good Afternoon';
   if (h < 21) return 'Good Evening';
   return 'Good Night';
-}
-
-function formatHeaderLine(date) {
-  const weekday = date.toLocaleDateString('en-IN', { weekday: 'long' });
-  const time = date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
-  const day = date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-  return `${weekday} ${time} | ${day}`;
 }
 
 export default function LandingPage() {
@@ -60,27 +61,104 @@ export default function LandingPage() {
       .filter((s) => s.protected && canAccess(role, s.path));
   }, [pinnedPaths, role]);
 
-  // ── "Your day at a glance" summary tiles (only shown if user can view the page) ──
-  const summaryTiles = useMemo(() => {
-    // `trend` is the last 7 days (oldest → today); `delta` is % change vs
-    // yesterday; `deltaGood` says whether that direction is desirable, so the
-    // tile can colour it green/red independent of the arrow direction.
-    const items = [
-      { path: '/support',              label: 'Support Tickets', count: '13',  unit: 'open tickets',       icon: 'fa fa-life-ring',       color: '#f97316', alert: 13, trend: [9, 11, 10, 14, 12, 12, 13],        delta: 8,   deltaGood: false },
-      { path: '/leads-management',     label: 'Leads',           count: '34',  unit: 'to address today',   icon: 'fa fa-user-plus',       color: '#16a34a', alert: 34, trend: [22, 25, 24, 30, 28, 30, 34],      delta: 12,  deltaGood: true },
-      { path: '/orders',               label: 'Orders',          count: '34',  unit: 'orders received',    icon: 'fa fa-shopping-cart',   color: '#22c55e',            trend: [28, 30, 27, 33, 31, 32, 34],      delta: 5,   deltaGood: true },
-      { path: '/offline-attendance',   label: 'Attendance',      count: '34',  total: '355', unit: 'absentees today', icon: 'fa fa-check-square-o', color: '#ef4444', trend: [40, 36, 38, 30, 33, 33, 34], delta: 3, deltaGood: false },
-      { path: '/live-class-scheduler', label: 'Live Classes',    count: '3',   unit: 'classes today',      icon: 'fa fa-video-camera',    color: '#0ea5e9',            trend: [2, 3, 2, 4, 3, 3, 3],             delta: 0,   deltaGood: true },
-      { path: '/schedule-list',        label: 'Schedules',       count: '2',   unit: 'active schedules',   icon: 'fa fa-calendar',        color: '#8b5cf6',            trend: [3, 3, 2, 2, 2, 2, 2],             delta: 0,   deltaGood: true },
-      { path: '/quiz-listing',         label: 'Quizzes',         count: '240', unit: 'students completed', icon: 'fa fa-question-circle', color: '#6366f1',            trend: [180, 210, 195, 225, 230, 228, 240], delta: 5, deltaGood: true },
-      { path: '/feedback-summary',     label: 'Feedbacks',       count: '449', unit: 'received today',     icon: 'fa fa-comments-o',      color: '#14b8a6',            trend: [380, 410, 400, 430, 445, 440, 449], delta: 2, deltaGood: true },
-      { path: '/survey-dashboard',     label: 'Surveys',         count: '12',  unit: 'new submissions',    icon: 'fa fa-list-alt',        color: '#64748b',            trend: [15, 14, 16, 13, 12, 13, 12],      delta: -8,  deltaGood: false },
-    ];
-    return items.filter((it) => {
-      const screen = allScreens.find((s) => s.path === it.path);
-      return screen && screen.protected && canAccess(role, it.path);
-    });
+  // ── Live numbers ───────────────────────────────────────────────────
+  // Every figure on Home comes from the same APIs the pages themselves use.
+  // Each source loads on its own, so one failing endpoint only blanks its row.
+  const can = useCallback((path) => {
+    const screen = allScreens.find((s) => s.path === path);
+    return Boolean(screen && screen.protected && canAccess(role, path));
   }, [role]);
+
+  // The last 7 days, oldest first, ending today.
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - (6 - i));
+    return d;
+  }), []);
+
+  const [stats, setStats] = useState({});
+  useEffect(() => {
+    let cancelled = false;
+    const load = (key, path, fn) => {
+      if (!can(path)) return;
+      setStats((cur) => ({ ...cur, [key]: { status: 'loading' } }));
+      fn()
+        .then((value) => { if (!cancelled) setStats((cur) => ({ ...cur, [key]: { status: 'ok', ...value } })); })
+        .catch(() => { if (!cancelled) setStats((cur) => ({ ...cur, [key]: { status: 'error' } })); });
+    };
+
+    load('schedules', '/schedule-list', async () => {
+      const { items } = await fetchSchedules({ from: toIsoDate(days[0]), to: toIsoDate(days[6]) });
+      const perDay = days.map((d) => {
+        const onDay = items.filter((s) => String(s.date).slice(0, 10) === toIsoDate(d));
+        return {
+          schedules: onDay.length,
+          events: onDay.reduce((n, s) => n + (Array.isArray(s.events) ? s.events.length : 0), 0),
+        };
+      });
+      return { perDay };
+    });
+
+    load('attendance', '/offline-attendance', async () => {
+      const perDay = await Promise.all(days.map(async (d) => {
+        const resp = await listAttendanceRecords({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), size: 1 });
+        return Number(resp?.pagination?.total ?? 0);
+      }));
+      return { perDay };
+    });
+
+    load('live', '/live-class-scheduler', async () => {
+      const [live, scheduled] = await Promise.all([
+        listLiveClasses({ status: 'live', per_page: 1 }),
+        listLiveClasses({ status: 'scheduled', per_page: 1 }),
+      ]);
+      return { live: Number(live?.meta?.total ?? 0), scheduled: Number(scheduled?.meta?.total ?? 0) };
+    });
+
+    load('leads', '/leads-management', async () => {
+      const s = await getLeadStats();
+      return { received: Number(s?.received ?? 0), inProgress: Number(s?.inProgress ?? 0) };
+    });
+
+    load('support', '/support', async () => {
+      const { meta } = await listThreads({ pendingOnly: true, size: 1 });
+      return { pending: Number(meta?.total ?? 0) };
+    });
+
+    load('surveys', '/survey-dashboard', async () => {
+      const resp = await listSurveys({ status: SURVEY_STATUS.ACTIVE, size: 100 });
+      const rows = resp?.data || resp?.surveys || (Array.isArray(resp) ? resp : []);
+      return { active: rows.length };
+    });
+
+    return () => { cancelled = true; };
+  }, [can, days]);
+
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const { schedules, attendance, live, leads, support, surveys } = stats;
+
+  const chartMetrics = [
+    schedules && { key: 'events', label: 'Scheduled events', unit: 'events', path: '/schedule-list', status: schedules.status, values: schedules.perDay?.map((d) => d.events) },
+    attendance && { key: 'attendance', label: 'Attendance check-ins', unit: 'check-ins', path: '/offline-attendance', status: attendance.status, values: attendance.perDay },
+  ].filter(Boolean);
+
+  const todayRows = [
+    live && { path: '/live-class-scheduler', label: 'Live Classes', icon: 'fa fa-video-camera', tone: 'sky', status: live.status, text: `${live.live} live now · ${live.scheduled} scheduled` },
+    schedules && { path: '/schedule-list', label: 'Schedules', icon: 'fa fa-calendar', tone: 'violet', status: schedules.status, text: schedules.perDay ? `${plural(schedules.perDay[6].schedules, 'schedule')} · ${plural(schedules.perDay[6].events, 'event')} today` : '' },
+    attendance && { path: '/offline-attendance', label: 'Attendance', icon: 'fa fa-check-square-o', tone: 'peach', status: attendance.status, text: attendance.perDay ? `${plural(attendance.perDay[6], 'check-in')} today` : '' },
+  ].filter(Boolean);
+
+  const attentionRows = [
+    leads && { path: '/leads-management', label: 'Leads', icon: 'fa fa-user-plus', tone: 'mint', status: leads.status, text: `${leads.inProgress} in progress`, pill: `${leads.received} new`, pillTone: leads.received > 0 ? 'warn' : 'neutral' },
+    support && { path: '/support', label: 'Support Tickets', icon: 'fa fa-life-ring', tone: 'peach', status: support.status, text: 'threads awaiting a reply', pill: `${support.pending} pending`, pillTone: support.pending > 0 ? 'bad' : 'neutral' },
+    surveys && { path: '/survey-dashboard', label: 'Surveys', icon: 'fa fa-list-alt', tone: 'violet', status: surveys.status, text: 'collecting responses', pill: `${surveys.active} active`, pillTone: surveys.active > 0 ? 'good' : 'neutral' },
+  ].filter(Boolean);
+
+  const rowText = (row) => (row.status === 'loading' ? 'Loading…' : row.status === 'error' ? 'Could not load' : row.text);
+
+  const canOpenCalendar = canAccess(role, '/schedules');
+  const openDay = (date) => navigate(`/schedules?date=${toIsoDate(date)}`);
 
   // ── Toasts ──────────────────────────────────────────────────────────
   const [toasts, setToasts] = useState([]);
@@ -91,20 +169,6 @@ export default function LandingPage() {
     setToasts((cur) => [...cur, { id, type, title, message }]);
     window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
   }, []);
-
-  // ── Profile kebab menu ─────────────────────────────────────────────
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const profileMenuRef = useRef(null);
-  useEffect(() => {
-    if (!profileMenuOpen) return undefined;
-    function onDocClick(e) {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
-        setProfileMenuOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [profileMenuOpen]);
 
   // ── Topbar profile popdown ─────────────────────────────────────────
   const [profilePopdownOpen, setProfilePopdownOpen] = useState(false);
@@ -199,129 +263,161 @@ export default function LandingPage() {
   }
 
   return (
-    <section className="landing-page">
+    <section className="home-page">
       <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
-      {/* ── Greeting bar ── */}
-      <div className="landing-topbar">
-        <div className="landing-topbar-left">
-          {/* Profile avatar button */}
-          <div className="landing-topbar-avatar-wrap" ref={profilePopdownRef}>
+      {/* ── Greeting row ── */}
+      <header className="home-top">
+        <div className="home-top-text">
+          <h1>{getGreeting(now)}, {displayName.split(' ')[0]} <span aria-hidden="true">👋</span></h1>
+          <p>Here's what's happening across your workspace today.</p>
+        </div>
+        <div className="home-top-actions">
+          <button
+            type="button"
+            className="home-search"
+            onClick={() => window.dispatchEvent(new CustomEvent('spotlight:open'))}
+          >
+            <Icon className="ti ti-search" />
+            <span>Search pages and people</span>
+          </button>
+          <div className="home-avatar-wrap" ref={profilePopdownRef}>
             <button
               type="button"
-              className="landing-topbar-avatar"
+              className="home-avatar"
               title="View profile"
+              aria-haspopup="true"
+              aria-expanded={profilePopdownOpen}
               onClick={() => setProfilePopdownOpen((o) => !o)}
             >
               {user?.initials || 'U'}
             </button>
 
             {profilePopdownOpen && (
-              <div className="landing-topbar-popdown">
-                <div className="landing-popdown-avatar">{user?.initials || 'U'}</div>
-                <div className="landing-profile-identity" style={{ textAlign: 'center' }}>
-                  <div className="landing-profile-name">{displayName}</div>
-                  {displayRole && <div className="landing-profile-role">{displayRole}</div>}
+              <div className="home-popdown">
+                <div className="home-popdown-avatar">{user?.initials || 'U'}</div>
+                <div className="home-popdown-identity">
+                  <div className="home-popdown-name">{displayName}</div>
+                  {displayRole && <div className="home-popdown-role">{displayRole}</div>}
                 </div>
-                <div className="landing-profile-rows">
+                <div className="home-popdown-rows">
                   <ProfileRow icon="ti-email" label="Email" value={user?.email} />
                   <ProfileRow icon="ti-mobile" label="Phone" value={user?.phone} />
                 </div>
-                <div className="landing-popdown-actions">
-                  <button type="button" className="landing-popdown-btn" onClick={() => { setProfilePopdownOpen(false); openEdit(); }}>
+                <div className="home-popdown-actions">
+                  <button type="button" className="home-popdown-btn" onClick={() => { setProfilePopdownOpen(false); openEdit(); }}>
                     <Icon className="ti ti-pencil" /> Edit Profile
                   </button>
-                  <button type="button" className="landing-popdown-btn" onClick={() => { setProfilePopdownOpen(false); openChangePassword(); }}>
+                  <button type="button" className="home-popdown-btn" onClick={() => { setProfilePopdownOpen(false); openChangePassword(); }}>
                     <Icon className="ti ti-lock" /> Change Password
                   </button>
                 </div>
               </div>
             )}
           </div>
+        </div>
+      </header>
 
-          <div className="landing-greeting-block">
-            <h2 className="landing-greeting">{getGreeting(now)}, <span className="landing-greeting-name">{displayName}!</span></h2>
-            <div className="landing-greeting-sub">
-              <span>Here's what's happening across your workspace today.</span>
-              {displayRole && (
-                <span className="landing-role-chip"><Icon className="fa fa-shield" /> {displayRole}</span>
+      <div className="home-grid">
+        <div className="home-main">
+          {/* ── Pinned pages ── */}
+          <div className="home-section">
+            <div className="home-section-head">
+              <h2>Pinned Pages</h2>
+              {pinnedScreens.length > 0 && (
+                <span className="home-section-hint">{pinnedScreens.length} shortcut{pinnedScreens.length === 1 ? '' : 's'}</span>
               )}
             </div>
-          </div>
-        </div>
-        <div className="landing-datetime">
-          <span className="landing-time">
-            {((now.getHours() % 12) || 12)}<span className="landing-time-colon">:</span>{String(now.getMinutes()).padStart(2, '0')} {now.getHours() < 12 ? 'am' : 'pm'}
-          </span>
-          <span className="landing-date">
-            {now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-          </span>
-        </div>
-      </div>
-
-      <div className="landing-grid">
-
-        <div className="landing-main">
-          {pinnedScreens.length > 0 && (
-            <>
-              <div className="landing-section-head">
-                <h3>
-                  <Icon className="ti ti-thumb-tack" /> Your Pinned Pages
-                </h3>
-                <span className="landing-section-hint">{pinnedScreens.length} shortcut{pinnedScreens.length === 1 ? '' : 's'}</span>
-              </div>
-              <div className="landing-tiles">
-                {pinnedScreens.map((s) => (
-                  <TileCard
+            {pinnedScreens.length > 0 ? (
+              <div className="home-pins">
+                {pinnedScreens.map((s, i) => (
+                  <PinCard
                     key={s.path}
                     screen={s}
+                    tone={PIN_TONES[i % PIN_TONES.length]}
                     onOpen={() => navigate(s.path)}
                     onUnpin={() => togglePin?.(s.path)}
                   />
                 ))}
               </div>
-            </>
-          )}
-
-          {summaryTiles.length > 0 && (
-            <div className="landing-summary">
-              <div className="landing-section-head">
-                <h3>
-                  Quick Insights for You
-                </h3>
-                <span className="landing-section-hint">Tap a card to open the page</span>
+            ) : (
+              <div className="home-empty">
+                <Icon className="fa fa-thumb-tack" />
+                <span>Pin a page from the sidebar to keep it here as a shortcut.</span>
               </div>
-              <div className="landing-summary-tiles">
-                {summaryTiles.map((it) => (
-                  <button
-                    key={it.path}
-                    type="button"
-                    className="landing-summary-tile"
-                    style={{ '--tile-accent': it.color }}
-                    onClick={() => navigate(it.path)}
-                  >
-                    {it.alert >= 1 && <span className="landing-summary-alert-dot" title="Needs attention" />}
-                    <div className="landing-summary-head">
-                      <div className="landing-summary-icon" style={{ background: `${it.color}1f` }}>
-                        <Icon className={it.icon} style={{ color: it.color }} />
-                      </div>
-                      <div className="landing-summary-body">
-                        <div className="landing-summary-label">{it.label}</div>
-                        <div className="landing-summary-count">
-                          {it.count}
-                          {it.total ? <span className="landing-summary-total"> / {it.total}</span> : null}
-                        </div>
-                        <div className="landing-summary-unit">{it.unit}</div>
-                      </div>
-                    </div>
-                    <Sparkline values={it.trend} color={it.color} />
-                    <DeltaLine delta={it.delta} good={it.deltaGood} />
+            )}
+          </div>
+
+          {/* ── Weekly chart + today list ── */}
+          {(chartMetrics.length > 0 || todayRows.length > 0) && (
+            <div className="home-duo">
+              {chartMetrics.length > 0 && (
+                <ActivityCard metrics={chartMetrics} days={days} onOpen={(path) => navigate(path)} />
+              )}
+              {todayRows.length > 0 && (
+                <div className="home-card">
+                  <div className="home-card-head">
+                    <h2>Today</h2>
+                  </div>
+                  <div className="home-list">
+                    {todayRows.map((it) => (
+                      <button key={it.path} type="button" className="home-list-row" onClick={() => navigate(it.path)}>
+                        <span className={`home-icon tone-${it.tone}`}><Icon className={it.icon} /></span>
+                        <span className="home-list-text">
+                          <strong>{it.label}</strong>
+                          <small>{rowText(it)}</small>
+                        </span>
+                        <span className="home-chevron"><Icon className="fa fa-angle-right" /></span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <aside className="home-side">
+          {/* ── Date card ── */}
+          <div className="home-hero">
+            <div className="home-hero-day">{now.toLocaleDateString('en-IN', { weekday: 'long' })}</div>
+            <div className="home-hero-time">
+              {((now.getHours() % 12) || 12)}:{String(now.getMinutes()).padStart(2, '0')}
+              <span>{now.getHours() < 12 ? 'am' : 'pm'}</span>
+            </div>
+            <div className="home-hero-date">
+              {now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+              {displayRole && <span className="home-hero-role">{displayRole}</span>}
+            </div>
+            {canOpenCalendar && (
+              <button type="button" className="home-hero-btn" onClick={() => openDay(now)}>
+                Today's schedule
+              </button>
+            )}
+          </div>
+
+          <MiniCalendar today={now} onPick={canOpenCalendar ? openDay : null} />
+
+          {attentionRows.length > 0 && (
+            <div className="home-section">
+              <div className="home-section-head">
+                <h2>Needs Attention</h2>
+              </div>
+              <div className="home-rows">
+                {attentionRows.map((it) => (
+                  <button key={it.path} type="button" className="home-row" onClick={() => navigate(it.path)}>
+                    <span className={`home-icon tone-${it.tone}`}><Icon className={it.icon} /></span>
+                    <span className="home-row-text">
+                      <strong>{it.label}</strong>
+                      <small>{rowText(it)}</small>
+                    </span>
+                    {it.status === 'ok' && <span className={`home-pill is-${it.pillTone}`}>{it.pill}</span>}
                   </button>
                 ))}
               </div>
             </div>
           )}
-        </div>
+        </aside>
       </div>
 
       {/* ── Edit Profile Modal ── */}
@@ -399,103 +495,183 @@ export default function LandingPage() {
   );
 }
 
-// Tiny 7-point trend line. Single series, so no legend — the tile label names it.
-function Sparkline({ values, color }) {
-  const pts = Array.isArray(values) ? values.filter((v) => Number.isFinite(v)) : [];
-  if (pts.length < 2) return null;
-  const W = 100;
-  const H = 28;
-  const PAD = 2;
-  const min = Math.min(...pts);
-  const max = Math.max(...pts);
-  const span = max - min || 1;
-  const coords = pts.map((v, i) => [
-    PAD + (i / (pts.length - 1)) * (W - PAD * 2),
-    PAD + (1 - (v - min) / span) * (H - PAD * 2),
-  ]);
-  const line = coords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const area = `${line} L${coords[coords.length - 1][0].toFixed(1)},${H} L${coords[0][0].toFixed(1)},${H} Z`;
-  const gradId = `spark-${String(color).replace('#', '')}`;
+const PIN_TONES = ['peach', 'amber', 'violet', 'mint', 'sky'];
+
+function toIsoDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Round an axis up to a tidy maximum with four even steps.
+function niceScale(max) {
+  const raw = Math.max(max, 1) / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / mag;
+  const step = Math.max((n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag, 1);
+  const top = Math.ceil(max / step) * step || step;
+  const ticks = [];
+  for (let v = top; v >= 0; v -= step) ticks.push(v);
+  return { top, ticks };
+}
+
+// Seven-day bar chart for one metric, chosen from the dropdown. Single series,
+// so the card title and dropdown name it and there is no legend. The active
+// bar (hovered, focused, or today by default) carries the value label.
+function ActivityCard({ metrics, days, onOpen }) {
+  const [key, setKey] = useState(metrics[0].key);
+  const [hover, setHover] = useState(null);
+  const metric = metrics.find((m) => m.key === key) || metrics[0];
+  const ready = metric.status === 'ok' && Array.isArray(metric.values);
+  const values = ready ? metric.values : days.map(() => 0);
+  const last = values.length - 1;
+  const active = hover ?? last;
+  const { top, ticks } = niceScale(Math.max(...values));
+  const diff = ready ? values[last] - values[last - 1] : 0;
+
   return (
-    <svg className="landing-sparkline" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={area} fill={`url(#${gradId})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <div className="home-card home-activity">
+      <div className="home-card-head">
+        <h2>Last 7 Days</h2>
+        <Select aria-label="Metric" value={metric.key} onChange={(e) => { setKey(e.target.value); setHover(null); }}>
+          {metrics.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+        </Select>
+      </div>
+      <div className="home-activity-delta">
+        {ready ? (
+          <>
+            <span className="home-activity-arrow">
+              <Icon className={`fa ${diff > 0 ? 'fa-arrow-up' : diff < 0 ? 'fa-arrow-down' : 'fa-minus'}`} />
+            </span>
+            <b>{diff === 0 ? 'No change' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)}`}</b>
+            <span>{metric.unit} vs yesterday</span>
+          </>
+        ) : (
+          <span>{metric.status === 'error' ? `Could not load ${metric.label.toLowerCase()}.` : 'Loading…'}</span>
+        )}
+      </div>
+
+      <div className={`home-chart${ready ? '' : ' is-empty'}`} onMouseLeave={() => setHover(null)}>
+        <div className="home-chart-ticks" aria-hidden="true">
+          {ticks.map((t) => <span key={t}>{ready ? t : ''}</span>)}
+        </div>
+        <div className="home-chart-plot">
+          <div className="home-chart-grid" aria-hidden="true">
+            {ticks.map((t) => <i key={t} />)}
+          </div>
+          {ready && values.map((v, i) => (
+            <button
+              key={i}
+              type="button"
+              className={`home-bar${i === active ? ' is-active' : ''}`}
+              aria-label={`${days[i].toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}: ${v} ${metric.unit}`}
+              onMouseEnter={() => setHover(i)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+              onClick={() => onOpen(metric.path)}
+            >
+              <span className="home-bar-fill" style={{ height: `${(v / top) * 100}%` }}>
+                {i === active && (
+                  <span className={`home-bar-tip${i === 0 ? ' at-start' : i === last ? ' at-end' : ''}`}>
+                    <b>{v}</b> {metric.unit}
+                    <small>{days[i].toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small>
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="home-chart-days" aria-hidden="true">
+          {days.map((d, i) => (
+            <span key={i} className={ready && i === active ? 'is-active' : ''}>
+              {d.toLocaleDateString('en-IN', { weekday: 'short' }).slice(0, 2)}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
-function DeltaLine({ delta, good }) {
-  if (!Number.isFinite(delta)) return null;
-  const dir = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
-  const tone = dir === 'flat' ? 'neutral' : good ? 'good' : 'bad';
-  const icon = dir === 'up' ? 'fa-arrow-up' : dir === 'down' ? 'fa-arrow-down' : 'fa-minus';
+// Month grid. Today is highlighted; a day opens that date's schedule when the
+// user can open the Schedule Calendar.
+function MiniCalendar({ today, onPick }) {
+  const [view, setView] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const year = view.getFullYear();
+  const month = view.getMonth();
+  const lead = view.getDay();
+  const cells = Array.from({ length: Math.ceil((lead + new Date(year, month + 1, 0).getDate()) / 7) * 7 }, (_, i) => new Date(year, month, i - lead + 1));
+  const todayIso = toIsoDate(today);
   return (
-    <div className="landing-summary-foot">
-      <div className={`landing-summary-delta is-${tone}`}>
-        <span className="landing-summary-delta-pill">
-          <Icon className={`fa ${icon}`} aria-hidden="true" />
-          {dir === 'flat' ? 'No change' : `${Math.abs(delta)}%`}
-        </span>
-        <span>vs yesterday</span>
+    <div className="home-card home-cal">
+      <div className="home-cal-head">
+        <button type="button" aria-label="Previous month" onClick={() => setView(new Date(year, month - 1, 1))}>
+          <Icon className="fa fa-angle-left" />
+        </button>
+        <strong>{view.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</strong>
+        <button type="button" aria-label="Next month" onClick={() => setView(new Date(year, month + 1, 1))}>
+          <Icon className="fa fa-angle-right" />
+        </button>
       </div>
-      <span className="landing-summary-range">Last 7 days</span>
+      <div className="home-cal-week" aria-hidden="true">
+        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <span key={i}>{d}</span>)}
+      </div>
+      <div className="home-cal-days">
+        {cells.map((d) => {
+          const cls = `home-cal-day${d.getMonth() !== month ? ' is-out' : ''}${toIsoDate(d) === todayIso ? ' is-today' : ''}`;
+          return onPick ? (
+            <button key={d.getTime()} type="button" className={cls} title="Open this day's schedule" onClick={() => onPick(d)}>
+              {d.getDate()}
+            </button>
+          ) : (
+            <span key={d.getTime()} className={cls}>{d.getDate()}</span>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 function ProfileRow({ icon, label, value }) {
   return (
-    <div className="landing-profile-row" title={label}>
+    <div className={`home-popdown-row${value ? '' : ' is-empty'}`} title={label}>
       <Icon className={`ti ${icon}`} />
-      <span style={{ color: value ? '#1f2933' : '#9aa5b1', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {value || '—'}
-      </span>
+      <span>{value || '—'}</span>
     </div>
   );
 }
 
-function TileCard({ screen, onOpen, onUnpin, onPin }) {
+function PinCard({ screen, tone, onOpen, onUnpin }) {
   const rawIcon = screen.icon || 'fa-square-o';
   // Icons may be stored with a font prefix ("fa fa-x" / "ti ti-x") or without ("fa-x").
   const iconClass = rawIcon.includes(' ')
     ? rawIcon
     : `${rawIcon.startsWith('ti-') ? 'ti' : 'fa'} ${rawIcon}`;
+  const group = NAV_GROUPS.find((g) => g.id === screen.group)?.label;
   return (
     <div
-      className="landing-tile"
+      className="home-pin"
       role="button"
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
     >
-      <div className="landing-tile-top">
-        <div className="landing-tile-icon">
-          <Icon className={iconClass} />
+      <div className="home-pin-top">
+        <span className={`home-icon is-round tone-${tone}`}><Icon className={iconClass} /></span>
+        <div className="home-pin-text">
+          <strong>{screen.title}</strong>
+          {group && <small>{group}</small>}
         </div>
-        <div className="landing-tile-title">{screen.title}</div>
       </div>
-      {screen.summary ? (
-        <p className="landing-tile-summary">
-          {screen.summary.length > 90 ? `${screen.summary.slice(0, 90)}…` : screen.summary}
-        </p>
-      ) : null}
-
-      {(onUnpin || onPin) && (
+      <div className="home-pin-foot">
+        <span className="home-pin-open">Open <Icon className="fa fa-long-arrow-right" /></span>
         <button
           type="button"
-          title={onUnpin ? 'Unpin' : 'Pin'}
-          className={`landing-tile-pin ${onUnpin ? 'is-pinned' : 'is-unpinned'}`}
-          onClick={(e) => { e.stopPropagation(); (onUnpin || onPin)(); }}
+          title="Unpin"
+          className="home-pin-remove"
+          onClick={(e) => { e.stopPropagation(); onUnpin(); }}
         >
           <Icon className="fa fa-thumb-tack" />
         </button>
-      )}
+      </div>
     </div>
   );
 }

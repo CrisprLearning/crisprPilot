@@ -1,0 +1,1249 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiError } from '../lib/api';
+import { Can, usePermission } from '../lib/userStore';
+import { PERMS } from '../lib/permissions';
+import {
+  COVER_ACCEPT,
+  MAX_AUTHOR_LENGTH,
+  MAX_CHAPTERS,
+  MAX_PAGE_COUNT,
+  MAX_PASSWORD_LENGTH,
+  MAX_TITLE_LENGTH,
+  MAX_URL_LENGTH,
+  STATUS_OFF,
+  STATUS_ON,
+  chapterProblem,
+  createEbook,
+  dateInputToExpiry,
+  deleteEbook,
+  formatBytes,
+  formatDate,
+  formatExpiry,
+  formatReadingTime,
+  grantEbookToBatch,
+  isExpired,
+  listAllBatches,
+  listEbookBatches,
+  listEbookStudents,
+  listEbooks,
+  restoreEbookStudent,
+  revokeEbookFromBatch,
+  revokeEbookStudent,
+  setEbookStatus,
+  sortChaptersByPage,
+  updateEbook,
+  uploadEbookCover,
+  uploadEbookFile,
+  validateEbookCover,
+  validateEbookPdf,
+} from '../lib/ebooksApi';
+import { countPdfPages } from '../lib/pdfCompress';
+import useDebouncedValue from '../hooks/useDebouncedValue';
+import { confirmDialog } from '../components/DialogHost';
+import FilterDropdown from '../components/FilterDropdown';
+import Icon from '../components/Icon';
+import ToastRegion from '../components/ToastRegion';
+import './EbooksPage.css';
+import Select from '../components/Select';
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'All Books' },
+  { value: String(STATUS_ON), label: 'Switched on' },
+  { value: String(STATUS_OFF), label: 'Switched off' },
+];
+
+const STUDENT_STATUS_OPTIONS = [
+  { value: '', label: 'All Students' },
+  { value: '1', label: 'Has the book' },
+  { value: '0', label: 'Revoked' },
+];
+
+const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
+
+// Standard 7-slot pagination window with '…' ellipsis, shared across pages.
+function getPageNumbers(currentPage, totalPages) {
+  const pages = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i += 1) pages.push(i);
+    return pages;
+  }
+  pages.push(1);
+  if (currentPage > 4) pages.push('...');
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+  for (let i = start; i <= end; i += 1) pages.push(i);
+  if (currentPage < totalPages - 3) pages.push('...');
+  pages.push(totalPages);
+  return pages;
+}
+
+function Pagination({ page, pageSize, total, totalPages, onPage, onPageSize }) {
+  const start = (page - 1) * pageSize;
+  return (
+    <div className="pagination-container">
+      <div className="pagination-info">
+        <span>Showing {start + 1} to {Math.min(start + pageSize, total)} of {total} entries</span>
+        <Select className="page-size-select" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
+          {[10, 20, 50, 100].map((s) => <option key={s} value={s}>Show {s}</option>)}
+        </Select>
+      </div>
+      <div className="pagination-controls">
+        <button type="button" className="pagination-btn" disabled={page === 1} onClick={() => onPage(Math.max(1, page - 1))}>
+          <Icon className="ti ti-angle-left" /> Previous
+        </button>
+        {getPageNumbers(page, totalPages).map((n, i) => (
+          n === '...'
+            ? <span key={`el-${i}`} className="pagination-ellipsis">…</span>
+            : <button key={n} type="button" className={`pagination-btn ${page === n ? 'active' : ''}`} onClick={() => onPage(n)}>{n}</button>
+        ))}
+        <button type="button" className="pagination-btn" disabled={page >= totalPages} onClick={() => onPage(Math.min(totalPages, page + 1))}>
+          Next <Icon className="ti ti-angle-right" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SkeletonRows({ rows = 5, columns }) {
+  return (
+    <tbody>
+      {Array.from({ length: rows }).map((_, r) => (
+        <tr key={`skel-${r}`}>
+          {Array.from({ length: columns }).map((__, c) => (
+            <td key={c}><div className="eb-skeleton" /></td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  );
+}
+
+function Cover({ url, title, className = '' }) {
+  return (
+    <span className={`eb-cover ${className}`.trim()}>
+      {url ? <img src={url} alt={title ? `Cover of ${title}` : 'Cover'} loading="lazy" /> : <Icon className="ti ti-book-open" />}
+    </span>
+  );
+}
+
+function KebabMenu({ children }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    function handler(event) {
+      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  return (
+    <div className="kebab-menu-container" ref={ref}>
+      <button type="button" className="kebab-button" aria-label="Book actions" onClick={() => setOpen((v) => !v)}>
+        <Icon className="ti ti-more-alt" />
+      </button>
+      {open && (
+        <div className="kebab-dropdown active">
+          {children({ close: () => setOpen(false) })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Add / edit a book ────────────────────────────────────────────────
+
+function isHttpsLink(value) {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+let chapterKey = 0;
+const newChapter = (chapter = {}) => {
+  chapterKey += 1;
+  return {
+    key: chapterKey,
+    title: chapter.title ?? '',
+    startPage: chapter.startPage != null ? String(chapter.startPage) : '',
+    endPage: chapter.endPage != null ? String(chapter.endPage) : '',
+  };
+};
+
+const digitsOnly = (value) => value.replace(/\D/g, '');
+
+function BookFormModal({ book, onClose, onSaved, showToast }) {
+  const [form, setForm] = useState(() => ({
+    title: book?.title || '',
+    author: book?.author || '',
+    contentURL: book?.contentURL || '',
+    coverURL: book?.coverURL || '',
+    pageCount: book?.pageCount ? String(book.pageCount) : '',
+    password: '',
+  }));
+  const [removePassword, setRemovePassword] = useState(false);
+  const [chapters, setChapters] = useState(() => (book?.chapterConfig || []).map(newChapter));
+  const [pdfFile, setPdfFile] = useState(null);
+  const [coverFile, setCoverFile] = useState(null);
+  const [coverPreview, setCoverPreview] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [chapterErrors, setChapterErrors] = useState({});
+  const [dragging, setDragging] = useState(false);
+  // null, or what the save is doing: 'pdf' | 'cover' | 'saving'.
+  const [phase, setPhase] = useState(null);
+  const [progress, setProgress] = useState(0);
+  const pdfInputRef = useRef(null);
+  const coverInputRef = useRef(null);
+  const saving = phase !== null;
+
+  useEffect(() => {
+    if (!coverFile) { setCoverPreview(null); return undefined; }
+    const url = URL.createObjectURL(coverFile);
+    setCoverPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [coverFile]);
+
+  const shownCover = coverPreview || form.coverURL;
+
+  const setField = (key, value) => {
+    setForm((cur) => ({ ...cur, [key]: value }));
+    setErrors((cur) => ({ ...cur, [key]: undefined }));
+  };
+
+  const pickPdf = async (picked) => {
+    if (!picked) return;
+    const problem = validateEbookPdf(picked);
+    if (problem) {
+      setErrors((cur) => ({ ...cur, contentURL: problem }));
+      return;
+    }
+    setPdfFile(picked);
+    setErrors((cur) => ({ ...cur, contentURL: undefined }));
+    try {
+      const pages = await countPdfPages(picked);
+      if (pages > 0) setField('pageCount', String(pages));
+    } catch {
+      // Not readable here (damaged or unusual file): the page count is typed in.
+    }
+  };
+
+  const pickCover = (picked) => {
+    if (!picked) return;
+    const problem = validateEbookCover(picked);
+    if (problem) {
+      setErrors((cur) => ({ ...cur, coverURL: problem }));
+      return;
+    }
+    setCoverFile(picked);
+    setErrors((cur) => ({ ...cur, coverURL: undefined }));
+  };
+
+  const removeCover = () => {
+    setCoverFile(null);
+    setField('coverURL', '');
+  };
+
+  const setChapter = (key, field, value) => {
+    setChapters((cur) => cur.map((c) => (c.key === key ? { ...c, [field]: value } : c)));
+    setChapterErrors((cur) => ({ ...cur, [key]: undefined }));
+  };
+
+  const validate = () => {
+    const found = {};
+    if (!form.title.trim()) found.title = 'Enter a title.';
+    if (!pdfFile) {
+      const url = form.contentURL.trim();
+      if (!url) found.contentURL = 'Upload the PDF or paste its link.';
+      else if (!isHttpsLink(url)) found.contentURL = 'Enter a full link starting with https://';
+    }
+    const pages = Number(form.pageCount);
+    if (!form.pageCount) found.pageCount = 'Enter the number of pages.';
+    else if (!Number.isInteger(pages) || pages < 1 || pages > MAX_PAGE_COUNT) found.pageCount = `Enter a number from 1 to ${MAX_PAGE_COUNT}.`;
+
+    const foundChapters = {};
+    chapters.forEach((chapter) => {
+      const problem = chapterProblem(chapter, found.pageCount ? 0 : pages);
+      if (problem) foundChapters[chapter.key] = problem;
+    });
+    return { found, foundChapters };
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const { found, foundChapters } = validate();
+    setErrors(found);
+    setChapterErrors(foundChapters);
+    if (Object.keys(found).length > 0 || Object.keys(foundChapters).length > 0) return;
+
+    const ordered = sortChaptersByPage(chapters);
+    setChapters(ordered);
+    try {
+      // Uploaded only now, so a cancelled form leaves nothing behind on Bunny.
+      // Each link is kept once uploaded, so a failed save does not upload twice.
+      let contentURL = form.contentURL.trim();
+      if (pdfFile) {
+        setPhase('pdf');
+        setProgress(0);
+        contentURL = await uploadEbookFile(pdfFile, { onProgress: setProgress });
+        setPdfFile(null);
+        setForm((cur) => ({ ...cur, contentURL }));
+      }
+      let coverURL = form.coverURL;
+      if (coverFile) {
+        setPhase('cover');
+        coverURL = await uploadEbookCover(coverFile);
+        setCoverFile(null);
+        setForm((cur) => ({ ...cur, coverURL }));
+      }
+
+      setPhase('saving');
+      const payload = {
+        title: form.title.trim(),
+        author: form.author.trim() || null,
+        contentURL,
+        coverURL: coverURL || null,
+        pageCount: Number(form.pageCount),
+        chapterConfig: ordered.map((c) => ({
+          title: c.title.trim(),
+          startPage: Number(c.startPage),
+          endPage: Number(c.endPage),
+        })),
+      };
+      // Left out, the stored password stays; null clears it.
+      if (removePassword) payload.pdfPassword = null;
+      else if (form.password) payload.pdfPassword = form.password;
+
+      const saved = book ? await updateEbook(book.id, payload) : await createEbook(payload);
+      onSaved(saved, Boolean(book));
+    } catch (error) {
+      const { message, fields } = apiError(error, 'The book could not be saved.');
+      if (fields) {
+        const nextErrors = {};
+        const nextChapterErrors = {};
+        Object.entries(fields).forEach(([key, value]) => {
+          const text = Array.isArray(value) ? value[0] : String(value);
+          const chapterMatch = key.match(/^chapterConfig\.(\d+)/);
+          if (chapterMatch && ordered[Number(chapterMatch[1])]) nextChapterErrors[ordered[Number(chapterMatch[1])].key] = text;
+          else if (key === 'pdfPassword') nextErrors.password = text;
+          else if (key === 'file') nextErrors.contentURL = text;
+          else if (key === 'image') nextErrors.coverURL = text;
+          else nextErrors[key] = text;
+        });
+        setErrors(nextErrors);
+        setChapterErrors(nextChapterErrors);
+      }
+      showToast('error', 'Not saved', message);
+      setPhase(null);
+    }
+  };
+
+  const savingLabel = phase === 'pdf' ? `Uploading PDF… ${progress}%`
+    : phase === 'cover' ? 'Uploading cover…'
+      : 'Saving…';
+
+  return (
+    <div className="legacy-modal-backdrop active is-drawer drawer-wide" onClick={() => !saving && onClose()}>
+      <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" aria-labelledby="eb-form-title" onClick={(e) => e.stopPropagation()}>
+        <div className="legacy-modal-header">
+          <h3 id="eb-form-title"><Icon className="ti ti-book-open" /> {book ? 'Edit Book' : 'Add Book'}</h3>
+          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={onClose} disabled={saving}>
+            <Icon className="ti ti-close" />
+          </button>
+        </div>
+        <form className="form-modal eb-modal-form" onSubmit={submit} noValidate>
+          <div className="legacy-modal-body">
+            <div className="eb-composer">
+              <div className="eb-cover-column">
+                <span className="eb-field-label">Cover</span>
+                <button
+                  type="button"
+                  className={`eb-dropzone ${shownCover ? 'has-image' : ''} ${dragging ? 'dragging' : ''} ${errors.coverURL ? 'invalid' : ''}`}
+                  onClick={() => coverInputRef.current?.click()}
+                  onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(e) => { e.preventDefault(); setDragging(false); pickCover(e.dataTransfer.files?.[0]); }}
+                  disabled={saving}
+                >
+                  {shownCover ? (
+                    <>
+                      <img src={shownCover} alt="Cover preview" />
+                      <span className="eb-dropzone-change">Change</span>
+                    </>
+                  ) : (
+                    <>
+                      <Icon className="ti ti-image" />
+                      <span>Add a cover (optional)</span>
+                      <small>A4 portrait (21 : 29.7). JPEG, PNG or WebP, up to 5 MB</small>
+                    </>
+                  )}
+                </button>
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept={COVER_ACCEPT}
+                  className="eb-file-input"
+                  onChange={(e) => { pickCover(e.target.files?.[0]); e.target.value = ''; }}
+                />
+                {shownCover && <button type="button" className="eb-link" onClick={removeCover} disabled={saving}>Remove cover</button>}
+                {errors.coverURL && <span className="eb-field-error">{errors.coverURL}</span>}
+              </div>
+
+              <div className="eb-fields">
+                <div className="eb-field">
+                  <label htmlFor="eb-title">Title</label>
+                  <input id="eb-title" value={form.title} maxLength={MAX_TITLE_LENGTH} onChange={(e) => setField('title', e.target.value)} />
+                  {errors.title && <span className="eb-field-error">{errors.title}</span>}
+                </div>
+
+                <div className="eb-field">
+                  <label htmlFor="eb-author">Author (optional)</label>
+                  <input id="eb-author" value={form.author} maxLength={MAX_AUTHOR_LENGTH} onChange={(e) => setField('author', e.target.value)} />
+                  {errors.author && <span className="eb-field-error">{errors.author}</span>}
+                </div>
+
+                <div className="eb-field">
+                  <label htmlFor="eb-content-url">PDF</label>
+                  {pdfFile ? (
+                    <div className="eb-picked-file">
+                      <Icon className="fa fa-file-pdf-o" />
+                      <span className="eb-picked-name" title={pdfFile.name}>{pdfFile.name}</span>
+                      <span className="eb-muted">{formatBytes(pdfFile.size)}</span>
+                      <button type="button" className="eb-link" onClick={() => setPdfFile(null)} disabled={saving}>Remove</button>
+                    </div>
+                  ) : (
+                    <div className="eb-pdf-row">
+                      <input
+                        id="eb-content-url"
+                        type="url"
+                        inputMode="url"
+                        placeholder="Paste a Bunny link (https://…)"
+                        value={form.contentURL}
+                        maxLength={MAX_URL_LENGTH}
+                        onChange={(e) => setField('contentURL', e.target.value)}
+                      />
+                      <span className="eb-muted">or</span>
+                      <button type="button" className="legacy-btn legacy-btn-default" onClick={() => pdfInputRef.current?.click()} disabled={saving}>
+                        <Icon className="ti ti-upload" /> Upload PDF
+                      </button>
+                    </div>
+                  )}
+                  <input
+                    ref={pdfInputRef}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="eb-file-input"
+                    onChange={(e) => { pickPdf(e.target.files?.[0]); e.target.value = ''; }}
+                  />
+                  {errors.contentURL
+                    ? <span className="eb-field-error">{errors.contentURL}</span>
+                    : (
+                      <span className="eb-field-hint">
+                        {pdfFile ? 'Uploaded when you save. ' : 'A PDF of up to 100 MB. '}
+                        {book ? 'A different PDF makes the app download the book again.' : ''}
+                      </span>
+                    )}
+                </div>
+
+                <div className="eb-field-row">
+                  <div className="eb-field">
+                    <label htmlFor="eb-page-count">Pages</label>
+                    <input
+                      id="eb-page-count"
+                      inputMode="numeric"
+                      value={form.pageCount}
+                      maxLength={4}
+                      onChange={(e) => setField('pageCount', digitsOnly(e.target.value))}
+                    />
+                    {errors.pageCount && <span className="eb-field-error">{errors.pageCount}</span>}
+                  </div>
+                  <div className="eb-field">
+                    <label htmlFor="eb-password">PDF password (optional)</label>
+                    <input
+                      id="eb-password"
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder={book?.hasPassword && !removePassword ? 'Saved. Type to replace it' : ''}
+                      value={form.password}
+                      maxLength={MAX_PASSWORD_LENGTH}
+                      disabled={removePassword}
+                      onChange={(e) => setField('password', e.target.value)}
+                    />
+                    {errors.password && <span className="eb-field-error">{errors.password}</span>}
+                  </div>
+                </div>
+                <span className="eb-field-hint">
+                  Only for a PDF that asks for a password to open. It is stored encrypted and never shown again.
+                </span>
+                {book?.hasPassword && (
+                  <label className="eb-check">
+                    <input
+                      type="checkbox"
+                      checked={removePassword}
+                      onChange={(e) => { setRemovePassword(e.target.checked); if (e.target.checked) setField('password', ''); }}
+                    />
+                    <span>Remove the saved password</span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div className="eb-chapters">
+              <div className="eb-chapters-head">
+                <span className="eb-field-label">Chapters ({chapters.length})</span>
+                <span className="eb-chapters-actions">
+                  <button type="button" className="eb-link" onClick={() => setChapters((cur) => sortChaptersByPage(cur))} disabled={saving || chapters.length < 2}>
+                    <Icon className="ti ti-exchange-vertical" /> Sort by page
+                  </button>
+                  <button type="button" className="eb-link" onClick={() => setChapters((cur) => [...cur, newChapter()])} disabled={saving || chapters.length >= MAX_CHAPTERS}>
+                    <Icon className="ti ti-plus" /> Add chapter
+                  </button>
+                </span>
+              </div>
+              {chapters.length === 0 ? (
+                <p className="eb-muted eb-chapters-empty">No chapters. The app then shows the book without a contents list.</p>
+              ) : (
+                <div className="eb-chapter-list">
+                  <div className="eb-chapter-row eb-chapter-labels" aria-hidden="true">
+                    <span>Title</span><span>Start page</span><span>End page</span><span />
+                  </div>
+                  {chapters.map((chapter, index) => (
+                    <React.Fragment key={chapter.key}>
+                      <div className={`eb-chapter-row ${chapterErrors[chapter.key] ? 'invalid' : ''}`}>
+                        <input
+                          aria-label={`Chapter ${index + 1} title`}
+                          value={chapter.title}
+                          maxLength={MAX_TITLE_LENGTH}
+                          onChange={(e) => setChapter(chapter.key, 'title', e.target.value)}
+                        />
+                        <input
+                          aria-label={`Chapter ${index + 1} start page`}
+                          inputMode="numeric"
+                          value={chapter.startPage}
+                          maxLength={4}
+                          onChange={(e) => setChapter(chapter.key, 'startPage', digitsOnly(e.target.value))}
+                        />
+                        <input
+                          aria-label={`Chapter ${index + 1} end page`}
+                          inputMode="numeric"
+                          value={chapter.endPage}
+                          maxLength={4}
+                          onChange={(e) => setChapter(chapter.key, 'endPage', digitsOnly(e.target.value))}
+                        />
+                        <button
+                          type="button"
+                          className="eb-icon-btn"
+                          title="Remove chapter"
+                          aria-label={`Remove chapter ${index + 1}`}
+                          onClick={() => setChapters((cur) => cur.filter((c) => c.key !== chapter.key))}
+                          disabled={saving}
+                        >
+                          <Icon className="ti ti-trash" />
+                        </button>
+                      </div>
+                      {chapterErrors[chapter.key] && <span className="eb-field-error eb-chapter-error">{chapterErrors[chapter.key]}</span>}
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+              {errors.chapterConfig && <span className="eb-field-error">{errors.chapterConfig}</span>}
+            </div>
+          </div>
+          <div className="legacy-modal-footer">
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose} disabled={saving}>Cancel</button>
+            <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+              <Icon className="ti ti-check" /> {saving ? savingLabel : (book ? 'Save Changes' : 'Add Book')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ── Who has a book ───────────────────────────────────────────────────
+
+function todayInputValue() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function batchSubtitle(batch) {
+  return [batch.prepJourneyType, batch.prepJourneyYear].filter(Boolean).join(' ');
+}
+
+function BatchesTab({ book, canEdit, batches, loading, loadError, onReload, onChanged, showToast }) {
+  const [allBatches, setAllBatches] = useState([]);
+  const [pickerError, setPickerError] = useState(null);
+  const [batchId, setBatchId] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!canEdit) return undefined;
+    let active = true;
+    listAllBatches()
+      .then((list) => { if (active) setAllBatches(list); })
+      .catch((error) => { if (active) setPickerError(apiError(error, 'The batches could not be loaded.').message); });
+    return () => { active = false; };
+  }, [canEdit]);
+
+  const given = useMemo(() => new Set(batches.filter((b) => b.status === 1).map((b) => String(b.batchId))), [batches]);
+  const options = useMemo(
+    () => allBatches.map((b) => ({ value: String(b.id), label: given.has(String(b.id)) ? `${b.name} (has the book)` : b.name })),
+    [allBatches, given],
+  );
+  const alreadyGiven = given.has(batchId);
+
+  const grant = async () => {
+    if (!batchId) return;
+    const name = allBatches.find((b) => String(b.id) === batchId)?.name || 'the batch';
+    setBusy(true);
+    try {
+      const students = await grantEbookToBatch(book.id, Number(batchId), dateInputToExpiry(expiryDate));
+      showToast('success', alreadyGiven ? 'Access updated' : 'Book given', `${plural(students, 'student')} in ${name} can read “${book.title}”.`);
+      setBatchId('');
+      setExpiryDate('');
+      onChanged();
+      onReload();
+    } catch (error) {
+      showToast('error', 'Not given', apiError(error, 'The book could not be given to the batch.').message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const takeBack = async (batch) => {
+    const confirmed = await confirmDialog({
+      title: 'Take back book',
+      message: `Students in ${batch.batchName || 'this batch'} will lose “${book.title}”, unless they also have it through another batch. Their highlights and progress are kept.`,
+      confirmLabel: 'Take Back',
+      danger: true,
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    try {
+      const students = await revokeEbookFromBatch(book.id, batch.batchId);
+      showToast('success', 'Book taken back', `${plural(students, 'student')} lost access.`);
+      onChanged();
+      onReload();
+    } catch (error) {
+      showToast('error', 'Not taken back', apiError(error, 'The book could not be taken back.').message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {canEdit && (
+        <div className="eb-grant">
+          <div className="eb-field">
+            <span className="eb-field-label">Give to a batch</span>
+            <FilterDropdown
+              label={pickerError ? 'Batches unavailable' : 'Select a batch'}
+              value={batchId}
+              options={options}
+              maxHeight="240px"
+              ariaLabel="Batch"
+              onChange={setBatchId}
+            />
+          </div>
+          <div className="eb-field">
+            <label htmlFor="eb-grant-expiry">Access ends (optional)</label>
+            <input id="eb-grant-expiry" type="date" min={todayInputValue()} value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+          </div>
+          <button type="button" className="legacy-btn legacy-btn-primary" onClick={grant} disabled={!batchId || busy}>
+            <Icon className="ti ti-plus" /> {alreadyGiven ? 'Update Access' : 'Give Book'}
+          </button>
+          {pickerError && <span className="eb-field-error eb-grant-note">{pickerError}</span>}
+          {!pickerError && alreadyGiven && (
+            <span className="eb-field-hint eb-grant-note">This batch already has the book. Giving it again sets the end date for everyone in it.</span>
+          )}
+        </div>
+      )}
+
+      {loadError ? (
+        <div className="eb-state" role="alert">
+          <p>{loadError}</p>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={onReload}>Try Again</button>
+        </div>
+      ) : !loading && batches.length === 0 ? (
+        <div className="eb-state">
+          <p>This book has not been given to any batch yet.</p>
+        </div>
+      ) : (
+        <div className="students-table-container">
+          <table className={`students-table ${loading ? 'thead-loading' : ''}`}>
+            <thead>
+              <tr>
+                <th>Batch</th>
+                <th>Students</th>
+                <th>Access ends</th>
+                <th>Status</th>
+                <th>Given on</th>
+                {canEdit && <th className="eb-action-column">Action</th>}
+              </tr>
+            </thead>
+            {loading ? <SkeletonRows rows={3} columns={canEdit ? 6 : 5} /> : (
+              <tbody>
+                {batches.map((batch) => (
+                  <tr key={batch.batchId}>
+                    <td>
+                      <span>{batch.batchName || `Batch ${batch.batchId}`}</span>
+                      {batchSubtitle(batch) && <div className="eb-subtext">{batchSubtitle(batch)}</div>}
+                    </td>
+                    <td>{batch.status === 1 ? batch.studentCount : '—'}</td>
+                    <td>{batch.status === 1 ? formatExpiry(batch.expiry) : '—'}</td>
+                    <td>
+                      {batch.status !== 1 ? <span className="status-pill status-inactive">Taken back</span>
+                        : isExpired(batch.expiry) ? <span className="status-pill status-warning">Ended</span>
+                          : <span className="status-pill status-active">Given</span>}
+                    </td>
+                    <td>
+                      {formatDate(batch.grantedAt)}
+                      {batch.status !== 1 && <div className="eb-subtext">Taken back {formatDate(batch.lastUpdatedAt)}</div>}
+                    </td>
+                    {canEdit && (
+                      <td className="eb-action-column">
+                        {batch.status === 1 && (
+                          <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" onClick={() => takeBack(batch)} disabled={busy}>
+                            Take Back
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            )}
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+function StudentsTab({ book, canEdit, batches, onChanged, showToast }) {
+  const [students, setStudents] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [batchId, setBatchId] = useState('');
+  const [status, setStatus] = useState('');
+  const [busyId, setBusyId] = useState(null);
+  const searchKey = useDebouncedValue(searchInput.trim());
+  const requestRef = useRef(0);
+
+  const batchOptions = useMemo(
+    () => [{ value: '', label: 'All Batches' }, ...batches.map((b) => ({ value: String(b.batchId), label: b.batchName || `Batch ${b.batchId}` }))],
+    [batches],
+  );
+
+  const load = useCallback(async () => {
+    const request = requestRef.current + 1;
+    requestRef.current = request;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const { items, meta } = await listEbookStudents(book.id, { page, size: pageSize, batchId, status, searchKey });
+      if (requestRef.current !== request) return;
+      setStudents(items);
+      setTotal(Number(meta.total) || 0);
+      setTotalPages(Number(meta.last_page) || 1);
+    } catch (error) {
+      if (requestRef.current !== request) return;
+      setLoadError(apiError(error, 'The students could not be loaded.').message);
+    } finally {
+      if (requestRef.current === request) setLoading(false);
+    }
+  }, [book.id, page, pageSize, batchId, status, searchKey]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setPage(1); }, [batchId, status, searchKey, pageSize]);
+
+  const revoke = async (student) => {
+    const confirmed = await confirmDialog({
+      title: 'Revoke access',
+      message: `${student.name || 'This student'} will lose “${book.title}”. Their highlights and progress are kept, and you can restore access later.`,
+      confirmLabel: 'Revoke',
+      danger: true,
+    });
+    if (!confirmed) return;
+    setBusyId(student.candidateId);
+    try {
+      await revokeEbookStudent(book.id, student.candidateId);
+      showToast('success', 'Access revoked', `${student.name || 'The student'} can no longer read the book.`);
+      onChanged();
+      load();
+    } catch (error) {
+      showToast('error', 'Not revoked', apiError(error, 'The access could not be revoked.').message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const restore = async (student) => {
+    setBusyId(student.candidateId);
+    try {
+      await restoreEbookStudent(book.id, student.candidateId);
+      showToast('success', 'Access restored', `${student.name || 'The student'} can read the book again.`);
+      onChanged();
+      load();
+    } catch (error) {
+      showToast('error', 'Not restored', apiError(error, 'The access could not be restored.').message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const filtered = Boolean(searchKey || batchId || status);
+  const columns = canEdit ? 8 : 7;
+
+  return (
+    <>
+      <div className="filter-bar">
+        <div className="search-wrapper">
+          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
+          <input
+            type="text"
+            className="search-input"
+            placeholder="Search students by name, email or mobile..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+        </div>
+        <FilterDropdown label="All Batches" value={batchId} options={batchOptions} maxHeight="240px" ariaLabel="Filter by batch" onChange={setBatchId} />
+        <FilterDropdown label="All Students" value={status} options={STUDENT_STATUS_OPTIONS} ariaLabel="Filter by status" onChange={setStatus} />
+      </div>
+
+      {loadError ? (
+        <div className="eb-state" role="alert">
+          <p>{loadError}</p>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+        </div>
+      ) : !loading && students.length === 0 ? (
+        <div className="eb-state">
+          <p>{filtered ? 'No students match your search or filters.' : 'No student has this book yet. Give it to a batch first.'}</p>
+        </div>
+      ) : (
+        <div className="students-table-container">
+          <table className={`students-table ${loading ? 'thead-loading' : ''}`}>
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Batch</th>
+                <th>Status</th>
+                <th>Last page</th>
+                <th>Pages completed</th>
+                <th>Time spent</th>
+                <th>Last read</th>
+                {canEdit && <th className="eb-action-column">Action</th>}
+              </tr>
+            </thead>
+            {loading ? <SkeletonRows columns={columns} /> : (
+              <tbody>
+                {students.map((student) => {
+                  const active = student.status === 1;
+                  const opened = Number(student.lastReadAt) > 0;
+                  return (
+                    <tr key={`${student.candidateId}-${student.batchId}`}>
+                      <td>
+                        <span>{student.name || `Student ${student.candidateId}`}</span>
+                        <div className="eb-subtext">{[student.email, student.mobile].filter(Boolean).join(' · ')}</div>
+                      </td>
+                      <td>{student.batchName || (Number(student.batchId) ? `Batch ${student.batchId}` : 'Given directly')}</td>
+                      <td>
+                        {!active ? <span className="status-pill status-inactive">Revoked</span>
+                          : isExpired(student.expiry) ? <span className="status-pill status-warning">Ended</span>
+                            : <span className="status-pill status-active">Has it</span>}
+                        {active && <div className="eb-subtext">{isExpired(student.expiry) ? 'Ended' : 'Ends'}: {formatExpiry(student.expiry)}</div>}
+                      </td>
+                      <td>{opened || student.lastPage ? student.lastPage : '—'}</td>
+                      <td>{opened || student.pagesCompleted ? `${student.pagesCompleted} of ${book.pageCount}` : '—'}</td>
+                      <td>{formatReadingTime(student.secondsSpent)}</td>
+                      <td>{opened ? formatDate(student.lastReadAt) : 'Not opened'}</td>
+                      {canEdit && (
+                        <td className="eb-action-column">
+                          <button
+                            type="button"
+                            className="legacy-btn legacy-btn-small legacy-btn-default"
+                            onClick={() => (active ? revoke(student) : restore(student))}
+                            disabled={busyId === student.candidateId}
+                          >
+                            {active ? 'Revoke' : 'Restore'}
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            )}
+          </table>
+          {!loading && total > 0 && (
+            <Pagination page={page} pageSize={pageSize} total={total} totalPages={totalPages} onPage={setPage} onPageSize={setPageSize} />
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function AccessModal({ book, initialTab, canEdit, onClose, onChanged, showToast }) {
+  const [tab, setTab] = useState(initialTab || 'batches');
+  const [batches, setBatches] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+
+  const loadBatches = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setBatches(await listEbookBatches(book.id));
+    } catch (error) {
+      setLoadError(apiError(error, 'The batches could not be loaded.').message);
+    } finally {
+      setLoading(false);
+    }
+  }, [book.id]);
+
+  useEffect(() => { loadBatches(); }, [loadBatches]);
+
+  const givenCount = batches.filter((b) => b.status === 1).length;
+
+  return (
+    <div className="legacy-modal-backdrop active" onClick={onClose}>
+      <div className="legacy-modal-dialog legacy-xl eb-access-dialog" role="dialog" aria-modal="true" aria-labelledby="eb-access-title" onClick={(e) => e.stopPropagation()}>
+        <div className="legacy-modal-header">
+          <h3 id="eb-access-title"><Icon className="ti ti-user" /> Who has “{book.title}”</h3>
+          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={onClose}>
+            <Icon className="ti ti-close" />
+          </button>
+        </div>
+        <div className="legacy-modal-body form-modal eb-access-body">
+          {book.status !== STATUS_ON && (
+            <p className="eb-off-note"><Icon className="ti ti-alert" /> This book is switched off, so nobody can read it right now.</p>
+          )}
+          <div className="eb-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === 'batches'} className={`eb-tab ${tab === 'batches' ? 'active' : ''}`} onClick={() => setTab('batches')}>
+              <Icon className="ti ti-layers" /> Batches {!loading && !loadError && <span className="eb-tab-count">{givenCount}</span>}
+            </button>
+            <button type="button" role="tab" aria-selected={tab === 'students'} className={`eb-tab ${tab === 'students' ? 'active' : ''}`} onClick={() => setTab('students')}>
+              <Icon className="ti ti-user" /> Students
+            </button>
+          </div>
+          {tab === 'batches' ? (
+            <BatchesTab
+              book={book}
+              canEdit={canEdit}
+              batches={batches}
+              loading={loading}
+              loadError={loadError}
+              onReload={loadBatches}
+              onChanged={onChanged}
+              showToast={showToast}
+            />
+          ) : (
+            <StudentsTab book={book} canEdit={canEdit} batches={batches} onChanged={onChanged} showToast={showToast} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── The page ─────────────────────────────────────────────────────────
+
+export default function EbooksPage() {
+  const { can } = usePermission();
+  const canEdit = can(PERMS.EBOOKS_EDIT);
+
+  const [books, setBooks] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+
+  const [searchInput, setSearchInput] = useState('');
+  const [status, setStatus] = useState('');
+  const searchKey = useDebouncedValue(searchInput.trim());
+
+  // null = closed, {} = new book, a book = editing it.
+  const [editing, setEditing] = useState(null);
+  // null = closed, else { book, tab }.
+  const [access, setAccess] = useState(null);
+  const accessChangedRef = useRef(false);
+
+  const [toasts, setToasts] = useState([]);
+  const toastIdRef = useRef(0);
+  // Only the newest request may fill the list, so a slow response to an older
+  // filter can't overwrite the current one.
+  const requestRef = useRef(0);
+
+  const showToast = useCallback((type, title, message) => {
+    const id = toastIdRef.current + 1;
+    toastIdRef.current = id;
+    setToasts((cur) => [...cur, { id, type, title, message }]);
+    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
+  }, []);
+
+  const loadBooks = useCallback(async () => {
+    const request = requestRef.current + 1;
+    requestRef.current = request;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const { items, meta } = await listEbooks({ page, size: pageSize, status, searchKey });
+      if (requestRef.current !== request) return;
+      const last = Number(meta.last_page) || 1;
+      // The last row of the last page was deleted: step back to a page that exists.
+      if (items.length === 0 && page > last) { setPage(last); return; }
+      setBooks(items);
+      setTotal(Number(meta.total) || 0);
+      setTotalPages(last);
+    } catch (error) {
+      if (requestRef.current !== request) return;
+      setLoadError(apiError(error, 'The books could not be loaded.').message);
+    } finally {
+      if (requestRef.current === request) setLoading(false);
+    }
+  }, [page, pageSize, status, searchKey]);
+
+  useEffect(() => { loadBooks(); }, [loadBooks]);
+  useEffect(() => { setPage(1); }, [status, searchKey, pageSize]);
+
+  const handleSaved = (saved, wasEdit) => {
+    setEditing(null);
+    showToast('success', wasEdit ? 'Book updated' : 'Book added',
+      wasEdit ? `“${saved.title}” was saved.` : `Give “${saved.title}” to a batch so students can read it.`);
+    // Reload rather than patch: the book may no longer match the active filter.
+    loadBooks();
+  };
+
+  const handleToggleStatus = async (book) => {
+    const turnOn = book.status !== STATUS_ON;
+    if (!turnOn) {
+      const confirmed = await confirmDialog({
+        title: 'Switch off book',
+        message: `Nobody will be able to read “${book.title}” until it is switched on again. Who has the book is kept.`,
+        confirmLabel: 'Switch Off',
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    try {
+      await setEbookStatus(book.id, turnOn ? STATUS_ON : STATUS_OFF);
+      showToast('success', turnOn ? 'Book switched on' : 'Book switched off',
+        turnOn ? `Students who have “${book.title}” can read it again.` : `“${book.title}” is hidden from every student.`);
+      loadBooks();
+    } catch (error) {
+      showToast('error', 'Not changed', apiError(error, 'The book could not be changed.').message);
+    }
+  };
+
+  const handleDelete = async (book) => {
+    const confirmed = await confirmDialog({
+      title: 'Delete book',
+      message: `“${book.title}” will be removed for everyone${book.studentCount ? `, including the ${plural(book.studentCount, 'student')} who have it` : ''}. This cannot be undone here.`,
+      confirmLabel: 'Delete',
+      confirmIcon: 'ti-trash',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await deleteEbook(book.id);
+      showToast('success', 'Book deleted', `“${book.title}” was deleted.`);
+      loadBooks();
+    } catch (error) {
+      showToast('error', 'Not deleted', apiError(error, 'The book could not be deleted.').message);
+    }
+  };
+
+  const openAccess = (book, tab) => {
+    accessChangedRef.current = false;
+    setAccess({ book, tab });
+  };
+
+  const closeAccess = () => {
+    setAccess(null);
+    // The batch and student counts in the list are stale after a change.
+    if (accessChangedRef.current) loadBooks();
+  };
+
+  const filtered = Boolean(searchKey || status);
+  const clearFilters = () => { setSearchInput(''); setStatus(''); };
+
+  return (
+    <section className="quiz-listing-page data-table-page eb-page">
+      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
+
+      <div className="page-header-section">
+        <div className="page-header-title-group">
+          <span className="page-header-icon-box"><Icon className="ti ti-book-open" /></span>
+          <div>
+            <h2>eBooks</h2>
+            <p>Books students read in the mobile app, given to them a batch at a time.</p>
+          </div>
+        </div>
+        <Can permission={PERMS.EBOOKS_EDIT}>
+          <button type="button" className="create-quiz-button" onClick={() => setEditing({})}>
+            <Icon className="ti ti-plus" /> Add Book
+          </button>
+        </Can>
+      </div>
+
+      <div className="filter-bar">
+        <div className="search-wrapper">
+          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
+          <input
+            type="text"
+            className="search-input"
+            placeholder="Search books by title or author..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+        </div>
+        <FilterDropdown label="All Books" value={status} options={STATUS_OPTIONS} ariaLabel="Filter by status" onChange={setStatus} />
+        {filtered ? (
+          <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button>
+        ) : null}
+      </div>
+
+      {loadError ? (
+        <div className="eb-state" role="alert">
+          <Icon className="ti ti-alert" />
+          <h3>Books could not be loaded</h3>
+          <p>{loadError}</p>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={loadBooks}>Try Again</button>
+        </div>
+      ) : !loading && books.length === 0 ? (
+        <div className="eb-state">
+          <Icon className="ti ti-book-open" />
+          {filtered ? (
+            <>
+              <h3>No matching books</h3>
+              <p>Try a different search or status.</p>
+            </>
+          ) : (
+            <>
+              <h3>No books yet</h3>
+              <p>{canEdit ? 'Add the first book, then give it to a batch.' : 'Books will appear here once they are added.'}</p>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="students-table-container">
+          <table className={`students-table ${loading ? 'thead-loading' : ''}`}>
+            <thead>
+              <tr>
+                <th>Book</th>
+                <th>Pages</th>
+                <th>Status</th>
+                <th>Batches</th>
+                <th>Students</th>
+                <th>Updated</th>
+                <th className="eb-action-column">Actions</th>
+              </tr>
+            </thead>
+            {loading ? <SkeletonRows columns={7} /> : (
+              <tbody>
+                {books.map((book) => {
+                  const on = book.status === STATUS_ON;
+                  const chapterCount = book.chapterConfig?.length || 0;
+                  return (
+                    <tr key={book.id}>
+                      <td>
+                        <div className="eb-cell-book">
+                          <Cover url={book.coverURL} title={book.title} />
+                          <div className="eb-cell-book-text">
+                            <span className="eb-book-title">{book.title}</span>
+                            <div className="eb-subtext">{book.author || 'No author'}</div>
+                            {book.hasPassword && <div className="eb-subtext"><Icon className="ti ti-lock" /> Password protected</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        {book.pageCount}
+                        <div className="eb-subtext">{chapterCount ? plural(chapterCount, 'chapter') : 'No chapters'}</div>
+                      </td>
+                      <td><span className={`status-pill ${on ? 'status-active' : 'status-inactive'}`}>{on ? 'On' : 'Off'}</span></td>
+                      <td>
+                        <button type="button" className="eb-count" onClick={() => openAccess(book, 'batches')} title="See the batches">
+                          {book.batchCount}
+                        </button>
+                      </td>
+                      <td>
+                        <button type="button" className="eb-count" onClick={() => openAccess(book, 'students')} title="See the students">
+                          {book.studentCount}
+                        </button>
+                      </td>
+                      <td>{formatDate(book.lastUpdatedAt || book.createdAt)}</td>
+                      <td className="eb-action-column">
+                        <div className="eb-row-actions">
+                          <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" onClick={() => openAccess(book, 'batches')}>
+                            <Icon className="ti ti-user" /> Access
+                          </button>
+                          {canEdit && (
+                            <KebabMenu>
+                              {({ close }) => (
+                                <>
+                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); setEditing(book); }}>
+                                    <Icon className="ti ti-pencil" /><span>Edit</span>
+                                  </button>
+                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); handleToggleStatus(book); }}>
+                                    <Icon className="ti ti-power-off" /><span>{on ? 'Switch off' : 'Switch on'}</span>
+                                  </button>
+                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); handleDelete(book); }}>
+                                    <Icon className="ti ti-trash" /><span>Delete</span>
+                                  </button>
+                                </>
+                              )}
+                            </KebabMenu>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            )}
+          </table>
+          {!loading && total > 0 && (
+            <Pagination page={page} pageSize={pageSize} total={total} totalPages={totalPages} onPage={setPage} onPageSize={setPageSize} />
+          )}
+        </div>
+      )}
+
+      {editing && (
+        <BookFormModal
+          key={editing.id || 'new'}
+          book={editing.id ? editing : null}
+          onClose={() => setEditing(null)}
+          onSaved={handleSaved}
+          showToast={showToast}
+        />
+      )}
+
+      {access && (
+        <AccessModal
+          key={access.book.id}
+          book={access.book}
+          initialTab={access.tab}
+          canEdit={canEdit}
+          onClose={closeAccess}
+          onChanged={() => { accessChangedRef.current = true; }}
+          showToast={showToast}
+        />
+      )}
+    </section>
+  );
+}

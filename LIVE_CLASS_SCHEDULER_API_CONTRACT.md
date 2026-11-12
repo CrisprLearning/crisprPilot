@@ -3,6 +3,10 @@
 Target stack: **PHP 8.4 / Laravel 12 / MySQL 8.x / Redis / Laravel Reverb
 (WebSockets)**.
 
+> **See also `LIVE_CLASS_ROOM_API_CONTRACT.md`** — host link + start secret,
+> attendance report, the host room API and the changes it makes to this
+> document (YouTube-only mode, webinar / ask-to-join no longer forced).
+
 This document is the complete contract the React admin pages
 (`/live-class-scheduler` and `/live-class-activity-planner`) expect. Implement
 the shapes and endpoints below and the front-end will work without changes.

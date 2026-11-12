@@ -1,100 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { api } from '../lib/api';
+import { useSearchParams } from 'react-router-dom';
+import { api, apiErrorMessage } from '../lib/api';
+import { getStudent360, getStudentCourses, getStudentProfile } from '../lib/studentViewApi';
+import ToastRegion from '../components/ToastRegion';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 
 /**
- * Student 360 — a 360° performance view for a single student.
+ * Student 360 — a 360° performance view for a single student (?id=).
  *
- * This is a presentation-first dashboard. The analytics surfaced here
- * (day-wise questions, activity map, watch hours, streaks, mock trends)
- * are not yet served by a single API, so the page renders from a derived
- * `student` model. Wire each block to its real endpoint as they land;
- * the chart primitives below accept plain arrays and need no changes.
+ * Everything shown comes from the API: people/student-view/profile,
+ * /student-360 and /courses. With no ?id the page asks for a student.
  */
-
-// ── Mock / derived student model ──────────────────────────────────────────
-const STUDENT = {
-  name: 'Aarav Sharma',
-  id: 'VP-2024-10897',
-  avatar: 'https://i.pravatar.cc/160?img=12',
-  email: 'aarav.sharma@example.com',
-  phone: '+91 98765 43210',
-  goal: 'IISER',
-  target: 89, // % readiness toward goal
-  mentor: {
-    name: 'Dr. Kavya Nair',
-    role: 'Senior Mentor · Physics',
-    avatar: 'https://i.pravatar.cc/80?img=47',
-    since: 'Apr 2024',
-  },
-  batch: {
-    name: 'IAT Crash 2025 — Alpha',
-    mode: 'Offline',
-    center: 'Kochi · MG Road',
-    strength: 48,
-    rank: 6,
-    startedOn: '12 Mar 2024',
-  },
-  prepJourney: [
-    { label: 'Foundation', done: true },
-    { label: 'Concept Mastery', done: true },
-    { label: 'Practice & PYQ', done: true },
-    { label: 'Mock Phase', done: false, current: true },
-    { label: 'Final Revision', done: false },
-  ],
-  stats: {
-    questionsSolved: 8420,
-    pyqSolved: 1240,
-    watchHours: 312,
-    currentStreak: 18,
-    bestStreak: 41,
-  },
-  courses: [
-    { name: 'IAT Complete Physics', progress: 92, type: 'course' },
-    { name: 'Chemistry Masterclass', progress: 78, type: 'course' },
-    { name: 'Biology Crash Course', progress: 64, type: 'course' },
-    { name: 'Mathematics Foundations', progress: 88, type: 'course' },
-    { name: 'IAT Grand Test Series', progress: 56, type: 'series' },
-    { name: 'Weekly PYQ Series', progress: 71, type: 'series' },
-  ],
-  // Last 14 days of questions solved
-  questionsDaily: [42, 55, 38, 61, 70, 24, 0, 48, 66, 72, 58, 80, 63, 45],
-  // Offline classes attended vs scheduled (last 8 weeks)
-  classesAttended: [
-    { week: 'W1', attended: 5, total: 6 },
-    { week: 'W2', attended: 6, total: 6 },
-    { week: 'W3', attended: 4, total: 6 },
-    { week: 'W4', attended: 6, total: 6 },
-    { week: 'W5', attended: 5, total: 5 },
-    { week: 'W6', attended: 6, total: 6 },
-    { week: 'W7', attended: 3, total: 6 },
-    { week: 'W8', attended: 6, total: 6 },
-  ],
-  // Mock test scores (last 7 tests), out of 100 percentile
-  mockTests: [
-    { name: 'Mock 01', percentile: 62 },
-    { name: 'Mock 02', percentile: 68 },
-    { name: 'Mock 03', percentile: 59 },
-    { name: 'Mock 04', percentile: 74 },
-    { name: 'Mock 05', percentile: 81 },
-    { name: 'Mock 06', percentile: 78 },
-    { name: 'Mock 07', percentile: 88 },
-  ],
-};
-
-// 12 weeks × 7 days activity intensity (0–4). Deterministic pseudo-data.
-const ACTIVITY = Array.from({ length: 12 }, (_, w) =>
-  Array.from({ length: 7 }, (_, d) => {
-    const v = (w * 7 + d * 3 + (w % 3) + (d % 4)) % 11;
-    if (v > 8) return 4;
-    if (v > 6) return 3;
-    if (v > 4) return 2;
-    if (v > 2) return 1;
-    return 0;
-  })
-);
 
 // ── Small primitives ───────────────────────────────────────────────────────
 
@@ -241,8 +158,9 @@ function LineChart({ points, height = 180, width = 460 }) {
             {points[i].percentile}
           </text>
           <text x={c[0]} y={height - 8} textAnchor="middle" className="s360-line-label">
-            {points[i].name.replace('Mock ', 'M')}
+            {points[i].label}
           </text>
+          <title>{points[i].name}</title>
         </g>
       ))}
     </svg>
@@ -284,7 +202,8 @@ function StudentSearch({ onSelect }) {
         const list = res?.data?.data || [];
         setResults(
           list.map((c) => ({
-            id: c.candidateKey || c.id,
+            id: c.id,
+            key: c.candidateKey,
             name: c.name,
             email: c.email,
             phone: c.communicationMobile || c.registeredMobile || c.mobile,
@@ -351,7 +270,7 @@ function StudentSearch({ onSelect }) {
                 : <span className="s360-search-avatar s360-search-avatar-fallback">{(r.name || '?').charAt(0).toUpperCase()}</span>}
               <span className="s360-search-meta">
                 <strong>{r.name || 'Unnamed'}</strong>
-                <small>{r.email || r.phone || r.id}</small>
+                <small>{r.email || r.phone || r.key || r.id}</small>
               </span>
               <span className="s360-search-pick">View <Icon className="fa fa-arrow-right" /></span>
             </button>
@@ -363,22 +282,29 @@ function StudentSearch({ onSelect }) {
 }
 
 // ── Page ────────────────────────────────────────────────────────────────────
+const MONTHS_SHOWN = 8;
+const pct = (score, max) => (max > 0 ? Math.round(Math.max(0, Math.min(100, (score / max) * 100))) : null);
+
 export default function Student360Page() {
-  const [range, setRange] = useState('14d');
   const [photoOpen, setPhotoOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedId = searchParams.get('id');
+  const rawId = (searchParams.get('id') || '').trim();
+  const selectedId = /^\d+$/.test(rawId) ? rawId : '';
+  const [toasts, setToasts] = useState([]);
 
-  // Live profile fields for the selected student. Analytics blocks below still
-  // render from the mock model until their endpoints are wired; the hero and
-  // identity reflect the real student behind ?id.
-  const [profile, setProfile] = useState(null);
-  const [profileLoading, setProfileLoading] = useState(false);
+  // { profile, s360, courses } for the student behind ?id.
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
-  // When a student is picked from the typeahead, push ?id and prime the profile
-  // immediately from the list row (no extra round-trip).
+  const showToast = useCallback((type, title, message) => {
+    const id = Date.now() + Math.random();
+    setToasts((current) => [...current, { id, type, title, message }]);
+    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
+  }, []);
+
   const handleSelect = useCallback((student) => {
-    setProfile(student);
     setSearchParams((sp) => {
       const next = new URLSearchParams(sp);
       next.set('id', String(student.id));
@@ -386,54 +312,26 @@ export default function Student360Page() {
     }, { replace: false });
   }, [setSearchParams]);
 
-  // On load / direct link with ?id (and no primed profile for that id), fetch it.
   useEffect(() => {
-    if (!selectedId) { setProfile(null); return; }
-    if (profile && String(profile.id) === String(selectedId)) return;
+    setData(null);
+    setError('');
+    if (!selectedId) { setLoading(false); return undefined; }
     let cancelled = false;
-    setProfileLoading(true);
-    api
-      .get('/admin/people/candidate/profile', { params: { id: selectedId } })
-      .then((res) => {
+    setLoading(true);
+    Promise.all([getStudentProfile(selectedId), getStudent360(selectedId), getStudentCourses(selectedId)])
+      .then(([profile, s360, courses]) => {
         if (cancelled) return;
-        const d = res?.data?.data || res?.data || {};
-        setProfile({
-          id: selectedId,
-          name: d.name || d.candidateName,
-          email: d.email,
-          phone: d.communicationMobile || d.registeredMobile || d.mobile,
-          avatar: d.photo || d.image,
-        });
+        setData({ profile: profile || {}, s360: s360 || {}, courses: Array.isArray(courses) ? courses : [] });
       })
-      .catch(() => { if (!cancelled) setProfile({ id: selectedId }); })
-      .finally(() => { if (!cancelled) setProfileLoading(false); });
+      .catch((err) => {
+        if (cancelled) return;
+        const message = apiErrorMessage(err, 'Could not load this student.');
+        setError(message);
+        showToast('error', 'Load Error', message);
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
-
-  // Merge the live identity over the mock model so analytics keep rendering.
-  const s = useMemo(() => ({
-    ...STUDENT,
-    id: profile?.id || STUDENT.id,
-    name: profile?.name || STUDENT.name,
-    email: profile?.email || STUDENT.email,
-    phone: profile?.phone || STUDENT.phone,
-    avatar: profile?.avatar || STUDENT.avatar,
-  }), [profile]);
-
-  const avgMock = useMemo(
-    () => Math.round(s.mockTests.reduce((a, b) => a + b.percentile, 0) / s.mockTests.length),
-    [s.mockTests]
-  );
-  const lastMock = s.mockTests[s.mockTests.length - 1].percentile;
-  const prevMock = s.mockTests[s.mockTests.length - 2].percentile;
-  const mockDelta = lastMock - prevMock;
-
-  const totalAttended = s.classesAttended.reduce((a, b) => a + b.attended, 0);
-  const totalClasses = s.classesAttended.reduce((a, b) => a + b.total, 0);
-  const attendancePct = Math.round((totalAttended / totalClasses) * 100);
-
-  const dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  }, [selectedId, attempt, showToast]);
 
   // Subtle reveal-on-scroll: fade + lift each tile as it enters the viewport.
   useEffect(() => {
@@ -460,10 +358,49 @@ export default function Student360Page() {
     );
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, []);
+  }, [data, loading, error]);
+
+  const profile = data?.profile;
+  const s360 = data?.s360;
+  const overall = s360?.overall || {};
+  const tiles = s360?.summary || {};
+  const attendance = s360?.attendance || {};
+  const subjects = s360?.subjects || [];
+  const courses = data?.courses || [];
+  const parents = profile?.parents || [];
+
+  // Exams with a percentile, oldest first, for the trend line.
+  const examPoints = useMemo(
+    () => (s360?.lastTests || []).filter((t) => t.percentile != null).slice().reverse()
+      .map((t, i) => ({ name: t.name, label: `T${i + 1}`, percentile: t.percentile })),
+    [s360]
+  );
+  // Quizzes with a known total, oldest first, as a percentage of the paper.
+  const quizBars = useMemo(
+    () => (s360?.examTrend || []).map((q) => ({ name: q.name, value: pct(q.score, q.max) })).filter((q) => q.value != null),
+    [s360]
+  );
+  // Months of the academic year so far, oldest first.
+  const months = useMemo(
+    () => (attendance.months || []).filter((m) => m.total > 0).slice(0, MONTHS_SHOWN).reverse(),
+    [attendance.months]
+  );
+  const yearPresent = (attendance.months || []).reduce((sum, m) => sum + (m.present || 0), 0);
+  const yearTotal = (attendance.months || []).reduce((sum, m) => sum + (m.total || 0), 0);
+
+  const lastPoint = examPoints[examPoints.length - 1];
+  const examDelta = examPoints.length > 1 ? lastPoint.percentile - examPoints[examPoints.length - 2].percentile : null;
+  const avgPercentile = examPoints.length
+    ? Math.round(examPoints.reduce((sum, p) => sum + p.percentile, 0) / examPoints.length)
+    : null;
+
+  const name = profile?.name || '—';
+  const phone = profile?.communicationMobile || profile?.registeredMobile || '';
 
   return (
     <div className="student360-page">
+      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
+
       {/* Header */}
       <div className="s360-pagehead">
         <div className="s360-pagehead-title">
@@ -475,224 +412,264 @@ export default function Student360Page() {
         </div>
         <div className="s360-pagehead-actions">
           <StudentSearch onSelect={handleSelect} />
-          <button type="button" className="s360-btn-ghost" onClick={() => window.print()}>
-            <Icon className="fa fa-download" /> Export report
-          </button>
+          {data && (
+            <button type="button" className="s360-btn-ghost" onClick={() => window.print()}>
+              <Icon className="fa fa-download" /> Export report
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Row 1 — Profile hero + headline stats */}
-      <div className="s360-grid s360-grid-hero">
-        <Card className={`s360-hero${profileLoading ? ' s360-hero-loading' : ''}`}>
-          <div className="s360-hero-top">
-            {s.avatar ? (
-              <button
-                type="button"
-                className="s360-avatar-btn"
-                onClick={() => setPhotoOpen(true)}
-                title="View photo"
-                aria-label={`View ${s.name}'s photo`}
-              >
-                <img className="s360-avatar" src={s.avatar} alt={s.name} />
-                <span className="s360-avatar-zoom"><Icon className="fa fa-search-plus" /></span>
-              </button>
-            ) : (
-              <span className="s360-avatar s360-avatar-empty">{(s.name || '?').charAt(0).toUpperCase()}</span>
-            )}
-            <div className="s360-hero-id">
-              <h3>{s.name} {profileLoading && <Icon className="fa fa-spinner fa-spin s360-hero-spin" />}</h3>
-              <span className="s360-id-chip">{s.id}</span>
-              <ul className="s360-contact">
-                <li><Icon className="fa fa-phone" /> {s.phone}</li>
-              </ul>
-            </div>
-            <div className="s360-goal-chip">
-              <span>Goal</span>
-              <strong>{s.goal}</strong>
-            </div>
-          </div>
-
-          {/* Prep Journey */}
-          <div className="s360-journey">
-            <div className="s360-journey-head">
-              <h4><Icon className="fa fa-flag-checkered" /> Prep Journey: IAT 2026</h4>
-              <span className="s360-journey-mentor">
-                <img src={s.mentor.avatar} alt={s.mentor.name} className="s360-journey-dp" /> Mentor:{' '}
-                <Link to="/mentor-profiles?id=20425492429424524" className="s360-mentor-link">
-                  {s.mentor.name}
-                </Link>
-                <span className="s360-journey-sep">·</span>
-                <img src="https://i.pravatar.cc/80?img=53" alt="Ajeesh Nair" className="s360-journey-dp" /> Parent:{' '}
-                <Link to="/parent-profiles?id=20425492429424524" className="s360-mentor-link">
-                  Ajeesh Nair
-                </Link>
-                <span className="s360-journey-sep">·</span>
-                <Icon className="fa fa-cubes s360-journey-ic" /> Batch: <strong>Offline O1</strong>
-              </span>
-            </div>
+      {!selectedId && (
+        <Card>
+          <div className="s360-search-state" style={{ padding: '48px 16px', textAlign: 'center' }}>
+            <Icon className="fa fa-search" /> Search for a student above to see their Student 360.
           </div>
         </Card>
+      )}
 
-        {/* Overall progress toward goal */}
-        <Card className="s360-progress-card">
-          <Donut value={s.target} label={`close to`} sub={`Readiness toward ${s.goal}`} />
-          <p className="s360-progress-note">
-            Based on Prep Journey, mock trends &amp; syllabus coverage.
-          </p>
-        </Card>
-      </div>
-
-      {/* Row 2 — Headline KPI tiles */}
-      <div className="s360-kpis">
-        <KpiTile icon="fa-pencil-square-o" tint="#006073" value={s.stats.questionsSolved.toLocaleString()} label="Questions Solved" />
-        <KpiTile icon="fa-history" tint="#7367f0" value={s.stats.pyqSolved.toLocaleString()} label="PYQ Solved" />
-        <KpiTile icon="fa-play-circle-o" tint="#00a8cc" value={`${s.stats.watchHours} hrs`} label="Course Watch Hours" />
-        <KpiTile icon="fa-fire" tint="#ff9f43" value={`${s.stats.currentStreak} days`} label="Current Streak" sub={`Best ${s.stats.bestStreak}d`} />
-        <KpiTile icon="fa-line-chart" tint="#28c76f" value={`${avgMock}%`} label="Avg Mock Percentile" />
-      </div>
-
-      {/* Row 3 — Batch + Courses */}
-      <div className="s360-grid s360-grid-2">
-        <Card title="Batch Summary" icon="fa-layout-grid2 fa fa-cubes">
-          <div className="s360-batch">
-            <div className="s360-batch-name">
-              <strong>{s.batch.name}</strong>
-              <span className={`s360-mode-badge ${s.batch.mode.toLowerCase()}`}>{s.batch.mode}</span>
-            </div>
-            <div className="s360-batch-grid">
-              <div><span>Center</span><strong>{s.batch.center}</strong></div>
-              <div><span>Batch Strength</span><strong>{s.batch.strength}</strong></div>
-              <div><span>Rank in Batch</span><strong>#{s.batch.rank}</strong></div>
-              <div><span>Enrolled</span><strong>{s.batch.startedOn}</strong></div>
-            </div>
+      {selectedId && loading && (
+        <Card>
+          <div className="s360-search-state" style={{ padding: '48px 16px', textAlign: 'center' }}>
+            <Icon className="fa fa-spinner fa-spin" /> Loading student…
           </div>
         </Card>
+      )}
 
-        <Card title="Courses & Test Series" icon="fa-graduation-cap" action={<span className="s360-count-chip">{s.courses.length} enrolled</span>}>
-          <ul className="s360-courses">
-            {s.courses.map((c, i) => (
-              <li key={i}>
-                <span className={`s360-course-icon ${c.type}`}>
-                  <Icon className={`fa ${c.type === 'series' ? 'fa-tasks' : 'fa-book'}`} />
-                </span>
-                <div className="s360-course-meta">
-                  <span className="s360-course-name">{c.name}</span>
-                  <div className="s360-progress-bar">
-                    <div style={{ width: `${c.progress}%` }} />
+      {selectedId && !loading && error && (
+        <Card>
+          <div className="s360-search-state" style={{ padding: '48px 16px', textAlign: 'center' }}>
+            <p>{error}</p>
+            <button type="button" className="s360-btn-ghost" onClick={() => setAttempt((n) => n + 1)}>
+              <Icon className="fa fa-refresh" /> Retry
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {data && (
+        <>
+          {/* Row 1 — Profile hero + headline stats */}
+          <div className="s360-grid s360-grid-hero">
+            <Card className="s360-hero">
+              <div className="s360-hero-top">
+                {profile.photo ? (
+                  <button
+                    type="button"
+                    className="s360-avatar-btn"
+                    onClick={() => setPhotoOpen(true)}
+                    title="View photo"
+                    aria-label={`View ${name}'s photo`}
+                  >
+                    <img className="s360-avatar" src={profile.photo} alt={name} />
+                    <span className="s360-avatar-zoom"><Icon className="fa fa-search-plus" /></span>
+                  </button>
+                ) : (
+                  <span className="s360-avatar s360-avatar-empty">{name.charAt(0).toUpperCase()}</span>
+                )}
+                <div className="s360-hero-id">
+                  <h3>{name}</h3>
+                  <span className="s360-id-chip">{profile.candidateKey || profile.id}</span>
+                  <ul className="s360-contact">
+                    <li><Icon className="fa fa-phone" /> {phone || '—'}</li>
+                  </ul>
+                </div>
+                {tiles.aspiration && (
+                  <div className="s360-goal-chip">
+                    <span>Goal</span>
+                    <strong>{tiles.aspiration}</strong>
+                  </div>
+                )}
+              </div>
+
+              {parents.length > 0 && (
+                <div className="s360-journey">
+                  <div className="s360-journey-head">
+                    <h4><Icon className="fa fa-users" /> Parents</h4>
+                    <span className="s360-journey-mentor">
+                      {parents.map((parent, i) => (
+                        <React.Fragment key={parent.id}>
+                          {i > 0 && <span className="s360-journey-sep">·</span>}
+                          {parent.photo && <img src={parent.photo} alt="" className="s360-journey-dp" />}
+                          {parent.relation ? `${parent.relation}: ` : ''}<strong>{parent.name}</strong>
+                        </React.Fragment>
+                      ))}
+                    </span>
                   </div>
                 </div>
-                <span className="s360-course-pct">{c.progress}%</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </div>
+              )}
+            </Card>
 
-      {/* Row 4 — Questions daily + Mock performance */}
-      <div className="s360-grid s360-grid-2">
-        <Card
-          title="Questions Solved — Day-wise"
-          icon="fa-bar-chart"
-          action={
-            <div className="s360-seg">
-              {['14d', '30d'].map((r) => (
-                <button key={r} className={range === r ? 'active' : ''} onClick={() => setRange(r)}>{r}</button>
-              ))}
-            </div>
-          }
-        >
-          <BarChart
-            data={s.questionsDaily}
-            labels={s.questionsDaily.map((_, i) => `${i + 1}`)}
-          />
-        </Card>
-
-        <Card
-          title="Mock Test Performance"
-          icon="fa-trophy"
-          action={
-            <span className={`s360-delta ${mockDelta >= 0 ? 'up' : 'down'}`}>
-              <Icon className={`fa fa-arrow-${mockDelta >= 0 ? 'up' : 'down'}`} /> {Math.abs(mockDelta)}%
-            </span>
-          }
-        >
-          <LineChart points={s.mockTests} />
-          <div className="s360-mock-foot">
-            <span>Latest: <strong>{lastMock}%ile</strong></span>
-            <span>Best: <strong>{Math.max(...s.mockTests.map((m) => m.percentile))}%ile</strong></span>
-            <span>Avg: <strong>{avgMock}%ile</strong></span>
+            {/* Performance across the latest exams */}
+            <Card className="s360-progress-card">
+              {overall.testsCounted > 0 ? (
+                <Donut
+                  value={overall.performance}
+                  label={overall.label}
+                  sub={`Performance across the last ${overall.testsCounted} test${overall.testsCounted === 1 ? '' : 's'}`}
+                />
+              ) : null}
+              <p className="s360-progress-note">{overall.summary}</p>
+            </Card>
           </div>
-        </Card>
-      </div>
 
-      {/* Row 5 — Offline classes + Streak */}
-      <div className="s360-grid s360-grid-2">
-        <Card
-          title="Offline Classes Attended"
-          icon="fa-check-square-o"
-          action={<span className="s360-count-chip">{attendancePct}% overall</span>}
-        >
-          <div className="s360-attend">
-            <BarChart
-              data={s.classesAttended.map((w) => w.attended)}
-              labels={s.classesAttended.map((w) => w.week)}
-              color="#28c76f"
-              height={150}
+          {/* Row 2 — Headline KPI tiles */}
+          <div className="s360-kpis">
+            <KpiTile
+              icon="fa-bullseye"
+              tint="#006073"
+              value={tiles.strikeRateFrom > 0 ? `${tiles.strikeRate}%` : '—'}
+              label="Strike Rate"
+              sub={tiles.strikeRateFrom > 0 ? `${tiles.strikeRateFrom} quiz${tiles.strikeRateFrom === 1 ? '' : 'zes'}` : undefined}
             />
-            <p className="s360-attend-note">
-              <strong>{totalAttended}</strong> of {totalClasses} sessions attended over the last 8 weeks.
-            </p>
+            <KpiTile
+              icon="fa-line-chart"
+              tint="#28c76f"
+              value={tiles.averageScoreFrom > 0 ? `${tiles.averageScore} / ${tiles.averageScoreBase}` : '—'}
+              label="Avg Quiz Score"
+            />
+            <KpiTile
+              icon="fa-history"
+              tint="#7367f0"
+              value={Number(tiles.pyqSolved || 0).toLocaleString()}
+              label="PYQ Solved"
+              sub={tiles.pyqSolvedFrom ? `of ${Number(tiles.pyqSolvedFrom).toLocaleString()}` : undefined}
+            />
+            <KpiTile
+              icon="fa-check-square-o"
+              tint="#00a8cc"
+              value={attendance.tracked ? `${attendance.percent}%` : '—'}
+              label="Attendance (30 days)"
+              sub={attendance.tracked && attendance.percentDelta ? `${attendance.percentDelta > 0 ? '+' : ''}${attendance.percentDelta}%` : undefined}
+            />
+            <KpiTile
+              icon="fa-star-o"
+              tint="#ff9f43"
+              value={tiles.strongSubject || '—'}
+              label="Strong Subject"
+              sub={tiles.strongSubject ? `${tiles.strongSubjectPercentage}%` : undefined}
+            />
           </div>
-        </Card>
 
-        <Card title="Online Streaks" icon="fa-fire">
-          <div className="s360-streak">
-            <div className="s360-streak-big">
-              <Icon className="fa fa-fire" />
-              <div>
-                <strong>{s.stats.currentStreak}</strong>
-                <span>day current streak</span>
+          {/* Row 3 — Subjects + Courses */}
+          <div className="s360-grid s360-grid-2">
+            <Card title="Subject Averages" icon="fa-pie-chart" action={<span className="s360-muted">Last 5 quizzes each</span>}>
+              {subjects.length === 0 ? (
+                <p className="s360-attend-note">No quiz reports yet.</p>
+              ) : (
+                <ul className="s360-courses">
+                  {subjects.map((subject) => (
+                    <li key={subject.name}>
+                      <span className="s360-course-icon course"><Icon className="fa fa-book" /></span>
+                      <div className="s360-course-meta">
+                        <span className="s360-course-name">{subject.name}</span>
+                        <div className="s360-progress-bar">
+                          <div style={{ width: `${subject.percent}%` }} />
+                        </div>
+                      </div>
+                      <span className="s360-course-pct">{subject.percent}%</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card title="Courses & Test Series" icon="fa-graduation-cap" action={<span className="s360-count-chip">{courses.length} enrolled</span>}>
+              {courses.length === 0 ? (
+                <p className="s360-attend-note">No active enrollments.</p>
+              ) : (
+                <ul className="s360-courses">
+                  {courses.map((c) => {
+                    const type = c.type === 'test-series' ? 'series' : 'course';
+                    return (
+                      <li key={c.id}>
+                        <span className={`s360-course-icon ${type}`}>
+                          <Icon className={`fa ${type === 'series' ? 'fa-tasks' : 'fa-book'}`} />
+                        </span>
+                        <div className="s360-course-meta">
+                          <span className="s360-course-name">{c.name}</span>
+                          <div className="s360-progress-bar">
+                            <div style={{ width: `${Number(c.progress) || 0}%` }} />
+                          </div>
+                        </div>
+                        <span className="s360-course-pct">{Number(c.progress) || 0}%</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          {/* Row 4 — Quiz scores + Exam percentile */}
+          <div className="s360-grid s360-grid-2">
+            <Card
+              title="Quiz Scores"
+              icon="fa-bar-chart"
+              action={<span className="s360-muted">Last {quizBars.length} quiz{quizBars.length === 1 ? '' : 'zes'}, % of total</span>}
+            >
+              {quizBars.length === 0 ? (
+                <p className="s360-attend-note">No quiz reports yet.</p>
+              ) : (
+                <BarChart data={quizBars.map((q) => q.value)} labels={quizBars.map((_, i) => `${i + 1}`)} />
+              )}
+            </Card>
+
+            <Card
+              title="Exam Performance"
+              icon="fa-trophy"
+              action={examDelta != null ? (
+                <span className={`s360-delta ${examDelta >= 0 ? 'up' : 'down'}`}>
+                  <Icon className={`fa fa-arrow-${examDelta >= 0 ? 'up' : 'down'}`} /> {Math.abs(examDelta)}
+                </span>
+              ) : null}
+            >
+              {examPoints.length === 0 ? (
+                <p className="s360-attend-note">No completed exams yet.</p>
+              ) : (
+                <>
+                  {examPoints.length > 1 && <LineChart points={examPoints} />}
+                  <div className="s360-mock-foot">
+                    <span>Latest: <strong>{lastPoint.percentile}%ile</strong></span>
+                    <span>Best: <strong>{Math.max(...examPoints.map((m) => m.percentile))}%ile</strong></span>
+                    <span>Avg: <strong>{avgPercentile}%ile</strong></span>
+                    {overall.rank != null && <span>Latest rank: <strong>#{overall.rank}{overall.batchStrength ? ` of ${overall.batchStrength}` : ''}</strong></span>}
+                  </div>
+                </>
+              )}
+            </Card>
+          </div>
+
+          {/* Row 5 — Attendance */}
+          <Card
+            title="Class Attendance"
+            icon="fa-check-square-o"
+            action={attendance.tracked && yearTotal > 0 ? <span className="s360-count-chip">{Math.round((yearPresent / yearTotal) * 100)}% this year</span> : null}
+          >
+            {!attendance.tracked ? (
+              <p className="s360-attend-note">Attendance is not tracked for this student.</p>
+            ) : (
+              <div className="s360-attend">
+                {months.length > 0 && (
+                  <BarChart
+                    data={months.map((m) => m.percent)}
+                    labels={months.map((m) => String(m.label || '').slice(0, 3))}
+                    color="#28c76f"
+                    height={150}
+                  />
+                )}
+                <p className="s360-attend-note">
+                  Present on <strong>{yearPresent}</strong> of {yearTotal} class days this academic year (bars show % per month).
+                </p>
               </div>
-            </div>
-            <div className="s360-streak-week">
-              {dayLabels.map((d, i) => (
-                <div key={i} className={`s360-streak-day${i < 5 ? ' lit' : ''}`}>
-                  <span className="s360-streak-flame"><Icon className="fa fa-fire" /></span>
-                  <span className="s360-streak-dl">{d}</span>
-                </div>
-              ))}
-            </div>
-            <div className="s360-streak-foot">
-              <span>Best streak <strong>{s.stats.bestStreak} days</strong></span>
-              <span>Avg watch <strong>1.8 hrs/day</strong></span>
-            </div>
-          </div>
-        </Card>
-      </div>
+            )}
+          </Card>
 
-      {/* Row 6 — Activity map */}
-      <Card title="Overall Activity Map" icon="fa-calendar" action={<span className="s360-muted">Last 12 weeks</span>}>
-        <div className="s360-heatmap-wrap">
-          <div className="s360-heatmap">
-            {ACTIVITY.map((week, wi) => (
-              <div className="s360-heat-week" key={wi}>
-                {week.map((lvl, di) => (
-                  <span key={di} className={`s360-heat-cell lvl-${lvl}`} title={`Level ${lvl}`} />
-                ))}
-              </div>
-            ))}
-          </div>
-          <div className="s360-heat-legend">
-            <span>Less</span>
-            {[0, 1, 2, 3, 4].map((l) => <span key={l} className={`s360-heat-cell lvl-${l}`} />)}
-            <span>More</span>
-          </div>
-        </div>
-      </Card>
-
-      {/* Photo lightbox */}
-      {photoOpen && s.avatar && (
-        <PhotoLightbox src={s.avatar} name={s.name} onClose={() => setPhotoOpen(false)} />
+          {/* Photo lightbox */}
+          {photoOpen && profile.photo && (
+            <PhotoLightbox src={profile.photo} name={name} onClose={() => setPhotoOpen(false)} />
+          )}
+        </>
       )}
     </div>
   );

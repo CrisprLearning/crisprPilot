@@ -17,6 +17,7 @@ import {
 } from '../lib/residencesApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
@@ -57,8 +58,8 @@ function residenceToDraft(residence) {
         house: h.house || '',
         capacity: h.capacity ?? '',
         floor: h.floor ?? '',
-        amenities: parseAmenities(h.amenities),
         monthlyFee: h.monthlyFee || '',
+        amenities: parseAmenities(h.amenities),
       }))
     : [{ ...EMPTY_HOUSE }];
 
@@ -84,8 +85,8 @@ function buildPayload(draft) {
       house: String(h.house || '').trim(),
       capacity: Number(h.capacity) || 0,
       floor: Number(h.floor) || 0,
-      amenities: parseAmenities(h.amenities),
       monthlyFee: Number(h.monthlyFee) || 0,
+      amenities: parseAmenities(h.amenities),
     }))
     .filter((h) => h.house);
 
@@ -790,7 +791,7 @@ export default function ResidenceManagementPage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {showingStart} to {showingEnd} of {total} entries</span>
-              <select
+              <Select
                 className="page-size-select"
                 value={pageSize}
                 onChange={(event) => { setPageSize(Number(event.target.value)); setCurrentPage(1); }}
@@ -798,7 +799,7 @@ export default function ResidenceManagementPage() {
                 {PAGE_SIZE_OPTIONS.map((n) => (
                   <option key={n} value={n}>Show {n}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
@@ -828,7 +829,7 @@ export default function ResidenceManagementPage() {
       )}
 
       {/* ── Create / Edit Modal ───────────────────────────────────────── */}
-      <div className={`legacy-modal-backdrop ${formModalOpen ? 'active' : ''}`} onClick={() => !isSaving && setFormModalOpen(false)}>
+      <div className={`legacy-modal-backdrop is-drawer drawer-wide ${formModalOpen ? 'active' : ''}`} onClick={() => !isSaving && setFormModalOpen(false)}>
         <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           <div className="legacy-modal-header">
             <h3>{isEditing ? 'Edit Residence' : 'Add Residence'}</h3>
@@ -999,8 +1000,8 @@ export default function ResidenceManagementPage() {
                       <th>House Code</th>
                       <th className="center-align">Capacity</th>
                       <th className="center-align">Floor</th>
-                      <th>Amenities</th>
                       <th className="center-align">Monthly Fee (₹)</th>
+                      <th>Amenities</th>
                       <th className="center-align actions-column">&nbsp;</th>
                     </tr>
                   </thead>
@@ -1012,8 +1013,8 @@ export default function ResidenceManagementPage() {
                             type="text"
                             className="search-input"
                             value={house.house}
-                            placeholder="e.g. CRG001-01"
                             style={{ minWidth: 130 }}
+                            placeholder="e.g. CRG001-01"
                             onChange={(e) => updateHouseField(index, 'house', e.target.value)}
                           />
                         </td>
@@ -1034,7 +1035,6 @@ export default function ResidenceManagementPage() {
                             onChange={(e) => updateHouseField(index, 'floor', e.target.value)}
                           />
                         </td>
-                        <td>
                         <td className="center-align">
                           <input
                             type="number"
@@ -1047,6 +1047,7 @@ export default function ResidenceManagementPage() {
                             onChange={(e) => updateHouseField(index, 'monthlyFee', e.target.value)}
                           />
                         </td>
+                        <td>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                             {AMENITY_OPTIONS.map((amenity) => {
                               const selected = Array.isArray(house.amenities)
@@ -1104,7 +1105,7 @@ export default function ResidenceManagementPage() {
       </div>
 
       {/* ── Details Modal ─────────────────────────────────────────────── */}
-      <div className={`legacy-modal-backdrop ${detailsModalOpen ? 'active' : ''}`} onClick={() => setDetailsModalOpen(false)}>
+      <div className={`legacy-modal-backdrop is-drawer drawer-wide ${detailsModalOpen ? 'active' : ''}`} onClick={() => setDetailsModalOpen(false)}>
         <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           <div className="legacy-modal-header">
             <div className="rd-header-titles">
@@ -1142,13 +1143,13 @@ export default function ResidenceManagementPage() {
                       <span className="rd-stat-val" style={{ color: '#059669' }}>{getAvailable(selectedResidence)}</span>
                       <span className="rd-stat-lbl">Available</span>
                     </div>
-                  </div>
                     <div className="rd-stat">
                       <span className="rd-stat-val">
                         {Number(selectedResidence.cautionDeposit) > 0 ? `₹${Number(selectedResidence.cautionDeposit).toLocaleString('en-IN')}` : '—'}
                       </span>
                       <span className="rd-stat-lbl">Caution Deposit</span>
                     </div>
+                  </div>
                   <span className={`rd-status-pill ${isOperational(selectedResidence) ? 'is-on' : 'is-off'}`}>
                     <span className="rd-status-dot-sm" />
                     {isOperational(selectedResidence) ? 'Operational' : 'Shut Down'}
@@ -1176,8 +1177,8 @@ export default function ResidenceManagementPage() {
                         <th className="center-align">Floor</th>
                         <th className="center-align">Occupied</th>
                         <th className="center-align">Availability</th>
-                        <th>Amenities</th>
                         <th className="center-align">Monthly Fee</th>
+                        <th>Amenities</th>
                         <th className="center-align" />
                       </tr>
                     </thead>
@@ -1211,10 +1212,10 @@ export default function ResidenceManagementPage() {
                                 <span className="badge badge-warning">Full</span>
                               ) : hAvail}
                             </td>
-                            <td>
                             <td className="center-align">
                               {Number(h.monthlyFee) > 0 ? `₹${Number(h.monthlyFee).toLocaleString('en-IN')}` : <span className="muted">Not set</span>}
                             </td>
+                            <td>
                               <div className="rd-amenities">
                                 {parseAmenities(h.amenities).map((a) => (
                                   <span key={a} className="rd-amenity-chip">{a}</span>
@@ -1255,7 +1256,7 @@ export default function ResidenceManagementPage() {
       </div>
 
       {/* ── Students Modal ────────────────────────────────────────────── */}
-      <div className={`legacy-modal-backdrop ${studentsModalOpen ? 'active' : ''}`} onClick={() => setStudentsModalOpen(false)}>
+      <div className={`legacy-modal-backdrop is-drawer drawer-wide ${studentsModalOpen ? 'active' : ''}`} onClick={() => setStudentsModalOpen(false)}>
         <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           <div className="legacy-modal-header">
             <div className="rd-header-titles">
@@ -1373,7 +1374,7 @@ export default function ResidenceManagementPage() {
       </div>
 
       {/* ── Map Student Drawer ────────────────────────────────────────── */}
-      <div className={`legacy-modal-backdrop ${mapDrawerOpen ? 'active' : ''}`} onClick={() => !isMapping && setMapDrawerOpen(false)}>
+      <div className={`legacy-modal-backdrop is-drawer ${mapDrawerOpen ? 'active' : ''}`} onClick={() => !isMapping && setMapDrawerOpen(false)}>
         <div className="legacy-modal-dialog form-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           <div className="legacy-modal-header">
             <h3>Allot Student to {selectedResidence?.name || ''}</h3>
@@ -1458,7 +1459,7 @@ export default function ResidenceManagementPage() {
               <div className="asset-form-section-title"><Icon className="ti ti-building-community" /> Assign House</div>
               <label className="field-cell">
                 <div className="float-field float-always">
-                  <select
+                  <Select
                     className="float-control"
                     value={selectedHouse}
                     onChange={(e) => setSelectedHouse(e.target.value)}
@@ -1475,7 +1476,7 @@ export default function ResidenceManagementPage() {
                         </option>
                       );
                     })}
-                  </select>
+                  </Select>
                   <span className="float-label">House <span className="req">*</span></span>
                 </div>
               </label>

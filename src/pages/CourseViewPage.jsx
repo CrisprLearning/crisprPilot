@@ -1,8 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { courseViewDemo } from '../data/courseViewDemo';
-import { demoCourses } from '../data/coursesListDemo';
 import Icon from '../components/Icon';
+import { apiErrorMessage } from '../lib/api';
+import { getBundleContent, getChapterParts, listAllBundles } from '../lib/courseApi';
+import Select from '../components/Select';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -16,41 +18,135 @@ function getPageNumbers(currentPage, totalPages) {
 
 export default function CourseViewPage() {
   const [toasts, setToasts] = useState([]);
-  
-  // States
-  const [courseData, setCourseData] = useState(courseViewDemo);
-  const [selectedSegmentId, setSelectedSegmentId] = useState('');
-  const [selectedModuleId, setSelectedModuleId] = useState('');
-  const [selectedChapterId, setSelectedChapterId] = useState('');
-  const [selectedPartId, setSelectedPartId] = useState('');
-  
+
+  // What is open lives in the URL (the Courses page links here with it):
+  //   ?courseCode=<catalog code>&bundleId=<bundle id>&segment=&module=&chapter=&part=<index>
+  const [searchParams, setSearchParams] = useSearchParams();
+  const courseCodeParam = searchParams.get('courseCode') || '';
+  const bundleIdParam = searchParams.get('bundleId') || '';
+  const selectedSegmentId = searchParams.get('segment') || '';
+  const selectedModuleId = searchParams.get('module') || '';
+  const selectedChapterId = searchParams.get('chapter') || '';
+  const partParam = searchParams.get('part');
+
+  // Course bundles (course/list-bundles): the Select Course list, and how a
+  // course code in the URL is matched to its bundle.
+  const [bundles, setBundles] = useState([]);
+  const [bundlesState, setBundlesState] = useState('loading'); // loading | ready | error
+  const [bundlesError, setBundlesError] = useState('');
+
+  // The open bundle's syllabus (course/get-content).
+  const [courseData, setCourseData] = useState(null);
+  const [courseState, setCourseState] = useState('idle'); // idle | loading | ready | error
+  const [courseError, setCourseError] = useState('');
+  const [courseReload, setCourseReload] = useState(0);
+
+  // The open chapter's parts (course/get-content for one chapter).
+  const [parts, setParts] = useState([]);
+  const [partsState, setPartsState] = useState('idle'); // idle | loading | ready | error
+  const [partsError, setPartsError] = useState('');
+  const [partsReload, setPartsReload] = useState(0);
+
   const [selectCourseModalOpen, setSelectCourseModalOpen] = useState(false);
   const [courseSearchQuery, setCourseSearchQuery] = useState('');
   const [coursePage, setCoursePage] = useState(1);
   const [coursePageSize, setCoursePageSize] = useState(10);
 
-  // Initialization
-  useEffect(() => {
-    if (courseData.segments && courseData.segments.length > 0) {
-      const seg = courseData.segments[0];
-      setSelectedSegmentId(seg.id);
-      if (seg.modules && seg.modules.length > 0) {
-        const mod = seg.modules[0];
-        setSelectedModuleId(mod.id);
-        if (mod.chapters && mod.chapters.length > 0) {
-          const chap = mod.chapters[0];
-          setSelectedChapterId(chap.id);
-          if (chap.parts && chap.parts.length > 0) {
-            setSelectedPartId(chap.parts[0].id);
-          }
-        }
-      }
-    }
-  }, [courseData]);
+  function showToast(type, title, message) {
+    const id = Date.now() + Math.random();
+    setToasts((current) => [...current, { id, type, title, message }]);
+    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4000);
+  }
 
-  // Derived state
-  const availableSegments = courseData.segments || [];
-  
+  function updateParams(changes, { replace = false } = {}) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      Object.entries(changes).forEach(([key, value]) => {
+        if (value === null || value === undefined || value === '') next.delete(key);
+        else next.set(key, String(value));
+      });
+      return next;
+    }, { replace });
+  }
+
+  async function loadBundles() {
+    setBundlesState('loading');
+    setBundlesError('');
+    try {
+      setBundles(await listAllBundles());
+      setBundlesState('ready');
+    } catch (err) {
+      const message = apiErrorMessage(err, 'Could not load courses.');
+      setBundlesError(message);
+      setBundlesState('error');
+      showToast('error', 'Could not load courses', message);
+    }
+  }
+
+  useEffect(() => {
+    loadBundles();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Which bundle the URL asks for: the one sold under ?courseCode, else ?bundleId.
+  const bundleByCode = useMemo(() => {
+    if (!courseCodeParam) return null;
+    const code = courseCodeParam.toLowerCase();
+    return bundles.find((b) => (b.code || '').toLowerCase() === code) || null;
+  }, [bundles, courseCodeParam]);
+  // A course code can only be matched once the list is in; a bare id needs no list.
+  const waitingForBundles = !!courseCodeParam && bundlesState === 'loading';
+  const activeBundleId = waitingForBundles ? '' : String(bundleByCode ? bundleByCode.id : bundleIdParam);
+  const activeBundle = useMemo(
+    () => bundleByCode || bundles.find((b) => String(b.id) === activeBundleId) || null,
+    [bundleByCode, bundles, activeBundleId],
+  );
+
+  useEffect(() => {
+    if (!activeBundleId) {
+      setCourseData(null);
+      setCourseState('idle');
+      return undefined;
+    }
+    let cancelled = false;
+    setCourseState('loading');
+    setCourseError('');
+    getBundleContent(activeBundleId)
+      .then((content) => {
+        if (cancelled) return;
+        setCourseData({
+          bundleId: activeBundleId,
+          title: content.title || '',
+          segments: (content.content || []).map((segment) => ({
+            id: String(segment.segment),
+            title: segment.name || `Segment ${segment.segment}`,
+            modules: (segment.modules || []).map((module) => ({
+              id: String(module.moduleId),
+              name: module.moduleName || '',
+              chapters: (module.chapters || []).map((chapter) => ({
+                id: String(chapter.chapterId),
+                name: chapter.title || '',
+                enabled: chapter.enabled === true,
+              })),
+            })),
+          })),
+        });
+        setCourseState('ready');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = apiErrorMessage(err, 'Could not load this course.');
+        setCourseData(null);
+        setCourseError(message);
+        setCourseState('error');
+        showToast('error', 'Could not load course', message);
+      });
+    return () => { cancelled = true; };
+  }, [activeBundleId, courseReload]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Derived state. While another course is loading, the old one is not shown.
+  const courseReady = courseState === 'ready' && !!courseData && courseData.bundleId === activeBundleId;
+  const availableSegments = courseReady ? courseData.segments : [];
+
   const selectedSegment = useMemo(() => {
     return availableSegments.find(s => s.id === selectedSegmentId) || null;
   }, [availableSegments, selectedSegmentId]);
@@ -67,41 +163,85 @@ export default function CourseViewPage() {
     return availableChapters.find(c => c.id === selectedChapterId) || null;
   }, [availableChapters, selectedChapterId]);
 
-  const parts = chapterData?.parts || [];
+  // When the URL names no segment/module/chapter (or one this course does not
+  // have), fall to the first one, and write that back to the URL.
+  useEffect(() => {
+    if (!courseReady) return;
+    const seg = selectedSegment || availableSegments[0] || null;
+    const mod = (selectedSegment && selectedModule) || seg?.modules?.[0] || null;
+    const chap = (selectedSegment && selectedModule && chapterData) || mod?.chapters?.[0] || null;
+    const want = { segment: seg ? seg.id : '', module: mod ? mod.id : '', chapter: chap ? chap.id : '' };
+    if (want.segment !== selectedSegmentId || want.module !== selectedModuleId || want.chapter !== selectedChapterId) {
+      updateParams({ ...want, part: null }, { replace: true });
+    }
+  }, [courseReady, courseData, selectedSegmentId, selectedModuleId, selectedChapterId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const chapterKey = courseReady && chapterData
+    ? `${activeBundleId}/${selectedSegmentId}/${selectedModuleId}/${selectedChapterId}`
+    : '';
+
+  useEffect(() => {
+    if (!chapterKey) {
+      setParts([]);
+      setPartsState('idle');
+      return undefined;
+    }
+    let cancelled = false;
+    setParts([]);
+    setPartsState('loading');
+    setPartsError('');
+    getChapterParts(activeBundleId, selectedSegmentId, selectedModuleId, selectedChapterId)
+      .then((chapter) => {
+        if (cancelled) return;
+        setParts(chapter.parts.map((part, index) => ({
+          id: String(index),
+          type: part.type,
+          title: part.title || (part.type === 'QUIZ' ? `Quiz ${part.ref}` : part.type === 'MATERIAL' ? `Material ${part.ref}` : `Video ${part.ref}`),
+          duration: part.duration,
+          reference: part.libraryId || part.ref,
+        })));
+        setPartsState('ready');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = apiErrorMessage(err, 'Could not load this chapter.');
+        setPartsError(message);
+        setPartsState('error');
+        showToast('error', 'Could not load chapter', message);
+      });
+    return () => { cancelled = true; };
+  }, [chapterKey, partsReload]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ?part is the part's position in the chapter, from 0.
   const selectedPartIndex = useMemo(() => {
-    return parts.findIndex(p => p.id === selectedPartId);
-  }, [parts, selectedPartId]);
+    if (parts.length === 0) return -1;
+    const index = Number.parseInt(partParam ?? '0', 10);
+    return Number.isInteger(index) && index >= 0 && index < parts.length ? index : 0;
+  }, [parts, partParam]);
 
   const selectedPart = parts[selectedPartIndex] || null;
+  const selectedPartId = selectedPart ? selectedPart.id : '';
+  const setSelectedPartId = (id) => updateParams({ part: id }, { replace: true });
 
   // Handlers
   const handleSegmentChange = (e) => {
     const sId = e.target.value;
-    setSelectedSegmentId(sId);
     // Reset down the chain
     const seg = availableSegments.find(s => s.id === sId);
     const mod = seg?.modules?.[0];
-    setSelectedModuleId(mod ? mod.id : '');
     const chap = mod?.chapters?.[0];
-    setSelectedChapterId(chap ? chap.id : '');
-    setSelectedPartId(chap?.parts?.[0]?.id || '');
+    updateParams({ segment: sId, module: mod ? mod.id : null, chapter: chap ? chap.id : null, part: null });
   };
 
   const handleModuleChange = (e) => {
     const mId = e.target.value;
-    setSelectedModuleId(mId);
     const mod = availableModules.find(m => m.id === mId);
     const chap = mod?.chapters?.[0];
-    setSelectedChapterId(chap ? chap.id : '');
-    setSelectedPartId(chap?.parts?.[0]?.id || '');
+    updateParams({ module: mId, chapter: chap ? chap.id : null, part: null });
   };
 
   const handleChapterChange = (e) => {
-    const cId = e.target.value;
-    setSelectedChapterId(cId);
-    const chap = availableChapters.find(c => c.id === cId);
-    setSelectedPartId(chap?.parts?.[0]?.id || '');
+    updateParams({ chapter: e.target.value, part: null });
   };
 
   const hasPreviousPart = selectedPartIndex > 0;
@@ -119,9 +259,9 @@ export default function CourseViewPage() {
     }
   };
 
-  // Format seconds to mm:ss
+  // Format seconds to mm:ss ("—" when the API gives no duration)
   const formatDuration = (seconds) => {
-    if (!seconds) return '00:00';
+    if (seconds == null) return '—';
     const m = Math.floor(seconds / 60);
     const s = seconds % 60;
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
@@ -129,10 +269,10 @@ export default function CourseViewPage() {
 
   // Select Course logic
   const filteredCoursesArray = useMemo(() => {
-    if (!courseSearchQuery) return demoCourses;
+    if (!courseSearchQuery) return bundles;
     const q = courseSearchQuery.toLowerCase();
-    return demoCourses.filter(c => c.title.toLowerCase().includes(q) || c.code.toLowerCase().includes(q));
-  }, [demoCourses, courseSearchQuery]);
+    return bundles.filter(c => (c.title || '').toLowerCase().includes(q) || (c.code || '').toLowerCase().includes(q));
+  }, [bundles, courseSearchQuery]);
 
   // Pagination for the Select Course modal table.
   const courseTotal = filteredCoursesArray.length;
@@ -150,18 +290,20 @@ export default function CourseViewPage() {
     setCoursePage(1);
   }, [courseSearchQuery, selectCourseModalOpen]);
 
-  const selectCourseFromModal = (code) => {
-    // In a real app we would refetch courseViewDemo based on the course code.
-    // Here we'll just close it and show a toast.
-    setSelectCourseModalOpen(false);
-    showToast('success', 'Course Loaded', `Loaded course ${code}`);
+  const openSelectCourseModal = () => {
+    setSelectCourseModalOpen(true);
+    if (bundlesState === 'error') loadBundles();
   };
 
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4000);
-  }
+  // Switch course: the URL changes, and the course loads from it.
+  const selectCourseFromModal = (bundle) => {
+    setSelectCourseModalOpen(false);
+    updateParams({ courseCode: bundle.code || null, bundleId: bundle.id, segment: null, module: null, chapter: null, part: null });
+  };
+
+  const courseTitle = (courseReady && courseData.title) || activeBundle?.title || '';
+  const courseCode = activeBundle?.code || '';
+  const courseLoading = waitingForBundles || courseState === 'loading' || (!!activeBundleId && courseState === 'idle');
 
   return (
     <div style={{ padding: '0 15px' }}>
@@ -171,42 +313,81 @@ export default function CourseViewPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
          <div style={{ flex: 1 }}>
             <h2 style={{ margin: '0 0 8px 0', fontSize: '28px', fontWeight: 600, color: 'white' }}>
-               <Icon className="ti ti-book" /> {courseData.code}: {courseData.title}
+               <Icon className="ti ti-book" /> {courseTitle ? (courseCode ? `${courseCode}: ${courseTitle}` : courseTitle) : courseLoading ? 'Loading course…' : 'Course View'}
             </h2>
             <p style={{ margin: '0 0 15px 0', opacity: 0.9, fontSize: '14px' }}>
-               {courseData.description}
+               {courseReady ? 'Read-only view of the course as it is built.' : !activeBundleId && !courseLoading ? 'Select a course to view its content.' : '\u00a0'}
             </p>
             {/* Navigation Dropdowns */}
             <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <label style={{ fontSize: '12px', opacity: 0.9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Segment</label>
-                  <select value={selectedSegmentId} onChange={handleSegmentChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#2c3e50', fontWeight: 600, fontSize: '14px', minWidth: '150px', cursor: 'pointer' }}>
+                  <Select value={selectedSegmentId} onChange={handleSegmentChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#2c3e50', fontWeight: 600, fontSize: '14px', minWidth: '150px', cursor: 'pointer' }}>
                      {availableSegments.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
-                  </select>
+                  </Select>
                </div>
                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <label style={{ fontSize: '12px', opacity: 0.9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Module</label>
-                  <select value={selectedModuleId} onChange={handleModuleChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#2c3e50', fontWeight: 600, fontSize: '14px', minWidth: '200px', cursor: 'pointer' }}>
+                  <Select value={selectedModuleId} onChange={handleModuleChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#2c3e50', fontWeight: 600, fontSize: '14px', minWidth: '200px', cursor: 'pointer' }}>
                      {availableModules.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  </select>
+                  </Select>
                </div>
                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <label style={{ fontSize: '12px', opacity: 0.9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Chapter</label>
-                  <select value={selectedChapterId} onChange={handleChapterChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#2c3e50', fontWeight: 600, fontSize: '14px', minWidth: '250px', cursor: 'pointer' }}>
-                     {availableChapters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
+                  <Select value={selectedChapterId} onChange={handleChapterChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#2c3e50', fontWeight: 600, fontSize: '14px', minWidth: '250px', cursor: 'pointer' }}>
+                     {availableChapters.map(c => <option key={c.id} value={c.id}>{c.name}{c.enabled ? '' : ' (inactive)'}</option>)}
+                  </Select>
                </div>
             </div>
          </div>
-         <button className="cv-btn cv-btn-lg" style={{ background: '#ffb706', color: '#006073', border: 'none', fontWeight: 600, padding: '12px 24px', borderRadius: '6px', cursor: 'pointer', alignSelf: 'flex-start' }} onClick={() => setSelectCourseModalOpen(true)}>
+         <button className="cv-btn cv-btn-lg" style={{ background: '#ffb706', color: '#006073', border: 'none', fontWeight: 600, padding: '12px 24px', borderRadius: '6px', cursor: 'pointer', alignSelf: 'flex-start' }} onClick={openSelectCourseModal}>
             <Icon className="ti ti-layers" /> Select Course
          </button>
       </div>
 
       {/* Course View Container */}
       <div className="cv-course-container">
+         {/* No course chosen yet */}
+         {!activeBundleId && !courseLoading && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
+                <Icon className="ti ti-layers" style={{ fontSize: '80px', color: '#dee2e6', marginBottom: '24px' }} />
+                <h3 style={{ color: '#495057', marginBottom: '12px', fontWeight: 500 }}>No Course Selected</h3>
+                <p style={{ color: '#6c757d', fontSize: '15px', maxWidth: '400px' }}>
+                   {courseCodeParam ? `No course is sold under the code "${courseCodeParam}".` : 'Use Select Course to choose the course to view.'}
+                </p>
+            </div>
+         )}
+
+         {/* Loading */}
+         {(courseLoading || (courseReady && partsState === 'loading')) && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
+                <p style={{ color: '#6c757d', fontSize: '15px' }}>{courseLoading ? 'Loading course…' : 'Loading chapter…'}</p>
+            </div>
+         )}
+
+         {/* Could not load the course or the chapter */}
+         {((!courseLoading && courseState === 'error') || (courseReady && partsState === 'error')) && (
+            <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
+                <Icon className="ti ti-alert" style={{ fontSize: '80px', color: '#dee2e6', marginBottom: '24px' }} />
+                <h3 style={{ color: '#495057', marginBottom: '12px', fontWeight: 500 }}>{courseState === 'error' ? 'Could not load this course' : 'Could not load this chapter'}</h3>
+                <p style={{ color: '#6c757d', fontSize: '15px', maxWidth: '400px' }}>{courseState === 'error' ? courseError : partsError}</p>
+                <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => (courseState === 'error' ? setCourseReload(n => n + 1) : setPartsReload(n => n + 1))}>
+                    <Icon className="ti ti-reload" /> Retry
+                </button>
+            </div>
+         )}
+
+         {/* Course has no chapters */}
+         {courseReady && !chapterData && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
+                <Icon className="ti ti-folder-open" style={{ fontSize: '80px', color: '#dee2e6', marginBottom: '24px' }} />
+                <h3 style={{ color: '#495057', marginBottom: '12px', fontWeight: 500 }}>No Chapters</h3>
+                <p style={{ color: '#6c757d', fontSize: '15px', maxWidth: '400px' }}>This course's syllabus has no chapters here yet.</p>
+            </div>
+         )}
+
          {/* Empty State: No Content Added */}
-         {chapterData && parts.length === 0 && (
+         {chapterData && partsState === 'ready' && parts.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
                 <Icon className="ti ti-folder-open" style={{ fontSize: '80px', color: '#dee2e6', marginBottom: '24px' }} />
                 <h3 style={{ color: '#495057', marginBottom: '12px', fontWeight: 500 }}>No Content Added</h3>
@@ -217,19 +398,10 @@ export default function CourseViewPage() {
          )}
 
          {/* Normal Content View */}
-         {chapterData && parts.length > 0 && (
+         {chapterData && partsState === 'ready' && parts.length > 0 && (
             <div style={{ display: 'flex', width: '100%', gap: 0 }}>
                {/* Course Sidebar */}
                <div className="cv-course-sidebar">
-                  {/* Mentor Info */}
-                  <div className="cv-mentor" style={{ borderTop: '3px solid #006073' }}>
-                      <img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iMjAiIGZpbGw9IiM2NjdlZWEiLz4KPHN2ZyB4PSIxMCIgeT0iMTAiIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJ3aGl0ZSI+CjxwYXRoIGQ9Ik0xMiAxMmMyLjIxIDAgNC0xLjc5IDQtNHMtMS43OS00LTQtNC00IDEuNzktNCA0IDEuNzkgNCA0IDR6bTAgMmMtMi42NyAwLTggMS4zNC04IDR2MmgxNnYtMmMwLTIuNjYtNS4zMy00LTgtNHoiLz4KPC9zdmc+Cjwvc3ZnPgo=" alt="Mentor" />
-                      <div className="cv-mentor-info">
-                          <p>Course Instructor</p>
-                          <p>Expert in {courseData.category || 'Science'}</p>
-                      </div>
-                  </div>
-
                   {/* Chapter List */}
                   <ul className="cv-chapter-list">
                       {parts.map((part, index) => (
@@ -258,12 +430,9 @@ export default function CourseViewPage() {
                           <div className="cv-content-header">
                              <div style={{ flex: 1 }}>
                                 <h3>{selectedPart.title}</h3>
-                                <p className="cv-subtext">{selectedPart.summary}</p>
                                 <div style={{ display: 'flex', gap: '20px', marginTop: '12px', fontSize: '13px', color: '#6c757d' }}>
                                    <span><Icon className="ti ti-time" style={{ marginRight: '5px' }} />{formatDuration(selectedPart.duration)}</span>
-                                   <span><Icon className="ti ti-eye" style={{ marginRight: '5px' }} />12k views</span>
-                                   <span><Icon className="ti ti-download" style={{ marginRight: '5px' }} />143 downloads</span>
-                                   <span><Icon className="ti ti-star" style={{ color: '#ffb706', marginRight: '5px' }} />5/5</span>
+                                   <span><Icon className="ti ti-files" style={{ marginRight: '5px' }} />{selectedPart.type}</span>
                                 </div>
                              </div>
                              {/* Navigation Controls */}
@@ -283,7 +452,7 @@ export default function CourseViewPage() {
                           <div style={{ flex: 1 }}>
                              {selectedPart.type === 'VIDEO' ? (
                                 <div className="cv-video-wrapper">
-                                    <div className="cv-video-placeholder">
+                                    <div className="cv-video-placeholder" title="Video preview is not available here yet">
                                         🎥
                                     </div>
                                 </div>
@@ -291,9 +460,9 @@ export default function CourseViewPage() {
                                 <div style={{ padding: '35px' }}>
                                     <div className="cv-part-info">
                                         <div className="cv-part-title"><Icon className={`ti ti-${selectedPart.type === 'QUIZ' ? 'pencil' : 'download'}`} /> {selectedPart.title}</div>
-                                        <div className="cv-part-description">{selectedPart.summary}</div>
                                         <div className="cv-part-meta">
                                             <div className="cv-meta-item"><Icon className="ti ti-files" /> Type: {selectedPart.type}</div>
+                                            <div className="cv-meta-item"><Icon className="ti ti-bookmark" /> {selectedPart.reference}</div>
                                         </div>
                                     </div>
                                 </div>
@@ -338,31 +507,51 @@ export default function CourseViewPage() {
                           <th style={{ width: 64 }}><Icon className="ti ti-hash" /></th>
                           <th>Course</th>
                           <th className="cv-center">Modules</th>
-                          <th className="cv-center">Chapters</th>
                           <th className="cv-center">Category</th>
+                          <th className="cv-center">Status</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {pagedCourses.map(course => (
-                          <tr key={course.code} className="cv-course-row" onClick={() => selectCourseFromModal(course.code)}>
+                        {bundlesState === 'ready' && pagedCourses.map(course => (
+                          <tr key={course.id} className="cv-course-row" onClick={() => selectCourseFromModal(course)}>
                             <td>
                               <div className="cv-course-avatar"><Icon className="ti ti-book" /></div>
                             </td>
                             <td>
                               <div className="cv-course-name">{course.title}</div>
-                              <div className="cv-course-code">Code: {course.code}</div>
+                              <div className="cv-course-code">Code: {course.code || '—'}</div>
                             </td>
-                            <td className="cv-center"><span className="cv-pill cv-pill-blue">{course.moduleCount}</span></td>
-                            <td className="cv-center"><span className="cv-pill cv-pill-amber">{course.chapterCount}</span></td>
-                            <td className="cv-center"><span className="cv-pill cv-pill-teal">{course.category}</span></td>
+                            <td className="cv-center"><span className="cv-pill cv-pill-blue">{course.totalModules ?? '—'}</span></td>
+                            <td className="cv-center"><span className="cv-pill cv-pill-teal">{course.category || '—'}</span></td>
+                            <td className="cv-center"><span className="cv-pill cv-pill-amber">{course.status || '—'}</span></td>
                           </tr>
                         ))}
-                        {courseTotal === 0 && (
+                        {bundlesState === 'loading' && (
+                          <tr>
+                            <td colSpan={5}>
+                              <div className="cv-empty"><p>Loading courses…</p></div>
+                            </td>
+                          </tr>
+                        )}
+                        {bundlesState === 'error' && (
+                          <tr>
+                            <td colSpan={5}>
+                              <div className="cv-empty" role="alert">
+                                <Icon className="ti ti-alert" />
+                                <p>{bundlesError}</p>
+                                <button type="button" className="legacy-btn legacy-btn-default" onClick={loadBundles}>
+                                  <Icon className="ti ti-reload" /> Retry
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        {bundlesState === 'ready' && courseTotal === 0 && (
                           <tr>
                             <td colSpan={5}>
                               <div className="cv-empty">
                                 <Icon className="ti ti-info-alt" />
-                                <p>No courses available</p>
+                                <p>{courseSearchQuery ? 'No courses match your search' : 'No courses available'}</p>
                               </div>
                             </td>
                           </tr>
@@ -371,11 +560,11 @@ export default function CourseViewPage() {
                     </table>
                   </div>
 
-                  {courseTotal > 0 && (
+                  {bundlesState === 'ready' && courseTotal > 0 && (
                     <div className="pagination-container">
                       <div className="pagination-info">
                         <span>Showing {courseShowingStart} to {courseShowingEnd} of {courseTotal} entries</span>
-                        <select
+                        <Select
                           className="page-size-select"
                           value={coursePageSize}
                           onChange={e => { setCoursePageSize(Number(e.target.value)); setCoursePage(1); }}
@@ -383,7 +572,7 @@ export default function CourseViewPage() {
                           <option value={10}>Show 10</option>
                           <option value={20}>Show 20</option>
                           <option value={50}>Show 50</option>
-                        </select>
+                        </Select>
                       </div>
                       <div className="pagination-controls">
                         <button type="button" className="pagination-btn" disabled={safeCoursePage === 1} onClick={() => setCoursePage(p => Math.max(1, p - 1))}>

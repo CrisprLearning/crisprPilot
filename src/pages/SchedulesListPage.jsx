@@ -16,6 +16,7 @@ import {
   asApiError,
 } from '../lib/schedulesStore';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 const FILTER_OPTIONS = [
   { id: 'today',    label: 'Today' },
@@ -229,10 +230,10 @@ export default function SchedulesListPage() {
             </div>
           )}
         </div>
-        <select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} style={{ ...selStyle, width: 'auto', minWidth: 200, paddingRight: 28 }}>
+        <Select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} style={{ ...selStyle, width: 'auto', minWidth: 200, paddingRight: 28 }}>
           <option value="">All batches</option>
           {batchPool.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+        </Select>
       </div>
 
       {/* Table sections */}
@@ -630,7 +631,7 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
               <span style={{ fontWeight: 700, color: 'var(--ink)' }}>Copy events from</span>
               <span style={{ color: 'var(--muted)', fontSize: 12 }}>(optional)</span>
             </div>
-            <select value={copyFromId} onChange={(e) => setCopyFromId(e.target.value)} style={selStyle}>
+            <Select value={copyFromId} onChange={(e) => setCopyFromId(e.target.value)} style={selStyle}>
               <option value="">— Don't copy —</option>
               {copyCandidates.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -638,7 +639,7 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
                   {c.batches.length ? ` · ${c.batches.map((b) => b.name).join(', ')}` : ''}
                 </option>
               ))}
-            </select>
+            </Select>
             {source && (
               <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>
                 Will append {source.events.length} event{source.events.length === 1 ? '' : 's'} to this schedule.

@@ -1,0 +1,351 @@
+/* eBooks: the book list, the add / edit form, and who has each book. */
+
+.eb-page { padding-bottom: 32px; }
+
+/* Toasts are raised from inside the modals here, so they sit above the modal
+   backdrop (9999) and below the confirm dialog (10100). */
+.eb-page .toast-region { z-index: 10050; }
+
+/* ── List ──────────────────────────────────────────────────────────── */
+
+.eb-cell-book { display: flex; align-items: center; gap: 12px; min-width: 220px; }
+.eb-cell-book-text { min-width: 0; }
+.eb-book-title { color: #111827; font-weight: 600; overflow-wrap: anywhere; }
+
+.eb-subtext { margin-top: 2px; color: #6b7280; font-size: 12px; }
+.eb-subtext .lucide-i,
+.eb-subtext > i { font-size: 11px; }
+.eb-muted { color: #6b7280; font-size: 13px; }
+
+/* Covers are A4 portrait, 21 : 29.7. */
+.eb-cover {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  aspect-ratio: 21 / 29.7;
+  overflow: hidden;
+  border: 1px solid #e5e9f0;
+  border-radius: 4px;
+  background: #f1f4f8;
+  color: #94a3b8;
+  font-size: 16px;
+}
+
+.eb-cover img { width: 100%; height: 100%; object-fit: cover; }
+
+.eb-count {
+  min-width: 34px;
+  padding: 3px 10px;
+  border: 1px solid #dbe1ea;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand-deep);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.eb-count:hover { border-color: var(--brand); background: #eef8fa; }
+
+.eb-page .eb-action-column { width: 1%; text-align: right; white-space: nowrap; }
+.eb-row-actions { display: inline-flex; align-items: center; gap: 8px; }
+
+.eb-skeleton {
+  width: 70%;
+  height: 14px;
+  border-radius: 6px;
+  background: #eef1f6;
+  animation: eb-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes eb-pulse {
+  50% { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eb-skeleton { animation: none; }
+}
+
+/* ── States ────────────────────────────────────────────────────────── */
+
+.eb-state {
+  width: 100%;
+  padding: 40px 20px;
+  border: 1px dashed #d5dbe4;
+  border-radius: 14px;
+  background: #fff;
+  color: #6b7280;
+  font-size: 14px;
+  text-align: center;
+}
+
+.eb-state .lucide-i,
+.eb-state > i { display: block; margin: 0 auto 8px; color: #94a3b8; font-size: 30px; }
+.eb-state h3 { margin: 0 0 4px; color: #1f2937; font-size: 16px; }
+.eb-state p { margin: 0 0 12px; }
+.eb-state p:last-child { margin-bottom: 0; }
+
+/* ── Add / edit form ───────────────────────────────────────────────── */
+
+/* The form wraps the modal body and footer, so it passes the dialog's height
+   limit through for the body to scroll. */
+.eb-modal-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.eb-composer {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 20px;
+}
+
+.eb-dropzone {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 21 / 29.7;
+  overflow: hidden;
+  padding: 0 10px;
+  border: 2px dashed #cfd6e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #64748b;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: center;
+}
+
+.eb-dropzone:hover,
+.eb-dropzone.dragging { border-color: var(--brand); background: #eef8fa; }
+.eb-dropzone:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.eb-dropzone.has-image { padding: 0; border-style: solid; }
+.eb-dropzone.invalid { border-color: #dc2626; }
+.eb-dropzone .lucide-i,
+.eb-dropzone > i { margin-bottom: 8px; font-size: 28px; }
+.eb-dropzone small { margin-top: 4px; color: #94a3b8; }
+.eb-dropzone img { width: 100%; height: 100%; object-fit: cover; }
+
+.eb-dropzone-change {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.72);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.eb-file-input { display: none !important; }
+
+.eb-fields { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.eb-field label,
+.eb-field-label {
+  display: block;
+  margin-bottom: 5px;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.eb-field input,
+.eb-chapter-row input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid #dbe1ea;
+  border-radius: 9px;
+  background: #fff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 14px;
+}
+
+.eb-field input:focus,
+.eb-chapter-row input:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+  border-color: var(--brand);
+}
+
+.eb-field input:disabled { background: #f3f4f6; color: #9ca3af; }
+
+.eb-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.eb-field-error { display: block; margin-top: 4px; color: #dc2626; font-size: 12px; }
+.eb-field-hint { display: block; margin-top: 4px; color: #6b7280; font-size: 12px; }
+.eb-fields > .eb-field-hint { margin-top: -8px; }
+
+.eb-pdf-row { display: flex; align-items: center; gap: 10px; }
+.eb-pdf-row input { flex: 1; min-width: 0; }
+.eb-pdf-row .legacy-btn { flex: none; white-space: nowrap; }
+
+.eb-picked-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid #dbe1ea;
+  border-radius: 9px;
+  background: #f8fafc;
+  font-size: 14px;
+}
+
+.eb-picked-name { flex: 1; min-width: 0; overflow: hidden; color: #1f2937; text-overflow: ellipsis; white-space: nowrap; }
+
+.eb-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-deep);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.eb-link:disabled { color: #9ca3af; cursor: not-allowed; }
+.eb-picked-file .eb-link { margin-top: 0; }
+
+.eb-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #374151;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.eb-check input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--brand); }
+
+/* ── Chapters ──────────────────────────────────────────────────────── */
+
+.eb-chapters { margin-top: 20px; padding-top: 16px; border-top: 1px solid #eef1f6; }
+
+.eb-chapters-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.eb-chapters-head .eb-field-label { margin-bottom: 0; }
+.eb-chapters-actions { display: inline-flex; gap: 16px; }
+.eb-chapters-actions .eb-link { margin-top: 0; }
+.eb-chapters-empty { margin: 0; }
+
+.eb-chapter-list { display: flex; flex-direction: column; gap: 8px; }
+
+.eb-chapter-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 110px 34px;
+  align-items: center;
+  gap: 8px;
+}
+
+.eb-chapter-labels { color: #6b7280; font-size: 12px; font-weight: 600; }
+.eb-chapter-row.invalid input { border-color: #dc2626; }
+.eb-chapter-error { margin-top: -4px; }
+
+.eb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #dfe5eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+}
+
+.eb-icon-btn:hover { background: #fdecec; border-color: #f5c2c2; color: #b91c1c; }
+.eb-icon-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* ── Who has a book ────────────────────────────────────────────────── */
+
+/* Tall enough for the batch picker to open inside the scrolling body. */
+.eb-access-body { min-height: 440px; }
+.eb-access-body .students-table-container { overflow-x: auto; }
+.eb-access-body .filter-bar { margin-bottom: 16px; }
+
+.eb-off-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #fef3e2;
+  color: #92400e;
+  font-size: 13px;
+}
+
+.eb-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid #e5e7eb; }
+
+.eb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #64748b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.eb-tab:hover { color: #0f172a; }
+.eb-tab.active { border-bottom-color: var(--brand); color: var(--brand); }
+
+.eb-tab-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.eb-tab.active .eb-tab-count { background: #e0f2f4; color: var(--brand); }
+
+.eb-grant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid #e5e9f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+/* The shared dropdown fills its column here, not a fixed filter width. */
+.eb-grant .filter-dropdown { display: block; }
+.eb-grant .filter-dropdown-btn { width: 100%; min-width: 0; max-width: none; }
+.eb-grant .filter-dropdown-menu { min-width: 100%; }
+.eb-grant .legacy-btn { height: 40px; white-space: nowrap; }
+.eb-grant-note { grid-column: 1 / -1; margin-top: -4px; }
+
+@media (max-width: 640px) {
+  .eb-composer { grid-template-columns: minmax(0, 1fr); }
+  .eb-cover-column { max-width: 200px; margin: 0 auto; }
+  .eb-field-row { grid-template-columns: minmax(0, 1fr); }
+  .eb-pdf-row { flex-wrap: wrap; }
+  .eb-chapter-row { grid-template-columns: minmax(0, 1fr) 70px 70px 34px; }
+  .eb-grant { grid-template-columns: minmax(0, 1fr); }
+}

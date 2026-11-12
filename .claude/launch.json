@@ -42,6 +42,41 @@
       "autoPort": true
     },
     {
+      "name": "live-mock-api",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "../liveClassroom/mock/server.mjs"
+      ],
+      "port": 4010
+    },
+    {
+      "name": "live-room",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd ../liveClassroom && npx vite --host --port 5178 --strictPort"
+      ],
+      "port": 5178
+    },
+    {
+      "name": "live-room-local-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd ../liveClassroom && VITE_API_BASE=http://127.0.0.1:3004 npx vite --host --port 5179 --strictPort"
+      ],
+      "port": 5179
+    },
+    {
+      "name": "web-live-mock",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "VITE_API_BASE=http://127.0.0.1:4010 npx vite --host --port 5281 --strictPort"
+      ],
+      "port": 5281
+    },
+    {
       "name": "crispr-api",
       "runtimeExecutable": "php",
       "runtimeArgs": [
@@ -61,6 +96,18 @@
         "5180"
       ],
       "port": 5180
+    },
+    {
+      "name": "preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview:web",
+        "--",
+        "--port",
+        "4173"
+      ],
+      "port": 4173
     }
   ]
 }

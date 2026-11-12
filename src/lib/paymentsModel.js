@@ -3,7 +3,8 @@
 // zero or more FOLLOW_UP payments. Orders are either FULL (settled by the
 // initial payment) or INSTALLMENTS (initial payment + a per-order schedule).
 //
-// Payment record shape (see src/data/paymentsDemo.js):
+// Payment record shape (built from the API by studentViewApi.toOrdersAndPayments;
+// fields the API does not send are simply absent):
 //   { id, paymentNumber, orderId, orderNumber, customer, itemTitle,
 //     paymentMode: 'FULL' | 'INSTALLMENTS',
 //     kind: 'INITIAL' | 'FOLLOW_UP', installmentNo, label,

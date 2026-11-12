@@ -1,14 +1,18 @@
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import AuthCheckScreen from './components/AuthCheckScreen';
 import Layout from './components/Layout';
 import UserProvider from './components/UserProvider';
 import CandidateDetailPage from './pages/CandidateDetailPage';
 import CatalogPage from './pages/CatalogPage';
 import ExamAttemptReportPage from './pages/ExamAttemptReportPage';
 import ExamCreationWizardPage from './pages/ExamCreationWizardPage';
+import AdmissionWorkflowPage from './pages/AdmissionWorkflowPage';
 import BatchManagementPage from './pages/BatchManagementPage';
+import BatchPerformancePage from './pages/BatchPerformancePage';
 import BunnyAdminPage from './pages/BunnyAdminPage';
 import ClassNotesPage from './pages/ClassNotesPage';
+import EbooksPage from './pages/EbooksPage';
 import CourseManagementPage from './pages/CourseManagementPage';
 import CourseViewPage from './pages/CourseViewPage';
 import CoursesListPage from './pages/CoursesListPage';
@@ -24,6 +28,7 @@ import SchedulesListPage from './pages/SchedulesListPage';
 import LoginPage from './pages/LoginPage';
 import MentorProfilesPage from './pages/MentorProfilesPage';
 import MentorSessionsPage from './pages/MentorSessionsPage';
+import LeaveTrackerPage from './pages/LeaveTrackerPage';
 import HostelFeePage from './pages/HostelFeePage';
 import OrdersPage from './pages/OrdersPage';
 import PaymentsPage from './pages/PaymentsPage';
@@ -38,8 +43,10 @@ import LegacyScreenPage from './pages/LegacyScreenPage';
 import SurveyDashboardPage from './pages/SurveyDashboardPage';
 import StudentManagementPage from './pages/StudentManagementPage';
 import Student360Page from './pages/Student360Page';
+import AlumniPage from './pages/AlumniPage';
 import TestSeriesListPage from './pages/TestSeriesListPage';
 import WebContentManagerPage from './pages/WebContentManagerPage';
+import SocialPostsPage from './pages/SocialPostsPage';
 import SupportPage from './pages/SupportPage';
 import MessengerPage from './pages/MessengerPage';
 import ResidenceManagementPage from './pages/ResidenceManagementPage';
@@ -48,6 +55,7 @@ import AttendanceMappingPage from './pages/AttendanceMappingPage';
 import DefaultAttendanceLocationPage from './pages/DefaultAttendanceLocationPage';
 import AssetsPage from './pages/AssetsPage';
 import IcardGeneratorPage from './pages/IcardGeneratorPage';
+import LibraryPage from './pages/LibraryPage';
 import LandingPage from './pages/LandingPage';
 import DigitalSignagePage from './pages/DigitalSignagePage';
 import MobileAppSettingsPage from './pages/MobileAppSettingsPage';
@@ -56,6 +64,7 @@ import { BrandingStagePage } from './features/branding';
 import PermissionsPage from './pages/PermissionsPage';
 import UserAccountsPage from './pages/UserAccountsPage';
 import LocationsPage from './pages/LocationsPage';
+import SyllabusPage from './pages/SyllabusPage';
 import { isAuthenticated } from './lib/auth';
 import { defaultProtectedRoute, protectedScreens, publicScreens } from './lib/legacyScreens';
 import { getCachedUser, useUser } from './lib/userStore';
@@ -125,11 +134,17 @@ export default function App() {
     if (screen.path === '/candidate-detail') {
       return <CandidateDetailPage />;
     }
+    if (screen.path === '/alumni') {
+      return <AlumniPage />;
+    }
     if (screen.path === '/student-360') {
       return <Student360Page />;
     }
     if (screen.path === '/courses-list') {
       return <CoursesListPage />;
+    }
+    if (screen.path === '/batch-performance') {
+      return <BatchPerformancePage />;
     }
     if (screen.path === '/course-view') {
       return <CourseViewPage />;
@@ -148,6 +163,9 @@ export default function App() {
     }
     if (screen.path === '/class-notes') {
       return <ClassNotesPage />;
+    }
+    if (screen.path === '/ebooks') {
+      return <EbooksPage />;
     }
     if (screen.path === '/orders') {
       return <OrdersPage />;
@@ -206,8 +224,14 @@ export default function App() {
     if (screen.path === '/batch') {
       return <BatchManagementPage />;
     }
+    if (screen.path === '/admission-workflow') {
+      return <AdmissionWorkflowPage />;
+    }
     if (screen.path === '/web-content-manager') {
       return <WebContentManagerPage />;
+    }
+    if (screen.path === '/social-posts') {
+      return <SocialPostsPage />;
     }
     if (screen.path === '/support') {
       return <SupportPage />;
@@ -236,6 +260,9 @@ export default function App() {
     if (screen.path === '/residences') {
       return <ResidenceManagementPage />;
     }
+    if (screen.path === '/leave-tracker') {
+      return <LeaveTrackerPage />;
+    }
     if (screen.path === '/offline-attendance') {
       return <OfflineAttendancePage />;
     }
@@ -250,6 +277,9 @@ export default function App() {
     }
     if (screen.path === '/icard-generator') {
       return <IcardGeneratorPage />;
+    }
+    if (screen.path === '/library') {
+      return <LibraryPage />;
     }
     if (screen.path === '/landing') {
       return <LandingPage />;
@@ -270,7 +300,7 @@ export default function App() {
   return (
     <UserProvider>
       <Routes>
-        <Route path="/" element={<RootRedirect />} />
+        <Route path="/" element={<AuthCheckScreen />} />
         {publicScreens.map((screen) => {
           if (screen.path === '/verify-token') {
             // Developer utility that prints the raw session token: dev builds
@@ -326,6 +356,16 @@ export default function App() {
             <SuperAdminRoute>
               <Layout currentScreen={{ path: '/user-accounts', title: 'User Accounts' }}>
                 <UserAccountsPage />
+              </Layout>
+            </SuperAdminRoute>
+          }
+        />
+        <Route
+          path="/syllabus"
+          element={
+            <SuperAdminRoute>
+              <Layout currentScreen={{ path: '/syllabus', title: 'Syllabus' }}>
+                <SyllabusPage />
               </Layout>
             </SuperAdminRoute>
           }

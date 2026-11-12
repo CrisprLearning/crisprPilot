@@ -13,6 +13,8 @@ import { searchInstructors } from '../lib/instructorsApi';
 import { listUsers } from '../lib/userAccountsApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
+import Select from '../components/Select';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
 
@@ -258,7 +260,7 @@ export default function DefaultAttendanceLocationPage() {
 
   async function handleDelete(row) {
     setActiveKebabId(null);
-    if (!window.confirm(`Remove the default location mapping for ${subjectLabel(row)}?`)) return;
+    if (!(await confirmDialog({ title: 'Remove Mapping', message: `Remove the default location mapping for ${subjectLabel(row)}?`, confirmLabel: 'Remove', confirmIcon: 'ti-trash', danger: true }))) return;
     try {
       await deleteDefaultLocation(row.id);
       showToast('success', 'Mapping Removed', 'Default attendance location removed.');
@@ -307,12 +309,12 @@ export default function DefaultAttendanceLocationPage() {
           .am-combo-input { flex:1; border:none; outline:none; padding:10px 12px; font-size:13px; color:var(--ink,#16353c); background:transparent; min-width:0; }
         `}</style>
         <div className={`am-combo${audienceFilter ? '' : ' collapsed'}`}>
-          <select className="am-combo-select" value={audienceFilter} onChange={(e) => { const v = e.target.value; setAudienceFilter(v); if (!v) setSearchQuery(''); }}>
+          <Select className="am-combo-select" value={audienceFilter} onChange={(e) => { const v = e.target.value; setAudienceFilter(v); if (!v) setSearchQuery(''); }}>
             <option value="">All Audiences</option>
             {AUDIENCES.map((a) => (
               <option key={a.key} value={a.key}>{a.label}</option>
             ))}
-          </select>
+          </Select>
           {audienceFilter && (
             <div className="am-combo-field">
               <input
@@ -424,9 +426,9 @@ export default function DefaultAttendanceLocationPage() {
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {showingStart} to {showingEnd} of {total} entries</span>
-              <select className="page-size-select" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
+              <Select className="page-size-select" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
                 {PAGE_SIZE_OPTIONS.map((s) => <option key={s} value={s}>Show {s}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
@@ -795,11 +797,11 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
                 <div className="asset-form-section-title"><Icon className="ti ti-bell" /> Notifications</div>
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select className="float-control" value={notifySchedule} onChange={(e) => setNotifySchedule(e.target.value)}>
+                    <Select className="float-control" value={notifySchedule} onChange={(e) => setNotifySchedule(e.target.value)}>
                       {NOTIFY_OPTIONS.map((o) => (
                         <option key={o.value} value={o.value}>{o.label}</option>
                       ))}
-                    </select>
+                    </Select>
                     <span className="float-label">When to send automated notifications</span>
                   </div>
                 </label>

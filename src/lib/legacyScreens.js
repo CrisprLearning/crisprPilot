@@ -1,5 +1,6 @@
 export const NAV_GROUPS = [
   { id: 'batches',     label: 'Batches',       icon: 'ti ti-layout-grid2' },
+  { id: 'admissions',  label: 'Admissions',    icon: 'ti ti-direction-alt' },
   { id: 'academics',   label: 'Academics',     icon: 'ti ti-agenda'  },
   { id: 'people',      label: 'People',        icon: 'ti ti-user'           },
   { id: 'commerce',    label: 'Commerce',      icon: 'ti ti-shopping-cart'   },
@@ -77,6 +78,19 @@ const screens = [
     summary: 'Calendar view of a single schedule; reachable from the Schedules list.',
   },
 
+  // ── Admissions ────────────────────────────────────────────────────────
+  {
+    path: '/admission-workflow',
+    title: 'Admission Workflow',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'admissions',
+    icon: 'ti ti-direction-alt',
+    shortCode: 'AW',
+    summary: 'Move students from the Interest Pool to Shortlist to Selection, then map them to a batch.',
+  },
+
   // ── Academics ─────────────────────────────────────────────────────────
   {
     path: '/courses-list',
@@ -88,6 +102,17 @@ const screens = [
     icon: 'ti ti-book',
     shortCode: 'CR',
     summary: 'Published course listing, filters, and deep links.',
+  },
+  {
+    path: '/batch-performance',
+    title: 'Batch Performance',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'academics',
+    icon: 'ti ti-bar-chart',
+    shortCode: 'BP',
+    summary: 'Consolidated performance, attendance and lecture progress for a batch or the batches in a course.',
   },
   {
     path: '/test-series-list',
@@ -166,6 +191,17 @@ const screens = [
     shortCode: 'CN',
     summary: 'Chapter-wise PDF class notes with batch visibility for the mobile app.',
   },
+  {
+    path: '/ebooks',
+    title: 'eBooks',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'academics',
+    icon: 'ti ti-book-open',
+    shortCode: 'EB',
+    summary: 'Books students read in the mobile app: chapters, batch access and reading progress.',
+  },
 
   // ── People ────────────────────────────────────────────────────────────
   {
@@ -178,6 +214,17 @@ const screens = [
     icon: 'ti ti-id-badge',
     shortCode: 'ST',
     summary: 'Student listing, enrollment actions, and search.',
+  },
+  {
+    path: '/alumni',
+    title: 'Alumni',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'people',
+    icon: 'ti ti-medal',
+    shortCode: 'AL',
+    summary: 'Students who were enrolled in a paid course earlier and have no current paid course.',
   },
   {
     path: '/student-360',
@@ -326,6 +373,17 @@ const screens = [
     shortCode: 'WC',
     summary: 'Voucher and auto-enrollment management.',
   },
+  {
+    path: '/social-posts',
+    title: 'Social Posts',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'marketing',
+    icon: 'ti ti-gallery',
+    shortCode: 'SCP',
+    summary: 'Publish image posts to the Explore page of the mobile app.',
+  },
 
   // ── Support ───────────────────────────────────────────────────────────
   {
@@ -384,6 +442,17 @@ const screens = [
     summary: 'Asset inventory, valuation, depreciation tracking and reports.',
   },
   {
+    path: '/leave-tracker',
+    title: 'Leave Tracker',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-calendar',
+    shortCode: 'LT',
+    summary: 'Track hostel leave requests raised by parents on the Hero\'s Portal, then approve or reject them.',
+  },
+  {
     path: '/feedback-summary',
     title: 'Feedbacks',
     legacyHtml: null,
@@ -415,6 +484,17 @@ const screens = [
     icon: 'ti ti-stamp',
     shortCode: 'IC',
     summary: 'Generate student ID cards in bulk from a template and view historical generations.',
+  },
+  {
+    path: '/library',
+    title: 'Library',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-book',
+    shortCode: 'LB',
+    summary: 'Book catalog with per-copy codes and shelf locations; issue to enrolled students, due list, book and student history.',
   },
   {
     path: '/digital-signage',
@@ -576,8 +656,11 @@ const VIEW_PERMISSIONS = {
   '/live-class-activity-planner': 'liveClass.view',
   '/schedules': 'batches.view',
   '/schedule-list': 'batches.view',
+  // Admissions
+  '/admission-workflow': 'admissions.view',
   // Academics
   '/courses-list': 'courses.view',
+  '/batch-performance': 'students.view',
   '/course-view': 'courseView.view',
   '/course-management': 'courseAuthoring.view',
   '/test-series-list': 'testSeries.view',
@@ -592,8 +675,10 @@ const VIEW_PERMISSIONS = {
   '/video-content': 'videos.view',
   '/bunny-admin': 'videoHosting.view',
   '/class-notes': 'classNotes.view',
+  '/ebooks': 'ebooks.view',
   // People
   '/candidate-profile': 'students.view',
+  '/alumni': 'students.view',
   '/candidate-detail': 'studentDetail.view',
   '/student-360': 'studentDetail.view',
   '/mentor-profiles': 'mentors.view',
@@ -610,6 +695,7 @@ const VIEW_PERMISSIONS = {
   '/leads-management': 'leads.view',
   '/messenger': 'broadcast.view',
   '/web-content-manager': 'webContent.view',
+  '/social-posts': 'socialPosts.view',
   // Support
   '/support': 'support.view',
   // Tools
@@ -619,8 +705,10 @@ const VIEW_PERMISSIONS = {
   '/attendance-mapping': 'attendance.mapping.view',
   '/attendance-capture-location': 'attendance.mapping.view',
   '/assets': 'assets.view',
+  '/leave-tracker': 'residences.view',
   '/instructor-payouts': 'payouts.view',
   '/icard-generator': 'icard.view',
+  '/library': 'library.view',
 };
 
 // Attach `viewPermission` to each screen using the map.

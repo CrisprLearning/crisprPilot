@@ -1,37 +1,78 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
-import { catalogItemsDemo } from '../data/adminRemainingDemo';
 import Icon from '../components/Icon';
+import { apiErrorMessage } from '../lib/api';
+import { addCatalogItem, listAllCatalog, paiseToRupees, rupeesToPaise, updateCatalogItem } from '../lib/catalogApi';
+import Select from '../components/Select';
+
+// A catalog row as the API sends it → the shape this page renders. Prices
+// arrive in paise and are shown in rupees.
+function toItem(row) {
+  const type = Number(row.type) === 1 ? 'Course' : Number(row.type) === 2 ? 'Exam' : (row.typeText || '—');
+  return {
+    id: row.id,
+    code: row.code || '',
+    title: row.title || '',
+    brief: row.brief || '',
+    type,
+    status: Number(row.status) === 1 ? 1 : 0,
+    originalPrice: paiseToRupees(row.originalPrice),
+    sellingPrice: paiseToRupees(row.sellingPrice),
+    pageUrl: row.coursePage || '',
+    displayImage: row.displayImage || '',
+  };
+}
 
 export default function CatalogPage() {
-  const [items, setItems] = useState(catalogItemsDemo);
+  const [items, setItems] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
-  const [editingItem, setEditingItem] = useState(null);
-  
+
   // Modals state
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [statusToggleModalOpen, setStatusToggleModalOpen] = useState(false);
   const [selectedItemForToggle, setSelectedItemForToggle] = useState({});
   const [isEditing, setIsEditing] = useState(false);
   const [newCatalog, setNewCatalog] = useState({});
+  const [saving, setSaving] = useState(false);
 
   const [toasts, setToasts] = useState([]);
-  
+
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   const [activeKebabId, setActiveKebabId] = useState(null);
   const kebabRef = useRef(null);
   const [failedImages, setFailedImages] = useState({});
 
-  useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 800);
-    return () => clearTimeout(timer);
+  const showToast = useCallback((type, title, message) => {
+    const id = Date.now() + Math.random();
+    setToasts((current) => [...current, { id, type, title, message }]);
+    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4000);
   }, []);
+
+  const loadCatalog = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const rows = await listAllCatalog();
+      setItems(rows.map(toItem));
+      setFailedImages({});
+    } catch (err) {
+      const message = apiErrorMessage(err, 'Failed to load the catalog.');
+      setItems([]);
+      setLoadError(message);
+      showToast('error', 'Load Error', message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
   useEffect(() => {
     const handleClick = (event) => {
@@ -42,12 +83,6 @@ export default function CatalogPage() {
     document.addEventListener('click', handleClick);
     return () => document.removeEventListener('click', handleClick);
   }, []);
-
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4000);
-  }
 
   const filtered = useMemo(() => items.filter((item) => {
     if (filterType && item.type !== (filterType === '1' ? 'Course' : 'Exam')) return false;
@@ -72,22 +107,12 @@ export default function CatalogPage() {
      for(let i=1; i<=totalPages; i++) arr.push(i);
      return arr;
   };
-  
+
   const getPageRange = () => {
       if (filtered.length === 0) return '0';
       const start = (currentPage - 1) * pageSize + 1;
       const end = Math.min(currentPage * pageSize, filtered.length);
       return `${start}-${end}`;
-  };
-
-  const getTypeLabel = (type) => {
-      if (type === '1' || type === 'Course') return 'Course';
-      if (type === '2' || type === 'Exam') return 'Exam';
-      return type;
-  };
-
-  const getStatusLabel = (status) => {
-      return status === '1' || status === 1 ? 'Active' : 'Inactive';
   };
 
   const formatPrice = (price) => {
@@ -98,104 +123,110 @@ export default function CatalogPage() {
       if (!item.originalPrice || !item.sellingPrice || item.originalPrice <= item.sellingPrice) return 0;
       return Math.round(((item.originalPrice - item.sellingPrice) / item.originalPrice) * 100);
   };
-  
+
   const calculateDiscountPercentageForNew = () => {
-      if (!newCatalog.originalPrice || !newCatalog.sellingPrice || newCatalog.originalPrice <= newCatalog.sellingPrice) return 0;
-      return Math.round(((newCatalog.originalPrice - newCatalog.sellingPrice) / newCatalog.originalPrice) * 100);
+      const original = Number(newCatalog.originalPrice);
+      const selling = Number(newCatalog.sellingPrice);
+      if (!original || !selling || original <= selling) return 0;
+      return Math.round(((original - selling) / original) * 100);
   };
 
-  const getBadgeClass = (item) => {
-      if (item.tagline && item.tagline.toLowerCase().includes('enroll')) return 'cat-badge-admission';
-      if (item.type === 'Exam') return 'cat-badge-official';
-      return 'cat-badge-offer';
-  };
-
-  const getBadgeText = (item) => {
-      return item.type === 'Exam' ? 'OFFICIAL' : 'OPEN';
-  };
+  const getBadgeClass = (item) => (item.type === 'Exam' ? 'cat-badge-official' : 'cat-badge-admission');
 
   const toggleCatalogStatus = (item) => {
       setSelectedItemForToggle(item);
       setStatusToggleModalOpen(true);
   };
 
-  const confirmToggleStatus = () => {
-      setItems(items.map(entry => entry.id === selectedItemForToggle.id ? { ...entry, status: entry.status === 1 ? 0 : 1 } : entry));
-      setStatusToggleModalOpen(false);
-      showToast('success', 'Status Updated', `Catalog item status has been updated.`);
+  const confirmToggleStatus = async () => {
+      if (saving) return;
+      const next = selectedItemForToggle.status === 1 ? 0 : 1;
+      setSaving(true);
+      try {
+          await updateCatalogItem(selectedItemForToggle.id, { status: next });
+          setStatusToggleModalOpen(false);
+          showToast('success', 'Status Updated', `Catalog item ${next === 1 ? 'enabled' : 'disabled'}.`);
+          await loadCatalog();
+      } catch (err) {
+          showToast('error', 'Update Failed', apiErrorMessage(err, 'Could not update the catalog item.'));
+      } finally {
+          setSaving(false);
+      }
   };
 
   const editCatalog = (item) => {
       setIsEditing(true);
-      setNewCatalog({ ...item, type: item.type === 'Course' ? '1' : '2' });
+      setNewCatalog({ ...item, type: item.type === 'Exam' ? '2' : '1' });
       setCatalogModalOpen(true);
   };
 
   const addNewCatalog = () => {
       setIsEditing(false);
       setNewCatalog({
-          title: '', code: '', brief: '', type: '1', status: 1, 
-          originalPrice: '', sellingPrice: '', pageUrl: '', tagline: 'Enroll Now',
-          taxItems: []
+          title: '', code: '', brief: '', type: '1', status: 1,
+          originalPrice: '', sellingPrice: '', pageUrl: '', displayImage: '',
       });
       setCatalogModalOpen(true);
   };
 
   const closeCatalogModal = () => {
+      if (saving) return;
       setCatalogModalOpen(false);
   };
-  
-  const saveCatalog = () => {
-      if (!newCatalog.title || !newCatalog.code || !newCatalog.brief) {
-          showToast('error', 'Validation Error', 'Please fill all required fields.');
+
+  // The checks the API makes (CatalogService): code, type, both prices, title
+  // and brief are required; prices are above zero and selling ≤ original.
+  const saveCatalog = async () => {
+      if (saving) return;
+      const title = String(newCatalog.title || '').trim();
+      const code = String(newCatalog.code || '').trim();
+      const brief = String(newCatalog.brief || '').trim();
+      const original = Number(newCatalog.originalPrice);
+      const selling = Number(newCatalog.sellingPrice);
+      const missing = [
+          !title && 'Title', !code && 'Code', !brief && 'Brief Description',
+          newCatalog.originalPrice === '' && 'Original Price', newCatalog.sellingPrice === '' && 'Selling Price',
+      ].filter(Boolean);
+      if (missing.length) {
+          showToast('error', 'Validation Error', `Please fill: ${missing.join(', ')}.`);
           return;
       }
-      
-      const payload = {
-          ...newCatalog,
-          type: newCatalog.type === '1' ? 'Course' : 'Exam'
-      };
-      
-      if (isEditing) {
-          setItems(items.map(entry => entry.id === payload.id ? payload : entry));
-          showToast('success', 'Updated', 'Catalog item updated successfully.');
-      } else {
-          setItems([{ ...payload, id: 'CR' + Date.now() }, ...items]);
-          showToast('success', 'Created', 'New catalog item created.');
+      if (!(original > 0) || !(selling > 0)) {
+          showToast('error', 'Validation Error', 'Prices must be greater than zero.');
+          return;
       }
-      setCatalogModalOpen(false);
-  };
+      if (selling > original) {
+          showToast('error', 'Validation Error', 'Selling price cannot be greater than original price.');
+          return;
+      }
 
-  const addTaxItem = () => {
-      const taxes = newCatalog.taxItems || [];
-      setNewCatalog({
-          ...newCatalog,
-          taxItems: [...taxes, { type: 'SGST', valueType: 'percentage', value: 9 }]
-      });
-  };
+      const payload = {
+          title,
+          code,
+          brief,
+          type: newCatalog.type === '2' ? 'TEST' : 'COURSE',
+          originalPrice: rupeesToPaise(original),
+          sellingPrice: rupeesToPaise(selling),
+          coursePage: String(newCatalog.pageUrl || '').trim(),
+          displayImage: String(newCatalog.displayImage || '').trim(),
+      };
 
-  const removeTaxItem = (index) => {
-      const taxes = [...(newCatalog.taxItems || [])];
-      taxes.splice(index, 1);
-      setNewCatalog({ ...newCatalog, taxItems: taxes });
-  };
-
-  const calculateTotalTax = () => {
-      if (!newCatalog.taxItems || !newCatalog.taxItems.length || !newCatalog.sellingPrice) return 0;
-      let total = 0;
-      newCatalog.taxItems.forEach(tax => {
-          if (tax.valueType === 'percentage') {
-              total += (newCatalog.sellingPrice * (tax.value || 0)) / 100;
+      setSaving(true);
+      try {
+          if (isEditing) {
+              await updateCatalogItem(newCatalog.id, { ...payload, status: Number(newCatalog.status) === 1 ? 1 : 0 });
+              showToast('success', 'Updated', 'Catalog item updated successfully.');
           } else {
-              total += (tax.value || 0);
+              await addCatalogItem(payload);
+              showToast('success', 'Created', 'New catalog item created.');
           }
-      });
-      return parseFloat(total.toFixed(2));
-  };
-
-  const calculateFinalAmount = () => {
-      const selling = parseFloat(newCatalog.sellingPrice) || 0;
-      return (selling + calculateTotalTax()).toFixed(2);
+          setCatalogModalOpen(false);
+          await loadCatalog();
+      } catch (err) {
+          showToast('error', isEditing ? 'Update Failed' : 'Create Failed', apiErrorMessage(err, 'Could not save the catalog item.'));
+      } finally {
+          setSaving(false);
+      }
   };
 
   return (
@@ -365,13 +396,22 @@ export default function CatalogPage() {
                 </div>
              ))}
           </div>
+      ) : loadError ? (
+          <div className="cat-empty-state">
+             <Icon className="ti ti-alert" />
+             <h4>Could not load the catalog</h4>
+             <p>{loadError}</p>
+             <button type="button" className="page-action-button" style={{ marginTop: '16px' }} onClick={loadCatalog}>
+                <Icon className="ti ti-reload" /> Retry
+             </button>
+          </div>
       ) : filtered.length > 0 ? (
           <>
              <div className="cat-catalog-grid" ref={kebabRef}>
                 {paginatedCatalog.map(item => (
                    <div key={item.id} className={`cat-catalog-card ${activeKebabId === item.id ? 'kebab-open' : ''}`}>
                       <div className="cat-catalog-image-container">
-                         <a href={item.pageUrl} target="_blank" rel="noreferrer">
+                         <a href={item.pageUrl || undefined} target="_blank" rel="noreferrer">
                             {item.displayImage && !failedImages[item.id] ? (
                                <img
                                   src={item.displayImage}
@@ -386,7 +426,7 @@ export default function CatalogPage() {
                                </div>
                             )}
                          </a>
-                         <span className={`cat-catalog-badge ${getBadgeClass(item)}`}>{item.tagline || getBadgeText(item)}</span>
+                         <span className={`cat-catalog-badge ${getBadgeClass(item)}`}>{item.type}</span>
 
                          <div className="cat-kebab-container">
                             <button
@@ -431,7 +471,7 @@ export default function CatalogPage() {
                          <div>
                             <h3 className="cat-catalog-title">{item.title}</h3>
                             <p className="cat-catalog-description">{item.brief}</p>
-                            <div className="cat-catalog-meta">{item.code} • {getTypeLabel(item.type)}</div>
+                            <div className="cat-catalog-meta">{item.code} • {item.type}</div>
                          </div>
                          <div className="cat-catalog-price-section">
                             {item.originalPrice > item.sellingPrice && (
@@ -492,54 +532,50 @@ export default function CatalogPage() {
                      <div className="asset-form-grid basic-grid">
                         <label className="field-cell">
                            <div className="float-field">
-                              <input type="text" className="float-control" placeholder=" " value={newCatalog.title} onChange={e => setNewCatalog({ ...newCatalog, title: e.target.value })} />
+                              <input type="text" className="float-control" placeholder=" " value={newCatalog.title || ''} onChange={e => setNewCatalog({ ...newCatalog, title: e.target.value })} />
                               <span className="float-label">Title <span className="req">*</span></span>
                            </div>
                            <span className="field-hint">Main title of the catalog item.</span>
                         </label>
                         <label className="field-cell">
                            <div className="float-field">
-                              <input type="text" className="float-control" placeholder=" " value={newCatalog.code} onChange={e => setNewCatalog({ ...newCatalog, code: e.target.value })} />
+                              <input type="text" className="float-control" placeholder=" " value={newCatalog.code || ''} onChange={e => setNewCatalog({ ...newCatalog, code: e.target.value })} />
                               <span className="float-label">Code <span className="req">*</span></span>
                            </div>
                            <span className="field-hint">Unique identifier.</span>
                         </label>
                         <label className="field-cell full-span">
                            <div className="float-field float-textarea">
-                              <textarea className="float-control" placeholder=" " value={newCatalog.brief} onChange={e => setNewCatalog({ ...newCatalog, brief: e.target.value })} />
+                              <textarea className="float-control" placeholder=" " value={newCatalog.brief || ''} onChange={e => setNewCatalog({ ...newCatalog, brief: e.target.value })} />
                               <span className="float-label">Brief Description <span className="req">*</span></span>
                            </div>
                         </label>
                         <label className="field-cell">
                            <div className="float-field">
-                              <input type="text" className="float-control" placeholder=" " value={newCatalog.pageUrl} onChange={e => setNewCatalog({ ...newCatalog, pageUrl: e.target.value })} />
-                              <span className="float-label">Page URL <span className="req">*</span></span>
-                           </div>
-                        </label>
-                        <label className="field-cell">
-                           <div className="float-field">
-                              <input type="text" className="float-control" placeholder=" " value={newCatalog.tagline} onChange={e => setNewCatalog({ ...newCatalog, tagline: e.target.value })} />
-                              <span className="float-label">Tagline <span className="req">*</span></span>
+                              <input type="text" className="float-control" placeholder=" " value={newCatalog.pageUrl || ''} onChange={e => setNewCatalog({ ...newCatalog, pageUrl: e.target.value })} />
+                              <span className="float-label">Page URL</span>
                            </div>
                         </label>
                         <label className="field-cell">
                            <div className="float-field float-always">
-                              <select className="float-control" value={newCatalog.type} onChange={e => setNewCatalog({ ...newCatalog, type: e.target.value })}>
+                              <Select className="float-control" value={newCatalog.type || '1'} onChange={e => setNewCatalog({ ...newCatalog, type: e.target.value })}>
                                  <option value="1">Course</option>
                                  <option value="2">Exam</option>
-                              </select>
-                              <span className="float-label">Type</span>
+                              </Select>
+                              <span className="float-label">Type <span className="req">*</span></span>
                            </div>
                         </label>
+                        {isEditing && (
                         <label className="field-cell">
                            <div className="float-field float-always">
-                              <select className="float-control" value={newCatalog.status} onChange={e => setNewCatalog({ ...newCatalog, status: Number(e.target.value) })}>
+                              <Select className="float-control" value={newCatalog.status} onChange={e => setNewCatalog({ ...newCatalog, status: Number(e.target.value) })}>
                                  <option value="1">Active</option>
                                  <option value="0">Inactive</option>
-                              </select>
+                              </Select>
                               <span className="float-label">Status</span>
                            </div>
                         </label>
+                        )}
                      </div>
                   </div>
 
@@ -563,13 +599,13 @@ export default function CatalogPage() {
                      <div className="asset-form-grid config-grid">
                         <label className="field-cell">
                            <div className="float-field">
-                              <input type="number" className="float-control" placeholder=" " value={newCatalog.originalPrice} onChange={e => setNewCatalog({ ...newCatalog, originalPrice: Number(e.target.value) })} />
+                              <input type="number" className="float-control" placeholder=" " min="0" step="0.01" value={newCatalog.originalPrice ?? ''} onChange={e => setNewCatalog({ ...newCatalog, originalPrice: e.target.value })} />
                               <span className="float-label">Original Price (₹) <span className="req">*</span></span>
                            </div>
                         </label>
                         <label className="field-cell">
                            <div className="float-field">
-                              <input type="number" className="float-control" placeholder=" " value={newCatalog.sellingPrice} onChange={e => setNewCatalog({ ...newCatalog, sellingPrice: Number(e.target.value) })} />
+                              <input type="number" className="float-control" placeholder=" " min="0" step="0.01" value={newCatalog.sellingPrice ?? ''} onChange={e => setNewCatalog({ ...newCatalog, sellingPrice: e.target.value })} />
                               <span className="float-label">Selling Price (₹) <span className="req">*</span></span>
                            </div>
                         </label>
@@ -586,7 +622,7 @@ export default function CatalogPage() {
                            <span style={{ color: '#856404' }}>
                               Original: <span style={{ textDecoration: 'line-through' }}>₹{newCatalog.originalPrice}</span>
                               → Selling: <strong>₹{newCatalog.sellingPrice}</strong>
-                              {newCatalog.originalPrice > newCatalog.sellingPrice && ` (Save ₹${newCatalog.originalPrice - newCatalog.sellingPrice})`}
+                              {Number(newCatalog.originalPrice) > Number(newCatalog.sellingPrice) && ` (Save ₹${Number(newCatalog.originalPrice) - Number(newCatalog.sellingPrice)})`}
                            </span>
                         ) : (
                            <span style={{ color: '#856404' }}>Enter prices to see preview</span>
@@ -595,9 +631,9 @@ export default function CatalogPage() {
                   </div>
                </div>
                <div className="legacy-modal-footer">
-                  <button type="button" className="legacy-btn legacy-btn-default" onClick={closeCatalogModal}>Cancel</button>
-                  <button type="submit" className="legacy-btn legacy-btn-success">
-                     {isEditing ? 'Update Catalog Item' : 'Create Catalog Item'}
+                  <button type="button" className="legacy-btn legacy-btn-default" onClick={closeCatalogModal} disabled={saving}>Cancel</button>
+                  <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+                     {saving ? 'Saving…' : isEditing ? 'Update Catalog Item' : 'Create Catalog Item'}
                   </button>
                </div>
             </form>
@@ -622,7 +658,7 @@ export default function CatalogPage() {
             </div>
             <div className="legacy-modal-footer">
                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setStatusToggleModalOpen(false)}>Cancel</button>
-               <button type="button" className={`legacy-btn ${selectedItemForToggle.status === 1 ? 'legacy-btn-danger' : 'legacy-btn-success'}`} onClick={confirmToggleStatus}>
+               <button type="button" className={`legacy-btn ${selectedItemForToggle.status === 1 ? 'legacy-btn-danger' : 'legacy-btn-success'}`} onClick={confirmToggleStatus} disabled={saving}>
                   <Icon className={`ti ${selectedItemForToggle.status === 1 ? 'ti-power-off' : 'ti-reload'}`} />
                   {selectedItemForToggle.status === 1 ? 'Disable Item' : 'Enable Item'}
                </button>

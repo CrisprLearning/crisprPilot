@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { availableCourses, availableBatches } from '../data/attemptReportsDemo';
 import {
   listCampaigns,
   createCampaign,
@@ -9,14 +8,15 @@ import {
   cancelCampaign,
   retryFailedRecipients,
   listCampaignRecipients,
-  buildAudienceFilter,
   extractApiError,
   campaignToMessage,
   UI_CHANNEL_TO_API,
 } from '../lib/notificationsApi';
-import { api } from '../lib/api';
-import { useUser } from '../lib/userStore';
+import { listPersonalizationFields, listAllCampaignRecipients, listBatchMemberIds } from '../lib/messengerApi';
+import { listAudienceBatches } from '../lib/audienceApi';
+import { listAllCatalog } from '../lib/catalogApi';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 
 const PLACEHOLDER_RE = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 
@@ -40,31 +40,33 @@ function extractPlaceholders(text) {
   return out;
 }
 
-// Cosmetic labels for known candidate.data keys
-const CANDIDATE_FIELD_LABELS = {
-  name: 'Full Name',
-  registeredMobile: 'Registered Mobile',
-  communicationMobile: 'Communication Mobile',
-  email: 'Email',
-  place: 'Place',
-  fatherName: "Father's Name",
-  motherName: "Mother's Name",
-  about: 'About',
-  dob: 'Date of Birth',
-  yearOfPassing: 'Year of Passing',
-  lastInstitution: 'Last Institution',
-  genderText: 'Gender',
-  aspirationText: 'Aspiration',
-  classText: 'Class of Study',
-  boardText: 'Board',
-  candidateKey: 'Candidate Key',
+const TYPE_LABEL = {
+  broadcast: 'Broadcast',
+  transactional: 'Transactional',
+  triggered: 'Triggered',
+  system: 'System',
 };
 
-// Keys we exclude from the dropdown (binary blobs, internal flags, raw enums)
-const CANDIDATE_FIELD_HIDE = new Set([
-  'id', 'photo', 'blocked', 'status', 'createdOn', 'lastUpdatedOn',
-  'gender', 'aspiration', 'classOfStudy', 'board',
-]);
+// A campaign as the API lists it (CampaignResource) → the row this page shows.
+// The resource carries no sender and no audience filter, so neither is shown.
+function toMessage(c) {
+  const base = campaignToMessage(c);
+  if (!base) return null;
+  return {
+    ...base,
+    type: c.type || '',
+    typeLabel: TYPE_LABEL[c.type] || c.type || 'Campaign',
+    date: c.scheduled_at || c.dispatched_at || c.created_at || null,
+    recipientCount: c.recipient_count ?? null,
+  };
+}
+
+function csvCell(value) {
+  let text = value === null || value === undefined ? '' : String(value);
+  // Keep spreadsheet apps from reading a value as a formula.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
 
 const CHANNEL_ICON = {
   Email: { icon: 'ti-email', color: '#3B82F6', bg: '#DBEAFE', title: 'Email' },
@@ -107,55 +109,6 @@ function ChannelIcons({ channels }) {
     </span>
   );
 }
-
-function deriveCandidateFields(data) {
-  if (!data || typeof data !== 'object') return [];
-  return Object.keys(data)
-    .filter((k) => !CANDIDATE_FIELD_HIDE.has(k))
-    .map((k) => ({ key: k, label: CANDIDATE_FIELD_LABELS[k] || k }));
-}
-
-const demoMessages = [
-  {
-    id: 'msg-1',
-    subject: 'Welcome back to Crispr Pilot',
-    abstract: 'We have exciting new features lined up for you...',
-    body: 'Hello Students,\n\nWe are thrilled to welcome you back for the new term. We have prepared completely new design frameworks for the email web app. Later I will describe how it should look like, so you wont get lost. Do you have any additional questions? I attached some documents which can help you in your work.\n\nBest wishes,\nCrispr Pilot Team',
-    date: '2026-04-14T09:00:00Z',
-    channels: ['Email', 'App Push'],
-    notifyParents: false,
-    targetType: 'All Registered Students',
-    targets: [],
-    recipientCount: 3840,
-    sender: 'Isaac Jonas'
-  },
-  {
-    id: 'msg-2',
-    subject: 'We want your feedback',
-    abstract: 'For athletes, high altitude produces two contradictory effects...',
-    body: 'Hi guys,\n\nWe want your feedback regarding the recent live class. Please make sure to fill the survey form available on your dashboard.\n\nRegards,\nSandra',
-    date: '2026-04-13T17:00:00Z',
-    channels: ['WhatsApp', 'App Push'],
-    notifyParents: true,
-    targetType: 'Multi Selected Batches',
-    targets: ['Batch A', 'Batch C'],
-    recipientCount: 124,
-    sender: 'Sandra Hesus'
-  },
-  {
-    id: 'msg-3',
-    subject: 'The results to our user testing',
-    abstract: 'In the eighteenth century the German philosopher Immanuel...',
-    body: 'Here are the results to our user testing module.',
-    date: '2026-04-12T17:00:00Z',
-    channels: ['SMS'],
-    notifyParents: true,
-    targetType: 'Multi Selected Courses',
-    targets: ['CR-101'],
-    recipientCount: 450,
-    sender: 'Anya Shevchenko'
-  }
-];
 
 function PersonalizationModal({ open, onClose, placeholders, mappings, onSave, fields, loading }) {
   const [draft, setDraft] = useState({});
@@ -214,7 +167,7 @@ function PersonalizationModal({ open, onClose, placeholders, mappings, onSave, f
                       <code style={{ background: '#F3F4F6', color: '#4338CA', padding: '4px 8px', borderRadius: '6px', fontSize: '13px' }}>{`{{${ph}}}`}</code>
                     </td>
                     <td style={{ padding: '6px 8px', verticalAlign: 'middle' }}>
-                      <select
+                      <Select
                         className="msg-input"
                         value={draft[ph]?.field || ''}
                         onChange={(e) => update(ph, { field: e.target.value })}
@@ -223,7 +176,7 @@ function PersonalizationModal({ open, onClose, placeholders, mappings, onSave, f
                         {fields.map((f) => (
                           <option key={f.key} value={f.key}>{f.label}</option>
                         ))}
-                      </select>
+                      </Select>
                     </td>
                     <td style={{ padding: '6px 8px', verticalAlign: 'middle' }}>
                       <input
@@ -423,9 +376,6 @@ function MultiSelectDropdown({ options, selected, onChange, placeholder }) {
 }
 
 export default function MessengerPage() {
-  const userCtx = useUser();
-  const currentAdminName = userCtx?.user?.name || userCtx?.user?.fullName || userCtx?.user?.email || 'Admin';
-
   const [messages, setMessages] = useState([]);
   const [selectedMessage, setSelectedMessage] = useState(null);
   const [isComposing, setIsComposing] = useState(true);
@@ -479,9 +429,7 @@ export default function MessengerPage() {
     if (fieldsLoadedRef.current) return;
     setLoadingFields(true);
     try {
-      const { data } = await api.get('/admin/people/candidate/profile', { params: { id: 1 } });
-      const payload = data?.data || data || {};
-      setCandidateFields(deriveCandidateFields(payload));
+      setCandidateFields(await listPersonalizationFields());
       fieldsLoadedRef.current = true;
     } catch (err) {
       showToast('error', 'Could not load fields', extractApiError(err));
@@ -490,69 +438,100 @@ export default function MessengerPage() {
     }
   }
 
-  // Per-unit channel costs in paise. Will be sourced from API later.
-  const CHANNEL_COST_PAISE = { sms: 18, email: 1.5, push: 0, whatsapp: 90 };
+  // Audience options: batches from enrollment/list-batches, courses from the
+  // catalog (the campaign audience filter takes one catalog_id).
+  const [batchOptions, setBatchOptions] = useState([]);
+  const [courseOptions, setCourseOptions] = useState([]);
+  const [optionsLoading, setOptionsLoading] = useState(false);
+  const [optionsError, setOptionsError] = useState('');
+  const [optionsAttempt, setOptionsAttempt] = useState(0);
 
-  // Mock audience counts pending real API
-  const AUDIENCE_COUNTS = {
-    'All Registered Students': 3840,
-    'All Enrolled Students': 2150,
-  };
-  const COURSE_AUDIENCE_DEFAULT = 520; // per selected course
+  useEffect(() => {
+    let cancelled = false;
+    setOptionsLoading(true);
+    setOptionsError('');
+    Promise.all([listAudienceBatches(), listAllCatalog({ filterBy: 'type', filterValue: 'course', sortBy: 'title', sortOrder: 'ASC' })])
+      .then(([batches, catalog]) => {
+        if (cancelled) return;
+        setBatchOptions(batches);
+        setCourseOptions(catalog.map((c) => ({ id: Number(c.id), name: c.title || c.code || `Course ${c.id}` })));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = extractApiError(err, 'Could not load courses and batches');
+        setOptionsError(message);
+        showToast('error', 'Could not load audience options', message);
+      })
+      .finally(() => { if (!cancelled) setOptionsLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsAttempt]);
 
-  function getAudienceCount() {
-    if (cmpAudience === 'Multi Selected Courses') {
-      return cmpSelectedCourses.length * COURSE_AUDIENCE_DEFAULT;
-    }
-    if (cmpAudience === 'Multi Selected Batches') {
-      return availableBatches
-        .filter((b) => cmpSelectedBatches.includes(b.id))
-        .reduce((sum, b) => sum + (b.students?.length || 0), 0);
-    }
-    return AUDIENCE_COUNTS[cmpAudience] || 0;
-  }
-
-  function getApproxCostPaise() {
-    const audience = getAudienceCount();
-    let perRecipient = 0;
-    if (chEmail) perRecipient += CHANNEL_COST_PAISE.email;
-    if (chPush) perRecipient += CHANNEL_COST_PAISE.push;
-    if (chSms) perRecipient += CHANNEL_COST_PAISE.sms;
-    if (chWhatsapp) perRecipient += CHANNEL_COST_PAISE.whatsapp;
-    let total = audience * perRecipient;
-    if (notifyParents) total += audience * CHANNEL_COST_PAISE.whatsapp;
-    return total;
-  }
-
-  function formatRupees(paise) {
-    return (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
+  // Members mapped to the selected batches, as list-batches reports them. A
+  // student in two selected batches is counted in each.
+  const selectedBatchMembers = batchOptions
+    .filter((b) => cmpSelectedBatches.includes(b.id))
+    .reduce((sum, b) => sum + (b.members || 0), 0);
 
   function showToast(type, title, message) {
-    const id = Date.now();
+    const id = Date.now() + Math.random();
     setToasts((c) => [...c, { id, type, title, message }]);
     setTimeout(() => setToasts((c) => c.filter((t) => t.id !== id)), 4000);
   }
 
-  // Load campaigns on mount
+  // Campaign list (GET /admin/messenger/campaigns, 25 per page)
+  const [listError, setListError] = useState('');
+  const [listPage, setListPage] = useState(1);
+  const [listLastPage, setListLastPage] = useState(1);
+  const [listAttempt, setListAttempt] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoadingList(true);
+      setListError('');
       try {
-        const resp = await listCampaigns({ perPage: 25, type: messageType || undefined });
+        const resp = await listCampaigns({ page: 1, perPage: 25, type: messageType || undefined });
         if (cancelled) return;
-        const rows = Array.isArray(resp?.data) ? resp.data : (Array.isArray(resp) ? resp : []);
-        setMessages(rows.map(campaignToMessage).filter(Boolean));
+        const rows = Array.isArray(resp?.data) ? resp.data : [];
+        setMessages(rows.map(toMessage).filter(Boolean));
+        setListPage(1);
+        setListLastPage(Number(resp?.meta?.last_page) || 1);
       } catch (err) {
-        if (!cancelled) showToast('error', 'Could not load campaigns', extractApiError(err));
+        if (cancelled) return;
+        const message = extractApiError(err, 'Could not load campaigns');
+        setMessages([]);
+        setListError(message);
+        showToast('error', 'Could not load campaigns', message);
       } finally {
         if (!cancelled) setLoadingList(false);
       }
     }
     load();
     return () => { cancelled = true; };
-  }, [messageType]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messageType, listAttempt]);
+
+  async function loadMoreCampaigns() {
+    if (loadingMore || listPage >= listLastPage) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = listPage + 1;
+      const resp = await listCampaigns({ page: nextPage, perPage: 25, type: messageType || undefined });
+      const rows = (Array.isArray(resp?.data) ? resp.data : []).map(toMessage).filter(Boolean);
+      setMessages((cur) => {
+        const seen = new Set(cur.map((m) => m.id));
+        return [...cur, ...rows.filter((m) => !seen.has(m.id))];
+      });
+      setListPage(nextPage);
+      setListLastPage(Number(resp?.meta?.last_page) || nextPage);
+    } catch (err) {
+      showToast('error', 'Could not load more campaigns', extractApiError(err));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   function handleCompose() {
     setIsComposing(true);
@@ -580,7 +559,7 @@ export default function MessengerPage() {
     if (!cmpSubject.trim()) return showToast('error', 'Error', 'Message subject is required.');
     if (!cmpBody.trim()) return showToast('error', 'Error', 'Message body is required.');
     if (cmpAudience === 'Multi Selected Courses' && cmpSelectedCourses.length === 0) {
-      return showToast('error', 'Error', 'Please select at least one course.');
+      return showToast('error', 'Error', 'Please select a course.');
     }
     if (cmpAudience === 'Multi Selected Batches' && cmpSelectedBatches.length === 0) {
       return showToast('error', 'Error', 'Please select at least one batch.');
@@ -611,18 +590,42 @@ export default function MessengerPage() {
     const personalization = {};
     detectedPlaceholders.forEach((p) => {
       const m = mappings[p];
-      if (m?.field) personalization[p] = { field: m.field, default: m.defaultValue || '' };
+      if (!m?.field) return;
+      personalization[p] = { field: m.field };
+      if (m.defaultValue) personalization[p].default = m.defaultValue;
     });
+
+    setSending(true);
+
+    // The audience filter the API understands: {} everyone, { status: 1 }
+    // active accounts, { catalog_id } students enrolled to one catalog item,
+    // { user_ids } explicit students. It has no batch key, so a batch
+    // audience is resolved to its members first.
+    let audienceFilter = {};
+    try {
+      if (cmpAudience === 'All Enrolled Students') {
+        audienceFilter = { status: 1 };
+      } else if (cmpAudience === 'Multi Selected Courses') {
+        audienceFilter = { catalog_id: cmpSelectedCourses[0] };
+      } else if (cmpAudience === 'Multi Selected Batches') {
+        const userIds = await listBatchMemberIds(cmpSelectedBatches);
+        if (userIds.length === 0) {
+          setSending(false);
+          return showToast('error', 'Error', 'The selected batches have no active students.');
+        }
+        audienceFilter = { user_ids: userIds };
+      }
+    } catch (err) {
+      setSending(false);
+      return showToast('error', 'Send failed', extractApiError(err, 'Could not load the students of the selected batches'));
+    }
 
     const payload = {
       title: cmpSubject,
       message: cmpBody,
       type: 'broadcast',
       channels: uiChannels.map((c) => UI_CHANNEL_TO_API[c]).filter(Boolean),
-      audience_filter: buildAudienceFilter(cmpAudience, {
-        selectedCourses: cmpSelectedCourses,
-        selectedBatches: cmpSelectedBatches,
-      }),
+      audience_filter: audienceFilter,
       metadata: {
         notify_parents: notifyParents,
         ...(Object.keys(personalization).length ? { personalization } : {}),
@@ -630,26 +633,14 @@ export default function MessengerPage() {
       ...(scheduledIso ? { scheduled_at: scheduledIso } : {}),
     };
 
-    setSending(true);
     try {
       const resp = await createCampaign(payload);
-      const created = resp?.data || resp;
-      const newMsg = campaignToMessage(created) || {
-        id: `tmp-${Date.now()}`,
-        subject: cmpSubject,
-        abstract: cmpBody.slice(0, 50) + '...',
-        body: cmpBody,
-        date: new Date().toISOString(),
-        channels: uiChannels,
-        notifyParents,
-        targetType: cmpAudience,
-        targets: cmpAudience === 'Multi Selected Courses' ? cmpSelectedCourses
-          : cmpAudience === 'Multi Selected Batches' ? cmpSelectedBatches : [],
-        recipientCount: 0,
-        sender: currentAdminName,
-        status: scheduledIso ? 'scheduled' : 'sent',
-      };
-      setMessages((m) => [newMsg, ...m]);
+      const newMsg = toMessage(resp?.data);
+      if (newMsg) {
+        setMessages((m) => [newMsg, ...m.filter((x) => x.id !== newMsg.id)]);
+      } else {
+        setListAttempt((n) => n + 1);
+      }
       showToast(
         'success',
         scheduledIso ? 'Campaign scheduled' : 'Campaign queued',
@@ -657,7 +648,7 @@ export default function MessengerPage() {
           ? `Will be sent on ${new Date(scheduledIso).toLocaleString()}.`
           : 'Your broadcast has been accepted for delivery.'
       );
-      handleSelectMessage(newMsg);
+      if (newMsg) handleSelectMessage(newMsg);
       setCmpSubject('');
       setCmpBody('');
       setCmpScheduleEnabled(false);
@@ -723,34 +714,60 @@ export default function MessengerPage() {
     }
   }
 
-  function handleDownloadCsv(msg) {
-    let csvContent = "data:text/csv;charset=utf-8,Student Name,Email,Mobile,Status\\n";
-    for(let i=0; i<Math.min(msg.recipientCount, 20); i++) {
-       csvContent += `Student ${i+1},student${i+1}@example.com,987654321${i%10},Delivered\\n`;
+  // Recipient rows as the API keeps them (RecipientResource): user id, channel
+  // and delivery status. Names and contact details are not part of that list.
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
+
+  async function handleDownloadCsv(msg) {
+    if (!msg?.uuid || downloadingCsv) return;
+    setDownloadingCsv(true);
+    try {
+      const rows = await listAllCampaignRecipients(msg.uuid);
+      if (rows.length === 0) {
+        showToast('info', 'No recipients', 'This campaign has no recipient records yet.');
+        return;
+      }
+      const columns = [
+        ['User ID', 'user_id'], ['Channel', 'channel'], ['Status', 'status'], ['Provider', 'provider'],
+        ['Attempts', 'attempts'], ['Queued At', 'queued_at'], ['Sent At', 'sent_at'], ['Delivered At', 'delivered_at'],
+        ['Read At', 'read_at'], ['Failed At', 'failed_at'], ['Failure Reason', 'failure_reason'], ['Error Code', 'error_code'],
+      ];
+      const lines = [columns.map(([label]) => csvCell(label)).join(',')];
+      rows.forEach((r) => lines.push(columns.map(([, key]) => csvCell(r[key])).join(',')));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Recipients_${msg.uuid}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('info', 'Download Started', `${rows.length} recipient record${rows.length === 1 ? '' : 's'} downloaded.`);
+    } catch (err) {
+      showToast('error', 'Download failed', extractApiError(err, 'Could not load the recipient list'));
+    } finally {
+      setDownloadingCsv(false);
     }
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Recipients_${msg.id}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast('info', 'Download Started', 'The recipient list has been downloaded.');
   }
 
   function formatTime(isoStr) {
+    if (!isoStr) return '—';
     const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return '—';
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
   function formatDateFull(isoStr) {
+    if (!isoStr) return '—';
     const d = new Date(isoStr);
-    return `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})} Today, ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric'})}`;
+    if (isNaN(d.getTime())) return '—';
+    return `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}, ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric'})}`;
   }
 
   function getAvatarColor(sender) {
     const colors = ['#8b5cf6', '#3b82f6', '#ec4899', '#14b8a6', '#f59e0b'];
-    const s = sender || currentAdminName || '';
+    const s = sender || '';
     let hash = 0;
     for(let i=0; i<s.length; i++) hash += s.charCodeAt(i);
     return colors[hash % colors.length];
@@ -795,7 +812,7 @@ export default function MessengerPage() {
               <Icon className="ti ti-pencil-alt" />
             </button>
             <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-              <select
+              <Select
                 value={messageType}
                 onChange={e => setMessageType(e.target.value)}
                 style={{
@@ -821,7 +838,7 @@ export default function MessengerPage() {
                 <option value="">All Messages</option>
                 <option value="2">Transactional</option>
                 <option value="1">Broadcast</option>
-              </select>
+              </Select>
               <Icon
                 className="ti ti-angle-down"
                 style={{ position: 'absolute', right: '12px', fontSize: '12px', color: '#6B7280', pointerEvents: 'none' }} />
@@ -835,7 +852,15 @@ export default function MessengerPage() {
               Loading campaigns…
             </div>
           )}
-          {!loadingList && messages.length === 0 && (
+          {!loadingList && listError && (
+            <div style={{ padding: '20px', textAlign: 'center', color: '#B91C1C', fontSize: '13px' }}>
+              <div style={{ marginBottom: '10px' }}>{listError}</div>
+              <button type="button" onClick={() => setListAttempt((n) => n + 1)} style={{ background: 'white', border: '1px solid #D1D5DB', color: '#374151', padding: '6px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                <Icon className="ti ti-reload" /> Retry
+              </button>
+            </div>
+          )}
+          {!loadingList && !listError && messages.length === 0 && (
             <div style={{ padding: '20px', textAlign: 'center', color: '#9CA3AF', fontSize: '13px' }}>
               No campaigns yet.
             </div>
@@ -848,12 +873,12 @@ export default function MessengerPage() {
                 onClick={() => handleSelectMessage(m)}
                 style={{ background: isSel ? '#E5E7EB' : 'transparent', borderRadius: '12px', padding: '16px', marginBottom: '8px', cursor: 'pointer', display: 'flex', gap: '12px', transition: 'all 0.2s' }}
               >
-                <div style={{ flexShrink: 0, width: '48px', height: '48px', borderRadius: '12px', background: getAvatarColor(m.sender || currentAdminName), color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 'bold' }}>
-                  {(m.sender || currentAdminName || 'A').slice(0, 1).toUpperCase()}
+                <div style={{ flexShrink: 0, width: '48px', height: '48px', borderRadius: '12px', background: getAvatarColor(m.sender || m.typeLabel), color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 'bold' }}>
+                  {(m.sender || m.typeLabel).slice(0, 1).toUpperCase()}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px' }}>
-                    <span style={{ fontSize: '14px', fontWeight: '600', color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>{m.sender || currentAdminName}</span>
+                    <span style={{ fontSize: '14px', fontWeight: '600', color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>{m.sender || m.typeLabel}</span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                       <ChannelIcons channels={m.channels} />
                       <span style={{ fontSize: '12px', color: '#9CA3AF' }}>{formatTime(m.date)}</span>
@@ -879,6 +904,13 @@ export default function MessengerPage() {
               </div>
             );
           })}
+          {!loadingList && !listError && listPage < listLastPage && (
+            <div style={{ padding: '8px 0 0', textAlign: 'center' }}>
+              <button type="button" onClick={loadMoreCampaigns} disabled={loadingMore} style={{ background: 'white', border: '1px solid #D1D5DB', color: '#374151', padding: '8px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: loadingMore ? 'not-allowed' : 'pointer' }}>
+                {loadingMore ? 'Loading…' : 'Load more'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -890,24 +922,45 @@ export default function MessengerPage() {
             
             <div style={{ marginBottom: '24px' }}>
               <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Target Audience</label>
-              <select className="msg-input" value={cmpAudience} onChange={e => setCmpAudience(e.target.value)}>
+              <Select className="msg-input" value={cmpAudience} onChange={e => setCmpAudience(e.target.value)}>
                 <option value="All Registered Students">All Registered Students</option>
-                <option value="All Enrolled Students">All Enrolled Students</option>
-                <option value="Multi Selected Courses">Multi Selected Courses</option>
+                <option value="All Enrolled Students">All Active Students</option>
+                <option value="Multi Selected Courses">Students Enrolled to a Course</option>
                 <option value="Multi Selected Batches">Multi Selected Batches</option>
-              </select>
+              </Select>
+              {optionsError && (cmpAudience === 'Multi Selected Courses' || cmpAudience === 'Multi Selected Batches') && (
+                <div style={{ marginTop: '8px', fontSize: '13px', color: '#B91C1C' }}>
+                  {optionsError}{' '}
+                  <button type="button" onClick={() => setOptionsAttempt((n) => n + 1)} style={{ background: 'white', border: '1px solid #D1D5DB', color: '#374151', padding: '4px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', marginLeft: '6px' }}>
+                    Retry
+                  </button>
+                </div>
+              )}
             </div>
             
             {cmpAudience === 'Multi Selected Courses' && (
               <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Select Courses</label>
-                <MultiSelectDropdown options={availableCourses.map(c => ({id: c.id, name: c.name}))} selected={cmpSelectedCourses} onChange={setCmpSelectedCourses} placeholder="Select courses..." />
+                <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Select Course</label>
+                <Select
+                  className="msg-input"
+                  value={cmpSelectedCourses[0] ?? ''}
+                  disabled={optionsLoading}
+                  onChange={e => setCmpSelectedCourses(e.target.value ? [Number(e.target.value)] : [])}
+                >
+                  <option value="">{optionsLoading ? 'Loading courses…' : 'Select a course...'}</option>
+                  {courseOptions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
               </div>
             )}
             {cmpAudience === 'Multi Selected Batches' && (
               <div style={{ marginBottom: '24px' }}>
                 <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Select Batches</label>
-                <MultiSelectDropdown options={availableBatches.map(b => ({id: b.id, name: b.name}))} selected={cmpSelectedBatches} onChange={setCmpSelectedBatches} placeholder="Select batches..." />
+                <MultiSelectDropdown options={batchOptions.map(b => ({id: b.id, name: b.name}))} selected={cmpSelectedBatches} onChange={setCmpSelectedBatches} placeholder={optionsLoading ? 'Loading batches…' : 'Select batches...'} />
+                {cmpSelectedBatches.length > 0 && (
+                  <div style={{ marginTop: '8px', fontSize: '12px', color: '#6B7280' }}>
+                    {selectedBatchMembers.toLocaleString('en-IN')} student{selectedBatchMembers === 1 ? '' : 's'} mapped to the selected batch{cmpSelectedBatches.length === 1 ? '' : 'es'}.
+                  </div>
+                )}
               </div>
             )}
 
@@ -1012,15 +1065,6 @@ export default function MessengerPage() {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '20px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.3 }}>
-                <span style={{ fontSize: '12px', color: '#6B7280', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Approx. Cost</span>
-                <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#111827' }}>
-                  ₹ {formatRupees(getApproxCostPaise())}
-                </span>
-                <span style={{ fontSize: '11px', color: '#9CA3AF' }}>
-                  {getAudienceCount().toLocaleString('en-IN')} recipients
-                </span>
-              </div>
               <button
                 onClick={handleSendMessage}
                 disabled={sending || unmappedPlaceholders.length > 0}
@@ -1041,15 +1085,17 @@ export default function MessengerPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
               <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
                 <span style={{ color: '#6B7280', fontSize: '13px' }}>
-                  {selectedMessage.status === 'scheduled' ? 'Scheduled' : 'Sent'} by{' '}
-                  <strong style={{ color: '#111827' }}>{selectedMessage.sender || currentAdminName}</strong>
+                  {selectedMessage.status === 'scheduled' ? 'Scheduled' : selectedMessage.status === 'draft' ? 'Created' : 'Sent'}
+                  {selectedMessage.sender && (
+                    <>{' '}by <strong style={{ color: '#111827' }}>{selectedMessage.sender}</strong></>
+                  )}
                   {' '}at {formatDateFull(selectedMessage.date)}
                 </span>
               </div>
               <KebabMenu
                 items={[
                   {
-                    label: 'Download Recipient List',
+                    label: downloadingCsv ? 'Preparing Recipient List…' : 'Download Recipient List',
                     icon: 'ti-download',
                     onClick: () => handleDownloadCsv(selectedMessage),
                   },
@@ -1064,12 +1110,6 @@ export default function MessengerPage() {
                     icon: 'ti-reload',
                     onClick: () => handleRetryFailed(selectedMessage),
                     hidden: !(analytics?.status_counts?.failed > 0),
-                  },
-                  {
-                    label: 'Delete History',
-                    icon: 'ti-trash',
-                    onClick: () => {},
-                    danger: true,
                   },
                 ]}
               />
@@ -1101,13 +1141,10 @@ export default function MessengerPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '16px' }}>
                   <div style={{ background: '#F8F9FA', padding: '20px', borderRadius: '12px' }}>
                     <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '4px' }}>Audience Reach</div>
-                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: '#111827', marginBottom: '4px' }}>{selectedMessage.targetType}</div>
-                    <div style={{ fontSize: '13px', color: '#8B5CF6', fontWeight: 'bold' }}>{selectedMessage.recipientCount} Recipients Delivered</div>
-                    {selectedMessage.targets?.length > 0 && (
-                      <div style={{ marginTop: '8px', fontSize: '13px', color: '#6B7280' }}>
-                        Paths: {selectedMessage.targets.join(', ')}
-                      </div>
-                    )}
+                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: '#111827', marginBottom: '4px' }}>{selectedMessage.typeLabel}</div>
+                    <div style={{ fontSize: '13px', color: '#8B5CF6', fontWeight: 'bold' }}>
+                      {selectedMessage.recipientCount == null ? '—' : Number(selectedMessage.recipientCount).toLocaleString('en-IN')} Recipients
+                    </div>
                   </div>
                   <div style={{ background: '#F8F9FA', padding: '20px', borderRadius: '12px' }}>
                     <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '4px' }}>Execution Channels</div>
@@ -1128,11 +1165,11 @@ export default function MessengerPage() {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
                     <div style={{ background: '#F8F9FA', padding: '16px', borderRadius: '12px' }}>
                       <div style={{ fontSize: '12px', color: '#6B7280' }}>Recipients</div>
-                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#111827' }}>{analytics?.recipient_total ?? 0}</div>
+                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#111827' }}>{analytics?.recipient_total ?? '—'}</div>
                     </div>
                     <div style={{ background: '#F8F9FA', padding: '16px', borderRadius: '12px' }}>
                       <div style={{ fontSize: '12px', color: '#6B7280' }}>Sent</div>
-                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#111827' }}>{analytics?.metrics?.sent_count ?? analytics?.status_counts?.sent ?? 0}</div>
+                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#111827' }}>{analytics?.metrics?.sent_count ?? '—'}</div>
                     </div>
                     <div style={{ background: '#F8F9FA', padding: '16px', borderRadius: '12px' }}>
                       <div style={{ fontSize: '12px', color: '#6B7280' }}>Delivery Rate</div>
@@ -1140,7 +1177,7 @@ export default function MessengerPage() {
                     </div>
                     <div style={{ background: '#F8F9FA', padding: '16px', borderRadius: '12px' }}>
                       <div style={{ fontSize: '12px', color: '#6B7280' }}>Failed</div>
-                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: analytics?.metrics?.failed_count > 0 ? '#EF4444' : '#111827' }}>{analytics?.metrics?.failed_count ?? analytics?.status_counts?.failed ?? 0}</div>
+                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: analytics?.metrics?.failed_count > 0 ? '#EF4444' : '#111827' }}>{analytics?.metrics?.failed_count ?? '—'}</div>
                     </div>
                   </div>
                 )}

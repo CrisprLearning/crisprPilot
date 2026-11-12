@@ -16,6 +16,8 @@ import { listLocations } from '../lib/locationsApi';
 import { SIGNAGE_FOLDER, listBunnyMedia, uploadBunnyMedia, deleteBunnyMedia, buildBunnyFileName, validateUpload, bunnyErrorMessage } from '../lib/bunnyMediaApi';
 import { BrandingScreen } from '../features/branding';
 import Icon from '../components/Icon';
+import { alertDialog, confirmDialog } from '../components/DialogHost';
+import Select from '../components/Select';
 
 // Content types currently shippable in the loop editor. Everything else
 // renders disabled with a "Coming soon" badge.
@@ -493,12 +495,12 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
             onChange={(picked) => setBranchFilter(picked ? picked.id : '')}
           />
         </div>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={selStyle}>
+        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={selStyle}>
           <option value="">All statuses</option>
           <option value="online">Online</option>
           <option value="offline">Offline</option>
           <option value="warning">Warning</option>
-        </select>
+        </Select>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           {selected.size > 0 && (
             <button type="button" style={btnGhost} onClick={() => setBulkAssign(true)}>
@@ -799,34 +801,34 @@ function ScreenModal({ screen, onClose, onSave }) {
               <div className="asset-form-grid config-grid">
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select className="float-control" value={resolution} onChange={(e) => setResolution(e.target.value)}>
+                    <Select className="float-control" value={resolution} onChange={(e) => setResolution(e.target.value)}>
                       {RESOLUTIONS.map((r) => <option key={r}>{r}</option>)}
-                    </select>
+                    </Select>
                     <span className="float-label">Resolution</span>
                   </div>
                 </label>
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select className="float-control" value={orientation} onChange={(e) => setOrientation(e.target.value)}>
+                    <Select className="float-control" value={orientation} onChange={(e) => setOrientation(e.target.value)}>
                       {ORIENTATIONS.map((o) => <option key={o}>{o}</option>)}
-                    </select>
+                    </Select>
                     <span className="float-label">Orientation</span>
                   </div>
                 </label>
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <select className="float-control" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+                    <Select className="float-control" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
                       {TIMEZONES.map((t) => <option key={t}>{t}</option>)}
-                    </select>
+                    </Select>
                     <span className="float-label">Timezone</span>
                   </div>
                 </label>
                 <label className="field-cell full-span">
                   <div className="float-field float-always">
-                    <select className="float-control" value={assigned} onChange={(e) => setAssigned(e.target.value)}>
+                    <Select className="float-control" value={assigned} onChange={(e) => setAssigned(e.target.value)}>
                       <option value="">— None —</option>
                       {timelines.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                    </select>
+                    </Select>
                     <span className="float-label">Assigned Loop</span>
                   </div>
                 </label>
@@ -850,10 +852,10 @@ function BulkAssignModal({ timelines, onClose, onAssign }) {
   return (
     <Modal title="Assign loop" onClose={onClose} maxWidth={460} icon="ti-layers">
       <Field label="Pick a loop">
-        <select value={id} onChange={(e) => setId(e.target.value)} style={selStyle}>
+        <Select value={id} onChange={(e) => setId(e.target.value)} style={selStyle}>
           <option value="">— Select —</option>
           {timelines.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
+        </Select>
       </Field>
       <ModalFooter>
         <button type="button" className="btn btn-default" onClick={onClose}>Cancel</button>
@@ -1119,8 +1121,8 @@ function TimelineEditor({ timeline, onBack, showToast }) {
     setDirty(false);
     setPreview({ playing: false, idx: 0, elapsed: 0 });
   }
-  function handleBack() {
-    if (dirty && !window.confirm('Discard unsaved changes to this loop?')) return;
+  async function handleBack() {
+    if (dirty && !(await confirmDialog({ title: 'Discard Changes', message: 'Discard unsaved changes to this loop?', confirmLabel: 'Discard', danger: true }))) return;
     if (dirty) clearLoopDraft(timeline.id);   // user chose to abandon the draft
     onBack();
   }
@@ -1780,15 +1782,15 @@ function ItemModal({ item, onClose, onSave }) {
   }
 
   return (
-    <Modal title={item ? 'Edit loop item' : 'Add loop item'} onClose={onClose} maxWidth={600} icon="ti-plus">
+    <Modal drawer title={item ? 'Edit loop item' : 'Add loop item'} onClose={onClose} maxWidth={600} icon="ti-plus">
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <Field label="Content type">
-          <select value={contentType} onChange={(e) => setContentType(e.target.value)} style={selStyle}>
+          <Select value={contentType} onChange={(e) => setContentType(e.target.value)} style={selStyle}>
             {CONTENT_TYPES.map((c) => {
               const enabled = ENABLED_CONTENT_TYPES.has(c.id);
               return <option key={c.id} value={c.id} disabled={!enabled}>{c.label}{enabled ? '' : ' (Coming soon)'}</option>;
             })}
-          </select>
+          </Select>
         </Field>
         <Field label="Title"><input value={title} onChange={(e) => setTitle(e.target.value)} style={inputStyle} /></Field>
 
@@ -1803,22 +1805,22 @@ function ItemModal({ item, onClose, onSave }) {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <Field label="Duration (sec)"><input type="number" min={1} value={duration} onChange={(e) => setDuration(e.target.value)} style={inputStyle} /></Field>
           <Field label="Transition">
-            <select value={transition} onChange={(e) => setTransition(e.target.value)} style={selStyle}>
+            <Select value={transition} onChange={(e) => setTransition(e.target.value)} style={selStyle}>
               {TRANSITIONS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
+            </Select>
           </Field>
         </div>
 
         {isBranding && (
           <>
             <Field label="Branding kit" hint={activeKits.length ? 'Pulls logo, name, taglines and keywords from the selected kit.' : 'No active kits yet — create one in the Branding Kit tab.'}>
-              <select value={brandingKitId} onChange={(e) => setBrandingKitId(e.target.value)} style={selStyle}>
+              <Select value={brandingKitId} onChange={(e) => setBrandingKitId(e.target.value)} style={selStyle}>
                 <option value="">— None —</option>
                 {brandingKitId && !activeKits.some((k) => String(k.id) === String(brandingKitId)) && (
                   <option value={brandingKitId}>{item?.payload?.branding?.display_name || 'Current kit'}</option>
                 )}
                 {activeKits.map((k) => <option key={k.id} value={k.id}>{k.display_name || 'Untitled kit'}</option>)}
-              </select>
+              </Select>
             </Field>
 
             <div>
@@ -1862,14 +1864,14 @@ function ItemModal({ item, onClose, onSave }) {
 
         {mediaPickable && (
           <Field label="Linked media (optional)" hint={`From Bunny.net / ${SIGNAGE_FOLDER}`}>
-            <select value={mediaId} onChange={(e) => setMediaId(e.target.value)} style={selStyle} disabled={mediaLoading}>
+            <Select value={mediaId} onChange={(e) => setMediaId(e.target.value)} style={selStyle} disabled={mediaLoading}>
               <option value="">{mediaLoading ? 'Loading media…' : '— None —'}</option>
               {/* keep the current value selectable even if it's no longer in the folder */}
               {!mediaLoading && mediaId && !bunnyMedia.some((m) => m.name === mediaId) && (
                 <option value={mediaId}>{mediaId}</option>
               )}
               {bunnyMedia.map((m) => <option key={m.id} value={m.name}>{m.displayName} · {m.type}</option>)}
-            </select>
+            </Select>
           </Field>
         )}
 
@@ -1935,13 +1937,13 @@ function MediaTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast 
             onChange={(picked) => setBranchFilter(picked ? picked.id : '')}
           />
         </div>
-        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={selStyle}>
+        <Select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} style={selStyle}>
           <option value="">All types</option>
           <option value="image">Images</option>
           <option value="video">Videos</option>
           <option value="audio">Audio</option>
           <option value="lottie">Lottie</option>
-        </select>
+        </Select>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           <button type="button" style={btnGhost} onClick={reload} disabled={loading}><Icon className="ti ti-reload" /> Refresh</button>
           <button type="button" style={btnPrimary} onClick={() => setUploadOpen(true)}><Icon className="ti ti-upload" /> Upload</button>
@@ -2473,13 +2475,13 @@ function ScheduleModal({ schedule, timelines, screens, onClose, onSave }) {
     });
   }
   return (
-    <Modal title={schedule ? 'Edit schedule' : 'New schedule'} onClose={onClose} maxWidth={620} icon="ti-calendar">
+    <Modal drawer title={schedule ? 'Edit schedule' : 'New schedule'} onClose={onClose} maxWidth={620} icon="ti-calendar">
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} placeholder="e.g. Morning Branding" /></Field>
         <Field label="Loop">
-          <select value={timelineId} onChange={(e) => setTimelineId(e.target.value)} style={selStyle}>
+          <Select value={timelineId} onChange={(e) => setTimelineId(e.target.value)} style={selStyle}>
             {timelines.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+          </Select>
         </Field>
         <div>
           <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 8 }}>Days</div>
@@ -2697,7 +2699,7 @@ function AlertModal({ alert, branches, screens, onClose, onSave }) {
     e.preventDefault();
     if (!title.trim()) return;
     if (endTime && startTime && new Date(endTime) <= new Date(startTime)) {
-      window.alert('End time must be after the start time.');
+      alertDialog({ title: 'Invalid Time Range', message: 'End time must be after the start time.' });
       return;
     }
     onSave({
@@ -2952,14 +2954,14 @@ function ConfirmModal({ title, message, confirmLabel, onCancel, onConfirm }) {
   );
 }
 
-function Modal({ title, children, onClose, maxWidth = 520, icon, variant }) {
+function Modal({ title, children, onClose, maxWidth = 520, icon, variant, drawer = false }) {
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose(); }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="crispr-modal-backdrop active"
+    <div className={`crispr-modal-backdrop active${drawer ? ' is-drawer' : ''}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="crispr-modal-dialog" style={{ maxWidth }}>
         <div className={`crispr-modal-header${variant ? ` ${variant}-header` : ''}`}>

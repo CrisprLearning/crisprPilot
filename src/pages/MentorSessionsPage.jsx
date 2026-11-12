@@ -1,7 +1,6 @@
-import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
-import { api } from '../lib/api';
 import { getToken } from '../lib/auth';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import {
@@ -12,9 +11,12 @@ import {
   endMentorSession,
   mentorSessionError,
   isStreamError,
-  MENTOR_SESSIONS_DEMO,
+  listSessionMentors,
+  listSessionBatches,
 } from '../lib/mentorSessionsApi';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
+import Select from '../components/Select';
 
 const STATUS_LABEL = {
   scheduled: 'Scheduled',
@@ -231,7 +233,8 @@ export default function MentorSessionsPage() {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [isDemo, setIsDemo] = useState(false);
+  const [totalSessions, setTotalSessions] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   // Reference data for the form pickers.
   const [mentorOptions, setMentorOptions] = useState([]);
@@ -264,40 +267,48 @@ export default function MentorSessionsPage() {
 
   const [toasts, setToasts] = useState([]);
 
-  function showToast(type, title, message) {
+  const showToast = useCallback((type, title, message) => {
     const id = Date.now() + Math.random();
     setToasts((current) => [...current, { id, type, title, message }]);
     window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }
+  }, []);
 
   // ── Data loading ──────────────────────────────────────────────────────────
+  // One server page; the API orders live rooms first, then latest scheduled.
+  const requestSeqRef = useRef(0);
   const loadSessions = useCallback(async () => {
+    const seq = requestSeqRef.current + 1;
+    requestSeqRef.current = seq;
     setLoading(true);
     setLoadError(null);
     try {
       const res = await listMentorSessions({
-        search: debouncedSearchQuery || undefined,
+        search: debouncedSearchQuery.trim() || undefined,
         status: statusFilter || undefined,
+        page: currentPage,
+        per_page: pageSize,
       });
-      setSessions(Array.isArray(res?.data) ? res.data : []);
-      setIsDemo(false);
-    } catch (err) {
-      // Backend module not deployed yet → degrade to demo data (filtered locally).
-      const e = mentorSessionError(err);
-      const q = (debouncedSearchQuery || '').trim().toLowerCase();
-      let rows = MENTOR_SESSIONS_DEMO;
-      if (statusFilter) rows = rows.filter((s) => s.status === statusFilter);
-      if (q) rows = rows.filter((s) => [s.title, s.brief, s.host?.name].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)));
+      if (requestSeqRef.current !== seq) return;
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      const total = Number(res?.meta?.total ?? rows.length);
+      const pages = Math.max(1, Number(res?.meta?.totalPages ?? 1));
       setSessions(rows);
-      setIsDemo(true);
-      // Only treat as a hard error if it wasn't a plain "not found / network" gap.
-      if (e.status && e.status !== 404 && e.status !== 0 && !isStreamError(e.code)) {
-        setLoadError(null); // still show demo; surface a soft banner instead
-      }
+      setTotalSessions(total);
+      setTotalPages(pages);
+      // The last row of the last page was removed: step back to a page that exists.
+      if (rows.length === 0 && total > 0 && currentPage > pages) setCurrentPage(pages);
+    } catch (err) {
+      if (requestSeqRef.current !== seq) return;
+      const e = mentorSessionError(err);
+      setSessions([]);
+      setTotalSessions(0);
+      setTotalPages(1);
+      setLoadError(e.message);
+      showToast('error', "Couldn't load mentor sessions", e.message);
     } finally {
-      setLoading(false);
+      if (requestSeqRef.current === seq) setLoading(false);
     }
-  }, [debouncedSearchQuery, statusFilter]);
+  }, [debouncedSearchQuery, statusFilter, currentPage, pageSize, showToast]);
 
   useEffect(() => {
     loadSessions();
@@ -306,39 +317,14 @@ export default function MentorSessionsPage() {
   // Load mentors (Host + Co-hosts) and batches (Audience) for the create form.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const resp = await api.get('/admin/people/mentor/list', {
-          params: { page: 1, size: 200, sortBy: 'name', sortOrder: 'ASC' },
-        });
-        const rows = (resp.data?.data || []).map((m) => ({ id: String(m.id), name: m.name || 'Unknown', detail: m.specialization || m.specialisation || '' }));
-        if (!cancelled && rows.length) setMentorOptions(rows);
-      } catch {
-        // Demo fallback drawn from the sample sessions' hosts/co-hosts.
-        if (!cancelled) {
-          const seen = new Map();
-          MENTOR_SESSIONS_DEMO.forEach((s) => {
-            [s.host, ...(s.cohosts || [])].filter(Boolean).forEach((p) => seen.set(String(p.id), { id: String(p.id), name: p.name, detail: 'Mentor' }));
-          });
-          setMentorOptions([...seen.values()]);
-        }
-      }
-      try {
-        const resp = await api.get('/admin/enrollment/list-batches', {
-          params: { page: 1, size: 200, sortBy: 'name', sortOrder: 'ASC' },
-        });
-        const rows = (resp.data?.data || []).map((b) => ({ id: String(b.id), name: b.name || b.batchName || 'Unnamed batch', detail: b.numberOfStudents ? `${b.numberOfStudents} students` : '' }));
-        if (!cancelled && rows.length) setBatchOptions(rows);
-      } catch {
-        if (!cancelled) {
-          const seen = new Map();
-          MENTOR_SESSIONS_DEMO.forEach((s) => (s.audience_batches || []).forEach((b) => seen.set(String(b.id), { id: String(b.id), name: b.name, detail: '' })));
-          setBatchOptions([...seen.values()]);
-        }
-      }
-    })();
+    listSessionMentors()
+      .then((rows) => { if (!cancelled) setMentorOptions(rows); })
+      .catch((err) => { if (!cancelled) showToast('error', "Couldn't load mentors", mentorSessionError(err).message); });
+    listSessionBatches()
+      .then((rows) => { if (!cancelled) setBatchOptions(rows); })
+      .catch((err) => { if (!cancelled) showToast('error', "Couldn't load batches", mentorSessionError(err).message); });
     return () => { cancelled = true; };
-  }, []);
+  }, [showToast]);
 
   function replaceSession(updated) {
     if (!updated) return;
@@ -356,50 +342,25 @@ export default function MentorSessionsPage() {
     }
   }
 
-  const filteredSessions = useMemo(() => {
-    const next = [...sessions];
-    next.sort((a, b) => {
-      // Live first, then by scheduled time desc.
-      if (a.status === 'live' && b.status !== 'live') return -1;
-      if (b.status === 'live' && a.status !== 'live') return 1;
-      return new Date(b.scheduled_at || 0).getTime() - new Date(a.scheduled_at || 0).getTime();
-    });
-    return next;
-  }, [sessions]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
-  const startIndex = filteredSessions.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
-  const endIndex = Math.min(safePage * pageSize, filteredSessions.length);
-  const paginated = useMemo(
-    () => filteredSessions.slice((safePage - 1) * pageSize, safePage * pageSize),
-    [filteredSessions, safePage, pageSize],
-  );
-
-  useEffect(() => { setCurrentPage(1); }, [searchQuery, statusFilter]);
+  const startIndex = totalSessions === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIndex = Math.min((safePage - 1) * pageSize + sessions.length, totalSessions);
 
   async function handleAction(session, actionName) {
     if (actionName === 'cancel') {
-      const ok = window.confirm(`Cancel "${session.title}"? Invited mentees will no longer see this room.`);
+      const ok = await confirmDialog({ title: 'Cancel Session', message: `Cancel "${session.title}"? Invited mentees will no longer see this room.`, confirmLabel: 'Cancel Session', cancelLabel: 'Keep', danger: true });
       if (!ok) return;
       try {
-        if (isDemo) {
-          setSessions((cur) => cur.filter((s) => s.id !== session.id));
-        } else {
-          await cancelMentorSession(session.id);
-          setSessions((cur) => cur.filter((s) => s.id !== session.id));
-        }
-        showToast('success', 'Session cancelled', `"${session.title}" has been removed.`);
+        await cancelMentorSession(session.id);
+        showToast('success', 'Session cancelled', `"${session.title}" has been cancelled.`);
       } catch (err) {
         showToast('error', 'Cancel failed', mentorSessionError(err).message);
       }
+      // Either way, show what the server now holds.
+      loadSessions();
     } else if (actionName === 'go-live') {
       try {
-        if (isDemo) {
-          replaceSession({ ...session, status: 'live', started_at: new Date().toISOString(), stream: { ...(session.stream || {}), call_type: 'audio_room', call_id: `audio_room:${session.id}`, provisioned_at: new Date().toISOString(), join_url: `https://crisprtech.app/room/${session.id}` } });
-        } else {
-          replaceSession(await goLiveMentorSession(session.id));
-        }
+        replaceSession(await goLiveMentorSession(session.id));
         showToast('success', 'Room open', `"${session.title}" is now live on getstream.`);
       } catch (err) {
         const e = mentorSessionError(err);
@@ -407,11 +368,7 @@ export default function MentorSessionsPage() {
       }
     } else if (actionName === 'end') {
       try {
-        if (isDemo) {
-          replaceSession({ ...session, status: 'ended', ended_at: new Date().toISOString() });
-        } else {
-          replaceSession(await endMentorSession(session.id));
-        }
+        replaceSession(await endMentorSession(session.id));
         showToast('success', 'Room ended', `"${session.title}" has been closed.`);
       } catch (err) {
         showToast('error', 'End failed', mentorSessionError(err).message);
@@ -462,43 +419,18 @@ export default function MentorSessionsPage() {
 
     setSubmitting(true);
     try {
-      if (isDemo) {
-        // Optimistic local insert so the page is usable before the backend exists.
-        const host = mentorOptions.find((m) => m.id === formHostId);
-        const created = {
-          id: `as_local_${Date.now()}`,
-          title: body.title,
-          brief: body.brief,
-          host: { id: formHostId, name: host?.name || 'Host' },
-          cohosts: formCohostIds.map((id) => ({ id, name: mentorOptions.find((m) => m.id === id)?.name || 'Co-host' })),
-          audience_batches: formAudienceIds.map((id) => ({ id, name: batchOptions.find((b) => b.id === id)?.name || 'Batch' })),
-          mode: 'audio_room',
-          is_instant: formIsInstant,
-          scheduled_at: body.scheduled_at || new Date().toISOString(),
-          duration_label: formDuration,
-          duration_minutes: body.duration_minutes,
-          request_to_join: formRequestToJoin,
-          status: formIsInstant ? 'live' : 'scheduled',
-          stream: formIsInstant
-            ? { call_type: 'audio_room', call_id: `audio_room:local_${Date.now()}`, provisioned_at: new Date().toISOString(), join_url: `https://crisprtech.app/room/local_${Date.now()}` }
-            : { call_type: 'audio_room', call_id: null, provisioned_at: null, join_url: null },
-          stats: { invited_count: 0, joined_count: 0, peak_listeners: 0, speaker_count: 0 },
-          created_at: new Date().toISOString(),
-        };
-        setSessions((cur) => [created, ...cur]);
-      } else {
-        const created = await createMentorSession(body);
-        setSessions((cur) => [created, ...cur.filter((s) => s.id !== created.id)]);
-      }
+      const created = await createMentorSession(body);
       setShowCreateModal(false);
-      showToast('success', 'Session scheduled', `"${body.title}" ${formIsInstant ? 'is live now' : 'has been scheduled'}.`);
+      showToast('success', 'Session scheduled', `"${created?.title || body.title}" ${created?.status === 'live' ? 'is live now' : 'has been scheduled'}.`);
       resetForm();
+      // Reload from the server so the new room lands where the list's order puts it.
+      if (currentPage !== 1) setCurrentPage(1); else loadSessions();
     } catch (err) {
       const e = mentorSessionError(err);
       if (isStreamError(e.code)) {
         setShowCreateModal(false);
         showToast('error', 'Room not provisioned', `${e.message} You can retry from the session menu.`);
-        loadSessions();
+        if (currentPage !== 1) setCurrentPage(1); else loadSessions();
       } else if (e.fields) {
         showToast('error', 'Validation failed', Object.values(e.fields)[0] || e.message);
       } else {
@@ -510,7 +442,7 @@ export default function MentorSessionsPage() {
   }
 
   const hasActiveFilters = searchQuery || statusFilter;
-  function clearFilters() { setSearchQuery(''); setStatusFilter(''); }
+  function clearFilters() { setSearchQuery(''); setStatusFilter(''); setCurrentPage(1); }
 
   return (
     <section className="courses-list-page exam-attempt-report-page data-table-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: '40px' }}>
@@ -530,23 +462,16 @@ export default function MentorSessionsPage() {
         </button>
       </div>
 
-      {isDemo && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '8px 12px', marginBottom: '4px' }}>
-          <Icon className="ti ti-info-circle" />
-          Showing sample data — the <code>audio_streams</code> backend module isn’t connected yet. Scheduling works locally for preview.
-        </div>
-      )}
-
       {/* ── Filters ── */}
       <div className="filter-bar">
         <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'} search-icon`} onClick={() => setSearchQuery('')} aria-hidden="true" />
+          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'} search-icon`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} aria-hidden="true" />
           <input
             type="text"
             className="search-input"
-            placeholder="Search by title or host..."
+            placeholder="Search by title..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
           />
         </div>
         <FilterDropdown
@@ -558,9 +483,8 @@ export default function MentorSessionsPage() {
             { value: 'scheduled', label: 'Scheduled' },
             { value: 'live', label: 'Live Now' },
             { value: 'ended', label: 'Ended' },
-            { value: 'cancelled', label: 'Cancelled' },
           ]}
-          onChange={(value) => setStatusFilter(value)}
+          onChange={(value) => { setStatusFilter(value); setCurrentPage(1); }}
         />
         {hasActiveFilters && (
           <button type="button" className="filter-clear-btn" onClick={clearFilters}>
@@ -579,7 +503,7 @@ export default function MentorSessionsPage() {
             <Icon className="ti ti-reload" /> Retry
           </button>
         </div>
-      ) : (loading || filteredSessions.length > 0) ? (
+      ) : (loading || sessions.length > 0) ? (
         <div className="students-table-container" style={{ background: 'white', border: '1px solid var(--line)' }}>
           <table className={`students-table ${loading ? 'thead-loading' : ''}`}>
             <thead>
@@ -606,7 +530,7 @@ export default function MentorSessionsPage() {
               </tbody>
             ) : (
               <tbody>
-                {paginated.map((s) => (
+                {sessions.map((s) => (
                   <tr key={s.id}>
                     <td>
                       <strong>{s.title}</strong>
@@ -673,10 +597,10 @@ export default function MentorSessionsPage() {
 
           <div className="pagination-container">
             <div className="pagination-info">
-              <span>Showing {startIndex} to {endIndex} of {filteredSessions.length} entries</span>
-              <select className="page-size-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}>
+              <span>Showing {startIndex} to {endIndex} of {totalSessions} entries</span>
+              <Select className="page-size-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}>
                 {[20, 50, 100, 200].map((size) => <option key={size} value={size}>Show {size}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="pagination-controls">
               <button type="button" className="pagination-btn" disabled={safePage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
@@ -697,7 +621,7 @@ export default function MentorSessionsPage() {
         <div className="ear-empty-state" style={{ background: 'white', border: '1px solid var(--line)', marginTop: '24px' }}>
           <Icon className="ti ti-microphone" />
           <h4>No Mentor Sessions Found</h4>
-          <p>No audio rooms match your current filters. Schedule one to get started!</p>
+          <p>{hasActiveFilters ? 'No audio rooms match your current filters.' : 'No audio rooms yet. Schedule one to get started!'}</p>
         </div>
       )}
 
@@ -737,18 +661,18 @@ export default function MentorSessionsPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className="float-field float-always">
-                      <select className="float-control" value={formHostId} onChange={(e) => setFormHostId(e.target.value)}>
+                      <Select className="float-control" value={formHostId} onChange={(e) => setFormHostId(e.target.value)}>
                         <option value="">Select a mentor…</option>
                         {mentorOptions.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                      </select>
+                      </Select>
                       <span className="float-label">Host <span className="req">*</span></span>
                     </div>
                   </label>
                   <label className="field-cell">
                     <div className="float-field float-always">
-                      <select className="float-control" value={formDuration} onChange={(e) => setFormDuration(e.target.value)}>
+                      <Select className="float-control" value={formDuration} onChange={(e) => setFormDuration(e.target.value)}>
                         {DURATION_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
-                      </select>
+                      </Select>
                       <span className="float-label">Duration</span>
                     </div>
                   </label>

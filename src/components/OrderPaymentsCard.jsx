@@ -12,7 +12,9 @@ const fmtDate = (ts) => (ts ? new Date(ts * 1000).toLocaleDateString('en-IN', { 
  * timeline of payments made + installments still due.
  *
  * Props:
- *  - order:     order record (see src/data/paymentsDemo.js)
+ *  - order:     { id, orderNumber, paymentMode, orderDate, totalAmount, item: { title, code? },
+ *               feeLines?, discounts?, subtotal?, gstPercent?, gstAmount? } — the fee
+ *               breakdown is shown only when the order carries feeLines
  *  - payments:  payment list (global list is fine — filtered by order here)
  *  - compact:   hide the fee breakdown (used inside modals / narrow columns)
  *  - onViewPayments: optional → renders a "View in Payments" action
@@ -21,7 +23,8 @@ const fmtDate = (ts) => (ts ? new Date(ts * 1000).toLocaleDateString('en-IN', { 
 export default function OrderPaymentsCard({ order, payments, compact = false, onViewPayments, highlightPaymentId }) {
   const s = summarizeOrder(order, payments);
   const state = orderStateMeta(s.state);
-  const lineDiscount = order.feeLines.reduce((sum, l) => sum + ((l.originalAmount || l.amount) - l.amount), 0);
+  const feeLines = Array.isArray(order.feeLines) ? order.feeLines : [];
+  const lineDiscount = feeLines.reduce((sum, l) => sum + ((l.originalAmount || l.amount) - l.amount), 0);
   const couponDiscount = (order.discounts || []).reduce((sum, d) => sum + d.amount, 0);
 
   return (
@@ -36,7 +39,7 @@ export default function OrderPaymentsCard({ order, payments, compact = false, on
             </span>
             <span className={`opc-state is-${state.tone}`}><span className="opc-state-dot" />{state.label}</span>
           </div>
-          <div className="opc-item">{order.item.title} <small>· {order.item.code} · ordered {fmtDate(order.orderDate)}</small></div>
+          <div className="opc-item">{order.item.title} <small>{order.item.code ? `· ${order.item.code} ` : ''}· ordered {fmtDate(order.orderDate)}</small></div>
         </div>
         <div className="opc-figures">
           <div className="opc-figure"><small>Paid</small><strong className="is-good">{INR(s.paid)}</strong></div>
@@ -58,12 +61,12 @@ export default function OrderPaymentsCard({ order, payments, compact = false, on
         ) : <span className="opc-next is-good"><Icon className="ti ti-check" /> Nothing pending</span>}
       </div>
 
-      <div className={`opc-body ${compact ? 'is-compact' : ''}`}>
-        {!compact && (
+      <div className={`opc-body ${compact || feeLines.length === 0 ? 'is-compact' : ''}`}>
+        {!compact && feeLines.length > 0 && (
           <div className="opc-fees">
             <div className="opc-section-title"><Icon className="ti ti-receipt" /> Fee breakdown</div>
             <dl className="opc-rows">
-              {order.feeLines.map((l) => (
+              {feeLines.map((l) => (
                 <div key={l.key}>
                   <dt>{l.label}{l.discountNote ? <small>{l.discountNote}</small> : null}</dt>
                   <dd>
@@ -107,9 +110,11 @@ export default function OrderPaymentsCard({ order, payments, compact = false, on
                       {p.status === 'paid' ? (
                         <>
                           <span><Icon className="ti ti-calendar" /> {fmtDate(p.paidAt)}</span>
-                          <span className={`opc-chan is-${p.channel.toLowerCase()}`}>{p.channel}</span>
+                          {p.channel ? <span className={`opc-chan is-${p.channel.toLowerCase()}`}>{p.channel}</span> : null}
                           <span><Icon className={`ti ${methodIcon(p.method)}`} /> {methodLabel(p.method)}</span>
                           {p.reference ? <span className="is-mono">{p.reference}</span> : null}
+                          {p.invoiceNo ? <span className="is-mono">Invoice {p.invoiceNo}</span> : null}
+                          {p.late ? <span className="opc-adjusted">paid late</span> : null}
                         </>
                       ) : (
                         <>
@@ -127,7 +132,7 @@ export default function OrderPaymentsCard({ order, payments, compact = false, on
                       {p.mergedFrom?.length ? (
                         <span className="opc-adjusted" title={p.mergedFrom.map((m) => `${m.label} (${INR(m.amount)})`).join(' + ')}>merged from {p.mergedFrom.length} installments</span>
                       ) : null}
-                      <span className="opc-step-gst">{INR(p.baseAmount)} + GST {INR(p.gstAmount)}</span>
+                      {p.baseAmount != null && p.gstAmount != null ? <span className="opc-step-gst">{INR(p.baseAmount)} + GST {INR(p.gstAmount)}</span> : null}
                     </div>
                   </div>
                 </li>

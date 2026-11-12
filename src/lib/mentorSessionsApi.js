@@ -11,9 +11,16 @@ import { api, apiError, apiFieldErrors } from './api';
 // Base path resolves to `<origin>/api/admin/audio-streams` — the shared
 // `api` axios instance already prefixes `/api` and injects X-Access-Token.
 //
-// Envelopes follow the house contract: single `{ data }`, list `{ data, meta }`,
-// error `{ success: false, error: { code, message, fields? } }`. axios rejects on non-2xx, so
-// callers run the error through `mentorSessionError()`.
+// Routes (crispr-api app/Modules/AudioStream/Routes/admin.php):
+//   GET    /                    search (title), status, host_id, page, per_page (≤200), sort
+//   GET    /{id}                POST /            PATCH /{id}        DELETE /{id} (cancel, 204)
+//   POST   /{id}/go-live        POST /{id}/end    POST /{id}/token?role=host|listener
+//   GET    /{id}/participants
+//
+// Envelopes: single `{ status: "success", data }`, list `{ status, data, meta:
+// { page, per_page, total, totalPages } }`, error `{ success: false, error:
+// { code, message, fields? } }`. axios rejects on non-2xx, so callers run the
+// error through `mentorSessionError()`.
 //
 // Full backend contract: docs/audio-streams-contract.md
 // ─────────────────────────────────────────────────────────────────────────────
@@ -61,7 +68,7 @@ export async function listMentorSessions({
   const { data } = await api.get(BASE, {
     params: clean({ search, status, host_id, page, per_page, sort }),
   });
-  return data; // { data: [...], meta }
+  return data; // { data: [...], meta: { page, per_page, total, totalPages } }
 }
 
 export async function getMentorSession(id) {
@@ -101,90 +108,33 @@ export async function endMentorSession(id) {
 
 // Mint a short-lived getstream user token so an admin can preview / host the
 // room from the browser. Returns { api_key, token, call_type, call_id, user_id }.
-export async function getStreamToken(id) {
-  const { data } = await api.post(`${BASE}/${id}/token`);
+export async function getStreamToken(id, role = 'host') {
+  const { data } = await api.post(`${BASE}/${id}/token`, null, { params: { role } });
   return data.data;
 }
 
 // Live + historical participation for the tracking drawer.
 export async function getSessionParticipants(id) {
   const { data } = await api.get(`${BASE}/${id}/participants`);
-  return data.data; // { invited, joined, speakers, requests, peak_listeners, ... }
+  return data.data; // { invited, joined, peak_listeners, speakers, requests, listeners_sample }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Demo fallback. The `audio_streams` backend module is not deployed yet, so the
-// page degrades gracefully to this sample set (same pattern as MentorProfiles /
-// other admin pages). Remove once the live endpoints are available.
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Reference data for the schedule form ─────────────────────────────────────
 
-export const MENTOR_SESSIONS_DEMO = [
-  {
-    id: 'as_demo_1',
-    title: 'IAT 2026 — Doubt Clearing Audio Room',
-    brief: 'Open-mic doubt clearing for Physics & Chemistry ahead of the mock test.',
-    host: { id: 'm1', name: 'Rajesh Kumar' },
-    cohosts: [{ id: 'm2', name: 'Priya Sharma' }],
-    audience_batches: [{ id: 'b1', name: 'IAT 2026 Morning' }, { id: 'b2', name: 'IAT 2026 Evening' }],
-    mode: 'audio_room',
-    is_instant: false,
-    scheduled_at: '2026-06-20T15:30:00.000Z',
-    duration_label: '1h',
-    duration_minutes: 60,
-    request_to_join: true,
-    status: 'scheduled',
-    stream: { call_type: 'audio_room', call_id: null, provisioned_at: null, join_url: null },
-    stats: { invited_count: 84, joined_count: 0, peak_listeners: 0, speaker_count: 0 },
-    created_at: '2026-06-15T09:00:00.000Z',
-  },
-  {
-    id: 'as_demo_2',
-    title: 'Mentor Connect — Weekly Check-in',
-    brief: 'Weekly mentee check-in. Listeners can request to join the stage to share updates.',
-    host: { id: 'm3', name: 'Vikram Singh' },
-    cohosts: [],
-    audience_batches: [{ id: 'b3', name: 'NEET 2026 Repeaters' }],
-    mode: 'audio_room',
-    is_instant: false,
-    scheduled_at: '2026-06-17T11:00:00.000Z',
-    duration_label: '45m',
-    duration_minutes: 45,
-    request_to_join: true,
-    status: 'live',
-    stream: {
-      call_type: 'audio_room',
-      call_id: 'audio_room:as_demo_2',
-      provisioned_at: '2026-06-17T10:55:00.000Z',
-      join_url: 'https://crisprtech.app/room/as_demo_2',
-    },
-    stats: { invited_count: 32, joined_count: 21, peak_listeners: 24, speaker_count: 3 },
-    started_at: '2026-06-17T11:01:00.000Z',
-    created_at: '2026-06-10T09:00:00.000Z',
-  },
-  {
-    id: 'as_demo_3',
-    title: 'Strategy Session — Final Revision Plan',
-    brief: 'Mentor-led broadcast on how to structure the last 30 days of revision.',
-    host: { id: 'm2', name: 'Priya Sharma' },
-    cohosts: [{ id: 'm1', name: 'Rajesh Kumar' }, { id: 'm4', name: 'Anjali Gupta' }],
-    audience_batches: [{ id: 'b1', name: 'IAT 2026 Morning' }],
-    mode: 'audio_room',
-    is_instant: false,
-    scheduled_at: '2026-06-12T16:00:00.000Z',
-    duration_label: '1h 30m',
-    duration_minutes: 90,
-    request_to_join: false,
-    status: 'ended',
-    stream: {
-      call_type: 'audio_room',
-      call_id: 'audio_room:as_demo_3',
-      provisioned_at: '2026-06-12T15:55:00.000Z',
-      join_url: 'https://crisprtech.app/room/as_demo_3',
-      recording_url: 'https://crisprtech.app/recordings/as_demo_3.mp3',
-    },
-    stats: { invited_count: 40, joined_count: 36, peak_listeners: 38, speaker_count: 4 },
-    started_at: '2026-06-12T16:00:00.000Z',
-    ended_at: '2026-06-12T17:24:00.000Z',
-    created_at: '2026-06-05T09:00:00.000Z',
-  },
-];
+// Active mentors: a host or co-host must be an active mentor_profile row.
+export async function listSessionMentors() {
+  const { data } = await api.get('/admin/people/mentor/list', {
+    params: { page: 1, size: 500, sortBy: 'name', order: 'ASC' },
+  });
+  return (data?.data || [])
+    .filter((m) => Number(m.status) === 1)
+    .map((m) => ({ id: String(m.id), name: m.name || `Mentor ${m.id}`, detail: m.specialisation || '' }));
+}
+
+// Batches a room can be opened to.
+export async function listSessionBatches() {
+  const { data } = await api.get('/admin/enrollment/list-batches', {
+    params: { page: 1, size: 200, sortBy: 'name', sortOrder: 'ASC' },
+  });
+  return (data?.data || []).map((b) => ({ id: String(b.id), name: b.name || `Batch ${b.id}`, detail: '' }));
+}
