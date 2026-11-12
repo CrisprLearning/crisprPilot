@@ -1,0 +1,241 @@
+/* Hostel Fee: the collection sheet (one row per student, a column per fee
+   month), the invoice dialog and the issue-invoices dialog. */
+
+.hostel-fee-page {
+  --hf-paid: #166534;
+  --hf-paid-bg: #dcfce7;
+  --hf-paid-line: #bbf7d0;
+  --hf-pending: #854d0e;
+  --hf-pending-bg: #fef9c3;
+  --hf-pending-line: #fde68a;
+  --hf-overdue: #991b1b;
+  --hf-overdue-bg: #fee2e2;
+  --hf-overdue-line: #fecaca;
+  padding-bottom: 32px;
+}
+
+/* Toasts are raised from inside the dialogs here, so they sit above the
+   modal backdrop. */
+.hostel-fee-page .toast-region { z-index: 10050; }
+
+.hf-header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hostel-fee-page .page-back-button:disabled,
+.hostel-fee-page .page-action-button:disabled { opacity: 0.6; cursor: default; transform: none; }
+
+/* ── Summary cards (click one to filter) ───────────────────────────── */
+
+.hf-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.hf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line, #d7e5e8);
+  border-left: 4px solid var(--brand, #006073);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  color: var(--ink, #16353c);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.hf-card:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.09); }
+.hf-card:focus-visible { outline: 2px solid var(--brand, #006073); outline-offset: 2px; }
+.hf-card.selected { border-color: var(--brand, #006073); box-shadow: inset 0 0 0 1px var(--brand, #006073), 0 2px 8px rgba(0, 96, 115, 0.14); }
+.hf-card.hf-st-paid { border-left-color: #16a34a; }
+.hf-card.hf-st-pending { border-left-color: #eab308; }
+.hf-card.hf-st-overdue { border-left-color: #dc2626; }
+
+.hf-card-label { color: var(--muted, #59757b); font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+.hf-card-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.hf-card.hf-st-paid .hf-card-value { color: var(--hf-paid); }
+.hf-card.hf-st-pending .hf-card-value { color: var(--hf-pending); }
+.hf-card.hf-st-overdue .hf-card-value { color: var(--hf-overdue); }
+.hf-card-sub { color: var(--muted, #59757b); font-size: 12.5px; }
+
+/* ── Filters ───────────────────────────────────────────────────────── */
+
+.hf-legend { display: flex; align-items: center; gap: 14px; margin-left: auto; color: var(--muted, #59757b); font-size: 12.5px; white-space: nowrap; }
+.hf-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.hf-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.hf-legend .hf-st-paid i { background: #16a34a; }
+.hf-legend .hf-st-pending i { background: #eab308; }
+.hf-legend .hf-st-overdue i { background: #dc2626; }
+
+/* ── Ledger ────────────────────────────────────────────────────────── */
+
+.hostel-fee-page.data-table-page .hf-table-wrap { overflow: auto; max-height: calc(100vh - 150px); }
+.hostel-fee-page .hf-table { min-width: max-content; }
+
+.hostel-fee-page .hf-table thead th { position: sticky; top: 0; z-index: 3; background: #00566a; }
+.hostel-fee-page .hf-table th.hf-num,
+.hostel-fee-page .hf-table td.hf-num { text-align: right; }
+.hostel-fee-page .hf-table th.hf-num.sortable { padding-right: 30px; }
+.hf-yr { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.3px; opacity: 0.75; text-transform: none; }
+
+.hostel-fee-page .hf-table td {
+  padding: 9px 15px;
+  border-bottom: 1px solid #edf2f4;
+  color: var(--ink, #16353c);
+  font-size: 13.5px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* The student column stays put while the months scroll. */
+.hostel-fee-page .hf-table .hf-col-name { position: sticky; left: 0; z-index: 2; min-width: 200px; max-width: 260px; }
+.hostel-fee-page .hf-table thead .hf-col-name { z-index: 4; }
+.hostel-fee-page .hf-table tbody .hf-col-name { background: #fff; box-shadow: 1px 0 0 #edf2f4; white-space: normal; }
+.hostel-fee-page .hf-table tbody tr:hover td { background: #f7fbfc; }
+
+.hf-name { color: #111827; font-weight: 600; overflow-wrap: anywhere; }
+.hf-sub { color: var(--muted, #59757b); font-size: 12px; font-weight: 400; }
+
+.hostel-fee-page .hf-table tr.hf-group td { padding: 8px 15px; border-bottom: 1px solid #d7e5e8; background: #eef4f5; }
+.hostel-fee-page .hf-table tbody tr.hf-group:hover td { background: #eef4f5; }
+.hf-group-label { position: sticky; left: 15px; display: inline-flex; align-items: center; gap: 8px; color: var(--brand-deep, #004954); font-size: 13px; font-weight: 700; }
+.hf-group-meta { color: var(--muted, #59757b); font-weight: 500; }
+
+.hostel-fee-page .hf-table td.hf-cell { padding: 6px 8px; text-align: right; }
+.hf-empty-cell { padding-right: 10px; color: #c3cfd3; }
+
+.hf-amt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 96px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.hf-amt > i:first-child { margin-right: auto; font-size: 12px; }
+.hf-amt:hover { filter: brightness(0.97); }
+.hf-amt:focus-visible { outline: 2px solid var(--brand, #006073); outline-offset: 1px; }
+.hf-amt.hf-st-paid { border-color: var(--hf-paid-line); background: var(--hf-paid-bg); color: var(--hf-paid); }
+.hf-amt.hf-st-pending { border-color: var(--hf-pending-line); background: var(--hf-pending-bg); color: var(--hf-pending); }
+.hf-amt.hf-st-overdue { border-color: var(--hf-overdue-line); background: var(--hf-overdue-bg); color: var(--hf-overdue); }
+.hf-struck { font-weight: 400; opacity: 0.6; }
+
+.hf-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.12);
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.hf-balance { color: var(--hf-overdue); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hf-balance.zero { color: var(--hf-paid); font-weight: 600; }
+.hf-balance.not-due { color: var(--hf-pending); font-weight: 600; }
+
+.hostel-fee-page .hf-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-top: 2px solid #d7e5e8;
+  border-bottom: 0;
+  background: #f4f8f9;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hostel-fee-page .hf-table tfoot .hf-col-name { z-index: 3; background: #f4f8f9; }
+.hf-progress { height: 4px; margin-top: 4px; border-radius: 2px; background: #dbe5e8; overflow: hidden; }
+.hf-progress > div { height: 100%; border-radius: 2px; background: #16a34a; }
+
+.hostel-fee-page .hf-table td.hf-no-match { padding: 48px 20px; text-align: center; white-space: normal; }
+.hf-no-match > i { display: block; margin-bottom: 12px; color: #c3cfd3; font-size: 40px; }
+.hf-no-match h3 { margin: 0 0 14px; color: #6c757d; font-size: 16px; }
+
+.hf-loading { padding: 8px 20px; }
+.hf-skeleton-row { display: flex; align-items: center; gap: 40px; padding: 14px 0; }
+.hf-skeleton-row + .hf-skeleton-row { border-top: 1px solid #edf2f4; }
+
+/* ── Dialogs ───────────────────────────────────────────────────────── */
+
+.hostel-fee-page .hf-detail-dialog { max-width: 580px; }
+.hostel-fee-page .hf-issue-dialog { max-width: 560px; }
+.hostel-fee-page .legacy-modal-body { overflow-y: auto; }
+
+.hf-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+
+.hf-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hf-badge.hf-st-paid { background: var(--hf-paid-bg); color: var(--hf-paid); }
+.hf-badge.hf-st-pending { background: var(--hf-pending-bg); color: var(--hf-pending); }
+.hf-badge.hf-st-overdue { background: var(--hf-overdue-bg); color: var(--hf-overdue); }
+
+.hf-invoice { padding: 14px; border: 1px solid var(--line, #d7e5e8); border-left: 4px solid #cbd5e1; border-radius: 8px; background: #fff; }
+.hf-invoice + .hf-invoice { margin-top: 12px; }
+.hf-invoice.hf-st-paid { border-left-color: #16a34a; }
+.hf-invoice.hf-st-pending { border-left-color: #eab308; }
+.hf-invoice.hf-st-overdue { border-left-color: #dc2626; }
+
+.hf-invoice-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hf-invoice-type { color: var(--muted, #59757b); font-size: 12.5px; font-weight: 600; }
+.hf-invoice-amt { color: #111827; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.hf-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 12px 0 0; }
+.hf-kv dt { color: var(--muted, #59757b); font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase; }
+.hf-kv dd { margin: 2px 0 0; color: var(--ink, #16353c); font-size: 13.5px; overflow-wrap: anywhere; }
+.hf-kv dd.hf-good { color: var(--hf-paid); font-weight: 600; }
+.hf-kv dd.hf-bad { color: var(--hf-overdue); font-weight: 600; }
+.hf-late { color: var(--hf-overdue); font-size: 12px; font-weight: 600; }
+.hf-span-2 { grid-column: 1 / -1; }
+
+.hf-pay-form { margin-top: 14px; padding-top: 16px; border-top: 1px dashed var(--line, #d7e5e8); }
+.hf-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
+.hf-pay-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.hf-req { color: #dc2626; }
+.hf-field-error { color: #dc2626; font-size: 12px; font-weight: 500; }
+.hf-hint { color: var(--muted, #59757b); font-size: 12px; }
+.hf-form-error { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--hf-overdue-bg); color: var(--hf-overdue); font-size: 13px; font-weight: 500; }
+
+.hf-issue-intro { margin: 0 0 18px; color: var(--muted, #59757b); font-size: 13.5px; line-height: 1.5; }
+
+.hf-issue-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 16px; border: 1px solid var(--line, #d7e5e8); border-radius: 8px; background: var(--line, #d7e5e8); overflow: hidden; }
+.hf-issue-summary > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; background: #fff; }
+.hf-issue-summary span { color: var(--muted, #59757b); font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase; }
+.hf-issue-summary strong { color: #111827; font-size: 15px; font-variant-numeric: tabular-nums; }
+.hf-issue-summary .hf-issue-total { background: var(--panel-soft, #eef4f5); }
+.hf-issue-summary .hf-issue-total strong { color: var(--brand-deep, #004954); }
+
+.hf-issue-note { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--panel-soft, #eef4f5); color: var(--muted, #59757b); font-size: 13px; }
+.hf-issue-note.hf-issue-warn { background: var(--hf-pending-bg); color: var(--hf-pending); font-weight: 500; }
+
+@media (max-width: 960px) {
+  .hf-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hf-legend { margin-left: 0; }
+}
+
+@media (max-width: 560px) {
+  .hf-summary, .hf-form-grid, .hf-kv, .hf-issue-summary { grid-template-columns: minmax(0, 1fr); }
+  .hostel-fee-page .hf-table .hf-col-name { min-width: 150px; }
+}

@@ -259,6 +259,17 @@ const screens = [
     summary: 'All payments across orders — initial, installments, and dues.',
   },
   {
+    path: '/hostel-fee',
+    title: 'Hostel Fee',
+    legacyHtml: 'hostel-fee.html',
+    controller: 'controllers/hostel-fee.js',
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-home',
+    shortCode: 'HF',
+    summary: 'Hostel fee collection per student and month, payments, and the monthly invoices.',
+  },
+  {
     path: '/catalog',
     title: 'Catalog',
     legacyHtml: 'catalog.html',
@@ -592,6 +603,7 @@ const VIEW_PERMISSIONS = {
   // Commerce
   '/orders': 'orders.view',
   '/payments': 'orders.view',
+  '/hostel-fee': 'hostelFee.view',
   '/commerce-reports': 'orders.view',
   '/catalog': 'catalog.view',
   // Marketing

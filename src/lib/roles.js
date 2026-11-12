@@ -14,7 +14,7 @@ export const ROLES = {
     paths: [
       '/landing',
       '/candidate-profile', '/candidate-detail',
-      '/orders', '/payments', '/commerce-reports',
+      '/orders', '/payments', '/hostel-fee', '/commerce-reports',
       '/courses-list', '/course-view', '/course-management', '/catalog', '/video-content', '/bunny-admin', '/class-notes',
       '/quiz-listing', '/quiz-creation', '/quiz-attempt-report', '/question-bank', '/practice-questions',
       '/exam-listing', '/exam-creation-wizard', '/exam-attempt-report', '/test-series-list',

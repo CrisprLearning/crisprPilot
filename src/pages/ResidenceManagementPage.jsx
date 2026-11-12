@@ -36,6 +36,7 @@ const EMPTY_DRAFT = {
   wardenName: '',
   wardenContact: '',
   capacity: '',
+  monthlyFee: '',
   notes: '',
   housesBlueprint: [{ ...EMPTY_HOUSE }],
 };
@@ -70,6 +71,7 @@ function residenceToDraft(residence) {
     wardenName: residence.wardenName || '',
     wardenContact: residence.wardenContact || '',
     capacity: residence.capacity ?? '',
+    monthlyFee: residence.monthlyFee || '',
     notes: residence.notes || '',
     housesBlueprint: houses,
   };
@@ -94,6 +96,7 @@ function buildPayload(draft) {
     wardenContact: draft.wardenContact.trim(),
     code: draft.code.trim(),
     capacity: Number(draft.capacity) || 0,
+    monthlyFee: Number(draft.monthlyFee) || 0,
     notes: draft.notes || '',
     housesBlueprint: houses,
   };
@@ -331,6 +334,7 @@ export default function ResidenceManagementPage() {
     if (!d.wardenName.trim()) errors.wardenName = 'Contact person is required';
     if (!d.wardenContact.trim()) errors.wardenContact = 'Contact number is required';
     if (!d.capacity || Number(d.capacity) < 1) errors.capacity = 'Capacity must be at least 1';
+    if (d.monthlyFee !== '' && (!Number.isInteger(Number(d.monthlyFee)) || Number(d.monthlyFee) < 0)) errors.monthlyFee = 'Enter a whole amount in rupees';
     if (!isEditing && !d.code.trim()) errors.code = 'Code is required';
     return errors;
   }
@@ -885,6 +889,23 @@ export default function ResidenceManagementPage() {
                     <span className="float-label">Total Capacity <span className="req">*</span></span>
                   </div>
                   {formErrors.capacity && <span className="field-error">{formErrors.capacity}</span>}
+                </label>
+                <label className="field-cell">
+                  <div className={`float-field ${formErrors.monthlyFee ? 'has-error' : ''}`}>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      className="float-control"
+                      placeholder=" "
+                      value={draft.monthlyFee}
+                      onChange={(e) => updateDraftField('monthlyFee', e.target.value)}
+                    />
+                    <span className="float-label">Monthly Fee (₹)</span>
+                  </div>
+                  {formErrors.monthlyFee
+                    ? <span className="field-error">{formErrors.monthlyFee}</span>
+                    : <span className="cn-field-hint">Basic rent a month. Hostel fee invoices are issued for this amount.</span>}
                 </label>
                 <label className="field-cell full-span">
                   <div className={`float-field ${formErrors.address ? 'has-error' : ''}`}>

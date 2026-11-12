@@ -1,0 +1,116 @@
+/* ── Select.jsx: native <select> replacement ──
+   The trigger and menu reuse the shared .filter-dropdown-* look from app.css.
+   This file only adds what a drop-in needs: sizing by context, the fixed
+   portal menu, and the few compact variants. */
+
+.ui-select.filter-dropdown-btn {
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ui-select.filter-dropdown-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ui-select.filter-dropdown-btn:disabled:hover {
+  border-color: #d9e2e7;
+}
+
+.ui-select.filter-dropdown-btn:focus-visible {
+  outline: none;
+  border-color: #006073;
+  box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12);
+}
+
+/* Form fields fill their container (set when the parent is not a row). */
+.ui-select.filter-dropdown-btn.is-block {
+  display: flex;
+  width: 100%;
+  max-width: none;
+}
+
+/* Floating-label fields keep the field's own chrome. */
+.ui-select.sd-trigger.float-control {
+  display: flex;
+  cursor: pointer;
+}
+
+.ui-select.sd-trigger > .ti {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #8aa2a8;
+}
+
+/* Compact variant: the "Show 10 / 20 / 50" page-size control. */
+.ui-select.filter-dropdown-btn.ui-select--page-size-select {
+  display: inline-flex;
+  width: auto;
+  min-width: 76px;
+  height: 36px;
+  padding: 0 12px;
+  gap: 8px;
+}
+
+/* ── Menu (portal, fixed) ── */
+.filter-dropdown-menu.ui-select-menu {
+  position: fixed;
+  top: auto;
+  left: auto;
+  display: flex;
+  flex-direction: column;
+  max-width: min(420px, calc(100vw - 16px));
+  z-index: 10090; /* above modals, below toasts */
+}
+
+.ui-select-list {
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.ui-select-menu .filter-dropdown-item {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-select-menu .filter-dropdown-item.is-focus {
+  background: #f8fafc;
+}
+
+.ui-select-menu .filter-dropdown-item.active.is-focus {
+  background: #e6f6f8;
+}
+
+.ui-select-menu .filter-dropdown-item:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.ui-select-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #eef2f4;
+  color: #8aa2a8;
+  font-size: 12px;
+}
+
+.ui-select-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: #334155;
+}
+
+.ui-select-empty {
+  padding: 12px 14px;
+  font-size: 13px;
+  color: #6c757d;
+}

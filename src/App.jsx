@@ -24,6 +24,7 @@ import SchedulesListPage from './pages/SchedulesListPage';
 import LoginPage from './pages/LoginPage';
 import MentorProfilesPage from './pages/MentorProfilesPage';
 import MentorSessionsPage from './pages/MentorSessionsPage';
+import HostelFeePage from './pages/HostelFeePage';
 import OrdersPage from './pages/OrdersPage';
 import PaymentsPage from './pages/PaymentsPage';
 import CommerceReportsPage from './pages/CommerceReportsPage';
@@ -150,6 +151,9 @@ export default function App() {
     }
     if (screen.path === '/orders') {
       return <OrdersPage />;
+    }
+    if (screen.path === '/hostel-fee') {
+      return <HostelFeePage />;
     }
     if (screen.path === '/payments') {
       return <PaymentsPage />;
