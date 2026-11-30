@@ -1396,9 +1396,9 @@ export default function SurveyDashboardPage() {
         </div>
       )}
 
-      {/* ── View Survey Preview Modal ── */}
+      {/* ── View Survey Preview drawer (slides in from the right) ── */}
       {surveyToView && (
-        <div className="legacy-modal-backdrop active" onClick={() => setSurveyToView(null)}>
+        <div className="legacy-modal-backdrop is-drawer active" onClick={() => setSurveyToView(null)}>
           <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
             <div className="legacy-modal-header">
               <h3><Icon className="ti ti-desktop" /> Survey Preview: {surveyToView.title}</h3>

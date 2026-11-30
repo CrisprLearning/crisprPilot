@@ -1,0 +1,63 @@
+/* Design tokens: the one place colours, type sizes and spacing are defined.
+   Every size is in vmin, so 720p, 1080p and 4K render identically and a stage
+   rotated for a portrait screen keeps the same scale. No pixel font sizes. */
+:root {
+  --font: "Inter", "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+
+  /* Surfaces */
+  --bg-0: #04060c;
+  --bg-1: #0a1020;
+  --bg-2: #121b31;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-2: rgba(255, 255, 255, 0.1);
+  --line: rgba(255, 255, 255, 0.12);
+
+  /* Text */
+  --ink: #f6f9fd;
+  --ink-2: #c5cfdf;
+  --ink-3: #8f9cb3;
+
+  /* Accents */
+  --sky: #38bdf8;
+  --indigo: #818cf8;
+  --violet: #a78bfa;
+  --rose: #fb7185;
+  --red: #ef4444;
+  --emerald: #34d399;
+  --amber: #fbbf24;
+  --gold: #fcd34d;
+  --cyan: #22d3ee;
+
+  /* Type scale */
+  --fs-display: 8.4vmin;
+  --fs-title: 6.2vmin;
+  --fs-xl: 4.4vmin;
+  --fs-lg: 3.5vmin;
+  --fs-md: 2.9vmin;
+  --fs-sm: 2.35vmin;
+  --fs-xs: 1.95vmin;
+
+  /* Space and shape */
+  --pad-x: 6vmin;
+  --pad-top: 4.6vmin;
+  --gap: 2.2vmin;
+  --radius: 2.4vmin;
+  --radius-sm: 1.4vmin;
+  --chrome-h: 7.4vmin;
+  --hairline: max(1px, 0.1vmin);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-slide: 800ms;
+}
+
+/* Per-slide accent pair. */
+.tone-sky     { --tone: var(--sky);     --tone-2: var(--indigo); }
+.tone-rose    { --tone: var(--rose);    --tone-2: #f97316; }
+.tone-violet  { --tone: var(--violet);  --tone-2: var(--sky); }
+.tone-emerald { --tone: var(--emerald); --tone-2: var(--cyan); }
+.tone-amber   { --tone: var(--amber);   --tone-2: var(--rose); }
+.tone-gold    { --tone: var(--gold);    --tone-2: #fb923c; }
+.tone-indigo  { --tone: var(--indigo);  --tone-2: #e879f9; }
+.tone-cyan    { --tone: var(--cyan);    --tone-2: var(--indigo); }

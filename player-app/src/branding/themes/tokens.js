@@ -36,11 +36,11 @@ export const DURATION = {
 
 // Fluid responsive type ramp. Sized so 1080p reads comfortably from a couch.
 export const TYPE = {
-  display:  'clamp(64px, 9vw, 168px)',
-  headline: 'clamp(40px, 6vw, 96px)',
-  title:    'clamp(28px, 3.4vw, 56px)',
-  tagline:  'clamp(18px, 1.8vw, 28px)',
-  small:    'clamp(12px, 0.9vw, 16px)',
+  display:  'clamp(64px, calc(var(--bs-vw, 1vw) * 9), 168px)',
+  headline: 'clamp(40px, calc(var(--bs-vw, 1vw) * 6), 96px)',
+  title:    'clamp(28px, calc(var(--bs-vw, 1vw) * 3.4), 56px)',
+  tagline:  'clamp(18px, calc(var(--bs-vw, 1vw) * 2.3), 44px)',
+  small:    'clamp(12px, calc(var(--bs-vw, 1vw) * 1.15), 22px)',
 };
 
 export const SPACE = { xs: 8, sm: 14, md: 24, lg: 40, xl: 64, xxl: 112 };

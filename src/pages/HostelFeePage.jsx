@@ -1,28 +1,37 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiError, apiFieldErrors } from '../lib/api';
+import useSubmitOnce from '../lib/useSubmitOnce';
 import {
+  CUSTOM_INVOICE_MAX,
   DUE_WITHIN_DAYS,
   ISSUE_MONTHS_AHEAD,
   ISSUE_MONTHS_BACK,
   NOTE_MAX,
-  PAYMENT_MODES,
   RECEIPT_MAX,
+  createCustomHostelInvoice,
   getHostelFeeLedger,
   issueHostelFeeInvoices,
   previewHostelFeeIssue,
   recordHostelFeePayment,
+  recordHostelFeePayments,
 } from '../lib/hostelFeeApi';
+import { hostelFeeModeLabel, useHostelFeeModes } from '../lib/paymentModes';
 import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
+import ClassHostelFees from '../components/hostel/ClassHostelFees';
 import FilterDropdown from '../components/FilterDropdown';
+import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
 import './HostelFeePage.css';
+import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 
 // The hostel fee collection sheet: one row per student, a Deposit column and
-// one column per fee month. The behaviour follows the legacy hostel-fee.html;
-// issuing a hostel's monthly invoices is new here.
+// one column per fee month. A month's cell is that month's consolidated
+// invoice: the monthly invoice (rent plus the hostel's set charges) and any
+// custom invoices. Clicking a cell marks it paid. Monthly invoices are issued
+// for a hostel's students; a custom invoice is raised for one student.
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const STATUS_RANK = { paid: 0, pending: 1, overdue: 2 };
@@ -34,10 +43,8 @@ const STATUS_OPTIONS = [
   { value: 'paid', label: 'Fully paid' },
 ];
 
-function money(value) {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
-  return `₹${Number(value).toLocaleString('en-IN')}`;
-}
+// Every amount of the hostel fee API is in paise; shown as ₹9,500.00 (src/lib/money.js).
+const money = (paise) => formatMoney(paise);
 
 function plural(count, noun) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -94,8 +101,8 @@ function balanceOf(entry) {
 }
 
 function typeLabel(entry) {
-  if (entry.type === 'DEPOSIT') return 'Security deposit (refundable)';
-  return `${entry.type === 'RENT' ? 'Rent' : 'Other'} · ${monthName(entry.month)}`;
+  if (entry.type === 'DEPOSIT') return 'Caution deposit (refundable)';
+  return `${entry.type === 'RENT' ? 'Monthly invoice' : 'Custom invoice'} · ${monthName(entry.month)}`;
 }
 
 // Sum a cell's invoices; its colour is the worst status among them.
@@ -157,8 +164,11 @@ function FieldError({ children }) {
 // ── Record a payment against one invoice ─────────────────────────────────────
 
 function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
+  // The Hostel Fee payment modes switched on in Settings → Payments.
+  const modes = useHostelFeeModes();
   const balance = balanceOf(entry);
-  const [form, setForm] = useState({ amount: String(balance), paidOn: today, mode: '', receiptNo: '', note: '' });
+  // The amount is typed in rupees (up to two decimals) and sent in paise.
+  const [form, setForm] = useState({ amount: paiseToRupeesInput(balance), paidOn: today, mode: '', receiptNo: '', note: '' });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -167,14 +177,23 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
     setErrors((current) => ({ ...current, [field]: '', form: '' }));
   };
 
-  const amount = Number(form.amount);
-  const isPart = form.amount !== '' && Number.isInteger(amount) && amount > 0 && amount < balance;
+  const amount = rupeesToPaise(form.amount);
+  const isPart = amount !== null && amount > 0 && amount < balance;
 
-  async function submit(event) {
+  // One request at a time (a ref, so two clicks in one tick send one) and one Idempotency-Key
+  // while this form is open, renewed once the server has answered.
+  const submitOnce = useSubmitOnce();
+  function submit(event) {
     event.preventDefault();
+    submitOnce((idempotencyKey) => send(idempotencyKey));
+  }
+
+  async function send(idempotencyKey) {
     const next = {};
-    if (form.amount === '' || !Number.isInteger(amount) || amount <= 0) {
-      next.amount = 'Enter a whole amount of at least ₹1.';
+    if (amount === null) {
+      next.amount = rupeesInputError(form.amount, 'The amount');
+    } else if (amount <= 0) {
+      next.amount = 'Enter the amount received.';
     } else if (amount > balance) {
       next.amount = `Cannot be more than the balance due (${money(balance)}).`;
     } else if (entry.amountPaid > 0 && amount !== balance) {
@@ -195,11 +214,12 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
     try {
       const updated = await recordHostelFeePayment({
         id: entry.id, amount, paidOn: form.paidOn, mode: form.mode, receiptNo: form.receiptNo.trim(), note: form.note.trim(),
-      });
+      }, { idempotencyKey });
       onPaid(updated, amount);
     } catch (error) {
       const { message } = apiError(error, 'Could not record the payment.');
       setErrors({ ...apiFieldErrors(error), form: message });
+      throw error;
     } finally {
       setSaving(false);
       onBusy(false);
@@ -213,9 +233,9 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
           <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
             <input
               type="number"
-              min="1"
-              step="1"
-              max={balance}
+              min="0.01"
+              step="0.01"
+              max={paiseToRupeesInput(balance)}
               className="float-control"
               placeholder=" "
               value={form.amount}
@@ -245,7 +265,7 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
           <div className={`float-field float-always ${errors.mode ? 'has-error' : ''}`}>
             <Select className="float-control" aria-label="Payment mode" value={form.mode} disabled={saving} onChange={(event) => setField('mode', event.target.value)}>
               <option value="">Select mode</option>
-              {PAYMENT_MODES.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
+              {modes.map((mode) => <option key={mode.code} value={mode.code}>{mode.label}</option>)}
             </Select>
             <span className="float-label">Mode <span className="hf-req">*</span></span>
           </div>
@@ -293,6 +313,97 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
   );
 }
 
+// Mark every unpaid invoice of a cell paid in full, with one mode and note:
+// the month's consolidated invoice (rent plus the custom ones) in one go.
+function CellPaymentForm({ entries, today, onCancel, onPaid, onBusy }) {
+  // The Hostel Fee payment modes switched on in Settings → Payments.
+  const modes = useHostelFeeModes();
+  const total = entries.reduce((sum, entry) => sum + balanceOf(entry), 0);
+  const [form, setForm] = useState({ paidOn: today, mode: '', receiptNo: '', note: '' });
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const setField = (field, value) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: '', form: '' }));
+  };
+
+  // One request at a time (a ref, so two clicks in one tick send one) and one Idempotency-Key
+  // while this form is open, renewed once the server has answered.
+  const submitOnce = useSubmitOnce();
+  function submit(event) {
+    event.preventDefault();
+    submitOnce((idempotencyKey) => send(idempotencyKey));
+  }
+
+  async function send(idempotencyKey) {
+    const next = {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.paidOn)) next.paidOn = 'Enter the date the payment was received.';
+    else if (form.paidOn > today) next.paidOn = 'Payment date cannot be in the future.';
+    if (!form.mode) next.mode = 'Choose how it was paid.';
+    setErrors(next);
+    if (Object.keys(next).length) return;
+
+    setSaving(true);
+    onBusy(true);
+    try {
+      const result = await recordHostelFeePayments({
+        ids: entries.map((entry) => entry.id), paidOn: form.paidOn, mode: form.mode, receiptNo: form.receiptNo.trim(), note: form.note.trim(),
+      }, { idempotencyKey });
+      onPaid(result);
+    } catch (error) {
+      const { message } = apiError(error, 'Could not record the payment.');
+      setErrors({ ...apiFieldErrors(error), form: message });
+      throw error;
+    } finally {
+      setSaving(false);
+      onBusy(false);
+    }
+  }
+
+  return (
+    <form className="hf-pay-form hf-cell-pay form-modal" onSubmit={submit} noValidate>
+      <div className="hf-cell-pay-head">
+        <span>Mark all {entries.length} invoices as paid</span>
+        <strong>{money(total)}</strong>
+      </div>
+      <div className="hf-form-grid">
+        <label className="field-cell">
+          <div className={`float-field float-always ${errors.paidOn ? 'has-error' : ''}`}>
+            <input type="date" className="float-control" aria-label="Paid on" max={today} value={form.paidOn} disabled={saving} onChange={(event) => setField('paidOn', event.target.value)} />
+            <span className="float-label">Paid on <span className="hf-req">*</span></span>
+          </div>
+          <FieldError>{errors.paidOn}</FieldError>
+        </label>
+        <div className="field-cell">
+          <div className={`float-field float-always ${errors.mode ? 'has-error' : ''}`}>
+            <Select className="float-control" aria-label="Payment mode for all" value={form.mode} disabled={saving} onChange={(event) => setField('mode', event.target.value)}>
+              <option value="">Select mode</option>
+              {modes.map((mode) => <option key={mode.code} value={mode.code}>{mode.label}</option>)}
+            </Select>
+            <span className="float-label">Mode <span className="hf-req">*</span></span>
+          </div>
+          <FieldError>{errors.mode}</FieldError>
+        </div>
+        <label className="field-cell hf-span-2">
+          <div className={`float-field float-always ${errors.note ? 'has-error' : ''}`}>
+            <input type="text" className="float-control" aria-label="Payment notes" placeholder="Optional" maxLength={NOTE_MAX} value={form.note} disabled={saving} onChange={(event) => setField('note', event.target.value)} />
+            <span className="float-label">Notes</span>
+          </div>
+          <FieldError>{errors.note}</FieldError>
+        </label>
+      </div>
+      {(errors.form || errors.ids) && <div className="hf-form-error" role="alert">{errors.form || errors.ids}</div>}
+      <div className="hf-pay-actions">
+        <button type="button" className="legacy-btn legacy-btn-default" onClick={onCancel} disabled={saving}>Cancel</button>
+        <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+          <Icon className="ti ti-check" /> {saving ? 'Saving…' : `Mark ${money(total)} as paid`}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function InvoiceCard({ entry, today, canRecord, paying, onStartPayment, onCancelPayment, onPaid, onBusy }) {
   const settled = entry.status === 'paid' || entry.amountPaid > 0;
   const partPaid = entry.status !== 'paid' && entry.amountPaid > 0;
@@ -306,6 +417,11 @@ function InvoiceCard({ entry, today, canRecord, paying, onStartPayment, onCancel
         </div>
         <StatusBadge status={entry.status} />
       </div>
+      {entry.breakdown?.length > 0 && (
+        <ul className="hf-breakdown" aria-label="What the invoice is made of">
+          {entry.breakdown.map((line) => <li key={line.label}><span>{line.label}</span><span>{money(line.amount)}</span></li>)}
+        </ul>
+      )}
       <dl className="hf-kv">
         {partPaid && (
           <>
@@ -329,7 +445,7 @@ function InvoiceCard({ entry, today, canRecord, paying, onStartPayment, onCancel
                 {entry.status === 'paid' && entry.paidOn && entry.paidOn > entry.dueOn && <div className="hf-late">Paid late</div>}
               </dd>
             </div>
-            <div><dt>Mode</dt><dd>{entry.mode || '—'}</dd></div>
+            <div><dt>Mode</dt><dd>{entry.mode ? hostelFeeModeLabel(entry.mode) : '—'}</dd></div>
             <div><dt>Receipt no.</dt><dd>{entry.receiptNo || '—'}</dd></div>
           </>
         )}
@@ -359,7 +475,8 @@ function InvoiceCard({ entry, today, canRecord, paying, onStartPayment, onCancel
 
 // ── Issue a hostel's rent invoices for a month ───────────────────────────────
 
-const ADDITIONAL_MAX = 100000;
+// In paise (₹1,00,000.00).
+const ADDITIONAL_MAX = 10000000;
 
 // A student can be invoiced when their house has a rent and the month is not invoiced yet.
 function canInvoice(row) {
@@ -455,14 +572,17 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
   const selected = eligible.filter((row) => checked[row.candidateId]);
   const invoicedCount = rows.filter((row) => row.invoice).length;
   const noFeeCount = rows.filter((row) => !row.invoice && row.rent <= 0).length;
-  const extraOf = (row) => Number(additional[row.candidateId] || 0);
+  // Typed in rupees (up to two decimals), added up and sent in paise.
+  const extraOf = (row) => rupeesToPaise(additional[row.candidateId] ?? '') || 0;
   const badExtra = (row) => {
     const text = additional[row.candidateId];
     if (text === undefined || text === '') return false;
-    const value = Number(text);
-    return !Number.isInteger(value) || value < 0 || value > ADDITIONAL_MAX;
+    const value = rupeesToPaise(text);
+    return value === null || value > ADDITIONAL_MAX;
   };
-  const total = selected.reduce((sum, row) => sum + row.rent + (badExtra(row) ? 0 : extraOf(row)), 0);
+  const charges = preview?.monthlyCharges || [];
+  const amountOf = (row) => row.amount ?? row.rent;
+  const total = selected.reduce((sum, row) => sum + amountOf(row) + (badExtra(row) ? 0 : extraOf(row)), 0);
   const allChecked = eligible.length > 0 && selected.length === eligible.length;
 
   const toggleAll = () => {
@@ -475,15 +595,22 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
     setErrors((current) => ({ ...current, form: '' }));
   };
 
-  async function submit(event) {
+  // One request at a time (a ref, so two clicks in one tick send one) and one Idempotency-Key
+  // while this form is open, renewed once the server has answered.
+  const submitOnce = useSubmitOnce();
+  function submit(event) {
     event.preventDefault();
+    submitOnce((idempotencyKey) => send(idempotencyKey));
+  }
+
+  async function send(idempotencyKey) {
     const next = {};
     if (!residenceId) next.residenceId = 'Choose a hostel.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) next.dueOn = 'Choose the due date.';
     else if (dueOn < today) next.dueOn = 'Due date cannot be in the past.';
     else if (dueOn > latestDue) next.dueOn = `Due date cannot be more than ${DUE_WITHIN_DAYS} days away.`;
     if (preview && selected.length === 0) next.form = 'Tick at least one student to invoice.';
-    else if (selected.some(badExtra)) next.form = `An additional amount must be a whole number from 0 to ${ADDITIONAL_MAX.toLocaleString('en-IN')}.`;
+    else if (selected.some(badExtra)) next.form = `An additional amount must be from ${money(0)} to ${money(ADDITIONAL_MAX)}, with at most two decimals.`;
     setErrors(next);
     if (Object.keys(next).length || !preview) return;
 
@@ -491,11 +618,12 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
     try {
       onIssued(await issueHostelFeeInvoices({
         residenceId, month, dueOn, students: selected.map((row) => ({ candidateId: row.candidateId, additional: extraOf(row) })),
-      }));
+      }, { idempotencyKey }));
     } catch (error) {
       const { message } = apiError(error, 'Could not issue the invoices.');
       setErrors({ ...apiFieldErrors(error), form: message });
       setIssuing(false);
+      throw error;
     }
   }
 
@@ -513,7 +641,7 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
         <div className="hf-panel-head">
           <div>
             <h3 id="hf-issue-title"><Icon className="ti ti-receipt" /> Issue Invoices</h3>
-            <p>Raises a pending rent invoice for each ticked student, for the monthly fee of their house.</p>
+            <p>Raises one pending invoice for each ticked student: the monthly fee of their house plus the hostel&apos;s set charges.</p>
           </div>
           <button type="button" className="hf-panel-close" aria-label="Close" onClick={close} disabled={issuing}>
             <Icon className="ti ti-close" />
@@ -578,6 +706,7 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
                 <span><strong>{rows.length}</strong> mapped</span>
                 <span><strong>{invoicedCount}</strong> already invoiced for {monthName(month)}</span>
                 {preview.cautionDeposit > 0 && <span>Caution deposit <strong>{money(preview.cautionDeposit)}</strong></span>}
+                {charges.map((charge) => <span key={charge.label}>{charge.label} <strong>{money(charge.amount)}</strong></span>)}
               </div>
               {noFeeCount > 0 && (
                 <div className="hf-issue-note hf-issue-warn">
@@ -593,6 +722,8 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
                       <th>Student</th>
                       <th>Type</th>
                       <th className="hf-num">Rent</th>
+                      {charges.length > 0 && <th className="hf-num">Charges</th>}
+                      {charges.length > 0 && <th className="hf-num">Invoice</th>}
                       <th className="hf-num">Additional</th>
                       <th className="hf-check-col">
                         <input
@@ -620,13 +751,15 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
                           <td className="hf-num">
                             {row.rent > 0 ? money(row.rent) : <span className="hf-no-fee">Not set</span>}
                           </td>
+                          {charges.length > 0 && <td className="hf-num">{row.rent > 0 ? money(row.charges) : <span className="hf-empty-cell">—</span>}</td>}
+                          {charges.length > 0 && <td className="hf-num">{row.rent > 0 ? <strong>{money(amountOf(row))}</strong> : <span className="hf-empty-cell">—</span>}</td>}
                           <td className="hf-num">
                             {open ? (
                               <input
                                 type="number"
                                 min="0"
-                                step="1"
-                                max={ADDITIONAL_MAX}
+                                step="0.01"
+                                max={paiseToRupeesInput(ADDITIONAL_MAX)}
                                 className={`hf-extra ${isChecked && badExtra(row) ? 'has-error' : ''}`}
                                 aria-label={`Additional amount for ${row.name}`}
                                 placeholder="0"
@@ -664,7 +797,7 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
               </div>
               <div className="hf-issue-legend">
                 <span><Icon className="ti ti-checks" /> Already invoiced or paid for this month</span>
-                <span>An additional amount is raised as a separate invoice for the same month.</span>
+                <span>An additional amount is raised as a separate invoice for the same month; both show in the month&apos;s cell.</span>
               </div>
             </>
           )}
@@ -688,14 +821,204 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
   );
 }
 
+// ── A custom invoice for one student of a hostel ─────────────────────────────
+
+const CUSTOM_TYPES = [
+  { value: 'OTHER', label: 'Extra service' },
+  { value: 'DEPOSIT', label: 'Caution deposit' },
+];
+
+function CustomInvoicePanel({ hostels, today, onClose, onCreated }) {
+  const currentMonth = today.slice(0, 7);
+  const monthOptions = useMemo(() => {
+    const options = [];
+    for (let by = -ISSUE_MONTHS_BACK; by <= ISSUE_MONTHS_AHEAD; by += 1) options.push(shiftMonth(currentMonth, by));
+    return options;
+  }, [currentMonth]);
+  const latestDue = shiftDay(today, DUE_WITHIN_DAYS);
+
+  const [form, setForm] = useState({
+    residenceId: hostels.length === 1 ? String(hostels[0].id) : '', candidateId: '', type: 'OTHER', month: currentMonth, dueOn: shiftDay(today, 7), amount: '', description: '',
+  });
+  const [students, setStudents] = useState(null); // the students staying in the chosen hostel
+  const [cautionDeposit, setCautionDeposit] = useState(0);
+  const [studentsError, setStudentsError] = useState('');
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const setField = (field, value) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: '', form: '' }));
+  };
+
+  useEffect(() => {
+    setStudents(null);
+    setStudentsError('');
+    if (!form.residenceId) return undefined;
+    const controller = new AbortController();
+    previewHostelFeeIssue({ residenceId: Number(form.residenceId), month: currentMonth }, { signal: controller.signal })
+      .then((data) => { setStudents(data.students); setCautionDeposit(Number(data.cautionDeposit) || 0); })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setStudents([]);
+        setStudentsError(apiError(error, 'Could not load the students of this hostel.').message);
+      });
+    return () => controller.abort();
+  }, [form.residenceId, currentMonth]);
+
+  const close = useCallback(() => { if (!saving) onClose(); }, [saving, onClose]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => { if (event.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [close]);
+
+  const pickType = (value) => {
+    setForm((current) => ({
+      ...current,
+      type: value,
+      // The caution deposit is the hostel's: offer it as the amount.
+      amount: value === 'DEPOSIT' && !current.amount && cautionDeposit > 0 ? paiseToRupeesInput(cautionDeposit) : current.amount,
+    }));
+    setErrors({});
+  };
+
+  // One request at a time (a ref, so two clicks in one tick send one) and one Idempotency-Key
+  // while this form is open, renewed once the server has answered.
+  const submitOnce = useSubmitOnce();
+  function submit(event) {
+    event.preventDefault();
+    submitOnce((idempotencyKey) => send(idempotencyKey));
+  }
+
+  async function send(idempotencyKey) {
+    const amount = rupeesToPaise(form.amount); // typed in rupees, sent in paise
+    const next = {};
+    if (!form.residenceId) next.residenceId = 'Choose a hostel.';
+    if (!form.candidateId) next.candidateId = 'Choose a student.';
+    if (amount === null) next.amount = rupeesInputError(form.amount, 'The amount');
+    else if (amount < 1 || amount > CUSTOM_INVOICE_MAX) next.amount = `Enter an amount up to ${money(CUSTOM_INVOICE_MAX)}.`;
+    if (form.type === 'OTHER' && !form.description.trim()) next.description = 'Say what the invoice is for.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.dueOn)) next.dueOn = 'Choose the due date.';
+    else if (form.dueOn < today) next.dueOn = 'Due date cannot be in the past.';
+    else if (form.dueOn > latestDue) next.dueOn = `Due date cannot be more than ${DUE_WITHIN_DAYS} days away.`;
+    setErrors(next);
+    if (Object.keys(next).length) return;
+
+    setSaving(true);
+    try {
+      const invoice = await createCustomHostelInvoice({
+        residenceId: Number(form.residenceId), candidateId: Number(form.candidateId), type: form.type, month: form.month, dueOn: form.dueOn, amount, description: form.description.trim(),
+      }, { idempotencyKey });
+      const student = (students || []).find((row) => String(row.candidateId) === form.candidateId);
+      onCreated(invoice, student?.name || 'the student');
+    } catch (error) {
+      const { message } = apiError(error, 'Could not raise the invoice.');
+      setErrors({ ...apiFieldErrors(error), form: message });
+      setSaving(false);
+      throw error;
+    }
+  }
+
+  return (
+    <div className="legacy-modal-backdrop active is-drawer" onClick={close}>
+      <form className="legacy-modal-dialog form-modal" role="dialog" aria-modal="true" aria-labelledby="hf-custom-title" onClick={(event) => event.stopPropagation()} onSubmit={submit} noValidate>
+        <div className="legacy-modal-header">
+          <h3 id="hf-custom-title"><Icon className="ti ti-receipt" /> Custom Invoice</h3>
+          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={close} disabled={saving}><Icon className="ti ti-close" /></button>
+        </div>
+        <div className="legacy-modal-body">
+          <p className="hf-custom-intro">One invoice for one student of a hostel, for an extra service the hostel provided. It shows in the fee month&apos;s cell next to the monthly invoice, and in the student&apos;s own account.</p>
+          <div className="hf-form-grid">
+            <div className="field-cell hf-span-2">
+              <div className={`float-field float-always ${errors.residenceId ? 'has-error' : ''}`}>
+                <Select className="float-control" aria-label="Hostel" value={form.residenceId} disabled={saving} onChange={(event) => { setField('residenceId', event.target.value); setField('candidateId', ''); }}>
+                  <option value="">Select hostel</option>
+                  {hostels.map((hostel) => <option key={hostel.id} value={String(hostel.id)}>{hostel.name}</option>)}
+                </Select>
+                <span className="float-label">Hostel <span className="hf-req">*</span></span>
+              </div>
+              <FieldError>{errors.residenceId}</FieldError>
+            </div>
+            <div className="field-cell hf-span-2">
+              <div className={`float-field float-always ${errors.candidateId ? 'has-error' : ''}`}>
+                <Select className="float-control" aria-label="Student" value={form.candidateId} disabled={saving || !form.residenceId || students === null} onChange={(event) => setField('candidateId', event.target.value)}>
+                  <option value="">{!form.residenceId ? 'Choose a hostel first' : students === null ? 'Loading students…' : students.length ? 'Select student' : 'No student stays in this hostel'}</option>
+                  {(students || []).map((row) => <option key={row.candidateId} value={String(row.candidateId)}>{row.name} · {row.house || 'no house'} · ID {row.candidateId}</option>)}
+                </Select>
+                <span className="float-label">Student <span className="hf-req">*</span></span>
+              </div>
+              <FieldError>{errors.candidateId || studentsError}</FieldError>
+            </div>
+            <div className="field-cell">
+              <div className={`float-field float-always ${errors.type ? 'has-error' : ''}`}>
+                <Select className="float-control" aria-label="Invoice for" value={form.type} disabled={saving} onChange={(event) => pickType(event.target.value)}>
+                  {CUSTOM_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+                </Select>
+                <span className="float-label">Invoice for <span className="hf-req">*</span></span>
+              </div>
+              <FieldError>{errors.type}</FieldError>
+            </div>
+            <label className="field-cell">
+              <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
+                <input type="number" min="0.01" step="0.01" max={paiseToRupeesInput(CUSTOM_INVOICE_MAX)} className="float-control" aria-label="Amount in rupees" placeholder=" " value={form.amount} disabled={saving} onChange={(event) => setField('amount', event.target.value)} />
+                <span className="float-label">Amount (₹) <span className="hf-req">*</span></span>
+              </div>
+              <FieldError>{errors.amount}</FieldError>
+            </label>
+            <label className="field-cell hf-span-2">
+              <div className={`float-field float-always ${errors.description ? 'has-error' : ''}`}>
+                <input type="text" className="float-control" aria-label="Description" placeholder={form.type === 'DEPOSIT' ? 'Optional' : 'e.g. Laundry, airport pickup'} maxLength={NOTE_MAX} value={form.description} disabled={saving} onChange={(event) => setField('description', event.target.value)} />
+                <span className="float-label">Description {form.type === 'OTHER' && <span className="hf-req">*</span>}</span>
+              </div>
+              <FieldError>{errors.description}</FieldError>
+            </label>
+            <div className="field-cell">
+              <div className={`float-field float-always ${errors.month ? 'has-error' : ''}`}>
+                <Select className="float-control" aria-label="Fee month" value={form.month} disabled={saving} onChange={(event) => setField('month', event.target.value)}>
+                  {monthOptions.map((option) => <option key={option} value={option}>{monthName(option)}</option>)}
+                </Select>
+                <span className="float-label">Fee month <span className="hf-req">*</span></span>
+              </div>
+              <FieldError>{errors.month}</FieldError>
+            </div>
+            <label className="field-cell">
+              <div className={`float-field float-always ${errors.dueOn ? 'has-error' : ''}`}>
+                <input type="date" className="float-control" aria-label="Due date" min={today} max={latestDue} value={form.dueOn} disabled={saving} onChange={(event) => setField('dueOn', event.target.value)} />
+                <span className="float-label">Due date <span className="hf-req">*</span></span>
+              </div>
+              <FieldError>{errors.dueOn}</FieldError>
+            </label>
+          </div>
+          {errors.form && <div className="hf-form-error" role="alert">{errors.form}</div>}
+        </div>
+        <div className="legacy-modal-footer" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 16 }}>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={close} disabled={saving}>Cancel</button>
+          <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+            <Icon className="ti ti-check" /> {saving ? 'Raising…' : 'Raise invoice'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
+// A class teacher (hostelFee.own.view without hostelFee.view) gets the month of
+// their own class, read-only; everyone else the collection sheet.
 export default function HostelFeePage() {
+  const { can } = usePermission();
+  return can(PERMS.HOSTEL_FEE_VIEW) ? <HostelFeeLedger /> : <ClassHostelFees />;
+}
+
+function HostelFeeLedger() {
   const { can } = usePermission();
   const canRecord = can(PERMS.HOSTEL_FEE_PAYMENTS_RECORD);
   const canIssue = can(PERMS.HOSTEL_FEE_INVOICES_ISSUE);
 
-  const [ledger, setLedger] = useState({ today: '', months: [], residences: [], hostels: [], students: [] });
+  const [ledger, setLedger] = useState({ today: '', modes: [], months: [], residences: [], hostels: [], students: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
@@ -707,6 +1030,8 @@ export default function HostelFeePage() {
   const [payingId, setPayingId] = useState(null);
   const [isPaying, setIsPaying] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [payingAll, setPayingAll] = useState(false);
 
   const [toasts, setToasts] = useState([]);
   const toastIdRef = useRef(0);
@@ -831,15 +1156,18 @@ export default function HostelFeePage() {
     if (!cell) return;
     setDetailRef({ candidateId: student.candidateId, key });
     // A single unpaid invoice is almost always why the cell was clicked: open
-    // its payment form straight away.
+    // its payment form straight away. With several (the monthly invoice and
+    // custom ones), offer to mark the whole cell paid.
     const unpaid = cell.entries.filter((entry) => entry.status !== 'paid');
     setPayingId(canRecord && unpaid.length === 1 ? unpaid[0].id : null);
+    setPayingAll(canRecord && unpaid.length > 1);
   };
 
   const closeDetail = useCallback(() => {
     if (isPaying) return;
     setDetailRef(null);
     setPayingId(null);
+    setPayingAll(false);
   }, [isPaying]);
 
   useEffect(() => {
@@ -877,6 +1205,30 @@ export default function HostelFeePage() {
     } else {
       setPayingId(stillUnpaid.length === 1 ? stillUnpaid[0].id : null);
     }
+  }
+
+  // Every unpaid invoice of the open cell was marked paid together.
+  function onCellPaid(result) {
+    const updated = new Map((result.invoices || []).map((invoice) => [invoice.id, invoice]));
+    const swap = (entries) => (entries || []).map((row) => (updated.has(row.id) ? { ...row, ...updated.get(row.id) } : row));
+    setLedger((current) => ({
+      ...current,
+      students: current.students.map((student) => (student.candidateId !== detail.student.candidateId ? student : {
+        ...student,
+        deposit: swap(student.deposit),
+        months: Object.fromEntries(Object.entries(student.months || {}).map(([month, entries]) => [month, swap(entries)])),
+      })),
+    }));
+    showToast('success', 'Marked as paid', `${money(result.amount)} · ${detail.title} · ${detail.student.name} · ${plural(result.paid, 'invoice')}`);
+    setDetailRef(null);
+    setPayingId(null);
+    setPayingAll(false);
+  }
+
+  function onCustomCreated(invoice, studentName) {
+    setCustomOpen(false);
+    showToast('success', 'Invoice raised', `${money(invoice.amount)} · ${invoice.type === 'DEPOSIT' ? 'Caution deposit' : (invoice.note || 'Custom invoice')} · ${studentName} · due ${formatDate(invoice.dueOn)}`, 7000);
+    loadLedger();
   }
 
   function onIssued(result) {
@@ -919,10 +1271,10 @@ export default function HostelFeePage() {
   const columnCount = 5 + cellKeys.length;
 
   const cards = [
-    { status: 'all', label: 'Invoiced', value: summary.invoiced, sub: `${plural(summary.studentCount, 'student')} · ${plural(summary.invoiceCount, 'invoice')}` },
-    { status: 'paid', label: 'Collected', value: summary.paid, sub: `${percent(summary.paid, summary.invoiced)}% of invoiced · ${summary.paidStudents} fully paid` },
-    { status: 'pending', label: 'Pending', value: summary.pending, sub: `${plural(summary.pendingCount, 'invoice')} not yet due` },
-    { status: 'overdue', label: 'Overdue', value: summary.overdue, sub: `${plural(summary.overdueCount, 'invoice')} · ${plural(summary.overdueStudents, 'student')}` },
+    { status: 'all', icon: 'ti-receipt', tone: 'indigo', label: 'Invoiced', value: summary.invoiced, sub: `${plural(summary.studentCount, 'student')} · ${plural(summary.invoiceCount, 'invoice')}` },
+    { status: 'paid', icon: 'ti-check', tone: 'green', label: 'Collected', value: summary.paid, sub: `${percent(summary.paid, summary.invoiced)}% of invoiced · ${summary.paidStudents} fully paid` },
+    { status: 'pending', icon: 'ti-time', tone: 'orange', label: 'Pending', value: summary.pending, sub: `${plural(summary.pendingCount, 'invoice')} not yet due` },
+    { status: 'overdue', icon: 'ti-alert', tone: 'red', label: 'Overdue', value: summary.overdue, sub: `${plural(summary.overdueCount, 'invoice')} · ${plural(summary.overdueStudents, 'student')}` },
   ];
 
   return (
@@ -933,20 +1285,16 @@ export default function HostelFeePage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="ti ti-home" /></span>
           <div>
-            <h2>Hostel Fee</h2>
-            <p>Fee collection per student: the deposit and each month&apos;s rent, what is paid, pending and overdue.</p>
+            <h2>Hostel Fees</h2>
+            <p>Fee collection per student: the deposit and each month&apos;s invoice (rent plus any custom invoices), what is paid, pending and overdue.</p>
           </div>
         </div>
-        <div className="hf-header-actions">
-          <button type="button" className="page-back-button" onClick={loadLedger} disabled={isLoading}>
-            <Icon className="ti ti-reload" /> Refresh
-          </button>
-          {canIssue && (
-            <button type="button" className="page-action-button" onClick={() => setIssueOpen(true)} disabled={isLoading || !!loadError}>
-              <Icon className="ti ti-receipt" /> Issue Invoices
-            </button>
-          )}
-        </div>
+        <HeaderActions
+          actions={[
+            canIssue && { key: 'custom', icon: 'ti-plus', label: 'Post Custom Invoice', note: 'A one-off charge for one student', disabled: isLoading || !!loadError, onSelect: () => setCustomOpen(true) },
+            canIssue && { key: 'monthly', icon: 'ti-receipt', label: 'Generate Monthly Invoices', note: 'Rent invoices for a fee month', disabled: isLoading || !!loadError, onSelect: () => setIssueOpen(true) },
+          ]}
+        />
       </div>
 
       {isLoading && (
@@ -989,13 +1337,16 @@ export default function HostelFeePage() {
               <button
                 type="button"
                 key={card.status}
-                className={`hf-card hf-st-${card.status} ${statusFilter === card.status ? 'selected' : ''}`}
+                className={`stat-card hf-card hf-st-${card.status} ${statusFilter === card.status ? 'selected' : ''}`}
                 aria-pressed={statusFilter === card.status}
                 onClick={() => setStatusFilter(card.status)}
               >
-                <span className="hf-card-label">{card.label}</span>
-                <span className="hf-card-value">{money(card.value)}</span>
-                <span className="hf-card-sub">{card.sub}</span>
+                <span className={`stat-icon ${card.tone}`}><Icon className={`ti ${card.icon}`} /></span>
+                <span className="stat-info">
+                  <span className="hf-card-value">{money(card.value)}</span>
+                  <span className="hf-card-label">{card.label}</span>
+                  <span className="hf-card-sub">{card.sub}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -1035,7 +1386,7 @@ export default function HostelFeePage() {
                 <tr>
                   {sortHeader('name', 'Student', 'hf-col-name')}
                   {sortHeader('candidateId', 'ID')}
-                  <th>Type</th>
+                  <th>Room</th>
                   {sortHeader('doj', 'DOJ')}
                   {cellKeys.map((key) => (
                     <th key={key} className="hf-num">
@@ -1076,7 +1427,7 @@ export default function HostelFeePage() {
                     <tr key={student.candidateId}>
                       <td className="hf-col-name"><span className="hf-name">{student.name}</span></td>
                       <td>{student.candidateId}</td>
-                      <td>{student.roomType || '—'}</td>
+                      <td>{student.roomType || student.house || '—'}</td>
                       <td>{student.doj ? formatDate(student.doj) : '—'}</td>
                       {cellKeys.map((key) => {
                         const cell = student.cells[key];
@@ -1153,11 +1504,35 @@ export default function HostelFeePage() {
                 <div>
                   <div className="hf-name">{detail.student.name}</div>
                   <div className="hf-sub">
-                    ID {detail.student.candidateId} · {detail.student.residenceName}{detail.student.roomType ? ` · ${detail.student.roomType}` : ''}
+                    ID {detail.student.candidateId} · {detail.student.residenceName}{detail.student.roomType || detail.student.house ? ` · ${detail.student.roomType || detail.student.house}` : ''}
                   </div>
                 </div>
                 <StatusBadge status={detail.cell.status} />
               </div>
+              {detail.cell.entries.length > 1 && (
+                <div className="hf-cell-total">
+                  <span>{detail.key === 'deposit' ? 'Deposit invoices' : `${detail.title} consolidated`} · {plural(detail.cell.entries.length, 'invoice')}</span>
+                  <strong>{money(detail.cell.amount)}</strong>
+                  {detail.cell.paid > 0 && detail.cell.paid < detail.cell.amount && <span className="hf-sub">{money(detail.cell.paid)} paid · {money(detail.cell.amount - detail.cell.paid)} due</span>}
+                </div>
+              )}
+              {canRecord && detail.cell.entries.filter((entry) => entry.status !== 'paid').length > 1 && (
+                payingAll ? (
+                  <CellPaymentForm
+                    entries={detail.cell.entries.filter((entry) => entry.status !== 'paid')}
+                    today={today}
+                    onCancel={() => setPayingAll(false)}
+                    onPaid={onCellPaid}
+                    onBusy={setIsPaying}
+                  />
+                ) : (
+                  <div className="hf-pay-actions hf-cell-pay-open">
+                    <button type="button" className="legacy-btn legacy-btn-success" onClick={() => { setPayingAll(true); setPayingId(null); }}>
+                      <Icon className="ti ti-checks" /> Mark all as paid
+                    </button>
+                  </div>
+                )
+              )}
               {detail.cell.entries.map((entry) => (
                 <InvoiceCard
                   key={entry.id}
@@ -1165,7 +1540,7 @@ export default function HostelFeePage() {
                   today={today}
                   canRecord={canRecord}
                   paying={payingId === entry.id}
-                  onStartPayment={setPayingId}
+                  onStartPayment={(id) => { setPayingId(id); setPayingAll(false); }}
                   onCancelPayment={() => setPayingId(null)}
                   onPaid={onPaid}
                   onBusy={setIsPaying}
@@ -1174,6 +1549,10 @@ export default function HostelFeePage() {
             </div>
           </div>
         </div>
+      )}
+
+      {customOpen && (
+        <CustomInvoicePanel hostels={ledger.hostels} today={today} onClose={() => setCustomOpen(false)} onCreated={onCustomCreated} />
       )}
 
       {issueOpen && (

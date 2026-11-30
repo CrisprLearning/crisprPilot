@@ -4,7 +4,10 @@ import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import { apiErrorMessage } from '../lib/api';
 import { listInstructorOptions } from '../lib/courseApi';
-import { addVideos, getVideoFilters, listVideos, updateVideo, videoThumbnailUrl } from '../lib/videoLibraryApi';
+import { addVideos, deleteVideo, getVideoFilters, listVideos, updateVideo, videoThumbnailUrl } from '../lib/videoLibraryApi';
+import { confirmDialog } from '../components/DialogHost';
+import { PERMS } from '../lib/permissions';
+import { usePermission } from '../lib/userStore';
 import Select from '../components/Select';
 
 // The library classifies a video by two numbers: classificationLevel2 is the
@@ -30,7 +33,7 @@ function isPositiveInt(value) {
 }
 
 // ---- KebabMenu ----
-function KebabMenu({ onView, onEdit }) {
+function KebabMenu({ onView, onEdit, onDelete }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -58,10 +61,11 @@ function KebabMenu({ onView, onEdit }) {
         <button type="button" className="kebab-dropdown-item" onClick={() => { setOpen(false); onEdit(); }}>
           <Icon className="ti ti-pencil" /> Edit
         </button>
-        {/* The video library API has no delete endpoint. */}
-        <button type="button" className="kebab-dropdown-item danger-action" disabled title="Deleting a video is not available yet" style={{ opacity: 0.5, cursor: 'not-allowed' }}>
-          <Icon className="ti ti-trash" /> Delete
-        </button>
+        {onDelete && (
+          <button type="button" className="kebab-dropdown-item danger-action" onClick={() => { setOpen(false); onDelete(); }}>
+            <Icon className="ti ti-trash" /> Delete
+          </button>
+        )}
       </div>
     </div>
   );
@@ -423,7 +427,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
                     </div>
                   </div>
                   {rowErrors[index] && (
-                    <div className="profile-subtext" role="alert" style={{ color: '#c0392b', marginTop: 6 }}>{rowErrors[index]}</div>
+                    <div className="profile-subtext" role="alert" style={{ color: '#c0392b', marginTop: 6, whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', maxWidth: 'none' }}>{rowErrors[index]}</div>
                   )}
                 </div>
               ))}
@@ -452,6 +456,8 @@ const EMPTY_FILTERS = { instructors: [], chapters: [], modules: [] };
 
 // ---- Main Page ----
 export default function VideoContentPage() {
+  const { can } = usePermission();
+  const canDelete = can(PERMS.VIDEOS_DELETE);
   const [videos, setVideos] = useState([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -631,6 +637,26 @@ export default function VideoContentPage() {
       showToast('error', 'Could not save', apiErrorMessage(err, 'The video could not be updated.'));
     } finally {
       setSaving(false);
+    }
+  }
+
+  // Removes the video from the library only; its file stays in the video host.
+  async function handleDelete(video) {
+    const confirmed = await confirmDialog({
+      title: 'Delete Video',
+      message: `Delete "${video.titleName}" from the video library? Its file stays in the video host.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await deleteVideo(video.videoId);
+      showToast('success', 'Deleted', `"${video.titleName}" was removed from the library.`);
+      // The last row of a page going away leaves that page empty.
+      if (videos.length === 1 && currentPage > 1) setCurrentPage((p) => p - 1);
+      refresh();
+    } catch (err) {
+      showToast('error', 'Could not delete', apiErrorMessage(err, 'The video could not be deleted.'));
     }
   }
 
@@ -849,6 +875,7 @@ export default function VideoContentPage() {
                       <KebabMenu
                         onView={() => setViewVideo(video)}
                         onEdit={() => openEdit(video)}
+                        onDelete={canDelete ? () => handleDelete(video) : undefined}
                       />
                     </td>
                   </tr>

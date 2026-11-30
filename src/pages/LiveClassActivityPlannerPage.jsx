@@ -1,13 +1,64 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import {
+  getLiveClass,
   listActivities,
   createActivity,
+  updateActivity,
   deleteActivity,
   liveClassError,
+  liveClassErrorText,
+  liveClassFieldError,
 } from '../lib/liveClassApi';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
+
+const EMPTY_QUESTION = { question: '', imageUrl: '', options: ['', '', '', ''], correctIndex: 0 };
+
+// "Dec 8, 2026 9:00 AM"
+function formatDateTime(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const h12 = d.getHours() % 12 || 12;
+  return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${h12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() >= 12 ? 'PM' : 'AM'}`;
+}
+
+// When the class is, in the words of its status.
+function classWhen(cls) {
+  if (cls.status === 'live') return `live now${cls.started_at ? `, since ${formatDateTime(cls.started_at)}` : ''}`;
+  if (cls.status === 'completed') return `completed${cls.ended_at ? ` ${formatDateTime(cls.ended_at)}` : ''}`;
+  if (cls.status === 'cancelled') return 'cancelled';
+  return cls.scheduled_at ? `starts ${formatDateTime(cls.scheduled_at)}` : 'no start time yet';
+}
+
+// Which part of the poll / quiz form a server field error belongs to:
+// title, duration, options, questions, or q<index> for one question.
+function formSlotFor(field) {
+  if (field === 'title') return 'title';
+  if (field === 'duration_minutes') return 'duration';
+  if (field.startsWith('payload.options')) return 'options';
+  const question = /^payload\.questions\.(\d+)/.exec(field);
+  if (question) return `q${question[1]}`;
+  if (field === 'payload' || field === 'payload.questions') return 'questions';
+  return null;
+}
+
+function isWebLink(text) {
+  try {
+    const url = new URL(text);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function FieldError({ message }) {
+  if (!message) return null;
+  return <span role="alert" style={{ fontSize: '12px', color: '#b91c1c' }}>{message}</span>;
+}
 
 export default function LiveClassActivityPlannerPage() {
   const navigate = useNavigate();
@@ -16,10 +67,19 @@ export default function LiveClassActivityPlannerPage() {
   const classId = params.get('classId') || '';
 
   const [toasts, setToasts] = useState([]);
+  // The class the activities are planned for; null with no, or an unknown, class.
+  const [liveClass, setLiveClass] = useState(null);
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
+  // React state alone lets two clicks in the same tick through, so a save
+  // also holds a ref while its request is in flight.
+  const saveLockRef = useRef(false);
+  // The draft being edited in the poll / quiz form; null when adding a new one.
+  const [editingActivity, setEditingActivity] = useState(null);
+  // The inline message of the open form: { slot, message } (see formSlotFor).
+  const [formError, setFormError] = useState(null);
 
   const [showPollModal, setShowPollModal] = useState(false);
   const [showQuizModal, setShowQuizModal] = useState(false);
@@ -32,9 +92,7 @@ export default function LiveClassActivityPlannerPage() {
   // Quiz Form
   const [quizTitle, setQuizTitle] = useState('');
   const [quizDuration, setQuizDuration] = useState(10);
-  const [quizQuestions, setQuizQuestions] = useState([
-    { question: '', imageUrl: '', options: ['', '', '', ''], correctIndex: 0 }
-  ]);
+  const [quizQuestions, setQuizQuestions] = useState([{ ...EMPTY_QUESTION }]);
 
   function showToast(type, title, message) {
     const id = Date.now() + Math.random();
@@ -44,17 +102,20 @@ export default function LiveClassActivityPlannerPage() {
 
   const loadActivities = useCallback(async () => {
     if (!classId) {
-      setLoadError('No class selected.');
+      setLiveClass(null);
+      setLoadError('No class selected. Open the planner from a class in the Live Class Scheduler (row menu, Plan Activity).');
       setLoading(false);
       return;
     }
     setLoading(true);
     setLoadError(null);
     try {
-      const rows = await listActivities(classId);
+      const [cls, rows] = await Promise.all([getLiveClass(classId), listActivities(classId)]);
+      setLiveClass(cls || null);
       setActivities(Array.isArray(rows) ? rows : []);
     } catch (err) {
       const e = liveClassError(err);
+      setLiveClass(null);
       setLoadError(e.message);
       setActivities([]);
     } finally {
@@ -64,31 +125,125 @@ export default function LiveClassActivityPlannerPage() {
 
   useEffect(() => { loadActivities(); }, [loadActivities]);
 
-  async function handleSavePoll() {
-    if (!pollQuestion.trim()) return showToast('error', 'Error', 'Poll question cannot be empty.');
-    if (pollOptions.some(opt => !opt.trim())) return showToast('error', 'Error', 'All options must be filled.');
-    if (pollOptions.length < 2) return showToast('error', 'Error', 'A poll requires at least 2 options.');
+  // Activities can be planned for a class that exists and is not over.
+  const classOver = Boolean(liveClass) && (liveClass.status === 'completed' || liveClass.status === 'cancelled');
+  const canPlan = Boolean(liveClass) && !classOver;
+  const planBlockedReason = !liveClass
+    ? (loading ? 'Loading the class…' : 'Open the planner from a class in the Live Class Scheduler first.')
+    : (classOver ? `This class is ${liveClass.status}, so nothing more can be planned for it.` : '');
 
-    const body = {
-      type: 'poll',
-      title: pollQuestion.trim(),
-      payload: { options: pollOptions.map((o) => o.trim()) },
-      position: activities.length,
-    };
+  function resetPollForm() {
+    setPollQuestion('');
+    setPollOptions(['', '']);
+  }
+
+  function resetQuizForm() {
+    setQuizTitle('');
+    setQuizDuration(10);
+    setQuizQuestions([{ ...EMPTY_QUESTION }]);
+  }
+
+  function openNewPoll() {
+    if (!canPlan) return;
+    setEditingActivity(null);
+    setFormError(null);
+    setShowPollModal(true);
+  }
+
+  function openNewQuiz() {
+    if (!canPlan) return;
+    setEditingActivity(null);
+    setFormError(null);
+    setShowQuizModal(true);
+  }
+
+  // The poll / quiz form, filled with a draft.
+  function openEditActivity(act) {
+    setFormError(null);
+    setEditingActivity(act);
+    if (act.type === 'poll') {
+      setPollQuestion(act.title || '');
+      const options = (act.payload?.options || []).map((o) => String(o));
+      setPollOptions(options.length >= 2 ? options : [...options, '', ''].slice(0, 2));
+      setShowPollModal(true);
+    } else {
+      setQuizTitle(act.title || '');
+      setQuizDuration(act.duration_minutes ?? 10);
+      const questions = (act.payload?.questions || []).map((q) => ({
+        question: q.question || '',
+        imageUrl: q.image_url || '',
+        options: [0, 1, 2, 3].map((i) => String(q.options?.[i] ?? '')),
+        correctIndex: Number(q.correct_index) || 0,
+      }));
+      setQuizQuestions(questions.length ? questions : [{ ...EMPTY_QUESTION }]);
+      setShowQuizModal(true);
+    }
+  }
+
+  // Closing an edit drops what was typed, so the next "Add" starts empty.
+  function closeActivityForm() {
+    if (saveLockRef.current) return;
+    setShowPollModal(false);
+    setShowQuizModal(false);
+    setFormError(null);
+    if (editingActivity) {
+      if (editingActivity.type === 'poll') resetPollForm(); else resetQuizForm();
+      setEditingActivity(null);
+    }
+  }
+
+  // Show a problem on its field, and as a toast in case the field is scrolled out of view.
+  function failForm(slot, message, title = 'Check the form') {
+    setFormError(slot ? { slot, message } : null);
+    showToast('error', title, message);
+  }
+
+  function formErrorAt(slot) {
+    return formError && formError.slot === slot ? formError.message : null;
+  }
+
+  // Create the activity, or save the draft being edited.
+  async function saveActivity(kind, body) {
+    const label = kind === 'poll' ? 'Poll' : 'Quiz';
+    saveLockRef.current = true;
     setSaving(true);
+    setFormError(null);
     try {
-      const created = await createActivity(classId, body);
-      setActivities((curr) => [...curr, created]);
+      if (editingActivity) {
+        const updated = await updateActivity(classId, editingActivity.id, body);
+        setActivities((curr) => curr.map((a) => (a.id === updated.id ? updated : a)));
+        showToast('success', 'Draft Updated', `${label} draft "${updated.title}" was saved.`);
+      } else {
+        const created = await createActivity(classId, { type: kind, ...body, position: activities.length });
+        setActivities((curr) => [...curr, created]);
+        showToast('success', 'Draft Saved', `${label} activity has been pre-configured successfully.`);
+      }
       setShowPollModal(false);
-      showToast('success', 'Draft Saved', 'Poll activity has been pre-configured successfully.');
-      setPollQuestion('');
-      setPollOptions(['', '']);
+      setShowQuizModal(false);
+      setEditingActivity(null);
+      if (kind === 'poll') resetPollForm(); else resetQuizForm();
     } catch (err) {
       const e = liveClassError(err);
-      showToast('error', 'Could not save poll', e.fields ? Object.values(e.fields)[0] : e.message);
+      const problem = liveClassFieldError(e);
+      failForm(problem ? formSlotFor(problem.field) : null, liveClassErrorText(e), `Could not save ${kind}`);
+      // The draft changed underneath (released in the class, or deleted): show where it stands now.
+      if (e.status === 409 || e.status === 404) loadActivities();
     } finally {
+      saveLockRef.current = false;
       setSaving(false);
     }
+  }
+
+  async function handleSavePoll() {
+    if (saveLockRef.current) return;
+    if (!pollQuestion.trim()) return failForm('title', 'Poll question cannot be empty.');
+    if (pollOptions.some(opt => !opt.trim())) return failForm('options', 'All options must be filled.');
+    if (pollOptions.length < 2) return failForm('options', 'A poll requires at least 2 options.');
+
+    return saveActivity('poll', {
+      title: pollQuestion.trim(),
+      payload: { options: pollOptions.map((o) => o.trim()) },
+    });
   }
 
   function addPollOption() {
@@ -106,17 +261,24 @@ export default function LiveClassActivityPlannerPage() {
   }
 
   async function handleSaveQuiz() {
-    if (!quizTitle.trim()) return showToast('error', 'Error', 'Quiz title cannot be empty.');
+    if (saveLockRef.current) return;
+    if (!quizTitle.trim()) return failForm('title', 'Quiz title cannot be empty.');
+    const minutes = Number(quizDuration);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
+      return failForm('duration', 'Quiz duration must be between 1 and 120 minutes.');
+    }
     for (let i = 0; i < quizQuestions.length; i++) {
       const q = quizQuestions[i];
-      if (!q.question.trim()) return showToast('error', 'Error', `Question ${i + 1} is empty.`);
-      if (q.options.some(o => !o.trim())) return showToast('error', 'Error', `All 4 options must be filled for Question ${i + 1}.`);
+      if (!q.question.trim()) return failForm(`q${i}`, `Question ${i + 1} is empty.`);
+      if (q.imageUrl.trim() && (!isWebLink(q.imageUrl.trim()) || q.imageUrl.trim().length > 2048)) {
+        return failForm(`q${i}`, `Image URL of question ${i + 1} must be a valid link of at most 2048 characters.`);
+      }
+      if (q.options.some(o => !o.trim())) return failForm(`q${i}`, `All 4 options must be filled for Question ${i + 1}.`);
     }
 
-    const body = {
-      type: 'quiz',
+    return saveActivity('quiz', {
       title: quizTitle.trim(),
-      duration_minutes: Number(quizDuration),
+      duration_minutes: minutes,
       payload: {
         questions: quizQuestions.map((q) => ({
           question: q.question.trim(),
@@ -125,27 +287,11 @@ export default function LiveClassActivityPlannerPage() {
           correct_index: q.correctIndex,
         })),
       },
-      position: activities.length,
-    };
-    setSaving(true);
-    try {
-      const created = await createActivity(classId, body);
-      setActivities((curr) => [...curr, created]);
-      setShowQuizModal(false);
-      showToast('success', 'Draft Saved', 'Quiz activity has been pre-configured successfully.');
-      setQuizTitle('');
-      setQuizDuration(10);
-      setQuizQuestions([{ question: '', imageUrl: '', options: ['', '', '', ''], correctIndex: 0 }]);
-    } catch (err) {
-      const e = liveClassError(err);
-      showToast('error', 'Could not save quiz', e.fields ? Object.values(e.fields)[0] : e.message);
-    } finally {
-      setSaving(false);
-    }
+    });
   }
 
   function addQuizQuestion() {
-    setQuizQuestions([...quizQuestions, { question: '', imageUrl: '', options: ['', '', '', ''], correctIndex: 0 }]);
+    setQuizQuestions([...quizQuestions, { ...EMPTY_QUESTION }]);
   }
 
   function removeQuizQuestion(idx) {
@@ -163,11 +309,18 @@ export default function LiveClassActivityPlannerPage() {
     const next = [...quizQuestions];
     const newOptions = [...next[qIdx].options];
     newOptions[optIdx] = val;
-    next[qIdx].options = newOptions;
+    next[qIdx] = { ...next[qIdx], options: newOptions };
     setQuizQuestions(next);
   }
 
   async function handleDeleteActivity(act) {
+    const kind = act.type === 'poll' ? 'Poll' : 'Quiz';
+    const ok = await confirmDialog({
+      title: `Delete ${kind}`,
+      message: `Delete the ${kind.toLowerCase()} "${act.title}"? It is removed from this class's planned activities and cannot be brought back.${act.status === 'draft' ? '' : ' The answers students gave to it will no longer be shown in the class.'}`,
+      confirmLabel: `Delete ${kind}`, cancelLabel: `Keep ${kind}`, confirmIcon: 'ti-trash', danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteActivity(classId, act.id);
       setActivities((curr) => curr.filter((a) => a.id !== act.id));
@@ -192,7 +345,7 @@ export default function LiveClassActivityPlannerPage() {
             {isPoll ? 'Poll' : 'Quiz'}
           </span>
           <span style={{ fontSize: '12px', background: '#eef4f5', color: '#59757b', padding: '4px 8px', borderRadius: '4px' }}>
-            {act.status === 'published' ? 'Published' : act.status === 'closed' ? 'Closed' : 'Draft Configured'}
+            {act.status === 'published' ? 'Open In Class' : act.status === 'closed' ? 'Closed' : 'Draft Configured'}
           </span>
         </div>
 
@@ -213,12 +366,23 @@ export default function LiveClassActivityPlannerPage() {
           <button type="button" onClick={() => setViewingActivity(act)} style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #006073', background: 'transparent', color: '#006073', cursor: 'pointer', fontSize: '13px', flex: 1 }}>
             Quick View
           </button>
+          {act.status === 'draft' && (
+            <button type="button" onClick={() => openEditActivity(act)} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: '#006073', color: 'white', cursor: 'pointer', fontSize: '13px', flex: 1 }}>
+              Edit
+            </button>
+          )}
           <button type="button" onClick={() => handleDeleteActivity(act)} style={{ padding: '8px 12px', borderRadius: '6px', border: '1px solid #fca5a5', background: '#fef2f2', color: '#dc2626', cursor: 'pointer', fontSize: '13px', flex: 1 }}>
             Delete
           </button>
-          <button type="button" disabled style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: '#006073', color: 'white', opacity: 0.5, cursor: 'not-allowed', fontSize: '13px', flex: 1 }}>
-            Publish
-          </button>
+        </div>
+        {/* A draft is not published from here: the host releases it in the live room. */}
+        <div style={{ fontSize: '11px', color: '#59757b', display: 'flex', gap: '6px', alignItems: 'flex-start' }}>
+          <Icon className="ti ti-info-alt" style={{ marginTop: '1px' }} />
+          <span>
+            {act.status === 'draft' && 'Not shown to students yet. The host launches it from the live room while the class is live.'}
+            {act.status === 'published' && 'Open in the class now: students are answering it. It can no longer be edited.'}
+            {act.status === 'closed' && 'Launched and closed in the class. It can no longer be edited.'}
+          </span>
         </div>
       </div>
     );
@@ -233,7 +397,12 @@ export default function LiveClassActivityPlannerPage() {
         <div>
           <h2><Icon className="ti ti-layout-media-overlay" /> Activity Planner</h2>
           <p>
-            Pre-configure Polls and Quizzes for <strong>{classId || 'this class'}</strong>. These drafts will be available in the Studio to publish during the live stream.
+            {liveClass ? (
+              <>Pre-configure polls and quizzes for <strong>{liveClass.title}</strong> ({classWhen(liveClass)}). </>
+            ) : (
+              <>Pre-configure polls and quizzes for a live class. </>
+            )}
+            Drafts are not published from this page: the host launches each one from the live room while the class is live.
           </p>
         </div>
         <button type="button" className="page-action-button" onClick={() => navigate(-1)}>
@@ -242,14 +411,14 @@ export default function LiveClassActivityPlannerPage() {
       </div>
 
       <div style={{ display: 'flex', gap: '16px', marginBottom: '24px' }}>
-        <button type="button" onClick={() => setShowPollModal(true)} style={{ background: '#f1f5f9', border: '1px dashed #cbd5e1', padding: '20px', borderRadius: '12px', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', cursor: 'pointer', transition: 'background 0.2s', color: 'var(--ink)' }}>
+        <button type="button" onClick={openNewPoll} disabled={!canPlan} title={planBlockedReason || undefined} style={{ background: '#f1f5f9', border: '1px dashed #cbd5e1', padding: '20px', borderRadius: '12px', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', cursor: canPlan ? 'pointer' : 'not-allowed', opacity: canPlan ? 1 : 0.5, transition: 'background 0.2s', color: 'var(--ink)' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#006073', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px' }}>
             <Icon className="ti ti-bar-chart" />
           </div>
           <strong style={{ fontSize: '16px' }}>Add a New Poll</strong>
           <span style={{ fontSize: '13px', color: '#59757b', textAlign: 'center' }}>Quick single-question check-in with multiple options. Ideal for gauging audience sentiment instantly.</span>
         </button>
-        <button type="button" onClick={() => setShowQuizModal(true)} style={{ background: '#f1f5f9', border: '1px dashed #cbd5e1', padding: '20px', borderRadius: '12px', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', cursor: 'pointer', transition: 'background 0.2s', color: 'var(--ink)' }}>
+        <button type="button" onClick={openNewQuiz} disabled={!canPlan} title={planBlockedReason || undefined} style={{ background: '#f1f5f9', border: '1px dashed #cbd5e1', padding: '20px', borderRadius: '12px', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', cursor: canPlan ? 'pointer' : 'not-allowed', opacity: canPlan ? 1 : 0.5, transition: 'background 0.2s', color: 'var(--ink)' }}>
           <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#fbbf24', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px' }}>
             <Icon className="ti ti-hand-point-up" />
           </div>
@@ -257,6 +426,11 @@ export default function LiveClassActivityPlannerPage() {
           <span style={{ fontSize: '13px', color: '#59757b', textAlign: 'center' }}>Set up multi-question timed assessments. The studio automates marking and leaderboard delivery.</span>
         </button>
       </div>
+      {!canPlan && !loading && planBlockedReason && (
+        <div style={{ margin: '-12px 0 24px', fontSize: '12px', color: '#59757b' }}>
+          <Icon className="ti ti-info-alt" /> {planBlockedReason}
+        </div>
+      )}
 
       <div style={{ background: 'white', border: '1px solid var(--line)', borderRadius: '18px', padding: '24px' }}>
         <h3 style={{ margin: '0 0 20px 0', display: 'flex', alignItems: 'center', gap: '8px' }}><Icon className="ti ti-layers" /> Planned Drafts ({activities.length})</h3>
@@ -293,8 +467,8 @@ export default function LiveClassActivityPlannerPage() {
         <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ background: 'white', width: '100%', maxWidth: '500px', borderRadius: '18px', overflow: 'hidden' }}>
             <div style={{ padding: '20px 24px', background: '#006073', color: 'white', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '18px' }}><Icon className="ti ti-bar-chart" /> Configure Poll</h3>
-              <button type="button" onClick={() => setShowPollModal(false)} style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer' }}><Icon className="ti ti-close" /></button>
+              <h3 style={{ margin: 0, fontSize: '18px' }}><Icon className="ti ti-bar-chart" /> {editingActivity ? 'Edit Poll Draft' : 'Configure Poll'}</h3>
+              <button type="button" onClick={closeActivityForm} style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer' }}><Icon className="ti ti-close" /></button>
             </div>
 
             <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '70vh', overflowY: 'auto' }}>
@@ -304,10 +478,12 @@ export default function LiveClassActivityPlannerPage() {
                   type="text"
                   value={pollQuestion}
                   onChange={(e) => setPollQuestion(e.target.value)}
-                  style={{ width: '100%', border: '1px solid var(--line)', borderRadius: '8px', padding: '10px 12px' }}
+                  style={{ width: '100%', border: `1px solid ${formErrorAt('title') ? '#dc2626' : 'var(--line)'}`, borderRadius: '8px', padding: '10px 12px' }}
                   placeholder="e.g. Is everyone able to hear me clearly?"
+                  maxLength={300}
                   autoFocus
                 />
+                <FieldError message={formErrorAt('title')} />
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -333,12 +509,13 @@ export default function LiveClassActivityPlannerPage() {
                     <Icon className="ti ti-plus" /> Add Option
                   </button>
                 )}
+                <FieldError message={formErrorAt('options')} />
               </div>
             </div>
 
             <div style={{ padding: '16px 24px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end', gap: '12px', background: '#f8fafc' }}>
-              <button type="button" onClick={() => setShowPollModal(false)} style={{ border: '1px solid var(--line)', background: 'white', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer' }}>Cancel</button>
-              <button type="button" onClick={handleSavePoll} disabled={saving} style={{ border: 'none', background: '#006073', color: 'white', padding: '10px 16px', borderRadius: '8px', cursor: saving ? 'not-allowed' : 'pointer', fontWeight: 'bold', opacity: saving ? 0.6 : 1 }}>{saving ? 'Saving…' : 'Save as Draft'}</button>
+              <button type="button" onClick={closeActivityForm} disabled={saving} style={{ border: '1px solid var(--line)', background: 'white', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer' }}>Cancel</button>
+              <button type="button" onClick={handleSavePoll} disabled={saving} style={{ border: 'none', background: '#006073', color: 'white', padding: '10px 16px', borderRadius: '8px', cursor: saving ? 'not-allowed' : 'pointer', fontWeight: 'bold', opacity: saving ? 0.6 : 1 }}>{saving ? 'Saving…' : (editingActivity ? 'Save Changes' : 'Save as Draft')}</button>
             </div>
           </div>
         </div>
@@ -349,8 +526,8 @@ export default function LiveClassActivityPlannerPage() {
         <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ background: 'white', width: '100%', maxWidth: '800px', borderRadius: '18px', overflow: 'hidden' }}>
             <div style={{ padding: '20px 24px', background: '#006073', color: 'white', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '18px' }}><Icon className="ti ti-hand-point-up" /> Configure Quiz</h3>
-              <button type="button" onClick={() => setShowQuizModal(false)} style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer' }}><Icon className="ti ti-close" /></button>
+              <h3 style={{ margin: 0, fontSize: '18px' }}><Icon className="ti ti-hand-point-up" /> {editingActivity ? 'Edit Quiz Draft' : 'Configure Quiz'}</h3>
+              <button type="button" onClick={closeActivityForm} style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer' }}><Icon className="ti ti-close" /></button>
             </div>
 
             <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px', maxHeight: '75vh', overflowY: 'auto' }}>
@@ -362,21 +539,25 @@ export default function LiveClassActivityPlannerPage() {
                     type="text"
                     value={quizTitle}
                     onChange={(e) => setQuizTitle(e.target.value)}
-                    style={{ width: '100%', border: '1px solid var(--line)', borderRadius: '8px', padding: '10px 12px' }}
+                    style={{ width: '100%', border: `1px solid ${formErrorAt('title') ? '#dc2626' : 'var(--line)'}`, borderRadius: '8px', padding: '10px 12px' }}
                     placeholder="e.g. End of Session Exam"
+                    maxLength={300}
                     autoFocus
                   />
+                  <FieldError message={formErrorAt('title')} />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}>
                   <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Duration (Minutes) <span style={{ color: '#dc2626' }}>*</span></label>
                   <input
                     type="number"
                     value={quizDuration}
-                    onChange={(e) => setQuizDuration(Number(e.target.value))}
-                    style={{ width: '100%', border: '1px solid var(--line)', borderRadius: '8px', padding: '10px 12px' }}
+                    onChange={(e) => setQuizDuration(e.target.value === '' ? '' : Number(e.target.value))}
+                    style={{ width: '100%', border: `1px solid ${formErrorAt('duration') ? '#dc2626' : 'var(--line)'}`, borderRadius: '8px', padding: '10px 12px' }}
                     min={1}
                     max={120}
+                    step={1}
                   />
+                  <FieldError message={formErrorAt('duration')} />
                 </div>
               </div>
 
@@ -429,6 +610,7 @@ export default function LiveClassActivityPlannerPage() {
                         ))}
                       </div>
                       <div style={{ fontSize: '11px', color: '#59757b' }}>* Select the radio button to mark the correct option.</div>
+                      <FieldError message={formErrorAt(`q${qIndex}`)} />
                     </div>
                   </div>
                 ))}
@@ -436,13 +618,14 @@ export default function LiveClassActivityPlannerPage() {
                 <button type="button" onClick={addQuizQuestion} style={{ alignSelf: 'flex-start', background: '#eef4f5', border: '1px solid #006073', color: '#006073', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}>
                   <Icon className="ti ti-plus" /> Add Next Question
                 </button>
+                <FieldError message={formErrorAt('questions')} />
 
               </div>
             </div>
 
             <div style={{ padding: '16px 24px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end', gap: '12px', background: '#f8fafc' }}>
-              <button type="button" onClick={() => setShowQuizModal(false)} style={{ border: '1px solid var(--line)', background: 'white', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer' }}>Cancel</button>
-              <button type="button" onClick={handleSaveQuiz} disabled={saving} style={{ border: 'none', background: '#006073', color: 'white', padding: '10px 16px', borderRadius: '8px', cursor: saving ? 'not-allowed' : 'pointer', fontWeight: 'bold', opacity: saving ? 0.6 : 1 }}>{saving ? 'Saving…' : 'Save Quiz Draft'}</button>
+              <button type="button" onClick={closeActivityForm} disabled={saving} style={{ border: '1px solid var(--line)', background: 'white', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer' }}>Cancel</button>
+              <button type="button" onClick={handleSaveQuiz} disabled={saving} style={{ border: 'none', background: '#006073', color: 'white', padding: '10px 16px', borderRadius: '8px', cursor: saving ? 'not-allowed' : 'pointer', fontWeight: 'bold', opacity: saving ? 0.6 : 1 }}>{saving ? 'Saving…' : (editingActivity ? 'Save Changes' : 'Save Quiz Draft')}</button>
             </div>
           </div>
         </div>

@@ -6,7 +6,9 @@ import {
   listCandidateEnrollments,
   listCandidates,
   listEnrollableCatalog,
+  setCandidateBlacklisted,
 } from '../lib/enrollmentApi';
+import { confirmDialog } from '../components/DialogHost';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
@@ -15,6 +17,7 @@ import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { formatMoney } from '../lib/money';
 
 // A candidate/list row is the stored registered_candidates row plus
 // statusText ('Active' | 'Inactive' | 'Blocked') and the enrollment counts.
@@ -29,6 +32,7 @@ function normalizeCandidate(candidate) {
     avatar: candidate.photo || null,
     status: String(candidate.statusText || '').toLowerCase(),
     blocked: Number(candidate.blocked) === 1,
+    isOfflineStudent: Number(candidate.isOfflineStudent) === 1,
     joinedAt: Number(candidate.createdAt) || null,
     totalCourseEnrollments: Number(candidate.totalCourseEnrollments) || 0,
     totalTestSeriesEnrollments: Number(candidate.totalTestSeriesEnrollments) || 0,
@@ -78,11 +82,7 @@ function getDaysRemaining(validUntil) {
 }
 
 // Catalog prices are stored in paise.
-function formatPrice(paise) {
-  const value = Number(paise);
-  if (!Number.isFinite(value)) return '—';
-  return `₹${(value / 100).toLocaleString('en-IN')}`;
-}
+const formatPrice = (paise) => formatMoney(paise);
 
 // yyyy-mm-dd (date input) to the dd-mm-yyyy the enrollment API reads.
 function toApiDate(value) {
@@ -90,7 +90,6 @@ function toApiDate(value) {
   return year && month && day ? `${day}-${month}-${year}` : '';
 }
 
-const NOT_AVAILABLE = 'Not available from the API yet';
 
 function getPageNumbers(currentPage, totalPages) {
   const maxVisible = 5;
@@ -132,7 +131,7 @@ export default function StudentManagementPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
-  const [counts, setCounts] = useState({ total: null, active: null, inactive: null });
+  const [counts, setCounts] = useState({ total: null, active: null, inactive: null, enrollments: null });
   const [enrollments, setEnrollments] = useState([]);
   const [isEnrollmentsLoading, setIsEnrollmentsLoading] = useState(false);
   const [enrollmentsError, setEnrollmentsError] = useState('');
@@ -211,12 +210,35 @@ export default function StudentManagementPage() {
     };
   }, [currentPage, filterStatus, itemsPerPage, debouncedSearchQuery, sortColumn, sortReverse, reloadKey]);
 
+  // Blacklisting blocks the student's sign-in; lifting it restores it.
+  const toggleBlacklist = async (student) => {
+    setActiveKebabId(null);
+    const blacklisting = !student.blocked;
+    const confirmed = await confirmDialog({
+      title: blacklisting ? 'Blacklist student' : 'Remove from blacklist',
+      message: blacklisting
+        ? `${student.name} will not be able to sign in to the student apps, and any session they have open will stop working.`
+        : `${student.name} will be able to sign in to the student apps again.`,
+      confirmLabel: blacklisting ? 'Blacklist' : 'Remove from Blacklist',
+      danger: blacklisting,
+    });
+    if (!confirmed) return;
+    try {
+      await setCandidateBlacklisted(student.candidateId, blacklisting);
+      showToast('success', blacklisting ? 'Student blacklisted' : 'Removed from blacklist',
+        blacklisting ? `${student.name} can no longer sign in.` : `${student.name} can sign in again.`);
+      setReloadKey((key) => key + 1);
+    } catch (error) {
+      showToast('error', 'Could not update the blacklist', apiErrorMessage(error, 'The student\'s blacklist status could not be changed.'));
+    }
+  };
+
   // The stat tiles count every student, not just the page on screen.
   useEffect(() => {
     let isCancelled = false;
     getCandidateCounts()
       .then((next) => { if (!isCancelled) setCounts(next); })
-      .catch(() => { if (!isCancelled) setCounts({ total: null, active: null, inactive: null }); });
+      .catch(() => { if (!isCancelled) setCounts({ total: null, active: null, inactive: null, enrollments: null }); });
     return () => {
       isCancelled = true;
     };
@@ -385,10 +407,10 @@ export default function StudentManagementPage() {
             <p>Active Students</p>
           </div>
         </div>
-        <div className="stat-card" title={NOT_AVAILABLE}>
+        <div className="stat-card" title="Active course and test series enrollments">
           <div className="stat-icon orange"><Icon className="ti ti-book" /></div>
           <div className="stat-info">
-            <h3>—</h3>
+            <h3>{counts.enrollments ?? '—'}</h3>
             <p>Total Enrollments</p>
           </div>
         </div>
@@ -428,6 +450,8 @@ export default function StudentManagementPage() {
             { value: '', label: 'All Status' },
             { value: 'active', label: 'Active' },
             { value: 'inactive', label: 'Inactive / Blocked' },
+            { value: 'offline', label: 'Offline Students' },
+            { value: 'online', label: 'Online Students' },
           ]}
           onChange={(value) => { setFilterStatus(value); setCurrentPage(1); }}
         />
@@ -494,7 +518,7 @@ export default function StudentManagementPage() {
               </tr>
             ) : students.length > 0 ? (
               students.map((student) => (
-                <tr key={student.id} className={activeKebabId === student.id ? 'row-active-menu' : ''}>
+                <tr key={student.candidateId ?? student.id} className={activeKebabId === student.id ? 'row-active-menu' : ''}>
                   <td>
                     <div className="student-name-cell">
                       <Avatar
@@ -512,7 +536,21 @@ export default function StudentManagementPage() {
                         >
                           {student.name}
                         </button>
-                        <div className="student-id">ID: {student.id}</div>
+                        <div className="student-id">
+                          ID: {student.id}
+                          <span
+                            className="student-mode-badge"
+                            title={student.isOfflineStudent ? 'Offline student: marks biometric attendance at a centre' : 'Online student'}
+                            style={{
+                              marginLeft: 6, padding: '1px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700,
+                              letterSpacing: '.03em', textTransform: 'uppercase', verticalAlign: 'middle',
+                              background: student.isOfflineStudent ? '#fef3c7' : '#e0f2fe',
+                              color: student.isOfflineStudent ? '#92400e' : '#075985',
+                            }}
+                          >
+                            {student.isOfflineStudent ? 'Offline' : 'Online'}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </td>
@@ -570,14 +608,9 @@ export default function StudentManagementPage() {
                           <span className="item-label">View Profile</span>
                         </div>
                         {can(PERMS.STUDENTS_BLACKLIST) && (
-                          <div
-                            className="kebab-dropdown-item blacklist-profile"
-                            aria-disabled="true"
-                            title="Blacklisting is not available yet: the API has no endpoint for it."
-                            style={{ opacity: 0.5, cursor: 'not-allowed' }}
-                          >
-                            <Icon className="ti ti-na" />
-                            <span className="item-label">Blacklist Profile</span>
+                          <div className="kebab-dropdown-item blacklist-profile" onClick={() => toggleBlacklist(student)}>
+                            <Icon className={`ti ${student.blocked ? 'ti-check' : 'ti-na'}`} />
+                            <span className="item-label">{student.blocked ? 'Remove from Blacklist' : 'Blacklist Profile'}</span>
                           </div>
                         )}
                       </div>

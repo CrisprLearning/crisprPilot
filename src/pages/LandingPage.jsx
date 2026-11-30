@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import { apiErrorMessage, handleUnauthorized } from '../lib/api';
 import { changePassword } from '../lib/userProfileApi';
-import { listAttendanceRecords } from '../lib/attendanceApi';
+import { listAttendanceRecords, listDailyAttendance } from '../lib/attendanceApi';
+import { batchesApi } from '../lib/batchesApi';
+import { getCandidateCounts } from '../lib/enrollmentApi';
 import { getLeadStats } from '../lib/leadsApi';
 import { listLiveClasses } from '../lib/liveClassApi';
 import { fetchSchedules } from '../lib/schedulesApi';
@@ -11,6 +13,7 @@ import { listThreads } from '../lib/supportApi';
 import { listSurveys, SURVEY_STATUS } from '../lib/surveysApi';
 import { allScreens, NAV_GROUPS } from '../lib/legacyScreens';
 import { canAccess } from '../lib/roles';
+import { PERMS, hasAny, hasView } from '../lib/permissions';
 import { useUser } from '../lib/userStore';
 import Icon from '../components/Icon';
 import './LandingPage.css';
@@ -54,20 +57,39 @@ export default function LandingPage() {
     return user?.roleLabel || '';
   })();
 
+  // ── What this user may see ─────────────────────────────────────────
+  // Nothing on Home is shown, and no request is sent, until the permissions
+  // have arrived (/auth/me). `permsKey` keeps the checks stable when the same
+  // permissions arrive again in a new array.
+  const permsKey = Array.isArray(user?.permissions) ? user.permissions.join(',') : '';
+  const perms = useMemo(() => (permsKey ? permsKey.split(',') : []), [permsKey]);
+  const holds = useCallback((...keys) => perms.length > 0 && hasAny(perms, keys), [perms]);
+  // A page the sidebar would list for this user.
+  const can = useCallback((path) => {
+    const screen = allScreens.find((s) => s.path === path);
+    if (!screen || !screen.protected || !canAccess(role, path) || perms.length === 0) return false;
+    return !screen.viewPermission || hasView(perms, screen.viewPermission);
+  }, [role, perms]);
+
   const pinnedScreens = useMemo(() => {
     return pinnedPaths
       .map((path) => allScreens.find((s) => s.path === path))
       .filter(Boolean)
-      .filter((s) => s.protected && canAccess(role, s.path));
-  }, [pinnedPaths, role]);
+      .filter((s) => can(s.path));
+  }, [pinnedPaths, can]);
+
+  // A class teacher: reads her own batches (batches.own.view) and not the
+  // institute-wide attendance. Her Home shows her class in place of the
+  // institute-wide numbers.
+  const ownClassOnly = holds(PERMS.BATCHES_OWN_VIEW) && !holds(PERMS.ATTENDANCE_VIEW);
+  const classLinks = useMemo(() => (ownClassOnly
+    ? CLASS_LINK_PATHS.map((path) => allScreens.find((s) => s.path === path)).filter((s) => s && can(s.path))
+    : []), [ownClassOnly, can]);
 
   // ── Live numbers ───────────────────────────────────────────────────
-  // Every figure on Home comes from the same APIs the pages themselves use.
-  // Each source loads on its own, so one failing endpoint only blanks its row.
-  const can = useCallback((path) => {
-    const screen = allScreens.find((s) => s.path === path);
-    return Boolean(screen && screen.protected && canAccess(role, path));
-  }, [role]);
+  // Every figure on Home comes from the same APIs the pages themselves use,
+  // and is asked for only with the permission that API needs. Each source
+  // loads on its own, so one failing endpoint only blanks its row.
 
   // The last 7 days, oldest first, ending today.
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => {
@@ -80,15 +102,16 @@ export default function LandingPage() {
   const [stats, setStats] = useState({});
   useEffect(() => {
     let cancelled = false;
-    const load = (key, path, fn) => {
-      if (!can(path)) return;
+    setStats({});
+    const load = (key, allowed, fn) => {
+      if (!allowed) return;
       setStats((cur) => ({ ...cur, [key]: { status: 'loading' } }));
       fn()
         .then((value) => { if (!cancelled) setStats((cur) => ({ ...cur, [key]: { status: 'ok', ...value } })); })
         .catch(() => { if (!cancelled) setStats((cur) => ({ ...cur, [key]: { status: 'error' } })); });
     };
 
-    load('schedules', '/schedule-list', async () => {
+    load('schedules', holds(PERMS.BATCHES_VIEW), async () => {
       const { items } = await fetchSchedules({ from: toIsoDate(days[0]), to: toIsoDate(days[6]) });
       const perDay = days.map((d) => {
         const onDay = items.filter((s) => String(s.date).slice(0, 10) === toIsoDate(d));
@@ -100,7 +123,7 @@ export default function LandingPage() {
       return { perDay };
     });
 
-    load('attendance', '/offline-attendance', async () => {
+    load('attendance', holds(PERMS.ATTENDANCE_VIEW), async () => {
       const perDay = await Promise.all(days.map(async (d) => {
         const resp = await listAttendanceRecords({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), size: 1 });
         return Number(resp?.pagination?.total ?? 0);
@@ -108,7 +131,7 @@ export default function LandingPage() {
       return { perDay };
     });
 
-    load('live', '/live-class-scheduler', async () => {
+    load('live', holds(PERMS.LIVE_CLASS_VIEW), async () => {
       const [live, scheduled] = await Promise.all([
         listLiveClasses({ status: 'live', per_page: 1 }),
         listLiveClasses({ status: 'scheduled', per_page: 1 }),
@@ -116,38 +139,66 @@ export default function LandingPage() {
       return { live: Number(live?.meta?.total ?? 0), scheduled: Number(scheduled?.meta?.total ?? 0) };
     });
 
-    load('leads', '/leads-management', async () => {
+    load('leads', holds(PERMS.LEADS_VIEW), async () => {
       const s = await getLeadStats();
       return { received: Number(s?.received ?? 0), inProgress: Number(s?.inProgress ?? 0) };
     });
 
-    load('support', '/support', async () => {
+    load('support', holds(PERMS.SUPPORT_VIEW), async () => {
       const { meta } = await listThreads({ pendingOnly: true, size: 1 });
       return { pending: Number(meta?.total ?? 0) };
     });
 
-    load('surveys', '/survey-dashboard', async () => {
+    load('surveys', holds(PERMS.SURVEYS_VIEW), async () => {
       const resp = await listSurveys({ status: SURVEY_STATUS.ACTIVE, size: 100 });
       const rows = resp?.data || resp?.surveys || (Array.isArray(resp) ? resp : []);
       return { active: rows.length };
     });
 
+    // Her class, from the calls a class teacher is allowed: the day-by-day
+    // Present / Absent rows of her batches, the batches, and her students.
+    load('classAttendance', ownClassOnly, async () => {
+      const resp = await listDailyAttendance({ dateFrom: toIsoDate(days[0]), dateTo: toIsoDate(days[6]), exportAll: true });
+      const rows = Array.isArray(resp?.data) ? resp.data : [];
+      const perDay = days.map((d) => {
+        const onDay = rows.filter((r) => String(r.date).slice(0, 10) === toIsoDate(d));
+        return { present: onDay.filter((r) => r.status === 'present').length, absent: onDay.filter((r) => r.status === 'absent').length };
+      });
+      return { perDay };
+    });
+
+    load('classBatches', ownClassOnly, async () => {
+      const { rows, total } = await batchesApi.listBatches({ size: 50 });
+      return { total, names: rows.map((b) => b.batchName).filter(Boolean) };
+    });
+
+    load('classStudents', ownClassOnly && holds(PERMS.STUDENTS_VIEW), async () => {
+      const counts = await getCandidateCounts();
+      return { total: Number(counts.total ?? 0) };
+    });
+
     return () => { cancelled = true; };
-  }, [can, days]);
+  }, [holds, ownClassOnly, days]);
 
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const { schedules, attendance, live, leads, support, surveys } = stats;
+  const { schedules, attendance, live, leads, support, surveys, classAttendance, classBatches, classStudents } = stats;
+  const classToday = classAttendance?.perDay?.[6];
 
   const chartMetrics = [
     schedules && { key: 'events', label: 'Scheduled events', unit: 'events', path: '/schedule-list', status: schedules.status, values: schedules.perDay?.map((d) => d.events) },
     attendance && { key: 'attendance', label: 'Attendance check-ins', unit: 'check-ins', path: '/offline-attendance', status: attendance.status, values: attendance.perDay },
+    classAttendance && { key: 'classAbsent', label: 'Absentees in my class', unit: 'absent', path: '/offline-attendance', status: classAttendance.status, values: classAttendance.perDay?.map((d) => d.absent) },
+    classAttendance && { key: 'classPresent', label: 'Present in my class', unit: 'present', path: '/offline-attendance', status: classAttendance.status, values: classAttendance.perDay?.map((d) => d.present) },
   ].filter(Boolean);
 
   const todayRows = [
     live && { path: '/live-class-scheduler', label: 'Live Classes', icon: 'fa fa-video-camera', tone: 'sky', status: live.status, text: `${live.live} live now · ${live.scheduled} scheduled` },
     schedules && { path: '/schedule-list', label: 'Schedules', icon: 'fa fa-calendar', tone: 'violet', status: schedules.status, text: schedules.perDay ? `${plural(schedules.perDay[6].schedules, 'schedule')} · ${plural(schedules.perDay[6].events, 'event')} today` : '' },
     attendance && { path: '/offline-attendance', label: 'Attendance', icon: 'fa fa-check-square-o', tone: 'peach', status: attendance.status, text: attendance.perDay ? `${plural(attendance.perDay[6], 'check-in')} today` : '' },
-  ].filter(Boolean);
+    classAttendance && { path: '/offline-attendance', label: 'My Class Attendance', icon: 'fa fa-check-square-o', tone: 'peach', status: classAttendance.status, text: classToday ? (classToday.present + classToday.absent > 0 ? `${classToday.present} present · ${classToday.absent} absent today` : 'No attendance recorded today') : '' },
+    classBatches && { path: '/batch', label: 'My Batches', icon: 'fa fa-users', tone: 'sky', status: classBatches.status, text: classBatches.status === 'ok' ? (classBatches.total > 0 ? `${classBatches.total} ${classBatches.total === 1 ? 'batch' : 'batches'} · ${classBatches.names.slice(0, 2).join(', ')}${classBatches.total > 2 ? '…' : ''}` : 'You are not a class teacher of any batch yet') : '' },
+    classStudents && { path: '/candidate-profile', label: 'My Students', icon: 'fa fa-graduation-cap', tone: 'mint', status: classStudents.status, text: classStudents.status === 'ok' ? `${plural(classStudents.total, 'student')} in your class and mentoring` : '' },
+  ].filter((row) => row && can(row.path));
 
   const attentionRows = [
     leads && { path: '/leads-management', label: 'Leads', icon: 'fa fa-user-plus', tone: 'mint', status: leads.status, text: `${leads.inProgress} in progress`, pill: `${leads.received} new`, pillTone: leads.received > 0 ? 'warn' : 'neutral' },
@@ -157,7 +208,7 @@ export default function LandingPage() {
 
   const rowText = (row) => (row.status === 'loading' ? 'Loading…' : row.status === 'error' ? 'Could not load' : row.text);
 
-  const canOpenCalendar = canAccess(role, '/schedules');
+  const canOpenCalendar = can('/schedules');
   const openDay = (date) => navigate(`/schedules?date=${toIsoDate(date)}`);
 
   // ── Toasts ──────────────────────────────────────────────────────────
@@ -348,6 +399,20 @@ export default function LandingPage() {
             )}
           </div>
 
+          {/* ── A class teacher's own pages ── */}
+          {classLinks.length > 0 && (
+            <div className="home-section">
+              <div className="home-section-head">
+                <h2>My Class</h2>
+              </div>
+              <div className="home-pins">
+                {classLinks.map((s, i) => (
+                  <PinCard key={s.path} screen={s} tone={PIN_TONES[i % PIN_TONES.length]} onOpen={() => navigate(s.path)} />
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* ── Weekly chart + today list ── */}
           {(chartMetrics.length > 0 || todayRows.length > 0) && (
             <div className="home-duo">
@@ -496,6 +561,10 @@ export default function LandingPage() {
 }
 
 const PIN_TONES = ['peach', 'amber', 'violet', 'mint', 'sky'];
+
+// The pages a class teacher works in, in the order shown under "My Class".
+// Each appears only when the sidebar would list it for her.
+const CLASS_LINK_PATHS = ['/candidate-profile', '/offline-attendance', '/batch', '/batch-performance', '/leave-tracker', '/hostel-fee'];
 
 function toIsoDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -663,14 +732,16 @@ function PinCard({ screen, tone, onOpen, onUnpin }) {
       </div>
       <div className="home-pin-foot">
         <span className="home-pin-open">Open <Icon className="fa fa-long-arrow-right" /></span>
-        <button
-          type="button"
-          title="Unpin"
-          className="home-pin-remove"
-          onClick={(e) => { e.stopPropagation(); onUnpin(); }}
-        >
-          <Icon className="fa fa-thumb-tack" />
-        </button>
+        {onUnpin && (
+          <button
+            type="button"
+            title="Unpin"
+            className="home-pin-remove"
+            onClick={(e) => { e.stopPropagation(); onUnpin(); }}
+          >
+            <Icon className="fa fa-thumb-tack" />
+          </button>
+        )}
       </div>
     </div>
   );

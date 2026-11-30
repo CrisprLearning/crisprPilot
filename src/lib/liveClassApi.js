@@ -19,13 +19,94 @@ export function liveClassError(err) {
     code: e.code,
     message: e.message,
     fields: Object.keys(fields).length ? fields : null,
+    // Anything else the API sent beside the error, e.g. `class_id` when a
+    // class was saved but its stream could not be set up.
+    extra: e.extra || {},
   };
+}
+
+// Plain names for the fields of a live class or activity, for a message that
+// reaches the page as a bare rule ("must be …") instead of a full sentence.
+const FIELD_LABELS = {
+  title: 'Title',
+  host_id: 'Host',
+  host_name: 'Host',
+  host_type: 'Host',
+  host_ref_id: 'Host',
+  participants_label: 'Participants',
+  audience_type: 'Participants',
+  audience_ref: 'Participants',
+  batches: 'Batches',
+  session_type: 'Session type',
+  mode: 'Streaming mode',
+  meet_url: 'Google Meet link',
+  scheduled_at: 'Start time',
+  duration_minutes: 'Duration',
+  duration_label: 'Duration',
+  status: 'Status',
+  position: 'Position',
+  payload: 'Content',
+};
+
+function fieldLabelFor(field) {
+  if (FIELD_LABELS[field]) return FIELD_LABELS[field];
+  const question = /^payload\.questions\.(\d+)/.exec(field);
+  if (question) return `Question ${Number(question[1]) + 1}`;
+  if (field.startsWith('payload.options')) return 'Options';
+  return 'This field';
+}
+
+// The first field a validation error is about, with a message that names it:
+// { field, message }, or null when the error is not about a field. The API
+// sends full sentences ("Start time must be in the future."); a bare rule is
+// given its field's plain name here.
+export function liveClassFieldError(e) {
+  if (!e || !e.fields) return null;
+  const [field, raw] = Object.entries(e.fields)[0] || [];
+  if (!field) return null;
+  const text = String(raw || '').trim();
+  if (!text) return { field, message: e.message };
+  if (/^[A-Z]/.test(text)) return { field, message: text };
+  return { field, message: `${fieldLabelFor(field)} ${text}${/[.!?]$/.test(text) ? '' : '.'}` };
+}
+
+// The text to show for a failed call: the field's sentence for a validation
+// error, the API's message otherwise.
+export function liveClassErrorText(e) {
+  return liveClassFieldError(e)?.message || e?.message || 'Request failed';
+}
+
+// "YYYY-MM-DDTHH:mm" in local time, for <input type="datetime-local"> values
+// and their `min`. Empty for no or an invalid date.
+export function toLocalInputValue(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// What is wrong with a start time typed into a datetime-local input, or null.
+// A live class can only be set to start at a time that is still ahead.
+export function startTimeProblem(inputValue) {
+  if (!inputValue) return null;
+  const when = new Date(inputValue);
+  if (Number.isNaN(when.getTime())) return 'Start time must be a valid date and time.';
+  if (when.getTime() <= Date.now()) return 'Start time must be in the future.';
+  return null;
 }
 
 // `true` when an error came from the YouTube provisioning/lifecycle layer —
 // the FE should refresh and surface the "Provision stream" affordance.
 export function isYoutubeError(code) {
   return typeof code === 'string' && code.startsWith('youtube_');
+}
+
+// `true` when setting up the stream (YouTube broadcast or Google Meet link)
+// failed. On create the class is kept with status "created", so the list
+// should be refreshed and the set-up retried from the class's menu.
+export function isStreamSetupError(code) {
+  return typeof code === 'string' && (code.startsWith('youtube_') || code.startsWith('meet_'));
 }
 
 function clean(params) {
@@ -104,6 +185,42 @@ export async function getYoutubeCredentials(id) {
 export async function syncYoutube(id) {
   const { data } = await api.post(`${BASE}/${id}/youtube/sync`);
   return data.data;
+}
+
+// ── Google Meet (mode=meet only) and audience size ───────────────────────────
+
+// Store `meetUrl` as the class's Google Meet link, or — without one — have a
+// meeting created (409 meet_not_connected when Google Meet is not connected).
+export async function provisionMeet(id, { meetUrl, force = false } = {}) {
+  const { data } = await api.post(`${BASE}/${id}/meet/provision`, meetUrl ? { meet_url: meetUrl } : {}, {
+    params: clean({ force: force || undefined }),
+  });
+  return data.data;
+}
+
+// { count, meet_limit } — how many students an audience reaches.
+export async function getAudienceSize({ audienceType, batches = [] } = {}) {
+  const { data } = await api.get(`${BASE}/audience-size`, {
+    params: { audience_type: audienceType, batches },
+  });
+  return data.data;
+}
+
+// ── Ask to join: the waiting room, from the admin side ───────────────────────
+
+// { online, waiting: [{ id, name, batch_name, requested_at }] }
+export async function getJoinRequests(id) {
+  const { data } = await api.get(`${BASE}/${id}/join-requests`);
+  return data.data;
+}
+
+export async function decideJoinRequest(id, participantId, admit) {
+  await api.post(`${BASE}/${id}/join-requests/${participantId}/${admit ? 'admit' : 'deny'}`);
+}
+
+export async function admitAllJoinRequests(id) {
+  const { data } = await api.post(`${BASE}/${id}/join-requests/admit-all`);
+  return data.data; // { admitted }
 }
 
 // ── Activities (Activity Planner) ────────────────────────────────────────────

@@ -1,0 +1,168 @@
+/* Residences: the curfew block in the residence form. */
+
+.rm-curfew {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e6ebf3;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.rm-curfew-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rm-curfew-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #006073;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rm-curfew-hint {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.rm-curfew-row {
+  display: grid;
+  grid-template-columns: minmax(0, 180px) minmax(0, 180px) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.rm-curfew-clear {
+  justify-self: start;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rm-curfew-clear:hover { background: #f1f5f9; }
+
+.rm-curfew .field-error {
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+@media (max-width: 560px) {
+  .rm-curfew-row { grid-template-columns: 1fr 1fr; }
+}
+
+/* Online payment: the block in the residence form, styled like the curfew one. */
+/* Above the form grid's own label rule, which stacks a label's children. */
+.rm-curfew.rm-online label.rm-online-switch {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  align-self: flex-start;
+  gap: 8px;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rm-online-switch input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.rm-online-row { grid-template-columns: minmax(0, 220px) minmax(0, 1fr); }
+
+@media (max-width: 640px) {
+  .rm-online-row { grid-template-columns: 1fr; }
+}
+
+.rm-online-warn {
+  color: #92400e;
+}
+
+/* The details of the hostel's own gateway account: two to a row, each with its hint under it. */
+.rm-online-subtitle { margin-top: 4px; }
+
+.rm-online-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+.rm-online-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .rm-online-details { grid-template-columns: 1fr; }
+}
+
+/* The hostel's webhook address and the check of its saved details, in the details panel. */
+.rm-online-webhook {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rm-online-webhook code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.rd-info-text .rm-online-webhook small {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.rm-online-test {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rm-online-ok { color: #166534; }
+
+.rm-online-bad { color: #b91c1c; }
+
+/* Allot Student drawer: why the allotment was refused, in the drawer itself. */
+.rm-drawer-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* A student in the allot search who already has a place. */
+.rm-placed-note {
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 600;
+}

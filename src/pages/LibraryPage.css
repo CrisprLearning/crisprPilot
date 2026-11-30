@@ -1,82 +1,25 @@
 /* Library (Tools) — scoped styles. Everything else comes from the shared
    data-table page, legacy-modal and float-field systems in app.css. */
 
-.library-page .lib-scan {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #fff;
-  border: 1px solid var(--line, #e5e7eb);
-  border-radius: 10px;
-  padding: 4px 4px 4px 12px;
-  min-width: 320px;
-}
-.library-page .lib-scan input {
-  border: none;
-  outline: none;
-  font-size: 13px;
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  color: var(--ink, #0f172a);
-  font-family: inherit;
-  letter-spacing: 0.3px;
-}
-.library-page .lib-scan .lib-scan-go {
-  background: #006073;
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  padding: 7px 12px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.library-page .lib-scan .lib-scan-go:disabled { opacity: 0.6; cursor: default; }
-
 .library-page .lib-header-actions {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
-.library-page .lib-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--line, #e5e7eb);
-  margin: 4px 0 16px;
+.library-page .lib-tabs { display: flex; gap: 4px; margin: 4px 0 18px; border-bottom: 1px solid #e2e8f0; overflow-x: auto; }
+.library-page .lib-tabs button {
+  display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: #64748b;
+  font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
 }
-.library-page .lib-tab {
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  padding: 10px 14px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #64748b;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: -1px;
-}
-.library-page .lib-tab:hover { color: #0f172a; }
-.library-page .lib-tab.active { color: #006073; border-bottom-color: #006073; }
-.library-page .lib-tab .lib-tab-count {
-  background: #f1f5f9;
-  color: #475569;
-  border-radius: 999px;
-  padding: 1px 8px;
-  font-size: 11px;
-  font-weight: 700;
-}
-.library-page .lib-tab.active .lib-tab-count { background: #e0f2f4; color: #006073; }
-.library-page .lib-tab .lib-tab-count.danger { background: #fee2e2; color: #b91c1c; }
+.library-page .lib-tabs button:hover { color: #0f172a; }
+.library-page .lib-tabs button.active { color: #006073; border-bottom-color: #006073; }
+.library-page .lib-tabs button:focus-visible { outline: 2px solid #006073; outline-offset: -2px; border-radius: 6px 6px 0 0; }
+.library-page .lib-tab-count { background: #f1f5f9; color: #475569; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+.library-page .lib-tabs button.active .lib-tab-count { background: #e0f2f4; color: #006073; }
+.library-page .lib-tab-count.danger { background: #fee2e2; color: #b91c1c; }
 
 .library-page .lib-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -278,9 +221,45 @@
 .library-page .students-table td { vertical-align: middle; }
 .library-page .lib-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 
-@media (max-width: 720px) {
-  .library-page .lib-scan { min-width: 0; width: 100%; }
-  .library-page .lib-tabs { overflow-x: auto; }
-}
 
 .library-page .lib-nowrap { white-space: nowrap; }
+
+.lib-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lib-field-label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px; }
+.lib-inline-input { flex: 1; min-width: 0; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+.lib-inline-input:focus { outline: none; border-color: #006073; }
+.lib-cat-add { display: flex; gap: 10px; align-items: center; }
+.lib-avatar-lg { width: 44px; height: 44px; flex: none; border-radius: 50%; background: #006073; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.lib-red { color: #b91c1c; font-weight: 600; }
+.form-modal .field-error { display: block; color: #b91c1c; font-size: 12px; margin-top: 4px; }
+
+.lib-due-change {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+.lib-due-change > div { display: flex; flex-direction: column; gap: 2px; }
+.lib-due-change strong { font-size: 15px; color: #0f172a; }
+.lib-due-change > i { color: #006073; }
+
+/* Toasts raised from a drawer (a refused issue, a wrong-library return) must sit above it. */
+.library-page .toast-region { z-index: 10050; }
+
+/* ── On the shared data-table system (styles/dataTable.css) ── */
+.library-page .lib-header-actions .page-back-button:disabled,
+.library-page .lib-header-actions .page-action-button:disabled { opacity: 0.6; cursor: default; transform: none; }
+.library-page .lib-filter-end { display: flex; gap: 8px; margin-left: auto; }
+.library-page .lib-scope-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: -6px 0 16px; color: #59757b; font-size: 13px; }
+.library-page .lib-scope-note i { color: #006073; margin-right: -12px; }
+.library-page .lib-section-empty { margin: 0 0 6px 4px; }
+.library-page .lib-page-of { color: #59757b; font-size: 13px; }
+.library-page .status-pill { white-space: nowrap; }
+.library-page .status-pill.status-muted { background: #e9ecef; color: #495057; }
+/* Pills inside drawers and cards sit in dense rows. */
+.library-page .legacy-modal-body .status-pill { padding: 3px 10px; font-size: 11px; }
+.library-page .legacy-modal-body .empty-state { padding: 40px 20px; }
+.lib-inline-btn.danger { color: #b91c1c; }

@@ -67,7 +67,10 @@ export const Screens = {
   create: (body)              => post('/screens', body),
   update: (id, body)          => patch(`/screens/${id}`, body),
   remove: (id)                => del(`/screens/${id}`),
-  regeneratePairing: (id)     => post(`/screens/${id}/regenerate-pairing-code`),
+  // Sets the pairing code (a random one when none is given) and signs the paired TV out.
+  regeneratePairing: (id, pairingCode) => post(`/screens/${id}/regenerate-pairing-code`, pairingCode ? { pairing_code: pairingCode } : {}),
+  // Signs the paired TV out; the codes stay as they are.
+  unpair:            (id)     => post(`/screens/${id}/unpair`),
   restart:           (id)     => post(`/screens/${id}/restart`),
   assignLoop:        (id, loopId) => post(`/screens/${id}/assign-loop`, { loop_id: loopId }),
   bulkAssignLoop:    (screen_ids, loopId) => post('/screens/bulk-assign-loop', { screen_ids, loop_id: loopId }),
@@ -81,6 +84,8 @@ export const Loops = {
   update:    (id, b)  => patch(`/loops/${id}`, b),
   remove:    (id)     => del(`/loops/${id}`),
   duplicate: (id)     => post(`/loops/${id}/duplicate`),
+  // The order loops play in on a screen that has several.
+  reorder:   (orderedIds) => post('/loops/reorder', { ordered_ids: orderedIds }),
 
   addItem:        (loopId, body)              => post(`/loops/${loopId}/items`, body),
   updateItem:     (loopId, itemId, body)      => patch(`/loops/${loopId}/items/${itemId}`, body),

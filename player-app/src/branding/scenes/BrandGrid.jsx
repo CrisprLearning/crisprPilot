@@ -25,7 +25,7 @@ export default function BrandGrid({ theme, brand }) {
       }}
     />
   ) : (
-    <span style={{ fontSize: '1.8vw', fontWeight: 700, color: '#fff', letterSpacing: '-0.02em' }}>
+    <span style={{ fontSize: 'calc(var(--bs-vw, 1vw) * 1.8)', fontWeight: 700, color: '#fff', letterSpacing: '-0.02em' }}>
       {String(brand.name).slice(0, 2).toUpperCase()}
     </span>
   );
@@ -37,7 +37,7 @@ export default function BrandGrid({ theme, brand }) {
           display: 'grid',
           gridTemplateColumns: `repeat(${cols}, 1fr)`,
           gridTemplateRows: `repeat(${rows}, 1fr)`,
-          width: '92%', height: '78%', gap: 'clamp(8px, 0.7vw, 14px)',
+          width: '92%', height: '78%', gap: 'clamp(8px, calc(var(--bs-vw, 1vw) * 0.7), 14px)',
         }}
       >
         {cells.map((i) => {

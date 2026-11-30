@@ -672,3 +672,28 @@ or repeated `force` re-provisioning can exhaust it, surfaced as
 Note YouTube Live carries inherent delivery latency (seconds, even in low-latency
 mode); the real-time chat plane (Reverb) will be ahead of the video — design the
 classroom UX accordingly.
+
+---
+
+## Addendum (2026-11-26): session types, Google Meet, room controls
+
+The scheduler now follows the Live Class Scheduler PRD. The authoritative reference for these additions is `docs/LIVE_CLASSES_API.md` §14 in the `crispr-api` repo. In short:
+
+- `session_type` (`webinar` → `mode: youtube`, `classroom` → `mode: meet`), plus `meet`, `stream_ready` and `room_locked` on the class object.
+- Status `created` (stream not set up yet) before `scheduled`. Cancelled classes stay in the list as `cancelled`. `DELETE /{id}` also cancels a live class and answers `409` for a completed one.
+- `POST /{id}/meet/provision` (`{ meet_url? }`), `GET /audience-size`, and `GET|POST /{id}/join-requests…` for the admin waiting room.
+- When stream set-up fails on create, the error body carries `class_id` and the class is kept as `created`.
+- Strict moderation is chat credits (1 every 5 minutes), not host approval. The host room gained lock and remove-participant.
+
+## Addendum (2026-11-30): editing a class, start-time rule, validation messages
+
+Authoritative reference: `docs/LIVE_CLASSES_API.md` §15 in the `crispr-api` repo. In short:
+
+- **Validation messages name the field.** `error.fields.<field>[0]` is a full sentence in plain words and `error.message` is the first of them, e.g. `Start time must be in the future.`, `Quiz duration must be between 1 and 120 minutes.`, `Image URL of question 1 must be a valid link of at most 2048 characters.` The pages show it on the field (and as a toast); `liveClassFieldError()` / `liveClassErrorText()` in `src/lib/liveClassApi.js` turn an error into that text.
+- **Start time is always a future time**, on create and on `PATCH /{id}` (reschedule or edit). A `PATCH` that keeps the class's own `scheduled_at` is accepted even when it has passed. The date-time inputs carry `min = now` and an inline message.
+- **Edit Class** (row menu, `created` / `scheduled` classes) reuses the Schedule Live form and saves through `PATCH /{id}` with `title`, host, audience (`audience_type`, `participants_label`, `batches`), `duration_minutes` / `duration_label`, `strict_moderation`, `auto_feedback`, `ask_to_join`, and `scheduled_at` when it was changed. Session type and streaming mode are fixed at creation and shown disabled; the Meet link keeps its own dialog. A `completed` or `cancelled` class answers `409 invalid_state_transition`.
+- **`409 duplicate_class`** on `POST /` when the same class (title, host, start time, mode) was created in the last 5 seconds. The submit buttons also hold an in-flight lock.
+- **Stream set-up failure on create** (`youtube_*` / `meet_*` with `class_id`): the class exists as `created`. The form closes and resets, the class is added to the list, and a notice above the table says to open Stream Setup (OBS) / Google Meet Link on that row.
+- **`GET /?status=other`** lists rows with a status from an older version (e.g. `ongoing`); the list shows that status as it is.
+- **List times:** a completed class shows when it ran (`started_at`–`ended_at`), a cancelled one its scheduled time struck through; a `created`/`scheduled` class past its start time is flagged "Overdue · not started", and a class live for more than its duration + 60 minutes "Live since … — end it?" (opens the End Class confirmation; nothing ends by itself).
+- **Activities:** a draft is edited with `PATCH /{classId}/activities/{activityId}` (`title`, `payload`, `duration_minutes`; drafts only, else `409`). There is no Publish in the planner: the host releases a draft from the live room while the class is live.

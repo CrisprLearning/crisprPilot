@@ -15,10 +15,18 @@ import {
     listInstructorOptions,
     listQuizOptions,
     listSyllabusOptions,
+    MATERIAL_ACCEPT,
+    MATERIAL_MAX_BYTES,
     saveChapterParts as saveChapterPartsApi,
+    uploadChapterMaterial,
     toggleChapter as toggleChapterApi,
 } from '../lib/courseApi';
 import { listVideos, videoThumbnailUrl } from '../lib/videoLibraryApi';
+import { formatTimer, listRecapTests } from '../lib/recapTestsApi';
+
+const PART_ICONS = { VIDEO: 'ti-video-camera', MATERIAL: 'ti-file', RECAP: 'ti-timer' };
+const partIcon = (part) => PART_ICONS[part.type] || 'ti-clipboard';
+const partLabel = (part) => (part.type === 'RECAP' ? 'RECAP TEST' : part.type);
 
 function deepCopy(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -105,6 +113,8 @@ export default function CourseManagementPage() {
     // The chapter the URL asks for while its parts are still loading (or failed to).
     const [pendingChapterId, setPendingChapterId] = useState(null);
     const [savingParts, setSavingParts] = useState(false);
+    const [uploadingMaterial, setUploadingMaterial] = useState(false);
+    const materialInputRef = useRef(null);
     const [togglingChapterId, setTogglingChapterId] = useState(null);
     // "Add Video Content" opens the video library (search + tiles) in a modal.
     const [showVideoLibraryModal, setShowVideoLibraryModal] = useState(false);
@@ -143,6 +153,8 @@ export default function CourseManagementPage() {
     const [videoPreviewPart, setVideoPreviewPart] = useState(null);
     const [selectedVideo, setSelectedVideo] = useState(null);
     const [selectedQuizForLink, setSelectedQuizForLink] = useState(null);
+    // What the Link Quiz modal lists: practice quizzes ('quiz') or recap tests ('recap').
+    const [linkQuizKind, setLinkQuizKind] = useState('quiz');
 
     // New bundle form; syllabuses come from syllabus/list when the modal opens.
     const [newBundle, setNewBundle] = useState({ title: '', bundleCode: '', syllabusId: '' });
@@ -255,9 +267,8 @@ export default function CourseManagementPage() {
                             // Parts are loaded per chapter, when its module is opened.
                             partsState: 'idle', // idle | loading | ready | error
                             partsIncluded: null,
-                            // The API does not return a chapter's instructor; this is
-                            // only set after an assignment made on this page.
-                            teacher: null,
+                            // The instructor assigned to the chapter, if any.
+                            teacher: chapter.instructor || null,
                         });
                     });
                 });
@@ -316,7 +327,12 @@ export default function CourseManagementPage() {
             const quiz = quizIndex[String(part.ref)];
             return quiz && quiz.title ? quiz.title : `Quiz ${part.ref}`;
         }
-        if (part.type === 'MATERIAL') return `Material ${part.ref}`;
+        if (part.type === 'RECAP') return `Recap test ${part.ref}`;
+        if (part.type === 'MATERIAL') {
+            // A stored material has no title of its own: name it by its file type.
+            const extension = String(part.url || '').split('?')[0].split('.').pop();
+            return part.url && extension && extension.length <= 4 ? `Material (${extension.toUpperCase()})` : 'Material';
+        }
         if (part.type === 'VIDEO') return `Video ${part.ref}`;
         return String(part.ref);
     }
@@ -368,7 +384,7 @@ export default function CourseManagementPage() {
             const p = chapter.partsIncluded[key];
             if (p.type === 'VIDEO') videoCount++;
             else if (p.type === 'MATERIAL') fileCount++;
-            else if (p.type === 'QUIZ') testCount++;
+            else if (p.type === 'QUIZ' || p.type === 'RECAP') testCount++;
         }
         const parts = [];
         if (videoCount > 0) parts.push(`${videoCount} Video${videoCount > 1 ? 's' : ''}`);
@@ -614,8 +630,41 @@ export default function CourseManagementPage() {
             setEditingChapterData({ ...editingChapterData, partsIncluded: reindexParts(parts) });
         } else {
             const nextKey = Object.keys(parts).length + 1;
-            parts[nextKey] = { type: part.type, ref: part.ref, libraryId: part.libraryId ?? null, title: part.title ?? null, duration: part.duration ?? null };
+            parts[nextKey] = { type: part.type, ref: part.ref, libraryId: part.libraryId ?? null, title: part.title ?? null, duration: part.duration ?? null, url: part.url ?? null };
             setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
+        }
+    }
+
+    // Upload the chosen file as a material and add it to the chapter being
+    // edited; it is kept on the chapter when the parts are saved.
+    async function addMaterialFile(event) {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = '';
+        if (!file || !editingChapterData || uploadingMaterial) return;
+        if (!MATERIAL_ACCEPT.split(',').includes(file.type)) {
+            showToast('error', 'File not allowed', 'A material must be a PDF, JPG, PNG or WEBP file.');
+            return;
+        }
+        if (file.size > MATERIAL_MAX_BYTES) {
+            showToast('error', 'File too large', 'A material must be 25 MB or smaller.');
+            return;
+        }
+        const chapterId = editingChapterData.id;
+        setUploadingMaterial(true);
+        try {
+            const material = await uploadChapterMaterial(file);
+            if (!material.uuid) throw new Error('The upload did not return a material.');
+            setEditingChapterData(current => {
+                if (!current || current.id !== chapterId) return current;
+                const parts = { ...current.partsIncluded };
+                parts[Object.keys(parts).length + 1] = { type: 'MATERIAL', ref: material.uuid, url: material.url || null, title: file.name, libraryId: null, duration: null };
+                return { ...current, partsIncluded: parts };
+            });
+            showToast('success', 'Material uploaded', `${file.name} was added. Save the chapter to keep it.`);
+        } catch (err) {
+            showToast('error', 'Could not upload the material', apiErrorMessage(err, 'The file could not be uploaded.'));
+        } finally {
+            setUploadingMaterial(false);
         }
     }
 
@@ -764,16 +813,20 @@ export default function CourseManagementPage() {
     }
 
     // Clicking a part in the chapter's list: video -> preview modal,
-    // quiz -> the quiz's report in a new tab. The API gives no file link for a material.
+    // quiz -> the quiz's report in a new tab, material -> its file in a new tab,
+    // recap test -> the Recap Tests page, searched by its code, in a new tab.
     function openPart(part) {
         if (part.type === 'VIDEO') {
             showVideoPreview({ ...part, title: getPartTitle(part) });
         } else if (part.type === 'MATERIAL') {
-            showToast('info', 'No file link', 'This material\'s file is not available from the API yet.');
+            if (part.url) window.open(part.url, '_blank', 'noopener');
+            else showToast('info', 'File not found', 'This material\'s file is no longer stored.');
         } else if (part.type === 'QUIZ') {
             const quiz = quizIndex[String(part.ref)];
             if (quiz && quiz.id != null) window.open(`/quiz-attempt-report?quiz=${encodeURIComponent(quiz.id)}`, '_blank', 'noopener');
             else showToast('info', 'Quiz not loaded', 'Open the quiz from the Practice Quizzes page.');
+        } else if (part.type === 'RECAP') {
+            window.open(`/recap-tests?code=${encodeURIComponent(part.ref)}`, '_blank', 'noopener');
         }
     }
 
@@ -836,8 +889,26 @@ export default function CourseManagementPage() {
         setQuizzesState('loading');
         setQuizzesError('');
         const searchKey = showLinkQuizModal ? quizSearchQuery.trim() : '';
+        const kind = showLinkQuizModal ? linkQuizKind : 'quiz';
         const timer = setTimeout(async () => {
             try {
+                if (kind === 'recap') {
+                    // Recap tests, in the shape the table rows use; `recap` marks them.
+                    const { rows } = await listRecapTests({ searchKey, size: 100 });
+                    if (cancelled) return;
+                    setQuizzes(rows.map(t => ({
+                        recap: true,
+                        id: `recap-${t.id}`,
+                        displayKey: t.code,
+                        title: t.title,
+                        totalQuestions: t.totalQuestions,
+                        calculatedTotalMarks: t.maximumMarks,
+                        timed: t.timed,
+                        durationSeconds: t.durationSeconds,
+                    })));
+                    setQuizzesState('ready');
+                    return;
+                }
                 const { items } = await listQuizOptions({ searchKey });
                 if (cancelled) return;
                 setQuizzes(items);
@@ -849,20 +920,35 @@ export default function CourseManagementPage() {
                 setQuizzesState('ready');
             } catch (err) {
                 if (cancelled) return;
-                const message = apiErrorMessage(err, 'Could not load quizzes.');
+                const message = apiErrorMessage(err, kind === 'recap' ? 'Could not load recap tests.' : 'Could not load quizzes.');
                 setQuizzes([]);
                 setQuizzesError(message);
                 setQuizzesState('error');
-                showToast('error', 'Could not load quizzes', message);
+                showToast('error', kind === 'recap' ? 'Could not load recap tests' : 'Could not load quizzes', message);
             }
         }, searchKey ? 300 : 0);
         return () => { cancelled = true; clearTimeout(timer); };
-    }, [quizzesWanted, showLinkQuizModal, quizSearchQuery, quizzesReload]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [quizzesWanted, showLinkQuizModal, linkQuizKind, quizSearchQuery, quizzesReload]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    function switchLinkQuizKind(kind) {
+        if (kind === linkQuizKind) return;
+        setSelectedQuizForLink(null);
+        setQuizSearchQuery('');
+        setQuizzes([]);
+        setQuizzesState('loading');
+        setLinkQuizKind(kind);
+    }
 
     function linkQuizToChapter() {
         if (!selectedQuizForLink || !editingChapterData) return;
         const quiz = selectedQuizForLink;
-        const part = {
+        const part = quiz.recap ? {
+            type: 'RECAP',
+            ref: quiz.displayKey,
+            libraryId: null,
+            title: quiz.title ?? null,
+            duration: quiz.timed ? Number(quiz.durationSeconds) || 0 : 0,
+        } : {
             type: 'QUIZ',
             ref: quiz.displayKey,
             libraryId: null,
@@ -870,7 +956,7 @@ export default function CourseManagementPage() {
             duration: quiz.duration == null ? null : Number(quiz.duration) * 60,
         };
         if (isPartSelected(part)) {
-            showToast('info', 'Already linked', `Quiz "${quiz.title}" is already in this chapter.`);
+            showToast('info', 'Already linked', `${quiz.recap ? 'Recap test' : 'Quiz'} "${quiz.title}" is already in this chapter.`);
             return;
         }
         const parts = { ...editingChapterData.partsIncluded };
@@ -1375,7 +1461,7 @@ export default function CourseManagementPage() {
                                                                                                             </button>
                                                                                                         </div>
                                                                                                     ) : (
-                                                                                                        <span className="text-muted" title="The API does not return a chapter's instructor yet">—</span>
+                                                                                                        <span className="text-muted" title="No instructor is assigned to this chapter">—</span>
                                                                                                     )}
                                                                                                 </td>
                                                                                                 <td>
@@ -1481,7 +1567,7 @@ export default function CourseManagementPage() {
                                                                                     ) : (
                                                                                         <div
                                                                                             className="teacher-not-mapped"
-                                                                                            title="The API does not return a chapter's current instructor yet. Assigning one here saves it."
+                                                                                            title="No instructor is assigned to this chapter"
                                                                                             onClick={e => { e.stopPropagation(); assignInstructorToChapterPicker(chapter); }}
                                                                                             style={{ cursor: 'pointer', padding: '8px 10px', border: '2px dashed #ccc', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8, background: '#f9f9f9', transition: 'all 0.3s ease' }}
                                                                                         >
@@ -1542,13 +1628,16 @@ export default function CourseManagementPage() {
                                                                                                         </div>
                                                                                                         <div className="col-md-1">
                                                                                                             <div className="part-type-icon">
-                                                                                                                <Icon className={`ti ${part.type === 'VIDEO' ? 'ti-video-camera' : part.type === 'MATERIAL' ? 'ti-file' : 'ti-clipboard'}`} style={{ fontSize: 24 }} />
+                                                                                                                <Icon className={`ti ${partIcon(part)}`} style={{ fontSize: 24 }} />
                                                                                                             </div>
                                                                                                         </div>
                                                                                                         <div className="col-md-6">
                                                                                                             <div><strong>{getPartTitle(part)}</strong></div>
                                                                                                             <div className="text-muted" style={{ fontSize: 12 }}>
-                                                                                                                <span className={`badge badge-${part.type === 'VIDEO' ? 'primary' : part.type === 'MATERIAL' ? 'info' : 'secondary'}`}>{part.type}</span>
+                                                                                                                <span className={`badge badge-${part.type === 'VIDEO' ? 'primary' : part.type === 'MATERIAL' ? 'info' : 'secondary'}`}>{partLabel(part)}</span>
+                                                                                            {part.type === 'RECAP' && part.duration > 0 && (
+                                                                                                <span style={{ marginLeft: 10 }}><Icon className="ti ti-time" /> {formatTimer(part.duration)}</span>
+                                                                                            )}
                                                                                                                 {part.type === 'VIDEO' && part.duration > 0 && (
                                                                                                                     <span style={{ marginLeft: 10 }}><Icon className="ti ti-time" /> {formatDuration(part.duration)}</span>
                                                                                                                 )}
@@ -1664,7 +1753,7 @@ export default function CourseManagementPage() {
                                                                                 onDrop={e => handleDrop(e, idx)}
                                                                                 onDragEnd={handleDragEnd}
                                                                                 onClick={() => openPart(part)}
-                                                                                title={part.type === 'VIDEO' ? 'Video details' : part.type === 'QUIZ' ? 'Open quiz in a new tab' : undefined}
+                                                                                title={part.type === 'VIDEO' ? 'Video details' : part.type === 'QUIZ' ? 'Open quiz in a new tab' : part.type === 'RECAP' ? 'Open recap test in a new tab' : undefined}
                                                                                 style={{ transition: 'all 0.3s ease', position: 'relative', cursor: 'pointer' }}
                                                                             >
                                                                                 <div className="row">
@@ -1673,13 +1762,16 @@ export default function CourseManagementPage() {
                                                                                     </div>
                                                                                     <div className="col-md-1">
                                                                                         <div className="part-type-icon">
-                                                                                            <Icon className={`ti ${part.type === 'VIDEO' ? 'ti-video-camera' : part.type === 'MATERIAL' ? 'ti-file' : 'ti-clipboard'}`} style={{ fontSize: 24 }} />
+                                                                                            <Icon className={`ti ${partIcon(part)}`} style={{ fontSize: 24 }} />
                                                                                         </div>
                                                                                     </div>
                                                                                     <div className="col-md-5">
                                                                                         <div><strong>{getPartTitle(part)}</strong></div>
                                                                                         <div className="text-muted" style={{ fontSize: 12 }}>
-                                                                                            <span className={`badge badge-${part.type === 'VIDEO' ? 'primary' : part.type === 'MATERIAL' ? 'info' : 'secondary'}`}>{part.type}</span>
+                                                                                            <span className={`badge badge-${part.type === 'VIDEO' ? 'primary' : part.type === 'MATERIAL' ? 'info' : 'secondary'}`}>{partLabel(part)}</span>
+                                                                                            {part.type === 'RECAP' && part.duration > 0 && (
+                                                                                                <span style={{ marginLeft: 10 }}><Icon className="ti ti-time" /> {formatTimer(part.duration)}</span>
+                                                                                            )}
                                                                                             {part.type === 'VIDEO' && part.duration > 0 && (
                                                                                                 <span style={{ marginLeft: 10 }}><Icon className="ti ti-time" /> {formatDuration(part.duration)}</span>
                                                                                             )}
@@ -1705,9 +1797,9 @@ export default function CourseManagementPage() {
 
                                                             {/* Add more parts: Material / Quiz / Video Content */}
                                                             <div className="cm-add-parts">
-                                                                {/* No API uploads a chapter material yet. */}
-                                                                <button type="button" className="cm-btn cm-btn-outline" disabled title="Uploading chapter materials is not available yet">
-                                                                    <Icon className="ti ti-file" /> Add Material
+                                                                <input ref={materialInputRef} type="file" accept={MATERIAL_ACCEPT} style={{ display: 'none' }} onChange={addMaterialFile} />
+                                                                <button type="button" className="cm-btn cm-btn-outline" disabled={uploadingMaterial || savingParts} title="Upload a PDF or image (up to 25 MB) as a chapter material" onClick={() => materialInputRef.current && materialInputRef.current.click()}>
+                                                                    <Icon className="ti ti-file" /> {uploadingMaterial ? 'Uploading…' : 'Add Material'}
                                                                 </button>
                                                                 <button type="button" className="cm-btn cm-btn-outline" onClick={openLinkQuizModal}>
                                                                     <Icon className="ti ti-clipboard" /> Add Quiz
@@ -2159,6 +2251,20 @@ export default function CourseManagementPage() {
                         <div className="legacy-modal-body">
                             <div className="asset-form-section">
                                 <div className="data-table-page" style={{ padding: 0 }}>
+                                    <div className="cm-link-kind" role="radiogroup" aria-label="What to link">
+                                        {[['quiz', 'Practice Quizzes'], ['recap', 'Recap Tests']].map(([kind, label]) => (
+                                            <button
+                                                key={kind}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={linkQuizKind === kind}
+                                                className={`cm-link-kind-option${linkQuizKind === kind ? ' is-on' : ''}`}
+                                                onClick={() => switchLinkQuizKind(kind)}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
                                     {/* Same search field as Add Video Content: icon turns into a clear (X) button. */}
                                     <div className={`cm-search${quizSearchQuery ? ' has-value' : ''}`} style={{ marginBottom: 16 }}>
                                         {quizSearchQuery ? (
@@ -2177,8 +2283,8 @@ export default function CourseManagementPage() {
                                         <input
                                             ref={quizSearchRef}
                                             type="text"
-                                            aria-label="Search quizzes"
-                                            placeholder="Search quizzes by title, description or ID..."
+                                            aria-label={linkQuizKind === 'recap' ? 'Search recap tests' : 'Search quizzes'}
+                                            placeholder={linkQuizKind === 'recap' ? 'Search recap tests by title, brief or code...' : 'Search quizzes by title, description or ID...'}
                                             value={quizSearchQuery}
                                             onChange={e => setQuizSearchQuery(e.target.value)}
                                             onKeyDown={e => { if (e.key === 'Escape' && quizSearchQuery) { e.stopPropagation(); setQuizSearchQuery(''); } }}
@@ -2189,7 +2295,7 @@ export default function CourseManagementPage() {
                                             <thead>
                                                 <tr>
                                                     <th style={{ width: 56 }}></th>
-                                                    <th>Quiz Title</th>
+                                                    <th>{linkQuizKind === 'recap' ? 'Recap Test' : 'Quiz Title'}</th>
                                                     <th className="cm-center">Questions</th>
                                                     <th className="cm-center">Max Marks</th>
                                                     <th className="cm-center">Duration</th>
@@ -2198,7 +2304,7 @@ export default function CourseManagementPage() {
                                             <tbody>
                                                 {quizzesState === 'ready' && quizzes.map(quiz => {
                                                     const picked = !!selectedQuizForLink && selectedQuizForLink.id === quiz.id;
-                                                    const linked = isPartSelected({ type: 'QUIZ', ref: quiz.displayKey });
+                                                    const linked = isPartSelected({ type: quiz.recap ? 'RECAP' : 'QUIZ', ref: quiz.displayKey });
                                                     const usable = !!quiz.displayKey && !linked;
                                                     return (
                                                         <tr
@@ -2210,10 +2316,13 @@ export default function CourseManagementPage() {
                                                             <td>
                                                                 <input type="radio" name="cm-link-quiz" checked={picked} disabled={!usable} onChange={() => setSelectedQuizForLink(quiz)} aria-label={`Select ${quiz.title || 'quiz'}`} />
                                                             </td>
-                                                            <td>{quiz.title || '—'}</td>
+                                                            <td>
+                                                                {quiz.title || '—'}
+                                                                {quiz.recap ? <div className="text-muted" style={{ fontSize: 12, letterSpacing: '0.06em' }}>{quiz.displayKey}</div> : null}
+                                                            </td>
                                                             <td className="cm-center">{quiz.totalQuestions ?? '—'}</td>
                                                             <td className="cm-center">{quiz.calculatedTotalMarks ?? '—'}</td>
-                                                            <td className="cm-center">{quiz.duration != null ? `${quiz.duration} min` : '—'}</td>
+                                                            <td className="cm-center">{quiz.recap ? (quiz.timed ? formatTimer(quiz.durationSeconds) : 'Not timed') : quiz.duration != null ? `${quiz.duration} min` : '—'}</td>
                                                         </tr>
                                                     );
                                                 })}
@@ -2230,9 +2339,11 @@ export default function CourseManagementPage() {
                                                                         </button>
                                                                     </>
                                                                 ) : quizzesState === 'ready' ? (
-                                                                    <p>{quizSearchQuery ? 'No quizzes match your search.' : 'No quizzes yet. Create quizzes in the Practice Quizzes section.'}</p>
+                                                                    <p>{linkQuizKind === 'recap'
+                                                                        ? (quizSearchQuery ? 'No recap tests match your search.' : 'No recap tests yet. Create them on the Recap Tests page.')
+                                                                        : (quizSearchQuery ? 'No quizzes match your search.' : 'No quizzes yet. Create quizzes in the Practice Quizzes section.')}</p>
                                                                 ) : (
-                                                                    <p>Loading quizzes…</p>
+                                                                    <p>{linkQuizKind === 'recap' ? 'Loading recap tests…' : 'Loading quizzes…'}</p>
                                                                 )}
                                                             </div>
                                                         </td>
@@ -2246,7 +2357,7 @@ export default function CourseManagementPage() {
                         </div>
                         <div className="legacy-modal-footer">
                             <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowLinkQuizModal(false)}>Cancel</button>
-                            <button type="button" className="legacy-btn legacy-btn-success" onClick={linkQuizToChapter} disabled={!selectedQuizForLink}>Link Quiz</button>
+                            <button type="button" className="legacy-btn legacy-btn-success" onClick={linkQuizToChapter} disabled={!selectedQuizForLink}>{linkQuizKind === 'recap' ? 'Link Recap Test' : 'Link Quiz'}</button>
                         </div>
                     </div>
                 </div>

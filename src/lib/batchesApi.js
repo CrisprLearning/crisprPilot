@@ -23,8 +23,13 @@ function toMember(row) {
     email: row.email || '',
     mobile: row.mobile || '',
     addedOn: row.addedOn || null,
+    // Per course: { courseId, status: 'active' | 'expired' | 'revoked' | 'none', expiry }.
     access: row.access || [],
+    // Every course the student has no working access to; the two below say
+    // which of those were taken away or have run out.
     missingCourseIds: row.missingCourseIds || [],
+    revokedCourseIds: row.revokedCourseIds || [],
+    expiredCourseIds: row.expiredCourseIds || [],
   };
 }
 
@@ -46,6 +51,7 @@ function toTeachers(rows, type) {
     mobile: row.mobile || row.phone || null,
     email: row.email || null,
     photo: row.photo || row.photoUrl || row.image || null,
+    active: row.active !== false,
   }));
 }
 
@@ -88,12 +94,68 @@ export const batchesApi = {
     return data.id;
   },
 
+  // Resolves with { accessExpiry }: what a new conclude date did to the
+  // course access given through the batch (null when the date did not change).
   async updateBatch(batchId, payload) {
-    await api.post(`${BASE}/update-batch`, payload, { params: { id: batchId } });
+    const { data } = await api.post(`${BASE}/update-batch`, payload, { params: { id: batchId } });
+    return { accessExpiry: data.accessExpiry || null };
+  },
+
+  // What saving `dateEnd` (epoch seconds, 0 for none) as the conclude date
+  // would do to the course access given through the batch:
+  // { from: { dateEnd, expiry }, to: { dateEnd, expiry }, noEndExpiry, students, enrollments,
+  //   extended, shortened, endingNow, followingOtherBatch, notFromBatch }
+  async previewUpdateBatch(batchId, dateEnd) {
+    const { data } = await api.get(`${BASE}/update-batch/preview`, { params: { id: batchId, dateEnd } });
+    return data.data;
   },
 
   async setFrozen(batchId, frozen) {
     await api.post(`${BASE}/freeze-batch`, null, { params: { batchId, freeze: frozen ? 'true' : 'false' } });
+  },
+
+  // Archived batches are read-only and left out of the list unless asked
+  // for (status 'archived'). Resolves with the batch.
+  async setArchived(batchId, archived) {
+    const { data } = await api.post(`${BASE}/archive-batch`, null, { params: { batchId, archive: archived ? 'true' : 'false' } });
+    return normalizeBatch(data.data);
+  },
+
+  // The batch page's header and widgets:
+  // { batch, access: { students, granted, pending, courses: [{ id, title, typeLabel, granted, pending }] },
+  //   attendance: { last7Days, last30Days: { percent, present, absent, tracked, lowAttendance } },
+  //   performance: { averageScore, averageMockScore, studentsWithTests, topPerformers: [{ id, name, photo, performance, tests }] } }
+  async getOverview(batchId) {
+    const { data } = await api.get(`${BASE}/batch-overview`, { params: { batchId } });
+    return { ...data.data, batch: normalizeBatch(data.data.batch) };
+  },
+
+  // `from` / `to`: YYYY-MM-DD (the last 30 days without them).
+  // { from, to, classDays, tracked, present, absent, percent, days: [{ date, present, absent, percent }],
+  //   students: [{ id, name, tracked, present, absent, percent, lastPresentOn }] }
+  async getAttendance(batchId, { from, to } = {}) {
+    const { data } = await api.get(`${BASE}/batch-attendance`, { params: drop({ batchId, from, to }) });
+    return data.data;
+  },
+
+  // { summary: { students, studentsWithTests, averageScore, averageMockScore, attendancePercent }, tests,
+  //   students: [{ id, name, performance, mock, tests, lastTestOn, rank, attendancePercent }] }
+  async getPerformance(batchId) {
+    const { data } = await api.get(`${BASE}/batch-performance`, { params: { batchId } });
+    return data.data;
+  },
+
+  // { members, quizzes: [{ id, title, scheduledStart, scheduledEnd, attempted, averageScore, topScore }], tests }
+  async getAssessments(batchId) {
+    const { data } = await api.get(`${BASE}/batch-assessments`, { params: { batchId } });
+    return data.data;
+  },
+
+  // Who did what to the batch, latest first. `group`: batch | students | courses | access | teachers.
+  // { rows: [{ id, action, at, actor: { id, name }, student, course, details }], total, totalPages, page }
+  async listActivity(batchId, { page = 1, size = 25, group } = {}) {
+    const { data } = await api.get(`${BASE}/batch-activity`, { params: drop({ batchId, page, size, group }) });
+    return { rows: data.data || [], total: data.meta?.total || 0, totalPages: Math.max(1, data.meta?.totalPages || 1), page: data.meta?.page || 1 };
   },
 
   async listLocations() {
@@ -101,13 +163,29 @@ export const batchesApi = {
     return (response?.data || []).map((location) => ({ id: location.id, name: location.name }));
   },
 
-  // Everything a batch can be linked to: courses and test series.
+  // Everything a batch can be linked to: courses (catalog type 1) and test
+  // series (type 2), by title. Books and merchandise are never offered, and
+  // the API refuses them too (catalog_type_not_linkable).
   async listCatalog() {
-    const { data } = await api.get('/admin/catalog/list', { params: { page: 1, size: 100, sortBy: 'name' } });
-    return (data.data || []).map((item) => {
-      const type = Number(item.type) || 1;
-      return { id: item.id, title: item.title || item.name || 'Untitled', code: item.code || null, type, typeLabel: CATALOG_TYPE_LABELS[type] || 'Course' };
-    });
+    const ofType = async (filterValue) => {
+      const rows = [];
+      let page = 1;
+      let total = 0;
+      do {
+        // eslint-disable-next-line no-await-in-loop
+        const { data } = await api.get('/admin/catalog/list', { params: { page, size: 100, filterBy: 'type', filterValue, sortBy: 'title', sortOrder: 'ASC' } });
+        rows.push(...(data.data || []));
+        total = data.total ?? data.meta?.total ?? 0;
+        page += 1;
+      } while (rows.length < total && page <= 20);
+      return rows;
+    };
+    const [courses, testSeries] = await Promise.all([ofType('course'), ofType('exam')]);
+    return [...courses, ...testSeries]
+      .map((item) => ({ id: item.id, title: item.title || item.name || 'Untitled', code: item.code || null, type: Number(item.type) }))
+      .filter((item) => CATALOG_TYPE_LABELS[item.type])
+      .map((item) => ({ ...item, typeLabel: CATALOG_TYPE_LABELS[item.type] }))
+      .sort((a, b) => a.title.localeCompare(b.title));
   },
 
   // { candidatesEnrolled }
@@ -138,14 +216,45 @@ export const batchesApi = {
     return { courses: data.courses || [], members: (data.data || []).map(toMember), total: data.meta?.total || 0 };
   },
 
-  // Active students who are not in the batch.
-  async listAvailableStudents(batchId, searchKey) {
-    const [candidates, members] = await Promise.all([
-      api.get('/admin/people/candidate/list', { params: drop({ page: 1, size: 200, sortBy: 'name', filterBy: 'active', searchKey }) }),
-      api.get(`${BASE}/list-batch-members`, { params: { batchId, page: 1, size: ALL } }),
-    ]);
-    const inBatch = new Set((members.data.data || []).map((member) => member.id));
-    return (candidates.data.data || []).filter((row) => !inBatch.has(row.id)).map(toStudent);
+  // One page of the active students who are not in the batch, paged and
+  // searched on the server. `seatsLeft` is null for a batch without a limit.
+  // { students, total, totalPages, page, seatsLeft }
+  async listAvailableStudents(batchId, { page = 1, size = 10, searchKey } = {}, { signal } = {}) {
+    const { data } = await api.get(`${BASE}/list-batch-available-students`, { params: drop({ batchId, page, size, searchKey }), signal });
+    return {
+      students: (data.data || []).map(toStudent),
+      total: data.meta?.total || 0,
+      totalPages: Math.max(1, data.meta?.totalPages || 1),
+      page: data.meta?.page || page,
+      seatsLeft: data.meta?.seatsLeft ?? null,
+    };
+  },
+
+  // The (non-archived) batches one student belongs to: [{ id, name, type }].
+  // There is no per-student endpoint, so this lists every batch and asks
+  // list-candidates-in-batches for the student (searched by candidateKey or name).
+  async listStudentBatches({ id, candidateKey, name } = {}) {
+    if (!id) return [];
+    const batches = await this.listAllBatches();
+    if (!batches.length) return [];
+    const byId = new Map(batches.map((batch) => [Number(batch.id), batch]));
+    const searchKey = candidateKey || name || '';
+    const found = new Map();
+    let page = 1;
+    for (;;) {
+      // eslint-disable-next-line no-await-in-loop
+      const { data } = await api.get(`${BASE}/list-candidates-in-batches`, {
+        params: drop({ batchIds: batches.map((batch) => batch.id).join(','), page, size: 200, searchKey }),
+      });
+      const rows = data?.data || [];
+      rows.filter((row) => Number(row.id) === Number(id)).forEach((row) => {
+        const batch = byId.get(Number(row.batchId));
+        found.set(Number(row.batchId), { id: Number(row.batchId), name: row.batchName || batch?.batchName || `Batch ${row.batchId}`, type: batch?.type || null });
+      });
+      if (rows.length < 200 || page * 200 >= (data?.meta?.total || 0)) break;
+      page += 1;
+    }
+    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
   },
 
   // { added, seatsLeft, coursesPendingAccess }
@@ -166,10 +275,23 @@ export const batchesApi = {
     return { removed: data.removed || 0, enrollmentsDeactivated: data.enrollmentsDeactivated || 0, keptCount: data.keptCount || 0 };
   },
 
-  // Without `studentIds`, every member who lacks the course. { granted }
-  async grantAccess(batchId, courseId, studentIds) {
-    const { data } = await api.post(`${BASE}/grant-batch-course-access`, drop({ courseId, candidates: studentIds }), { params: { batchId } });
-    return { granted: data.granted || 0 };
+  // Without `studentIds`, every member who lacks the course, except the ones
+  // it was taken away from unless `includeRevoked`. { granted, skippedRevoked }
+  async grantAccess(batchId, courseId, studentIds, { includeRevoked = false } = {}) {
+    const { data } = await api.post(
+      `${BASE}/grant-batch-course-access`,
+      drop({ courseId, candidates: studentIds, includeRevoked: includeRevoked || undefined }),
+      { params: { batchId } },
+    );
+    return { granted: data.granted || 0, skippedRevoked: data.skippedRevoked || 0 };
+  },
+
+  // What a bulk grant would do, for one course or (without `courseId`) all of the batch's:
+  // { accessExpiry, concluded, members, grantCount, revokedCount,
+  //   courses: [{ id, title, neverHad, expired, revoked }], revokedStudents: [{ id, name, email, courseIds }] }
+  async previewGrantAccess(batchId, courseId) {
+    const { data } = await api.get(`${BASE}/grant-batch-course-access/preview`, { params: drop({ batchId, courseId }) });
+    return data.data;
   },
 
   // { revoked }
@@ -178,19 +300,12 @@ export const batchesApi = {
     return { revoked: data.revoked || 0 };
   },
 
-  // Instructors and mentors, sorted by name. Either list can be refused on
-  // its own (instructors.view / mentors.view); it rejects only when both are.
+  // Who can be tagged as a class teacher: the active instructors and
+  // mentors, sorted by name. The API leaves inactive people out and refuses
+  // to tag one (teacher_inactive).
   async listTeacherCandidates() {
-    const params = { page: 1, size: 200, sortBy: 'name' };
-    const [instructors, mentors] = await Promise.allSettled([
-      api.get('/admin/people/instructor/list', { params }),
-      api.get('/admin/people/mentor/list', { params }),
-    ]);
-    if (instructors.status === 'rejected' && mentors.status === 'rejected') throw instructors.reason;
-    return [
-      ...(instructors.status === 'fulfilled' ? toTeachers(instructors.value.data?.data, 'instructor') : []),
-      ...(mentors.status === 'fulfilled' ? toTeachers(mentors.value.data?.data, 'mentor') : []),
-    ].sort((a, b) => a.name.localeCompare(b.name));
+    const { data } = await api.get(`${BASE}/class-teacher-candidates`);
+    return (data.data || []).map((row) => toTeachers([row], row.type)[0]).sort((a, b) => a.name.localeCompare(b.name));
   },
 
   // `teachers`: [{ type, id }]; an empty list removes them all. Resolves with the batch.

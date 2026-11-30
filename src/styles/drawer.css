@@ -40,7 +40,7 @@
   border-radius: 0;
   background: #ffffff;
   box-shadow: -12px 0 40px rgba(0, 0, 0, 0.22);
-  animation: drawerSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: drawerSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .is-drawer .legacy-modal-header,
@@ -73,9 +73,47 @@
   min-height: 0;
 }
 
+/* In: the whole sheet travels in from beyond the right edge.
+   Out: it travels back the same way while the scrim fades (the `is-closing`
+   class is added by lib/drawerExit.js, which keeps the drawer in the DOM
+   for the length of the animation). */
 @keyframes drawerSlideIn {
-  from { transform: translateX(48px); opacity: 0; }
-  to   { transform: translateX(0); opacity: 1; }
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+@keyframes drawerSlideOut {
+  from { transform: translateX(0); }
+  to   { transform: translateX(100%); }
+}
+
+@keyframes drawerScrimOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+.is-drawer.is-closing,
+.hf-panel-backdrop.is-closing {
+  display: flex;
+  pointer-events: none;
+  background: transparent;
+  animation: none;
+}
+
+.is-drawer.is-closing::before,
+.hf-panel-backdrop.is-closing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 40, 50, 0.45);
+  animation: drawerScrimOut 0.22s ease forwards;
+}
+
+.is-drawer.is-closing > .legacy-modal-dialog,
+.is-drawer.is-closing > .crispr-modal-dialog,
+.hf-panel-backdrop.is-closing > .hf-panel {
+  position: relative; /* above the fading scrim */
+  animation: drawerSlideOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -98,3 +136,16 @@
 body:has(.is-drawer.active) .spotlight-fab {
   display: none;
 }
+
+/* ── Class Notes: the upload sheet ──
+   One column, so the PDF step and the details step read top to bottom. */
+.is-drawer.cn-upload-drawer { --drawer-w: 720px; }
+.cn-upload-drawer .cn-upload-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.cn-upload-drawer .legacy-modal-footer.cn-upload-footer {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 14px 24px;
+}
+.cn-upload-drawer .cn-upload-footer > span:first-child,
+.cn-upload-drawer .cn-upload-footer > .cn-progress { margin-right: auto; }

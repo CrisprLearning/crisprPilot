@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiError } from '../lib/api';
 import ToastRegion from '../components/ToastRegion';
+import HeaderActions from '../components/HeaderActions';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { batchesApi } from '../lib/batchesApi';
-import { BATCH_PHASE_LABELS, PREP_JOURNEY_TYPES, batchPhase, isBatchRunning, plural } from '../lib/batchModel';
+import { BATCH_PHASE_LABELS, PREP_JOURNEY_TYPES, batchPhase, isBatchRunning, lockedReason, plural, timingsDraft, timingsPayload, timingsSummary, validateTimings } from '../lib/batchModel';
 import { PreparationJourneys } from '../lib/preparationJourneysApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Avatar from '../components/Avatar';
@@ -13,13 +14,14 @@ import ClassTeachersModal from '../components/ClassTeachersModal';
 import AddStudentsModal from '../components/batch/AddStudentsModal';
 import BatchCoursesModal from '../components/batch/BatchCoursesModal';
 import BatchStudentsModal from '../components/batch/BatchStudentsModal';
+import { ConcludeDateWarning } from '../components/batch/BatchAccessWarnings';
 import BatchTeachersModal from '../components/batch/BatchTeachersModal';
+import BatchTimingsEditor from '../components/batch/BatchTimingsEditor';
+import BatchTimingsModal from '../components/batch/BatchTimingsModal';
 import Icon from '../components/Icon';
 import './BatchManagementPage.css';
 import Select from '../components/Select';
 
-
-const FROZEN_REASON = 'Batch is frozen. Unfreeze it to make changes.';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -74,6 +76,7 @@ function getPageNumbers(currentPage, totalPages) {
 export default function BatchManagementPage() {
   const { can } = usePermission();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [attendanceBatch, setAttendanceBatch] = useState(null);
   const [attendanceDate, setAttendanceDate] = useState('');
   const [batches, setBatches] = useState([]);
@@ -97,6 +100,13 @@ export default function BatchManagementPage() {
   const [batchDraft, setBatchDraft] = useState(null);
   const [batchErrors, setBatchErrors] = useState({});
   const [isSavingBatch, setIsSavingBatch] = useState(false);
+  // In-flight locks. State alone lets two clicks in the same tick through,
+  // because the second one still reads the value from before the first.
+  const savingBatchRef = useRef(false);
+  // What a changed conclude date would do to course access, while the admin is asked to confirm it.
+  const [concludeWarning, setConcludeWarning] = useState(null);
+  const confirmingRef = useRef(false);
+  const [isConfirming, setIsConfirming] = useState(false);
   const [availableLocations, setAvailableLocations] = useState([]);
   const [locationsError, setLocationsError] = useState('');
   const [configuredJourneyYears, setConfiguredJourneyYears] = useState([]);
@@ -106,6 +116,7 @@ export default function BatchManagementPage() {
   const [studentsAccess, setStudentsAccess] = useState('all');
   const [batchToFreeze, setBatchToFreeze] = useState(null);
   const [freezeModalOpen, setFreezeModalOpen] = useState(false);
+  const [batchToArchive, setBatchToArchive] = useState(null);
   const [toasts, setToasts] = useState([]);
   const kebabRef = useRef(null);
   const toastIdRef = useRef(0);
@@ -218,12 +229,14 @@ export default function BatchManagementPage() {
     const { code, message } = apiError(error, fallback);
     if (code === 'batch_frozen') {
       showToast('error', 'Batch Frozen', `${message}. Unfreeze it to make changes.`);
+    } else if (code === 'batch_archived') {
+      showToast('error', 'Batch Archived', `${message}. Unarchive it to make changes.`);
     } else if (code === 'batch_full') {
       showToast('error', 'Not Enough Seats', `${message}. Raise the number of students or remove someone first.`);
     } else {
       showToast('error', 'Error', message);
     }
-    if (['batch_frozen', 'batch_full', 'course_not_linked', 'already_enrolled'].includes(code) && focusBatch) {
+    if (['batch_frozen', 'batch_archived', 'batch_full', 'course_not_linked', 'already_enrolled'].includes(code) && focusBatch) {
       refreshBatch(focusBatch.id);
     }
   }, [showToast, focusBatch, refreshBatch]);
@@ -307,6 +320,8 @@ export default function BatchManagementPage() {
     if (!draft?.prepJourneyYear) errors.prepJourneyYear = 'Select a prep journey year.';
     if (!draft?.type) errors.type = 'Select a batch type.';
     if (draft?.type === 'OFFLINE' && !draft?.locationId) errors.locationId = 'Select a location for offline batches.';
+    const timingErrors = validateTimings(draft?.timings);
+    if (Object.keys(timingErrors).length > 0) errors.timings = timingErrors;
     return errors;
   }
 
@@ -337,6 +352,8 @@ export default function BatchManagementPage() {
       prepJourneyYear: '',
       type: '',
       locationId: '',
+      timings: timingsDraft(null),
+      originalTimings: JSON.stringify(timingsPayload(timingsDraft(null))),
     });
     setBatchModalOpen(true);
     loadBatchFormOptions();
@@ -353,19 +370,23 @@ export default function BatchManagementPage() {
       description: batch.description,
       startDate: formatDateForInput(batch.startDate),
       endDate: formatDateForInput(batch.endDate),
+      originalEndDate: formatDateForInput(batch.endDate),
       prepJourneyType: batch.prepJourneyType || '',
       prepJourneyYear: String(batch.prepJourneyYear || ''),
       type: batch.type || '',
       locationId: batch.locationId || '',
       locationName: batch.locationName || '',
+      timings: timingsDraft(batch.timings),
+      originalTimings: JSON.stringify(timingsPayload(timingsDraft(batch.timings))),
     });
     setBatchModalOpen(true);
     setActiveKebabId(null);
     loadBatchFormOptions();
   }
 
-  async function saveBatch() {
-    if (isSavingBatch) return;
+  // `accessConfirmed`: the admin has seen what the new conclude date does to course access.
+  async function saveBatch({ accessConfirmed = false } = {}) {
+    if (savingBatchRef.current) return;
     const errors = validateBatchDraft(batchDraft);
     if (Object.keys(errors).length > 0) {
       setBatchErrors(errors);
@@ -385,31 +406,77 @@ export default function BatchManagementPage() {
       type: batchDraft.type,
       locationId: batchDraft.type === 'OFFLINE' ? Number(batchDraft.locationId) || 0 : 0,
     };
+    // Batch timings go along only when they were changed in the form.
+    const timings = timingsPayload(batchDraft.timings);
+    if (JSON.stringify(timings) !== batchDraft.originalTimings) payload.timings = timings;
 
+    savingBatchRef.current = true;
     setIsSavingBatch(true);
     try {
-      if (editingBatch && batchDraft.id) await batchesApi.updateBatch(batchDraft.id, payload);
+      // Course access given through the batch ends on its conclude date, so a
+      // new date moves it: say for how many students before saving.
+      if (editingBatch && batchDraft.id && !accessConfirmed && batchDraft.endDate !== batchDraft.originalEndDate) {
+        const preview = await batchesApi.previewUpdateBatch(batchDraft.id, payload.dateEnd);
+        if (preview.enrollments > 0) {
+          setConcludeWarning(preview);
+          return;
+        }
+      }
+      let moved = null;
+      if (editingBatch && batchDraft.id) moved = (await batchesApi.updateBatch(batchDraft.id, payload)).accessExpiry;
       else await batchesApi.createBatch(payload);
-      showToast('success', editingBatch ? 'Batch Updated' : 'Batch Created', `${payload.name} has been ${editingBatch ? 'updated' : 'created'} successfully.`);
+      setConcludeWarning(null);
+      showToast(
+        'success',
+        editingBatch ? 'Batch Updated' : 'Batch Created',
+        `${payload.name} has been ${editingBatch ? 'updated' : 'created'} successfully.${moved?.enrollments > 0 ? ` Course access moved for ${plural(moved.students, 'student')}.` : ''}`,
+      );
       setBatchModalOpen(false);
       loadBatches();
     } catch (error) {
+      setConcludeWarning(null);
       const { code, message } = apiError(error, 'Error saving batch.');
-      if (code === 'strength_below_members') {
+      if (code === 'batch_name_taken') {
+        // The API's message names the batch that has it and ends in a full stop.
+        setBatchErrors({ batchName: message });
+      } else if (code === 'strength_below_members') {
         setBatchErrors({ numberOfStudents: `${message}.` });
       } else if (/conclude date/i.test(message)) {
         setBatchErrors({ endDate: `${message}.` });
-      } else if (code === 'batch_frozen') {
-        showToast('error', 'Batch Frozen', `${message}. Unfreeze it to make changes.`);
+      } else if (code === 'batch_frozen' || code === 'batch_archived') {
+        showToast('error', code === 'batch_frozen' ? 'Batch Frozen' : 'Batch Archived', `${message}. ${code === 'batch_frozen' ? 'Unfreeze' : 'Unarchive'} it to make changes.`);
         setBatchModalOpen(false);
         loadBatches();
       } else {
         showToast('error', 'Error', message);
       }
     } finally {
+      savingBatchRef.current = false;
       setIsSavingBatch(false);
     }
   }
+
+  // The batch page's "Edit Batch" lands here as /batch?edit=<id>.
+  const editParam = Number(searchParams.get('edit')) || 0;
+  useEffect(() => {
+    if (!editParam) return;
+    let cancelled = false;
+    batchesApi.getBatch(editParam)
+      .then((batch) => {
+        if (cancelled) return;
+        if (batch.isLocked) showToast('error', 'Batch Locked', lockedReason(batch));
+        else openEditBatchModal(batch);
+      })
+      .catch((error) => { if (!cancelled) showToast('error', 'Error', apiError(error, 'Could not load the batch.').message); })
+      .finally(() => {
+        if (cancelled) return;
+        const next = new URLSearchParams(searchParams);
+        next.delete('edit');
+        setSearchParams(next, { replace: true });
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editParam]);
 
   function openBatchModal(kind, batch, access = 'all') {
     setFocusBatch(batch);
@@ -448,17 +515,47 @@ export default function BatchManagementPage() {
   }
 
   async function confirmFreeze() {
-    if (!batchToFreeze) return;
+    if (!batchToFreeze || confirmingRef.current) return;
     const nextFrozen = !batchToFreeze.isFrozen;
+    confirmingRef.current = true;
+    setIsConfirming(true);
     try {
       await batchesApi.setFrozen(batchToFreeze.id, nextFrozen);
     } catch (error) {
       showToast('error', 'Error', apiError(error, `Error ${nextFrozen ? 'freezing' : 'unfreezing'} batch.`).message);
       return;
+    } finally {
+      confirmingRef.current = false;
+      setIsConfirming(false);
     }
     showToast('success', 'Batch Updated', `Batch "${batchToFreeze.batchName}" has been ${nextFrozen ? 'frozen' : 'unfrozen'} successfully.`);
     setFreezeModalOpen(false);
     setBatchToFreeze(null);
+    loadBatches();
+  }
+
+  async function confirmArchive() {
+    if (!batchToArchive || confirmingRef.current) return;
+    const archive = !batchToArchive.isArchived;
+    confirmingRef.current = true;
+    setIsConfirming(true);
+    try {
+      await batchesApi.setArchived(batchToArchive.id, archive);
+    } catch (error) {
+      const { code, message } = apiError(error, `Error ${archive ? 'archiving' : 'unarchiving'} batch.`);
+      showToast('error', code === 'batch_name_taken' ? 'Name Already In Use' : 'Error', message);
+      return;
+    } finally {
+      confirmingRef.current = false;
+      setIsConfirming(false);
+    }
+    showToast(
+      'success', 'Batch Updated',
+      archive
+        ? `Batch "${batchToArchive.batchName}" has been archived. Find it under the Archived filter.`
+        : `Batch "${batchToArchive.batchName}" has been unarchived and is active again.`,
+    );
+    setBatchToArchive(null);
     loadBatches();
   }
 
@@ -485,16 +582,12 @@ export default function BatchManagementPage() {
             <p>Group students into batches, give a batch access to courses and test series, and tag its class teachers.</p>
           </div>
         </div>
-        <div className="batch-header-actions">
-          <button type="button" className="class-teachers-button" onClick={openClassTeachers}>
-            <Icon className="ti ti-id-badge" /> Class Teachers
-          </button>
-          <Can permission={PERMS.BATCHES_EDIT}>
-            <button type="button" className="create-batch-button" onClick={openCreateBatchModal}>
-              <Icon className="ti ti-plus" /> Create New Batch
-            </button>
-          </Can>
-        </div>
+        <HeaderActions
+          actions={[
+            can(PERMS.BATCHES_EDIT) && { key: 'create', icon: 'ti-plus', label: 'Create New Batch', onSelect: openCreateBatchModal },
+            { key: 'teachers', icon: 'ti-id-badge', label: 'Class Teachers', onSelect: openClassTeachers },
+          ]}
+        />
       </div>
 
       <div className="filter-bar batch-filter-bar">
@@ -515,6 +608,7 @@ export default function BatchManagementPage() {
           <option value="">All statuses</option>
           <option value="active">Not frozen</option>
           <option value="frozen">Frozen</option>
+          <option value="archived">Archived</option>
         </Select>
         <Select className="batch-filter-select" aria-label="Type" value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setCurrentPage(1); }}>
           <option value="">Offline &amp; online</option>
@@ -600,7 +694,7 @@ export default function BatchManagementPage() {
                     <tr key={batch.id} className={activeKebabId === batch.id ? 'row-active-menu' : ''}>
                       <td>
                         <div className="batch-name-container">
-                          <div className="batch-name">{batch.batchName}</div>
+                          <Link className="batch-name batch-name-link" to={`/batch-detail?id=${encodeURIComponent(batch.id)}`} title="Open the batch page">{batch.batchName}</Link>
                           <div className="batch-meta-line">
                             {batch.prepJourneyType && batch.prepJourneyYear && (
                               <span className="batch-journey-tag">
@@ -619,6 +713,9 @@ export default function BatchManagementPage() {
                           </div>
                         </div>
                         {batch.description ? <div className="batch-description">{batch.description}</div> : null}
+                        {batch.timings?.set ? (
+                          <div className="batch-description" title="Batch timings"><Icon className="ti ti-alarm-clock" /> {timingsSummary(batch.timings)}</div>
+                        ) : null}
                       </td>
                       <td className="center-align">
                         <button type="button" className="student-count batch-plain-button" title="View students" onClick={() => openBatchModal('students', batch)}>
@@ -693,7 +790,7 @@ export default function BatchManagementPage() {
                               </div>
                             ))}
                           </div>
-                        ) : can(PERMS.BATCHES_EDIT) && !batch.isFrozen ? (
+                        ) : can(PERMS.BATCHES_EDIT) && !batch.isLocked ? (
                           <button type="button" className="batch-teacher-tag" onClick={() => openBatchModal('teachers', batch)}>
                             <Icon className="ti ti-plus" /> Tag teacher
                           </button>
@@ -719,6 +816,10 @@ export default function BatchManagementPage() {
                             <Icon className="ti ti-more-alt" />
                           </button>
                           <div className={`kebab-dropdown ${activeKebabId === batch.id ? 'active' : ''}`}>
+                            <button type="button" className="kebab-dropdown-item view-profile" onClick={() => navigate(`/batch-detail?id=${encodeURIComponent(batch.id)}`)}>
+                              <Icon className="ti ti-layout-grid2" />
+                              <span className="item-label">Open Batch Page</span>
+                            </button>
                             <button type="button" className="kebab-dropdown-item view-profile" onClick={() => openBatchModal('students', batch)}>
                               <Icon className="ti ti-users" />
                               <span className="item-label">View Students</span>
@@ -732,30 +833,46 @@ export default function BatchManagementPage() {
                               <span className="item-label">View Performance</span>
                             </button>
                             {can(PERMS.BATCHES_COURSES_EDIT) && (
-                              <button type="button" className="kebab-dropdown-item view-profile" onClick={() => openBatchModal('courses', batch)} disabled={batch.isFrozen} title={batch.isFrozen ? FROZEN_REASON : undefined}>
+                              <button type="button" className="kebab-dropdown-item view-profile" onClick={() => openBatchModal('courses', batch)} disabled={batch.isLocked} title={lockedReason(batch) || undefined}>
                                 <Icon className="ti ti-book" />
                                 <span className="item-label">Manage Courses</span>
                               </button>
                             )}
                             {can(PERMS.BATCHES_STUDENTS_EDIT) && (
-                              <button type="button" className="kebab-dropdown-item manage-students" onClick={() => openBatchModal('addStudents', batch)} disabled={batch.isFrozen} title={batch.isFrozen ? FROZEN_REASON : undefined}>
+                              <button type="button" className="kebab-dropdown-item manage-students" onClick={() => openBatchModal('addStudents', batch)} disabled={batch.isLocked} title={lockedReason(batch) || undefined}>
                                 <Icon className="ti ti-user" />
                                 <span className="item-label">Add Students</span>
                               </button>
                             )}
                             {can(PERMS.BATCHES_EDIT) && (
-                              <button type="button" className="kebab-dropdown-item view-profile" onClick={() => openBatchModal('teachers', batch)} disabled={batch.isFrozen} title={batch.isFrozen ? FROZEN_REASON : undefined}>
+                              <button type="button" className="kebab-dropdown-item view-profile" onClick={() => openBatchModal('teachers', batch)} disabled={batch.isLocked} title={lockedReason(batch) || undefined}>
                                 <Icon className="ti ti-id-badge" />
                                 <span className="item-label">Class Teachers</span>
                               </button>
                             )}
                             {can(PERMS.BATCHES_EDIT) && (
-                              <button type="button" className="kebab-dropdown-item edit-action" onClick={() => openEditBatchModal(batch)} disabled={batch.isFrozen} title={batch.isFrozen ? FROZEN_REASON : undefined}>
+                              <button type="button" className="kebab-dropdown-item view-profile" onClick={() => openBatchModal('timings', batch)} disabled={batch.isLocked} title={lockedReason(batch) || undefined}>
+                                <Icon className="ti ti-alarm-clock" />
+                                <span className="item-label">Batch Timings</span>
+                              </button>
+                            )}
+                            {can(PERMS.BATCHES_EDIT) && (
+                              <button type="button" className="kebab-dropdown-item edit-action" onClick={() => openEditBatchModal(batch)} disabled={batch.isLocked} title={lockedReason(batch) || undefined}>
                                 <Icon className="ti ti-pencil" />
                                 <span className="item-label">Modify Batch Details</span>
                               </button>
                             )}
                             {can(PERMS.BATCHES_FREEZE) && (
+                              <button
+                                type="button"
+                                className={`kebab-dropdown-item ${batch.isArchived ? 'enable-action' : 'draft-action'}`}
+                                onClick={() => { setBatchToArchive(batch); setActiveKebabId(null); }}
+                              >
+                                <Icon className={`ti ${batch.isArchived ? 'ti-back-left' : 'ti-archive'}`} />
+                                <span className="item-label">{batch.isArchived ? 'Unarchive' : 'Archive'} Batch</span>
+                              </button>
+                            )}
+                            {can(PERMS.BATCHES_FREEZE) && !batch.isArchived && (
                               <button
                                 type="button"
                                 className={`kebab-dropdown-item ${batch.isFrozen ? 'enable-action' : 'draft-action'}`}
@@ -1005,6 +1122,17 @@ export default function BatchManagementPage() {
                 )}
               </div>
             </div>
+
+            <div className="asset-form-section">
+              <div className="asset-form-section-title"><Icon className="ti ti-alarm-clock" /> Batch Timings <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>(optional)</span></div>
+              {batchDraft?.timings ? (
+                <BatchTimingsEditor
+                  value={batchDraft.timings}
+                  errors={batchErrors.timings}
+                  onChange={(next) => updateBatchField('timings', next)}
+                />
+              ) : null}
+            </div>
           </div>
           <div className="legacy-modal-footer">
             <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setBatchModalOpen(false)}>Cancel</button>
@@ -1039,6 +1167,26 @@ export default function BatchManagementPage() {
         }}
         showToast={showToast}
         onActionError={showBatchActionError}
+      />
+
+      <BatchTimingsModal
+        open={openModal === 'timings'}
+        batch={focusBatch}
+        onClose={closeBatchModal}
+        onSaved={(saved) => {
+          closeBatchModal();
+          setBatches((current) => current.map((batch) => (batch.id === saved.id ? saved : batch)));
+        }}
+        showToast={showToast}
+        onActionError={showBatchActionError}
+      />
+
+      <ConcludeDateWarning
+        preview={concludeWarning}
+        batchName={batchDraft?.batchName}
+        busy={isSavingBatch}
+        onCancel={() => setConcludeWarning(null)}
+        onConfirm={() => saveBatch({ accessConfirmed: true })}
       />
 
       <BatchCoursesModal
@@ -1090,9 +1238,36 @@ export default function BatchManagementPage() {
           </div>
           <div className="legacy-modal-footer">
             <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setFreezeModalOpen(false)}>Cancel</button>
-            <button type="button" className={`legacy-btn ${batchToFreeze?.isFrozen ? 'legacy-btn-success' : 'legacy-btn-danger'}`} onClick={confirmFreeze}>
+            <button type="button" className={`legacy-btn ${batchToFreeze?.isFrozen ? 'legacy-btn-success' : 'legacy-btn-danger'}`} onClick={confirmFreeze} disabled={isConfirming}>
               <Icon className={`ti ${batchToFreeze?.isFrozen ? 'ti-unlock' : 'ti-lock'}`} />
               {batchToFreeze?.isFrozen ? 'Unfreeze Batch' : 'Freeze Batch'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className={`legacy-modal-backdrop ${batchToArchive ? 'active' : ''}`} onClick={() => setBatchToArchive(null)}>
+        <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+          <div className={`legacy-modal-header ${batchToArchive && !batchToArchive.isArchived ? 'legacy-danger-header' : ''}`}>
+            <h3>{batchToArchive?.isArchived ? 'Unarchive Batch' : 'Archive Batch'}</h3>
+            <button type="button" className="legacy-modal-close" onClick={() => setBatchToArchive(null)}>
+              <Icon className="ti ti-close" />
+            </button>
+          </div>
+          <div className="legacy-modal-body">
+            {batchToArchive ? (
+              <p className="batch-freeze-copy">
+                {batchToArchive.isArchived
+                  ? `Do you want to unarchive "${batchToArchive.batchName}"? It becomes an active batch again.`
+                  : `Do you want to archive "${batchToArchive.batchName}"? It becomes read-only and leaves this list and every batch picker; you find it under the Archived filter. Students keep their membership and their course access.`}
+              </p>
+            ) : null}
+          </div>
+          <div className="legacy-modal-footer">
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setBatchToArchive(null)}>Cancel</button>
+            <button type="button" className={`legacy-btn ${batchToArchive?.isArchived ? 'legacy-btn-success' : 'legacy-btn-danger'}`} onClick={confirmArchive} disabled={isConfirming}>
+              <Icon className={`ti ${batchToArchive?.isArchived ? 'ti-back-left' : 'ti-archive'}`} />
+              {batchToArchive?.isArchived ? 'Unarchive Batch' : 'Archive Batch'}
             </button>
           </div>
         </div>
@@ -1180,6 +1355,19 @@ export default function BatchManagementPage() {
         }
         .batch-status-dot.is-frozen .batch-status-dot-mark {
           background: #64748b;
+        }
+        .batch-status-dot.is-archived {
+          color: #64748b;
+        }
+        .batch-status-dot.is-archived .batch-status-dot-mark {
+          background: #94a3b8;
+        }
+        .batch-name-link {
+          text-decoration: none;
+        }
+        .batch-name-link:hover {
+          color: #006073;
+          text-decoration: underline;
         }
         .batch-name-container {
           display: flex;

@@ -5,10 +5,12 @@ import Layout from './components/Layout';
 import UserProvider from './components/UserProvider';
 import CandidateDetailPage from './pages/CandidateDetailPage';
 import CatalogPage from './pages/CatalogPage';
+import InventoryPage from './pages/InventoryPage';
 import ExamAttemptReportPage from './pages/ExamAttemptReportPage';
 import ExamCreationWizardPage from './pages/ExamCreationWizardPage';
 import AdmissionWorkflowPage from './pages/AdmissionWorkflowPage';
 import BatchManagementPage from './pages/BatchManagementPage';
+import BatchDetailPage from './pages/BatchDetailPage';
 import BatchPerformancePage from './pages/BatchPerformancePage';
 import BunnyAdminPage from './pages/BunnyAdminPage';
 import ClassNotesPage from './pages/ClassNotesPage';
@@ -30,7 +32,9 @@ import MentorProfilesPage from './pages/MentorProfilesPage';
 import MentorSessionsPage from './pages/MentorSessionsPage';
 import LeaveTrackerPage from './pages/LeaveTrackerPage';
 import HostelFeePage from './pages/HostelFeePage';
+import EnrollmentsPage from './pages/EnrollmentsPage';
 import OrdersPage from './pages/OrdersPage';
+import DeliveryOrdersPage from './pages/DeliveryOrdersPage';
 import PaymentsPage from './pages/PaymentsPage';
 import CommerceReportsPage from './pages/CommerceReportsPage';
 import PracticeQuestionsPage from './pages/PracticeQuestionsPage';
@@ -38,6 +42,7 @@ import QuestionBankPage from './pages/QuestionBankPage';
 import QuizAttemptReportPage from './pages/QuizAttemptReportPage';
 import QuizCreationPage from './pages/QuizCreationPage';
 import QuizListingPage from './pages/QuizListingPage';
+import RecapTestsPage from './pages/RecapTestsPage';
 import VideoContentPage from './pages/VideoContentPage';
 import LegacyScreenPage from './pages/LegacyScreenPage';
 import SurveyDashboardPage from './pages/SurveyDashboardPage';
@@ -56,10 +61,16 @@ import DefaultAttendanceLocationPage from './pages/DefaultAttendanceLocationPage
 import AssetsPage from './pages/AssetsPage';
 import IcardGeneratorPage from './pages/IcardGeneratorPage';
 import LibraryPage from './pages/LibraryPage';
+import InstitutionalHolidaysPage from './pages/InstitutionalHolidaysPage';
+import LoginAttemptsPage from './pages/LoginAttemptsPage';
+import ParentProfilesPage from './pages/ParentProfilesPage';
+import WhatsAppBotPage from './pages/WhatsAppBotPage';
+import EmailTemplatesPage from './pages/EmailTemplatesPage';
 import LandingPage from './pages/LandingPage';
 import DigitalSignagePage from './pages/DigitalSignagePage';
 import MobileAppSettingsPage from './pages/MobileAppSettingsPage';
 import FormsPage from './pages/FormsPage';
+import SettingsPage from './pages/SettingsPage';
 import { BrandingStagePage } from './features/branding';
 import PermissionsPage from './pages/PermissionsPage';
 import UserAccountsPage from './pages/UserAccountsPage';
@@ -69,7 +80,7 @@ import { isAuthenticated } from './lib/auth';
 import { defaultProtectedRoute, protectedScreens, publicScreens } from './lib/legacyScreens';
 import { getCachedUser, useUser } from './lib/userStore';
 import { canAccess, isSuperAdmin } from './lib/roles';
-import { has as permHas } from './lib/permissions';
+import { hasView as permHas } from './lib/permissions';
 import { setFlash } from './lib/flash';
 
 // /verify-token prints the raw session token, so it only exists in dev builds.
@@ -155,6 +166,9 @@ export default function App() {
     if (screen.path === '/catalog') {
       return <CatalogPage />;
     }
+    if (screen.path === '/inventory') {
+      return <InventoryPage />;
+    }
     if (screen.path === '/video-content') {
       return <VideoContentPage />;
     }
@@ -170,8 +184,14 @@ export default function App() {
     if (screen.path === '/orders') {
       return <OrdersPage />;
     }
+    if (screen.path === '/delivery-orders') {
+      return <DeliveryOrdersPage />;
+    }
     if (screen.path === '/hostel-fee') {
       return <HostelFeePage />;
+    }
+    if (screen.path === '/enrollments') {
+      return <EnrollmentsPage />;
     }
     if (screen.path === '/payments') {
       return <PaymentsPage />;
@@ -203,6 +223,9 @@ export default function App() {
     if (screen.path === '/quiz-attempt-report') {
       return <QuizAttemptReportPage />;
     }
+    if (screen.path === '/recap-tests') {
+      return <RecapTestsPage />;
+    }
     if (screen.path === '/test-series-list') {
       return <TestSeriesListPage />;
     }
@@ -223,6 +246,9 @@ export default function App() {
     }
     if (screen.path === '/batch') {
       return <BatchManagementPage />;
+    }
+    if (screen.path === '/batch-detail') {
+      return <BatchDetailPage />;
     }
     if (screen.path === '/admission-workflow') {
       return <AdmissionWorkflowPage />;
@@ -281,6 +307,21 @@ export default function App() {
     if (screen.path === '/library') {
       return <LibraryPage />;
     }
+    if (screen.path === '/institutional-holidays') {
+      return <InstitutionalHolidaysPage />;
+    }
+    if (screen.path === '/login-attempts') {
+      return <LoginAttemptsPage />;
+    }
+    if (screen.path === '/parent-profiles') {
+      return <ParentProfilesPage />;
+    }
+    if (screen.path === '/whatsapp-bot') {
+      return <WhatsAppBotPage />;
+    }
+    if (screen.path === '/email-templates') {
+      return <EmailTemplatesPage />;
+    }
     if (screen.path === '/landing') {
       return <LandingPage />;
     }
@@ -292,6 +333,9 @@ export default function App() {
     }
     if (screen.path === '/forms') {
       return <FormsPage />;
+    }
+    if (screen.path === '/settings') {
+      return <SettingsPage />;
     }
 
     return <LegacyScreenPage screen={screen} />;

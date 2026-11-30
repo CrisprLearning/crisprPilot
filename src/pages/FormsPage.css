@@ -1,0 +1,110 @@
+/* Forms page: the fixed forms, form sets, and the submissions / recipients /
+   share drawers. */
+.forms-page .forms-title-strong { display:block; font-weight:600; color:#1e293b; }
+.forms-page .forms-id-sub { display:block; margin-top:3px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; font-weight:600; color:#94a3b8; }
+.forms-page .forms-sub-type { display:block; margin-top:3px; font-size:11px; font-weight:600; letter-spacing:.02em; color:#94a3b8; }
+.forms-page .forms-ver { display:inline-block; background:#f1f5f8; color:#475569; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+.forms-page .forms-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.forms-page .forms-chip { display:inline-flex; align-items:center; gap:5px; background:#eef6f8; color:#006073; border:1px solid #cfe6ec; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:600; }
+.forms-page .forms-count { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#334155; font-weight:600; }
+.forms-page .forms-count-link { background:none; border:none; padding:0; cursor:pointer; color:#006073; font-size:13px; font-weight:700; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
+.forms-page .forms-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:36px; }
+.forms-page .forms-view-link { display:inline; background:none; border:none; padding:0; color:#006073; font-size:13px; font-weight:600; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; cursor:pointer; }
+.forms-page .forms-view-link:hover { color:#004a59; }
+.forms-page .forms-inline-error { display:flex; align-items:center; gap:10px; padding:12px 14px; margin:0 0 14px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; color:#b91c1c; font-size:13px; }
+.forms-page .forms-inline-error button { margin-left:auto; }
+.forms-page .forms-note { margin:0 0 14px; font-size:13px; line-height:1.5; color:#64748b; }
+.forms-page .forms-note strong { color:#1e293b; }
+
+/* Drawers */
+.forms-page .is-drawer .students-table-container { overflow-x:auto; box-shadow:none; border:1px solid #e2e8f0; }
+.forms-page .is-drawer .students-table { width:100%; min-width:0; }
+.forms-page .is-drawer .students-table th,
+.forms-page .is-drawer .students-table td { white-space:normal; word-break:break-word; }
+.forms-page .is-drawer .forms-status,
+.forms-page .is-drawer .forms-chip { white-space:nowrap; }
+.forms-page .forms-drawer-bar { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+.forms-page .forms-drawer-bar .search-wrapper { flex:1; width:auto; }
+.forms-page .forms-summary { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+.forms-page .forms-summary span { background:#f1f5f8; color:#475569; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:700; }
+.forms-page .forms-drawer-state { padding:40px 16px; text-align:center; color:#94a3b8; font-size:13px; }
+.forms-page .forms-drawer-state i { display:block; font-size:28px; margin-bottom:10px; color:#cbd5e1; }
+.forms-page .forms-drawer-state.error { color:#b91c1c; }
+.forms-page .forms-drawer-state.error i { color:#fca5a5; }
+.forms-page .forms-drawer-state button { margin-top:12px; }
+
+.forms-page .forms-status { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+.forms-page .forms-status.done { background:#dcfce7; color:#15803d; }
+.forms-page .forms-status.pending { background:#fef3c7; color:#b45309; }
+
+/* Submission viewer */
+.forms-page .forms-view-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:14px; }
+.forms-page .forms-view-name { font-size:17px; font-weight:700; color:#1e293b; }
+.forms-page .forms-view-sub { margin-top:3px; font-size:12px; color:#64748b; }
+.forms-page .forms-data-grid { display:grid; grid-template-columns:minmax(140px, 220px) 1fr; gap:10px 16px; padding:14px 16px; background:#f8fafc; border-radius:8px; margin:4px 0 2px; }
+.forms-page .forms-data-grid dt { font-size:12px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:.03em; }
+.forms-page .forms-data-grid dd { margin:0; font-size:14px; color:#1e293b; word-break:break-word; }
+.forms-page .forms-data-grid dd.blank { color:#94a3b8; }
+.forms-page .forms-sig { max-width:260px; max-height:120px; background:#fff; border:1px solid #e2e8f0; border-radius:6px; }
+.forms-page .forms-other { margin-top:18px; }
+.forms-page .forms-other h4 { margin:0 0 8px; font-size:13px; font-weight:700; color:#475569; }
+.forms-page .forms-other-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 12px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:6px; font-size:13px; color:#334155; }
+
+/* Share picker */
+.forms-page .forms-disp-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+.forms-page .forms-disp-tab { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:8px; border:1px solid #d7e1e7; background:#fff; color:#52606d; font-size:13px; font-weight:600; cursor:pointer; }
+.forms-page .forms-disp-tab.active { background:#006073; border-color:#006073; color:#fff; }
+.forms-page .forms-disp-list { border:1px solid #e2e8f0; border-radius:10px; }
+.forms-page .forms-disp-person { display:flex; align-items:center; gap:12px; width:100%; padding:11px 14px; background:none; border:none; border-bottom:1px solid #f1f5f8; cursor:pointer; text-align:left; }
+.forms-page .forms-disp-person:last-child { border-bottom:none; }
+.forms-page .forms-disp-person:hover { background:#f8fafc; }
+.forms-page .forms-disp-person:disabled { cursor:not-allowed; opacity:.55; }
+.forms-page .forms-disp-check { width:18px; height:18px; border:1.5px solid #cbd5e1; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
+.forms-page .forms-disp-check.on { background:#006073; border-color:#006073; }
+.forms-page .forms-disp-name { font-weight:600; color:#1e293b; font-size:14px; }
+.forms-page .forms-disp-detail { font-size:12px; color:#94a3b8; }
+.forms-page .forms-disp-empty { padding:24px; text-align:center; color:#94a3b8; font-size:13px; }
+.forms-page .forms-picked { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+.forms-page .forms-picked button { display:inline-flex; align-items:center; gap:6px; background:#e7f5f7; color:#006073; border:1px solid #cfe6ec; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; cursor:pointer; }
+.forms-page .forms-footer-count { margin-right:auto; font-size:13px; color:#64748b; font-weight:600; }
+
+/* Share result */
+.forms-page .forms-share-card { border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+.forms-page .forms-share-top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.forms-page .forms-share-actions { display:flex; gap:8px; }
+.forms-page .forms-share-links { margin:10px 0 0; padding:0; list-style:none; }
+.forms-page .forms-share-links li { display:flex; align-items:baseline; gap:8px; padding:4px 0; font-size:12px; color:#475569; }
+.forms-page .forms-share-links a { color:#006073; word-break:break-all; }
+.forms-page .forms-skipped { margin-top:14px; padding:12px 14px; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; font-size:13px; color:#92400e; }
+.forms-page .forms-skipped ul { margin:6px 0 0; padding-left:18px; }
+
+/* Set editor */
+.forms-page .forms-set-picker { width:100%; justify-content:space-between; }
+
+/* View Submission by Candidate */
+.forms-page .forms-header-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.forms-page .forms-typeahead { position:relative; flex:1; }
+.forms-page .forms-typeahead .search-wrapper { width:100%; }
+.forms-page .forms-typeahead-panel { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:5; max-height:360px; overflow-y:auto; background:#fff; border:1px solid #e2e8f0; border-radius:10px; box-shadow:0 12px 28px rgba(15,23,42,.14); }
+.forms-page .forms-typeahead-option { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:10px 14px; background:none; border:none; border-bottom:1px solid #f1f5f8; cursor:pointer; text-align:left; }
+.forms-page .forms-typeahead-option:last-child { border-bottom:none; }
+.forms-page .forms-typeahead-option.active { background:#eef6f8; }
+.forms-page .forms-typeahead-option:disabled { cursor:not-allowed; opacity:.55; }
+.forms-page .forms-typeahead-count { flex-shrink:0; font-size:11px; font-weight:600; color:#64748b; white-space:nowrap; }
+
+.forms-page .forms-timeline { list-style:none; margin:18px 0 0; padding:0; }
+.forms-page .forms-tl-item { position:relative; display:flex; align-items:flex-start; gap:14px; padding:0 0 22px 0; }
+.forms-page .forms-tl-item::before { content:''; position:absolute; left:13px; top:28px; bottom:0; width:2px; background:#e2e8f0; }
+.forms-page .forms-tl-item:last-child { padding-bottom:0; }
+.forms-page .forms-tl-item:last-child::before { display:none; }
+.forms-page .forms-tl-dot { position:relative; flex-shrink:0; width:28px; height:28px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:12px; }
+.forms-page .forms-tl-item.done .forms-tl-dot { background:#dcfce7; color:#15803d; }
+.forms-page .forms-tl-item.pending .forms-tl-dot { background:#fef3c7; color:#b45309; }
+.forms-page .forms-tl-body { flex:1; min-width:0; padding-top:3px; }
+.forms-page .forms-tl-title { font-size:14px; font-weight:600; color:#1e293b; }
+.forms-page .forms-tl-meta { margin-top:3px; font-size:12px; color:#64748b; }
+.forms-page .forms-tl-side { flex-shrink:0; padding-top:3px; text-align:right; }
+.forms-page .forms-tl-actions { display:flex; justify-content:flex-end; gap:14px; }
+.forms-page .forms-tl-error { color:#b91c1c; }
+.forms-page .forms-view-link:disabled { color:#94a3b8; cursor:default; }
+.forms-page .forms-view-actions { display:flex; flex-direction:column; align-items:flex-end; gap:8px; flex-shrink:0; }

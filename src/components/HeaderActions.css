@@ -1,0 +1,126 @@
+/* Header actions: one round button, the page's actions drop down from it
+   one after the other (components/HeaderActions.jsx). */
+
+.ha-root { position: relative; flex-shrink: 0; }
+
+.ha-root .ha-fab {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #ffb706;
+  color: #006073;
+  font-size: 22px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.ha-root .ha-fab i { margin: 0; display: grid; place-items: center; transition: transform 0.25s ease; }
+.ha-root .ha-fab:hover { background: #ffa500; }
+.ha-root .ha-fab:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.75); outline-offset: 2px; }
+.ha-root.is-open .ha-fab i { transform: rotate(90deg); }
+
+.ha-root .ha-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  width: max-content;
+  min-width: 240px;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #dbe6e9;
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(0, 40, 50, 0.22);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s linear 0.18s;
+}
+/* Bridges the gap to the button so the pointer can travel down to the menu. */
+.ha-root .ha-menu::before { content: ''; position: absolute; left: 0; right: 0; top: -12px; height: 12px; }
+.ha-root.is-open .ha-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition-delay: 0s;
+}
+
+.ha-root .ha-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 9px 12px 9px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #16353c;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-6px);
+}
+/* One after the other: each item follows the one above it. */
+.ha-root.is-open .ha-item {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.2s ease, transform 0.2s ease, background 0.15s ease;
+  transition-delay: calc(var(--ha-i, 0) * 45ms + 40ms), calc(var(--ha-i, 0) * 45ms + 40ms), 0s;
+}
+.ha-root .ha-item:hover:not(:disabled),
+.ha-root .ha-item:focus-visible { background: #eef6f7; outline: none; }
+.ha-root.is-open .ha-item:disabled { opacity: 0.5; cursor: default; }
+
+.ha-root .ha-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #e7f5f7;
+  color: #006073;
+  font-size: 17px;
+}
+.ha-root .ha-icon i { margin: 0; display: grid; place-items: center; }
+.ha-root .ha-text { display: flex; flex-direction: column; min-width: 0; }
+.ha-root .ha-text strong { font-size: 14.5px; font-weight: 600; color: #16353c; }
+.ha-root .ha-text small { margin-top: 1px; font-size: 12.5px; font-weight: 400; color: #5f777d; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ha-root .ha-fab i,
+  .ha-root .ha-menu,
+  .ha-root.is-open .ha-item { transition: none; }
+}
+
+/* A single action: the header's usual primary button, no menu. */
+.ha-single {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  padding: 10px 20px;
+  background: #ffb706;
+  color: #006073;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.ha-single i { margin: 0; display: inline-grid; place-items: center; }
+.ha-single:hover:not(:disabled) { background: #ffa500; transform: translateY(-2px); }
+.ha-single:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.75); outline-offset: 2px; }
+.ha-single:disabled { opacity: 0.6; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .ha-single { transition: none; } }

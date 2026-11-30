@@ -15,7 +15,8 @@ export default function CinematicText({
       style={{
         display: 'flex', flexWrap: 'wrap',
         justifyContent: align === 'center' ? 'center' : 'flex-start',
-        gap: '0.32em', maxWidth: '92%', fontFamily: FONT_STACK,
+        // fontSize here so the em-based word gap scales with the words.
+        fontSize: size, gap: '0 0.3em', maxWidth: '92%', fontFamily: FONT_STACK,
       }}
     >
       {words.map((w, i) => (

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { isAuthenticated } from '../lib/auth';
 import { defaultProtectedRoute } from '../lib/legacyScreens';
+import { brandName } from '../lib/settingsStore';
 
 // Keep the check on screen long enough to register, hold the welcome for
 // 1.5s, then fade the splash out before entering the console.
@@ -74,7 +75,7 @@ export default function AuthCheckScreen() {
       aria-live="polite"
     >
       <div className="auth-check-content">
-        <img src="/assets/logo/crispr-logo-for-dark-bg.png" alt="Crispr" className="auth-check-logo" />
+        <img src="/assets/logo/crispr-logo-for-dark-bg.png" alt={brandName()} className="auth-check-logo" />
 
         <div className="auth-check-stage" aria-hidden="true">
           <div className="auth-check-helix">

@@ -3,8 +3,11 @@ import {
   methodIcon, methodLabel, orderStateMeta, paymentLabel, statusMeta, summarizeOrder,
 } from '../lib/paymentsModel';
 import Icon from './Icon';
+import { formatMoney } from '../lib/money';
+import { paymentLinkState } from './PaymentLinkDrawer';
 
-const INR = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Every amount is in paise (src/lib/money.js).
+const INR = (paise) => formatMoney(paise ?? 0);
 const fmtDate = (ts) => (ts ? new Date(ts * 1000).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
 
 /**
@@ -19,8 +22,9 @@ const fmtDate = (ts) => (ts ? new Date(ts * 1000).toLocaleDateString('en-IN', { 
  *  - compact:   hide the fee breakdown (used inside modals / narrow columns)
  *  - onViewPayments: optional → renders a "View in Payments" action
  *  - highlightPaymentId: optional payment id to emphasise in the timeline
+ *  - renderPaymentActions: optional (payment) => node, shown under a payment (e.g. Mark as paid)
  */
-export default function OrderPaymentsCard({ order, payments, compact = false, onViewPayments, highlightPaymentId }) {
+export default function OrderPaymentsCard({ order, payments, compact = false, onViewPayments, highlightPaymentId, renderPaymentActions }) {
   const s = summarizeOrder(order, payments);
   const state = orderStateMeta(s.state);
   const feeLines = Array.isArray(order.feeLines) ? order.feeLines : [];
@@ -58,6 +62,9 @@ export default function OrderPaymentsCard({ order, payments, compact = false, on
             <Icon className="ti ti-alarm-clock" />
             {s.nextDue.status === 'overdue' ? 'Overdue since' : 'Next due'} {fmtDate(s.nextDue.dueDate)} · {INR(s.nextDue.amount)}
           </span>
+        ) : s.outstanding > 0.5 ? (
+          // Money still owed with no schedule behind it: a manual order that is not paid in full.
+          <span className="opc-next is-warn"><Icon className="ti ti-alarm-clock" /> {INR(s.outstanding)} pending</span>
         ) : <span className="opc-next is-good"><Icon className="ti ti-check" /> Nothing pending</span>}
       </div>
 
@@ -97,6 +104,12 @@ export default function OrderPaymentsCard({ order, payments, compact = false, on
           <ol className="opc-steps">
             {s.rows.map((p) => {
               const m = statusMeta(p.status);
+              const actions = renderPaymentActions ? renderPaymentActions(p) : null;
+              // The small state of the installment's payment link: "Link shared", "Link expired", …
+              const linkState = paymentLinkState(p);
+              const linkTitle = linkState && p.paymentLink
+                ? `${methodLabel(p.paymentLink.gateway)} link for ${INR(p.paymentLink.amount)}${p.paymentLink.sentTo && p.paymentLink.sentAt ? `, emailed to ${p.paymentLink.sentTo} on ${fmtDate(p.paymentLink.sentAt)}` : ', not emailed'}`
+                : undefined;
               return (
                 <li key={p.id} className={`opc-step is-${m.tone} ${highlightPaymentId === p.id ? 'is-highlight' : ''}`}>
                   <span className="opc-step-dot"><Icon className={`ti ${p.status === 'paid' ? 'ti-check' : p.status === 'overdue' || p.status === 'failed' ? 'ti-alert' : 'ti-time'}`} /></span>
@@ -122,6 +135,11 @@ export default function OrderPaymentsCard({ order, payments, compact = false, on
                           {p.method ? <span><Icon className={`ti ${methodIcon(p.method)}`} /> {methodLabel(p.method)}</span> : null}
                         </>
                       )}
+                      {linkState ? (
+                        <span className={`opc-link-state is-${linkState.tone}`} title={linkTitle}>
+                          <Icon className={`ti ${linkState.tone === 'warning' ? 'ti-alert' : 'ti-link'}`} /> {linkState.label}
+                        </span>
+                      ) : null}
                       {p.note ? <span className="opc-note"><Icon className="ti ti-comment-alt" /> {p.note}</span> : null}
                       {p.originalBaseAmount != null && p.originalBaseAmount !== p.baseAmount ? (
                         <span className="opc-adjusted" title={`Adjusted from ${INR(p.originalBaseAmount)} + GST`}>adjusted from <s>{INR(p.originalBaseAmount)}</s></span>
@@ -134,6 +152,7 @@ export default function OrderPaymentsCard({ order, payments, compact = false, on
                       ) : null}
                       {p.baseAmount != null && p.gstAmount != null ? <span className="opc-step-gst">{INR(p.baseAmount)} + GST {INR(p.gstAmount)}</span> : null}
                     </div>
+                    {actions ? <div className="opc-step-actions">{actions}</div> : null}
                   </div>
                 </li>
               );

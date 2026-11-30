@@ -4,12 +4,12 @@ import ToastRegion from '../components/ToastRegion';
 import {
   EVENT_TYPES, CONTENT_BOUND_TYPES,
   SUMMARY_CATEGORIES as CATEGORIES,
-  categorizeEvents as categorize,
+  categorizeEvents as categorize, totalMinutes,
   fmtCompactDuration as fmtCompact,
   findExamRef, findQuizRef, findChapterRef,
-  dateKey, parseKey, addDays, prettyDate,
+  dateKey, parseKey, addDays, prettyDate, todayKey, isPastKey, batchConflictOn,
   useSchedules, useLookups,
-  loadLookups, loadSchedulesInRange,
+  loadLookups, loadSchedulesInRange, loadSchedulesOnDate,
   updateScheduleMeta as storeUpdateMeta,
   deleteSchedule as storeDelete,
   copyEventsBetweenSchedules as storeCopyEvents,
@@ -17,6 +17,18 @@ import {
 } from '../lib/schedulesStore';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+
+// The longest window the list API serves.
+const MAX_RANGE_DAYS = 90;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// What is wrong with a From/To pair, or '' when it can be applied.
+function rangeProblem(from, to) {
+  if (!DATE_RE.test(from || '') || !DATE_RE.test(to || '')) return 'Pick both dates.';
+  if (to < from) return 'To cannot be before From.';
+  if (to > dateKey(addDays(parseKey(from), MAX_RANGE_DAYS))) return `Pick a range of ${MAX_RANGE_DAYS} days or less.`;
+  return '';
+}
 
 const FILTER_OPTIONS = [
   { id: 'today',    label: 'Today' },
@@ -30,8 +42,13 @@ export default function SchedulesListPage() {
   const today = useMemo(() => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; }, []);
 
   const [filter, setFilter] = useState('today');
+  // The range in use (always a valid one) and the one being picked in the
+  // menu, which replaces it only through Apply.
   const [rangeFrom, setRangeFrom] = useState(() => dateKey(today));
   const [rangeTo, setRangeTo] = useState(() => dateKey(addDays(today, 6)));
+  const [draftFrom, setDraftFrom] = useState(rangeFrom);
+  const [draftTo, setDraftTo] = useState(rangeTo);
+  const draftProblem = rangeProblem(draftFrom, draftTo);
   const [batchFilter, setBatchFilter] = useState(''); // batch id
   const [search, setSearch] = useState('');
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
@@ -82,6 +99,25 @@ export default function SchedulesListPage() {
   function setDatePreset(id) {
     setFilter(id);
     if (id !== 'range') setDateMenuOpen(false);
+  }
+  function toggleDateMenu() {
+    // The pickers start from the range in use each time the menu opens.
+    if (!dateMenuOpen) { setDraftFrom(rangeFrom); setDraftTo(rangeTo); }
+    setDateMenuOpen((o) => !o);
+  }
+  // Picking a From after To moves To along, and To is kept within the
+  // longest window, so the pickers cannot be left on a range that fails.
+  function pickFrom(value) {
+    setDraftFrom(value);
+    if (!DATE_RE.test(value)) return;
+    const last = dateKey(addDays(parseKey(value), MAX_RANGE_DAYS));
+    setDraftTo((to) => (!DATE_RE.test(to) || to < value) ? value : to > last ? last : to);
+  }
+  function applyRange() {
+    if (draftProblem) return;
+    setRangeFrom(draftFrom);
+    setRangeTo(draftTo);
+    setDateMenuOpen(false);
   }
 
   // ─── Filtered / grouped data ──
@@ -189,7 +225,7 @@ export default function SchedulesListPage() {
           <button
             type="button"
             className={`fb-date-btn${filter !== 'today' ? ' active' : ''}`}
-            onClick={() => setDateMenuOpen((o) => !o)}
+            onClick={toggleDateMenu}
           >
             <span className="fb-date-lbl"><Icon className="ti ti-calendar" /> {dateLabel}</span>
             <Icon className={`ti ti-chevron-${dateMenuOpen ? 'up' : 'down'}`} style={{ fontSize: 12 }} />
@@ -212,16 +248,24 @@ export default function SchedulesListPage() {
               {filter === 'range' && (
                 <div style={{ padding: '10px 14px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <label style={{ fontSize: 11, fontWeight: 600, color: '#6b7280' }}>From
-                    <input type="date" value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} style={{ ...inputStyle, width: '100%', marginTop: 3 }} />
+                    <input type="date" value={draftFrom} onChange={(e) => pickFrom(e.target.value)} style={{ ...inputStyle, width: '100%', marginTop: 3 }} />
                   </label>
                   <label style={{ fontSize: 11, fontWeight: 600, color: '#6b7280' }}>To
-                    <input type="date" value={rangeTo} max={dateKey(addDays(parseKey(rangeFrom), 90))} onChange={(e) => setRangeTo(e.target.value)} style={{ ...inputStyle, width: '100%', marginTop: 3 }} />
+                    <input
+                      type="date" value={draftTo}
+                      min={DATE_RE.test(draftFrom) ? draftFrom : undefined}
+                      max={DATE_RE.test(draftFrom) ? dateKey(addDays(parseKey(draftFrom), MAX_RANGE_DAYS)) : undefined}
+                      onChange={(e) => setDraftTo(e.target.value)}
+                      style={{ ...inputStyle, width: '100%', marginTop: 3 }}
+                    />
                   </label>
+                  {draftProblem && <div role="alert" style={fieldErrorStyle}>{draftProblem}</div>}
                   <button
                     type="button"
                     className="crispr-btn crispr-btn-primary"
-                    style={{ alignSelf: 'flex-end', padding: '5px 12px', fontSize: 12 }}
-                    onClick={() => setDateMenuOpen(false)}
+                    style={{ alignSelf: 'flex-end', padding: '5px 12px', fontSize: 12, opacity: draftProblem ? 0.5 : 1, cursor: draftProblem ? 'not-allowed' : 'pointer' }}
+                    disabled={!!draftProblem}
+                    onClick={applyRange}
                   >
                     Apply
                   </button>
@@ -298,6 +342,9 @@ export default function SchedulesListPage() {
                   break;
                 case 'published_immutable':
                   showToast('error', 'Published', 'This schedule is published — unpublish to edit.');
+                  break;
+                case 'past_date':
+                  showToast('error', 'Past date', err.message);
                   break;
                 default:
                   showToast('error', 'Save failed', err.message);
@@ -394,7 +441,7 @@ function ScheduleRow({ schedule: s, onView, onEdit, onCancel }) {
   const summaryParts = CATEGORIES
     .map((cat) => ({ ...cat, value: fmtCompact(totals[cat.key]) }))
     .filter((p) => p.value);
-  const totalMins = totals.CLASSES + totals.EXAMS + totals.LIVE;
+  const totalMins = totalMinutes(totals);
   return (
     <tr style={{ borderTop: '1px solid var(--line)' }}>
       <td style={tdStyle}>
@@ -405,7 +452,7 @@ function ScheduleRow({ schedule: s, onView, onEdit, onCancel }) {
               {s.name}
             </button>
             <div style={{ marginTop: 4, fontSize: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
-              {summaryParts.length === 0 ? (
+              {s.events.length === 0 ? (
                 <em style={{ color: 'var(--muted)' }}>No events yet</em>
               ) : (
                 <>
@@ -517,6 +564,17 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
   const [batchIds, setBatchIds] = useState(() => schedule.batches.map((b) => String(b.id)));
   const [copyFromId, setCopyFromId] = useState('');
   const [pendingCopy, setPendingCopy] = useState(null);
+  const [nameError, setNameError] = useState('');
+  // A schedule is moved only to today or a later date; one left on a past
+  // date keeps it until the date is changed.
+  const dateError = !date ? 'Please pick a date.'
+    : (isPastKey(date) && date !== schedule.date) ? 'Pick today or a later date. Schedules cannot be set for a past date.' : '';
+
+  // The list holds the range on screen: fetch the chosen date's schedules
+  // too, so batches taken on it can be told.
+  useEffect(() => {
+    if (date && date !== schedule.date) loadSchedulesOnDate(date).catch(() => {});
+  }, [date, schedule.date]);
 
   const copyCandidates = useMemo(() => allSchedules
     .filter((x) => x.id !== schedule.id && x.events.length > 0)
@@ -535,16 +593,17 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
     setBatchIds((cur) => cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
   }
   function conflictFor(bId) {
-    return (allSchedules || []).find((s) => s.id !== schedule.id && s.date === date
-      && s.batches.some((bb) => String(bb.id) === String(bId))) || null;
+    return batchConflictOn(allSchedules, { excludeId: schedule.id, date, batchId: bId });
   }
 
   function buildPayload() {
-    return { id: schedule.id, name: name.trim(), date, batch_ids: batchIds, copyFromId: published ? '' : copyFromId };
+    // Batches another schedule has on the chosen date are left out.
+    return { id: schedule.id, name: name.trim(), date, batch_ids: batchIds.filter((bId) => !conflictFor(bId)), copyFromId: published ? '' : copyFromId };
   }
   function submit(e) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) { setNameError('Please enter a schedule name.'); return; }
+    if (dateError) return;
     const payload = buildPayload();
     if (payload.copyFromId && sourceBound.length > 0) {
       setPendingCopy(payload);
@@ -586,21 +645,34 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
 
   return (
     <Modal title="Edit schedule" onClose={onClose} maxWidth={560}>
-      <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+      <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 14 }}>
         <Field label="Schedule name">
-          <input type="text" autoFocus value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} />
+          <input
+            type="text" autoFocus value={name}
+            aria-invalid={!!nameError}
+            onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameError(''); }}
+            style={{ ...inputStyle, ...(nameError ? { border: '1px solid #dc2626' } : {}) }}
+          />
+          {nameError && <span role="alert" style={fieldErrorStyle}>{nameError}</span>}
         </Field>
         <Field label="Date">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle} />
+          <input
+            type="date" value={date}
+            min={isPastKey(schedule.date) ? undefined : todayKey()}
+            aria-invalid={!!dateError}
+            onChange={(e) => setDate(e.target.value)}
+            style={{ ...inputStyle, ...(dateError ? { border: '1px solid #dc2626' } : {}) }}
+          />
+          {dateError && <span role="alert" style={fieldErrorStyle}>{dateError}</span>}
         </Field>
         <div>
           <div style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 600, marginBottom: 6 }}>Linked batches</div>
           <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Each batch may belong to only one schedule on a given date.</div>
           <div style={{ display: 'grid', gap: 6, maxHeight: 220, overflow: 'auto' }}>
             {(batchPool || []).map((b) => {
-              const sel = batchIds.includes(String(b.id));
               const conflict = conflictFor(b.id);
-              const blocked = !!conflict && !sel;
+              const blocked = !!conflict;
+              const sel = !blocked && batchIds.includes(String(b.id));
               return (
                 <label key={b.id} style={{
                   display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 12px', borderRadius: 8,
@@ -612,9 +684,9 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
                   <input type="checkbox" checked={sel} disabled={blocked} onChange={() => toggle(b.id)} style={{ marginTop: 2 }} />
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{b.name}</div>
-                    {conflict && !sel && (
+                    {conflict && (
                       <div style={{ fontSize: 11, color: 'var(--danger)', marginTop: 2 }}>
-                        Already in {conflict.published ? 'published' : 'draft'} "{conflict.name}" on this date.
+                        Already in {conflict.published ? 'published' : 'draft'} "{conflict.name}" on {prettyDate(date)}.
                       </div>
                     )}
                   </div>
@@ -660,7 +732,7 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" onClick={onClose} style={btnGhost}>Cancel</button>
-          <button type="submit" style={btnPrimary}>Save changes</button>
+          <button type="submit" disabled={!!dateError} style={{ ...btnPrimary, ...(dateError ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}>Save changes</button>
         </div>
       </form>
     </Modal>
@@ -733,5 +805,6 @@ const selStyle = { ...inputStyle, appearance: 'auto' };
 const btnPrimary = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--brand)', color: '#fff', border: 'none', padding: '8px 14px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 13 };
 const btnGhost = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
 const btnDanger = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: 'var(--danger)', border: '1px solid #f3cdc8', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
+const fieldErrorStyle = { color: '#dc2626', fontSize: 11, fontWeight: 500 };
 const thStyle = { padding: '10px 18px', fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', borderBottom: '1px solid var(--line)' };
 const tdStyle = { padding: '14px 18px', verticalAlign: 'middle', color: 'var(--ink)' };

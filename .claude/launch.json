@@ -108,6 +108,62 @@
         "4173"
       ],
       "port": 4173
+    },
+    {
+      "name": "mobile-chapter-preview",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd ../CrisprMobileApp && flutter run --release -d web-server -t lib/dev/chapter_content_preview.dart --web-port 8097 --web-hostname 127.0.0.1"
+      ],
+      "port": 8097
+    },
+    {
+      "name": "mobile-theme-preview",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd ../CrisprMobileApp && ~/personal/flutter/bin/flutter run --release -d web-server -t lib/dev/theme_preview.dart --web-port 8099 --web-hostname 127.0.0.1"
+      ],
+      "port": 8099
+    },
+    {
+      "name": "web-mail-sink",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "VITE_API_BASE=http://127.0.0.1:3014 npx vite --host --port 5283"
+      ],
+      "port": 5283,
+      "autoPort": true
+    },
+    {
+      "name": "checkout-local",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd ../secureCheckout && VITE_API_BASE=http://127.0.0.1:3020 VITE_SHARED_LOGIN_COOKIE=false npx vite --host --port 5290"
+      ],
+      "port": 5290,
+      "autoPort": true
+    },
+    {
+      "name": "heros-portal-demo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd ../herosPortal && npx vite --host --port 5293 --strictPort"
+      ],
+      "port": 5293
+    },
+    {
+      "name": "heros-portal-local-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd ../herosPortal && VITE_DEMO_MODE=0 VITE_API_BASE=http://127.0.0.1:3004 npx vite --host --port 5294 --strictPort"
+      ],
+      "port": 5294
     }
   ]
 }

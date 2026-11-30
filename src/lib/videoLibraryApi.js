@@ -1,7 +1,8 @@
 import { api } from './api';
 
 // Video library client (crispr-api VideoLibrary module,
-// /api/admin/video-library, permission videos.edit). The library holds the
+// /api/admin/video-library, permission videos.edit; deleting needs
+// videos.delete). The library holds the
 // lecture videos course chapters point at. Successes are HTTP 200
 // { status: "success", ... }; refusals follow the house error contract.
 //
@@ -13,8 +14,8 @@ import { api } from './api';
 //     sourceDirectory, sourceKey (where the file lives in the video host),
 //     createdBy, createdOn, lastUpdatedBy, lastUpdatedOn }
 //
-// There is no delete endpoint and no endpoint that lists the video host's
-// own folders or files.
+// The video host's own folders and files are a separate API: see
+// bunnyStreamApi.js (the Bunny Admin page).
 
 const BASE = '/admin/video-library';
 
@@ -85,5 +86,13 @@ export async function addVideos(videos) {
 //   instructorId, durationInSeconds, status, sourceKey, sourceDirectory
 export async function updateVideo(id, changes) {
   const { data } = await api.post(`${BASE}/update-video-content`, changes, { params: { id } });
+  return data;
+}
+
+// DELETE /delete-video-content?id= (permission videos.delete) — removes the
+// video from the library. Its file in the video host is not touched. Refused
+// with 409 video_in_use while a course chapter still plays it.
+export async function deleteVideo(id) {
+  const { data } = await api.delete(`${BASE}/delete-video-content`, { params: { id } });
   return data;
 }

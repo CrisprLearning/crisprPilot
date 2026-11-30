@@ -3,14 +3,19 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import Avatar from '../components/Avatar';
 import OrderPaymentsCard from '../components/OrderPaymentsCard';
+import { formatMoney } from '../lib/money';
 import { orderStateMeta, statusMeta, summarizeOrder } from '../lib/paymentsModel';
 import { apiError } from '../lib/api';
 import { usePermission } from '../lib/userStore';
 import {
-  getCandidateEnrollments, getCandidateProfile, getStudent360, getStudentCoursePayments,
-  getStudentCourses, getStudentProfile, getStudentProgressReports, toOrdersAndPayments,
+  assignStudentMentor, getCandidateEnrollments, getCandidateProfile, getStudent360, getStudentActivity, getStudentCoursePayments,
+  getStudentCourses, getStudentFeedback, getStudentMentor, getStudentProfile, getStudentProgressReports, removeStudentMentor,
+  setCandidateOfflineStudent, toOrdersAndPayments,
 } from '../lib/studentViewApi';
+import { listMentors } from '../lib/peopleApi';
+import { confirmDialog } from '../components/DialogHost';
 import Icon from '../components/Icon';
+import StudentParentLinks from '../components/StudentParentLinks';
 
 /* ── Helpers ── */
 function fmtDate(ts) {
@@ -30,7 +35,8 @@ function getScoreColor(pct) {
   return '#dc3545';
 }
 
-const INR = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+// Every amount is in paise (src/lib/money.js): shown with two decimals, always.
+const INR = (paise) => formatMoney(paise ?? 0);
 
 function courseTypeIcon(type) {
   const t = String(type || '').toLowerCase();
@@ -112,6 +118,113 @@ function SectionNotice({ icon = 'ti-info-alt', children, onRetry }) {
       {onRetry ? (
         <button type="button" className="cd-btn cd-btn-ghost" onClick={onRetry}><Icon className="ti ti-reload" /> Retry</button>
       ) : null}
+    </div>
+  );
+}
+
+// Epoch seconds → "12 Nov 2026, 4:05 pm".
+function fmtDateTime(sec) {
+  if (!sec) return '—';
+  return new Date(Number(sec) * 1000).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+const FEEDBACK_TYPE_LABEL = { COURSE: 'Course', LIVE: 'Live class', QUIZ: 'Quiz' };
+const ACTIVITY_META = {
+  enrollment: { icon: 'ti-book', color: '#006073' },
+  exam: { icon: 'ti-clipboard', color: '#6f42c1' },
+  quiz: { icon: 'ti-pencil-alt', color: '#fd7e14' },
+  attendance: { icon: 'ti-location-pin', color: '#28a745' },
+  feedback: { icon: 'ti-comments', color: '#17a2b8' },
+};
+
+// A round avatar of `size` px; also styles the initials shown without a photo.
+const avatarStyle = (size) => ({
+  width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  background: '#e3f2f5', color: '#006073', fontWeight: 600, fontSize: Math.round(size * 0.36),
+});
+
+function RatingStars({ value }) {
+  const rating = Math.max(0, Math.min(5, Number(value) || 0));
+  return (
+    <span title={`${rating} of 5`} style={{ color: '#f5a623', letterSpacing: '1px', whiteSpace: 'nowrap' }}>
+      {'★'.repeat(rating)}<span style={{ color: '#dee2e6' }}>{'★'.repeat(5 - rating)}</span>
+    </span>
+  );
+}
+
+function MentorCard({ mapping, muted = false }) {
+  const mentor = mapping.mentor || {};
+  return (
+    <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', background: muted ? '#f8f9fa' : 'white', border: '1px solid #e9ecef', borderRadius: '8px', padding: '16px', marginBottom: '10px' }}>
+      <Avatar src={mentor.photo} name={mentor.name} style={{ ...avatarStyle(muted ? 44 : 64), objectFit: 'cover' }} placeholderStyle={avatarStyle(muted ? 44 : 64)} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 600, fontSize: muted ? '14px' : '17px', color: '#333' }}>
+          {mentor.name}
+          {mentor.active === false ? <small style={{ marginLeft: 8, color: '#b54708', fontWeight: 600 }}>Inactive</small> : null}
+        </div>
+        <div style={{ fontSize: '13px', color: '#6c757d', marginTop: '2px' }}>
+          {[mentor.specialisation, mentor.almaMater, mentor.graduationYear].filter(Boolean).join(' · ') || '—'}
+        </div>
+        {!muted && mentor.brief ? <p style={{ fontSize: '13px', color: '#495057', margin: '8px 0 0' }}>{mentor.brief}</p> : null}
+        {!muted && (mentor.email || mentor.mobile) ? (
+          <div style={{ fontSize: '13px', color: '#495057', marginTop: '8px', display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
+            {mentor.email ? <span><Icon className="ti ti-email" /> {mentor.email}</span> : null}
+            {mentor.mobile ? <span><Icon className="ti ti-mobile" /> {mentor.mobile}</span> : null}
+          </div>
+        ) : null}
+        <div style={{ fontSize: '12px', color: '#868e96', marginTop: '8px' }}>
+          Assigned {fmtDateTime(mapping.assignedAt)}{mapping.endedAt ? ` · until ${fmtDateTime(mapping.endedAt)}` : ''}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The picker behind "Change Mentor": active mentors, searched by name.
+function MentorPicker({ currentMentorId, busy, onPick, onCancel }) {
+  const [query, setQuery] = useState('');
+  const [state, setState] = useState({ items: [], loading: true, error: '' });
+  useEffect(() => {
+    let cancelled = false;
+    setState((prev) => ({ ...prev, loading: true, error: '' }));
+    const timer = setTimeout(() => {
+      listMentors({ page: 1, size: 50, searchKey: query.trim() })
+        .then((result) => { if (!cancelled) setState({ items: result.items.filter((m) => Number(m.status) === 1), loading: false, error: '' }); })
+        .catch((err) => { if (!cancelled) setState({ items: [], loading: false, error: apiError(err).message }); });
+    }, 250);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [query]);
+
+  return (
+    <div style={{ border: '1px solid #cfe0e4', borderRadius: '8px', padding: '16px', marginBottom: '20px', background: '#f7fbfc' }}>
+      <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
+        <input type="search" className="form-control" autoFocus placeholder="Search mentors by name, email or mobile" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <button type="button" className="cd-btn cd-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
+      </div>
+      {state.loading ? (
+        <div style={{ color: '#6c757d', fontSize: '13px', padding: '8px 2px' }}>Loading mentors…</div>
+      ) : state.error ? (
+        <div style={{ color: '#c0392b', fontSize: '13px', padding: '8px 2px' }}>{state.error}</div>
+      ) : state.items.length === 0 ? (
+        <div style={{ color: '#6c757d', fontSize: '13px', padding: '8px 2px' }}>No active mentors match.</div>
+      ) : (
+        <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+          {state.items.map((mentor) => (
+            <div key={mentor.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 4px', borderBottom: '1px solid #e9ecef' }}>
+              <Avatar src={mentor.photo} name={mentor.name} style={{ ...avatarStyle(36), objectFit: 'cover' }} placeholderStyle={avatarStyle(36)} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, color: '#333', fontSize: '14px' }}>{mentor.name}</div>
+                <div style={{ color: '#6c757d', fontSize: '12px' }}>{[mentor.specialisation, mentor.almaMater].filter(Boolean).join(' · ')}</div>
+              </div>
+              {Number(mentor.id) === Number(currentMentorId) ? (
+                <span style={{ fontSize: '12px', color: '#28a745', fontWeight: 600 }}>Current mentor</span>
+              ) : (
+                <button type="button" className="cd-btn cd-btn-primary" disabled={busy} onClick={() => onPick(mentor)}>Assign</button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -237,6 +350,17 @@ export default function CandidateDetailPage() {
 
   const canFinance = can('studentDetail.finance.view');
   const canEnroll = can('students.enroll');
+  const canFeedback = can('feedback.view');
+  // Picking a mentor lists the mentor directory, which needs mentors.view.
+  const canChangeMentor = can('studentDetail.mentor.edit') && can('mentors.view');
+  const canRemoveMentor = can('studentDetail.mentor.edit');
+  const canEditOffline = can('batches.students.edit');
+  const [offlineOverride, setOfflineOverride] = useState(null);
+  const [offlineSaving, setOfflineSaving] = useState(false);
+  const [feedbackPage, setFeedbackPage] = useState(1);
+  const [mentorOverride, setMentorOverride] = useState(null);
+  const [mentorPickerOpen, setMentorPickerOpen] = useState(false);
+  const [mentorSaving, setMentorSaving] = useState(false);
 
   const loadProfile = useMemo(() => (candidateId
     ? () => Promise.all([getCandidateProfile(candidateId), getStudentProfile(candidateId)]).then(([row, profile]) => ({ row: row || {}, profile: profile || {} }))
@@ -251,6 +375,11 @@ export default function CandidateDetailPage() {
   const load360 = useMemo(() => (candidateId ? () => getStudent360(candidateId) : null), [candidateId]);
   const loadPayments = useMemo(() => (candidateId && canFinance ? () => getStudentCoursePayments(candidateId) : null), [candidateId, canFinance]);
   const loadReports = useMemo(() => (candidateId ? () => getStudentProgressReports(candidateId) : null), [candidateId]);
+  // These three load when their tab is first opened.
+  const loadFeedback = useMemo(() => (candidateId && canFeedback && activeTab === 'feedbacks'
+    ? () => getStudentFeedback(candidateId, { page: feedbackPage, size: 20 }) : null), [candidateId, canFeedback, activeTab, feedbackPage]);
+  const loadActivity = useMemo(() => (candidateId && activeTab === 'activity' ? () => getStudentActivity(candidateId, 50) : null), [candidateId, activeTab]);
+  const loadMentor = useMemo(() => (candidateId && activeTab === 'mentor' ? () => getStudentMentor(candidateId) : null), [candidateId, activeTab]);
 
   const profileSection = useSection(loadProfile, toastLoadError);
   const ready = !!profileSection.data;
@@ -258,12 +387,74 @@ export default function CandidateDetailPage() {
   const s360Section = useSection(ready ? load360 : null, toastLoadError);
   const paymentsSection = useSection(ready ? loadPayments : null, toastLoadError);
   const reportsSection = useSection(ready ? loadReports : null, toastLoadError);
+  const feedbackSection = useSection(ready ? loadFeedback : null, toastLoadError);
+  const activitySection = useSection(ready ? loadActivity : null, toastLoadError);
+  const mentorSection = useSection(ready ? loadMentor : null, toastLoadError);
+  // After an assignment the API answers with the student's mentors.
+  const mentors = mentorOverride || mentorSection.data;
+  useEffect(() => { setMentorOverride(null); setMentorPickerOpen(false); setFeedbackPage(1); setOfflineOverride(null); }, [candidateId]);
+  useEffect(() => { if (mentorSection.loading) setMentorOverride(null); }, [mentorSection.loading]);
+
+  const assignMentor = useCallback(async (mentor) => {
+    setMentorSaving(true);
+    try {
+      setMentorOverride(await assignStudentMentor(candidateId, mentor.id));
+      setMentorPickerOpen(false);
+      showToast('success', 'Mentor assigned', `${mentor.name} is now this student's mentor.`);
+    } catch (err) {
+      showToast('error', 'Could not assign the mentor', apiError(err).message);
+    } finally {
+      setMentorSaving(false);
+    }
+  }, [candidateId, showToast]);
+
+  const removeMentor = useCallback(async () => {
+    const confirmed = await confirmDialog({
+      title: 'Remove mentor',
+      message: 'This student will have no mentor until one is assigned.',
+      confirmLabel: 'Remove Mentor',
+      danger: true,
+    });
+    if (!confirmed) return;
+    setMentorSaving(true);
+    try {
+      setMentorOverride(await removeStudentMentor(candidateId));
+      showToast('success', 'Mentor removed', 'This student has no mentor now.');
+    } catch (err) {
+      showToast('error', 'Could not remove the mentor', apiError(err).message);
+    } finally {
+      setMentorSaving(false);
+    }
+  }, [candidateId, showToast]);
+
+  // Offline students are in an offline batch and mark biometric attendance at a centre.
+  const toggleOfflineStudent = useCallback(async (name, current) => {
+    const next = !current;
+    const confirmed = await confirmDialog({
+      title: next ? 'Mark as offline student' : 'Mark as online student',
+      message: next
+        ? `${name} will be treated as an offline student who marks biometric attendance at a centre.`
+        : `${name} will no longer be treated as an offline student.`,
+      confirmLabel: next ? 'Mark Offline' : 'Mark Online',
+    });
+    if (!confirmed) return;
+    setOfflineSaving(true);
+    try {
+      const res = await setCandidateOfflineStudent(candidateId, next);
+      setOfflineOverride(res && res.isOfflineStudent != null ? Number(res.isOfflineStudent) === 1 || res.isOfflineStudent === true : next);
+      showToast('success', 'Student updated', next ? `${name} is now an offline student.` : `${name} is now an online student.`);
+    } catch (err) {
+      showToast('error', 'Could not update the student', apiError(err).message);
+    } finally {
+      setOfflineSaving(false);
+    }
+  }, [candidateId, showToast]);
 
   const tabs = [
     { key: 'profile', icon: 'ti-user', label: 'Profile' },
     { key: 'courses', icon: 'ti-book', label: 'Enrolled Courses' },
     { key: 'performance', icon: 'ti-bar-chart', label: 'Performance' },
-    { key: 'feedbacks', icon: 'ti-comments', label: 'Feedbacks' },
+    ...(canFeedback ? [{ key: 'feedbacks', icon: 'ti-comments', label: 'Feedbacks' }] : []),
     { key: 'activity', icon: 'ti-time', label: 'Activity' },
     { key: 'mentor', icon: 'ti-user', label: 'Mentor' },
   ];
@@ -345,7 +536,7 @@ export default function CandidateDetailPage() {
     altPhone: profile.communicationMobile || row.communicationMobile || '',
     photo: profile.photo || row.photo || null,
   };
-  const guardian = (profile.parents || [])[0] || null;
+  const isOfflineStudent = offlineOverride ?? (Number(row.isOfflineStudent ?? profile.isOfflineStudent) === 1);
   const s360 = s360Section.data;
   const lastTests = s360?.lastTests || [];
   const sectionValue = (section, value) => (section.loading ? '…' : section.error ? '—' : value);
@@ -364,7 +555,25 @@ export default function CandidateDetailPage() {
             placeholderStyle={{ width: '120px', height: '120px', borderRadius: '50%', border: '4px solid white', background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '36px', fontWeight: 700, color: 'white', flexShrink: 0 }}
           />
           <div style={{ flex: 1 }}>
-            <h2 style={{ margin: '0 0 8px 0', fontSize: '28px', color: 'white' }}>{candidate.name}</h2>
+            <h2 style={{ margin: '0 0 8px 0', fontSize: '28px', color: 'white', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              {candidate.name}
+              <span
+                title={isOfflineStudent ? 'Offline student: marks biometric attendance at a centre' : 'Online student'}
+                style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', padding: '3px 10px', borderRadius: '999px', background: isOfflineStudent ? '#fef3c7' : 'rgba(255,255,255,0.18)', color: isOfflineStudent ? '#92400e' : 'white' }}
+              >
+                {isOfflineStudent ? 'Offline Student' : 'Online Student'}
+              </span>
+              {canEditOffline && (
+                <button
+                  type="button"
+                  disabled={offlineSaving}
+                  onClick={() => toggleOfflineStudent(candidate.name, isOfflineStudent)}
+                  style={{ fontSize: '12px', fontWeight: 600, padding: '4px 12px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.6)', background: 'transparent', color: 'white', cursor: offlineSaving ? 'wait' : 'pointer', opacity: offlineSaving ? 0.7 : 1 }}
+                >
+                  <Icon className={`ti ${isOfflineStudent ? 'ti-world' : 'ti-location-pin'}`} /> {offlineSaving ? 'Saving…' : isOfflineStudent ? 'Mark as Online' : 'Mark as Offline'}
+                </button>
+              )}
+            </h2>
             <div style={{ display: 'flex', gap: '20px', marginTop: '10px', fontSize: '14px' }}>
               <span><Icon className="ti ti-id-badge" /> {candidate.key || candidate.id}</span>
               <span><Icon className="ti ti-email" /> {dash(candidate.email)}</span>
@@ -424,9 +633,12 @@ export default function CandidateDetailPage() {
             { title: 'Parent Information', icon: 'ti-user', fields: [
               { label: "Father's Name", value: profile.fatherName },
               { label: "Mother's Name", value: profile.motherName },
-              { label: 'Guardian', value: guardian ? [guardian.name, guardian.relation].filter(Boolean).join(' · ') : null },
-              { label: 'Guardian Phone', value: guardian?.mobile ? `${guardian.countryCode || ''} ${guardian.mobile}`.trim() : null },
-            ]},
+            ], extra: (
+              <div>
+                <div style={{ fontSize: '12px', color: '#6c757d', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>Linked Parent Accounts</div>
+                <StudentParentLinks key={candidate.id} candidateId={candidate.id} studentName={candidate.name} parents={profile.parents} notify={showToast} />
+              </div>
+            ) },
           ].map(card => (
             <div key={card.title} style={boxStyle}>
               <h5 style={{ color: '#006073', margin: '0 0 15px 0', fontSize: '16px', fontWeight: 600, borderBottom: '2px solid #e9ecef', paddingBottom: '10px' }}>
@@ -438,6 +650,7 @@ export default function CandidateDetailPage() {
                   <div style={{ fontSize: '14px', color: '#333', marginTop: '4px' }}>{dash(f.value)}</div>
                 </div>
               ))}
+              {card.extra}
             </div>
           ))}
         </div>
@@ -583,7 +796,38 @@ export default function CandidateDetailPage() {
       {activeTab === 'feedbacks' && (
         <div style={boxStyle}>
           <h4 style={{ margin: '0 0 20px 0', color: '#333' }}><Icon className="ti ti-comments" /> Student Feedback History</h4>
-          <SectionNotice icon="ti-comments">Feedback history is not connected to the API yet: there is no endpoint that lists one student's feedback.</SectionNotice>
+          {feedbackSection.loading ? (
+            <SectionNotice icon="ti-reload">Loading feedback…</SectionNotice>
+          ) : feedbackSection.error ? (
+            <SectionNotice icon="ti-alert" onRetry={feedbackSection.reload}>{feedbackSection.error}</SectionNotice>
+          ) : (feedbackSection.data?.items || []).length === 0 ? (
+            <SectionNotice icon="ti-comments">This student has not sent any feedback under their name.</SectionNotice>
+          ) : (
+            <>
+              {feedbackSection.data.items.map((fb) => (
+                <div key={fb.id} style={{ background: '#f8f9fa', borderRadius: '6px', padding: '14px 16px', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'baseline', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 600, color: '#333' }}>
+                      {fb.title || 'Untitled item'}
+                      <small style={{ marginLeft: 8, color: '#6c757d', fontWeight: 400 }}>{FEEDBACK_TYPE_LABEL[fb.type] || fb.type}</small>
+                    </span>
+                    <span style={{ fontSize: '12px', color: '#6c757d' }}><RatingStars value={fb.rating} /> · {fmtDateTime(fb.createdAt)}</span>
+                  </div>
+                  {fb.comments ? <p style={{ margin: '8px 0 0', color: '#495057', fontSize: '14px', whiteSpace: 'pre-wrap' }}>{fb.comments}</p> : null}
+                </div>
+              ))}
+              {feedbackSection.data.totalPages > 1 ? (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px' }}>
+                  <span style={{ fontSize: '13px', color: '#6c757d' }}>Page {feedbackPage} of {feedbackSection.data.totalPages} · {feedbackSection.data.total} in all</span>
+                  <span style={{ display: 'flex', gap: '8px' }}>
+                    <button type="button" className="cd-btn cd-btn-ghost" disabled={feedbackPage <= 1} onClick={() => setFeedbackPage((n) => Math.max(1, n - 1))}>Previous</button>
+                    <button type="button" className="cd-btn cd-btn-ghost" disabled={feedbackPage >= feedbackSection.data.totalPages} onClick={() => setFeedbackPage((n) => n + 1)}>Next</button>
+                  </span>
+                </div>
+              ) : null}
+            </>
+          )}
+          <p style={{ margin: '14px 0 0', fontSize: '12px', color: '#868e96' }}>Feedback a student chose to send anonymously is not listed here.</p>
         </div>
       )}
 
@@ -591,7 +835,32 @@ export default function CandidateDetailPage() {
       {activeTab === 'activity' && (
         <div style={boxStyle}>
           <h4 style={{ margin: '0 0 20px 0', color: '#333' }}><Icon className="ti ti-time" /> Recent Activity</h4>
-          <SectionNotice icon="ti-time">Recent activity is not connected to the API yet: there is no endpoint for a student's activity log.</SectionNotice>
+          {activitySection.loading ? (
+            <SectionNotice icon="ti-reload">Loading activity…</SectionNotice>
+          ) : activitySection.error ? (
+            <SectionNotice icon="ti-alert" onRetry={activitySection.reload}>{activitySection.error}</SectionNotice>
+          ) : (activitySection.data || []).length === 0 ? (
+            <SectionNotice icon="ti-time">No activity recorded for this student yet.</SectionNotice>
+          ) : (
+            <>
+              {(activitySection.data || []).map((item, index) => {
+                const meta = ACTIVITY_META[item.type] || { icon: 'ti-time', color: '#6c757d' };
+                return (
+                  <div key={`${item.type}-${item.at}-${index}`} style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid #f1f3f5' }}>
+                    <span style={{ width: 34, height: 34, borderRadius: '50%', background: `${meta.color}1a`, color: meta.color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Icon className={`ti ${meta.icon}`} />
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, color: '#333', fontSize: '14px' }}>{item.detail}</div>
+                      {item.title ? <div style={{ color: '#6c757d', fontSize: '13px' }}>{item.title}</div> : null}
+                    </div>
+                    <span style={{ fontSize: '12px', color: '#868e96', whiteSpace: 'nowrap' }}>{fmtDateTime(item.at)}</span>
+                  </div>
+                );
+              })}
+              <p style={{ margin: '14px 0 0', fontSize: '12px', color: '#868e96' }}>The latest enrollments, exam and quiz attempts, campus check-ins and feedback on record.</p>
+            </>
+          )}
         </div>
       )}
 
@@ -600,11 +869,37 @@ export default function CandidateDetailPage() {
         <div style={{ ...boxStyle, padding: '25px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px' }}>
             <h4 style={{ margin: 0, color: '#333' }}><Icon className="ti ti-user" /> Assigned Mentor</h4>
-            <button type="button" disabled title="Mentor assignment is not available yet: the API has no endpoint for it." style={{ background: '#006073', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'not-allowed', opacity: 0.5, fontWeight: 600, fontSize: '13px' }}>
-              <Icon className="ti ti-pencil" /> Change Mentor
-            </button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              {canRemoveMentor && mentors?.current ? (
+                <button type="button" className="cd-btn cd-btn-ghost" disabled={mentorSaving} onClick={removeMentor}>
+                  <Icon className="ti ti-close" /> Remove Mentor
+                </button>
+              ) : null}
+              {canChangeMentor && mentors && !mentorPickerOpen ? (
+                <button type="button" className="cd-btn cd-btn-primary" disabled={mentorSaving} onClick={() => setMentorPickerOpen(true)}>
+                  <Icon className="ti ti-pencil" /> {mentors.current ? 'Change Mentor' : 'Assign Mentor'}
+                </button>
+              ) : null}
+            </div>
           </div>
-          <SectionNotice icon="ti-user">The assigned mentor is not connected to the API yet: there is no endpoint that reads or changes a student's mentor.</SectionNotice>
+          {mentorPickerOpen ? (
+            <MentorPicker currentMentorId={mentors?.current?.mentor?.id} busy={mentorSaving} onPick={assignMentor} onCancel={() => setMentorPickerOpen(false)} />
+          ) : null}
+          {!mentors && mentorSection.loading ? (
+            <SectionNotice icon="ti-reload">Loading mentor…</SectionNotice>
+          ) : !mentors && mentorSection.error ? (
+            <SectionNotice icon="ti-alert" onRetry={mentorSection.reload}>{mentorSection.error}</SectionNotice>
+          ) : !mentors ? null : (
+            <>
+              {mentors.current ? <MentorCard mapping={mentors.current} /> : <SectionNotice icon="ti-user">No mentor is assigned to this student.</SectionNotice>}
+              {mentors.previous.length > 0 ? (
+                <div style={{ marginTop: '22px' }}>
+                  <h5 style={{ color: '#6c757d', fontSize: '13px', textTransform: 'uppercase', fontWeight: 600, margin: '0 0 10px' }}>Previous Mentors</h5>
+                  {mentors.previous.map((mapping) => <MentorCard key={mapping.mappingId} mapping={mapping} muted />)}
+                </div>
+              ) : null}
+            </>
+          )}
         </div>
       )}
     </div>

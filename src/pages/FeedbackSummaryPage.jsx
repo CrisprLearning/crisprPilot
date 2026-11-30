@@ -5,6 +5,28 @@ import { feedbackSummary, listFeedback } from '../lib/feedbackApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { usePermission } from '../lib/userStore';
+import { PERMS } from '../lib/permissions';
+
+// One CSV cell: quoted when it holds a comma, quote or line break; a leading
+// = + - @ is prefixed so a spreadsheet does not run it as a formula.
+function csvCell(value) {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function downloadCsv(filename, rows) {
+  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 function formatLastReceived(unixSeconds) {
   if (!unixSeconds) return 'No submissions yet';
@@ -240,6 +262,58 @@ export default function FeedbackSummaryPage() {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, pageSize, sortColumn, sortDirection, debouncedSearchQuery, searchIn, typeFilter, selectedTile, listAttempt]);
+
+  // Every submission the current filters match, read from /feedback/list
+  // page by page in the order on screen, saved as a CSV file.
+  const { can } = usePermission();
+  const [exporting, setExporting] = useState(false);
+
+  async function exportList() {
+    if (exporting) return;
+    const params = { size: 100, sortBy: SORT_COL_TO_API[sortColumn] || 'createdAt', sortOrder: sortDirection.toUpperCase() };
+    if (selectedTile) {
+      params.type = selectedTile.type;
+      params.filterBy = 'Title';
+      params.searchKey = selectedTile.title;
+    } else {
+      if (typeFilter) params.type = typeFilter;
+      if (debouncedSearchQuery.trim()) {
+        if (searchIn) params.filterBy = searchIn;
+        params.searchKey = debouncedSearchQuery.trim();
+      }
+    }
+    setExporting(true);
+    try {
+      const rows = [];
+      let page = 1;
+      let lastPage = 1;
+      do {
+        // eslint-disable-next-line no-await-in-loop
+        const body = await listFeedback({ ...params, page });
+        rows.push(...(Array.isArray(body?.data) ? body.data : []));
+        lastPage = Number(body?.pagination?.lastPage) || 1;
+        page += 1;
+      } while (page <= lastPage);
+      if (rows.length === 0) {
+        showToast('info', 'Nothing to export', 'No feedback matches the current filters.');
+        return;
+      }
+      const submittedAt = (seconds) => (Number(seconds) > 0 ? new Date(Number(seconds) * 1000).toISOString().replace('T', ' ').slice(0, 19) : '');
+      downloadCsv(`feedback-${new Date().toISOString().slice(0, 10)}.csv`, [
+        ['Submitted At (UTC)', 'Type', 'Title', 'Rating', 'Comments', 'Student', 'Email', 'Mobile'],
+        ...rows.map((fb) => [
+          submittedAt(fb.createdAt), fb.type, fb.title, fb.rating, fb.comments,
+          // A submission sent anonymously carries no sender.
+          fb.candidate ? fb.candidate.name : 'Anonymous', fb.candidate?.email, fb.candidate?.mobile,
+        ]),
+      ]);
+      showToast('success', 'Export ready', `${rows.length} feedback ${rows.length === 1 ? 'entry' : 'entries'} saved as a CSV file.`);
+    } catch (err) {
+      showToast('error', 'Export failed', err?.message || 'The feedback could not be exported.');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function showToast(type, title, message) {
     const id = Date.now() + Math.random();
@@ -531,15 +605,18 @@ export default function FeedbackSummaryPage() {
             </button>
           </span>
         )}
-        <button
-          type="button"
-          className="ear-btn-export"
-          style={{ marginLeft: 'auto' }}
-          disabled
-          title="Exporting feedback is not available yet"
-        >
-          <Icon className="ti ti-download" /> Export List to PDF
-        </button>
+        {can(PERMS.FEEDBACK_EXPORT) && (
+          <button
+            type="button"
+            className="ear-btn-export"
+            style={{ marginLeft: 'auto' }}
+            disabled={exporting || listLoading || listTotal === 0}
+            title="Save every feedback entry matching the current filters as a CSV file"
+            onClick={exportList}
+          >
+            <Icon className="ti ti-download" /> {exporting ? 'Exporting…' : 'Export List to CSV'}
+          </button>
+        )}
       </div>
 
       {/* ── Filter Modal ── */}

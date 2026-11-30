@@ -4,6 +4,7 @@ import {
   listThreads,
   listAssociates,
   listThreadTickets,
+  listTickets,
   getTicket,
   createTicket,
   updateTicket,
@@ -22,8 +23,17 @@ import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import { alertDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import SupportTicketsTab from '../components/support/SupportTicketsTab';
+import SupportReportsTab from '../components/support/SupportReportsTab';
+import { TAGS, tagLabel } from '../lib/supportModel';
+import '../components/support/support.css';
 
-const TAGS = ['None', 'Escalation', 'Feedback', 'Purchase', 'Complaint', 'Legal', 'Technical Issue', 'Other'];
+// The sections of the Support screen. ?tab= keeps the choice across a refresh.
+const TABS = [
+  { id: 'inbox', label: 'Inbox', icon: 'ti-comments' },
+  { id: 'tickets', label: 'Open Tickets', icon: 'ti-ticket' },
+  { id: 'reports', label: 'Reports', icon: 'ti-bar-chart' },
+];
 
 const TEMPLATES = [
   { id: 't1', label: 'Greeting', text: 'Hello! Thank you for reaching out. How can I assist you today?' },
@@ -218,6 +228,15 @@ export default function SupportPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlThreadId = searchParams.get('id') || '';
   const initialIdHandledRef = useRef(false);
+  const urlTab = searchParams.get('tab');
+  const tab = TABS.some(t => t.id === urlTab) ? urlTab : 'inbox';
+  const setTab = (next) => setSearchParams(prev => {
+    const params = new URLSearchParams(prev);
+    if (next === 'inbox') params.delete('tab'); else params.set('tab', next);
+    return params;
+  }, { replace: true });
+  // How many tickets are open, for the tab's badge.
+  const [openTicketCount, setOpenTicketCount] = useState(null);
 
   // Server-loaded data
   const [threads, setThreads] = useState([]);
@@ -256,6 +275,9 @@ export default function SupportPage() {
   const [showReplyBox, setShowReplyBox] = useState(false);
   const [emojiBlocked, setEmojiBlocked] = useState(false);
   const [asResolution, setAsResolution] = useState(false);
+  // Who the reply box writes to: 'customer' sends it, 'note' keeps it on the
+  // ticket for the team only.
+  const [replyMode, setReplyMode] = useState('customer');
   const [sendError, setSendError] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -279,6 +301,7 @@ export default function SupportPage() {
   const [previousTickets, setPreviousTickets] = useState([]);
   const [previousTicketsLoading, setPreviousTicketsLoading] = useState(false);
   const [drillTicket, setDrillTicket] = useState(null);
+
   const [drillNotesVisible, setDrillNotesVisible] = useState(false);
   const [drillNotes, setDrillNotes] = useState([]);
   const [drillNotesLoading, setDrillNotesLoading] = useState(false);
@@ -294,7 +317,13 @@ export default function SupportPage() {
   }, [threads, selectedThreadId, syntheticThread]);
 
   const hasOpenTicket = !!activeTicket && (activeTicket.status === 'DRAFT' || activeTicket.status === 'IN_PROGRESS');
-  const isThreadBlocked = useMemo(() => localMessages.some(m => m.blockedThread === 1), [localMessages]);
+  // A thread's state is carried by its latest message (1 = blocked by support).
+  const isThreadBlocked = useMemo(() => {
+    const latest = [...localMessages].reverse().find(m => m.blockedThread !== undefined && m.blockedThread !== null);
+    return (latest ? latest.blockedThread : selectedThread?.blockedThread) === 1;
+  }, [localMessages, selectedThread?.blockedThread]);
+  // What the customer sent before support answered their earlier message: held back until a reply goes out.
+  const queuedCount = useMemo(() => localMessages.filter(m => m.queued).length, [localMessages]);
   const [blocking, setBlocking] = useState(false);
   // 'block' | 'unblock' | null — drives the confirmation modal.
   const [confirmBlockAction, setConfirmBlockAction] = useState(null);
@@ -449,6 +478,14 @@ export default function SupportPage() {
     })();
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    listTickets({ status: 'OPEN', size: 1 })
+      .then(({ meta }) => { if (!cancelled) setOpenTicketCount(meta?.total ?? null); })
+      .catch(() => { /* the badge is a convenience */ });
+    return () => { cancelled = true; };
+  }, [threadsRefreshTrigger, tab]);
+
   // Scroll to bottom of thread on selection / messages change
   useEffect(() => {
     if (threadEndRef.current) {
@@ -472,7 +509,8 @@ export default function SupportPage() {
 
   // ---------- Handlers ----------
 
-  const handleSelectChat = async (chatId) => {
+  // `showInbox` also brings the Inbox tab forward (a jump from a ticket).
+  const handleSelectChat = async (chatId, { showInbox = false } = {}) => {
     setSelectedThreadId(chatId);
     // If the user is picking a row from the list, the synthetic row is no
     // longer needed.
@@ -481,12 +519,14 @@ export default function SupportPage() {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       next.set('id', String(chatId));
+      if (showInbox) next.delete('tab');
       return next;
     }, { replace: true });
     setReplyText('');
     setShowReplyBox(false);
     setShowViewTicket(false);
     setAsResolution(false);
+    setReplyMode('customer');
     setSendError('');
     setTicketUpdateError('');
     setNoteDraft('');
@@ -538,6 +578,29 @@ export default function SupportPage() {
     setSending(true);
     setSendError('');
 
+    // Internal Note Only: kept on the ticket, never sent to the customer.
+    if (replyMode === 'note' && hasOpenTicket) {
+      try {
+        const note = await createTicketNote(activeTicket.id, { text });
+        setTicketNotes(prev => [...prev, note]);
+        setActiveTicket(t => t ? { ...t, noteCount: (t.noteCount || 0) + 1 } : t);
+        setLocalMessages(prev => [...prev, {
+          id: `m_note_${Date.now()}`,
+          sender: 'system',
+          text: `Internal note by ${currentUserName}: ${text}`,
+          timestamp: new Date().toISOString(),
+        }]);
+        setReplyText('');
+        replyTextareaRef.current?.focus();
+      } catch (err) {
+        if (getApiErrorCode(err) === 'ticket_resolved') setSendError('This ticket was resolved. Re-open it to add notes.');
+        else setSendError(extractApiError(err, 'Failed to add the internal note.'));
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     const tempId = `tmp_${Date.now()}`;
     const optimistic = {
       id: tempId,
@@ -569,8 +632,12 @@ export default function SupportPage() {
       // asResolution=true → { message, ticket }; plain reply → ChatMessage
       const message = result?.message || result;
       const ticket = result?.ticket;
+      if (message?.delivery === 'failed') {
+        alertDialog({ title: 'Reply not delivered', message: 'The reply is saved on the thread, but WhatsApp did not accept it, so the customer has not received it.' });
+      }
 
-      setLocalMessages(prev => prev.map(m => m.id === tempId ? { ...message, _pending: false } : m));
+      // A reply answers everything the customer had queued behind their question.
+      setLocalMessages(prev => prev.map(m => m.id === tempId ? { ...message, _pending: false } : (m.queued ? { ...m, queued: false } : m)));
 
       if (ticket) {
         setActiveTicket(ticket);
@@ -605,6 +672,44 @@ export default function SupportPage() {
     setTimeout(() => replyTextareaRef.current?.focus(), 0);
   };
 
+  // A ticket changed in the Open Tickets tab: keep the inbox in step.
+  const handleDrawerTicketChanged = (ticket) => {
+    const merge = (t) => (t && t.id === ticket.id ? { ...t, ...ticket } : t);
+    setActiveTicket(merge);
+    setThreads(prev => prev.map(c => (c.activeTicket?.id === ticket.id ? { ...c, activeTicket: merge(c.activeTicket) } : c)));
+    setSyntheticThread(prev => (prev?.activeTicket?.id === ticket.id ? { ...prev, activeTicket: merge(prev.activeTicket) } : prev));
+    bumpThreadsRefresh();
+  };
+
+  // Jump from a ticket to its WhatsApp conversation (thread id = mobile).
+  const handleOpenThreadFromTicket = (ticket) => {
+    const id = ticket.mobile;
+    const match = threads.find(c => String(c.id) === String(id));
+    if (match) {
+      handleSelectChat(match.id, { showInbox: true });
+      return;
+    }
+    const now = new Date().toISOString();
+    setSyntheticThread({
+      id,
+      sourceLabel: 'WHATSAPP',
+      type: 'whatsapp_lead',
+      studentName: ticket.customerName ? `${ticket.customerName} (${id})` : String(id),
+      studentId: ticket.studentId ?? null,
+      assignee: ticket.assigneeName || '',
+      tag: ticket.tag || 'None',
+      status: 'In Progress',
+      unread: false,
+      lastUpdate: ticket.updatedAt || now,
+      createdAt: ticket.createdAt || now,
+      messageCount: 0,
+      lastMessage: null,
+      activeTicket: ticket,
+      ticketCount: 1,
+    });
+    handleSelectChat(id, { showInbox: true });
+  };
+
   const openCreateTicketModal = () => {
     const lastUserMsg = [...localMessages].reverse().find(m => m.sender === 'user');
     setTicketForm({
@@ -612,7 +717,8 @@ export default function SupportPage() {
       description: '',
       assigneeId: '',
       tag: selectedThread?.tag && selectedThread.tag !== 'None' ? selectedThread.tag : 'None',
-      status: 'IN_PROGRESS',
+      // A new ticket starts as a draft, until someone takes it up.
+      status: 'DRAFT',
     });
     setTicketFormError('');
     setShowCreateTicket(true);
@@ -841,13 +947,32 @@ export default function SupportPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-life-ring" /></span>
           <div>
-            <h2>Support Inbox</h2>
-            <p>Consolidated view for student support tickets and potential leads chats.</p>
+            <h2>Support Tickets</h2>
+            <p>Conversations from the mobile app and WhatsApp: reply, track them as tickets, and report on them.</p>
           </div>
         </div>
       </div>
 
-      <div className="support-main-container">
+      <div className="sup-tabs" role="tablist" aria-label="Support sections">
+        {TABS.map(t => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`sup-tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+            <Icon className={`ti ${t.icon}`} /> {t.label}
+            {t.id === 'tickets' && openTicketCount !== null ? <span className="sup-tab-count">{openTicketCount}</span> : null}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'tickets' && (
+        <SupportTicketsTab
+          associates={associates}
+          onTicketChanged={handleDrawerTicketChanged}
+          onOpenConversation={handleOpenThreadFromTicket}
+        />
+      )}
+      {tab === 'reports' && <SupportReportsTab associates={associates} />}
+
+      {/* The inbox stays mounted so a tab switch keeps the open conversation. */}
+      <div className="support-main-container" style={tab === 'inbox' ? undefined : { display: 'none' }}>
         {/* Left Panel - Inbox */}
         <div className="support-left-panel">
           <div className="filter-bar support-internal-filters">
@@ -932,7 +1057,7 @@ export default function SupportPage() {
                             const showTag = tag && tag !== 'None';
                             return (
                               <span className="chat-label chat-label-progress">
-                                In Progress{showTag ? ` - ${tag}` : ''}
+                                {TICKET_STATUS_LABEL[at?.status] || 'In Progress'}{showTag ? ` - ${tagLabel(tag)}` : ''}
                               </span>
                             );
                           })()}
@@ -1075,7 +1200,7 @@ export default function SupportPage() {
                   <div style={{ textAlign: 'center', color: '#999', fontSize: '13px', padding: '20px' }}>
                     No messages yet.
                   </div>
-                ) : localMessages.map(msg => (
+                ) : localMessages.filter(msg => !msg.queued).map(msg => (
                   (msg.sender === 'system' || msg.intent === 'TICKET_UPDATE') ? (
                     <div key={msg.id} className="message-bubble-wrapper system">
                       <div className="system-message">
@@ -1164,6 +1289,11 @@ export default function SupportPage() {
                     );
                   })()
                 ))}
+                {queuedCount > 0 && !isThreadBlocked && (
+                  <div className="sup-queued-note">
+                    <Icon className="ti ti-time" /> {queuedCount} more message{queuedCount === 1 ? '' : 's'} from the customer {queuedCount === 1 ? 'is' : 'are'} held back until you reply.
+                  </div>
+                )}
                 <div ref={threadEndRef} />
               </div>
 
@@ -1185,7 +1315,7 @@ export default function SupportPage() {
                         type="button"
                         className="reply-close-btn"
                         title="Close reply"
-                        onClick={() => { setShowReplyBox(false); setReplyText(''); setAsResolution(false); setSendError(''); }}
+                        onClick={() => { setShowReplyBox(false); setReplyText(''); setAsResolution(false); setReplyMode('customer'); setSendError(''); }}
                       >
                         <Icon className="ti ti-close" />
                       </button>
@@ -1194,7 +1324,7 @@ export default function SupportPage() {
                   <textarea
                     ref={replyTextareaRef}
                     className="reply-textarea"
-                    placeholder="Type your message here... (Cmd/Ctrl + Enter to send)"
+                    placeholder={replyMode === 'note' && hasOpenTicket ? 'Internal note. Only the team sees this... (Cmd/Ctrl + Enter to save)' : 'Type your message here... (Cmd/Ctrl + Enter to send)'}
                     value={replyText}
                     onChange={e => {
                       const raw = e.target.value;
@@ -1240,7 +1370,17 @@ export default function SupportPage() {
                       </span>
                     )}
                     {hasOpenTicket && (
-                      <label className="support-toggle-label" style={{ marginRight: 'auto' }}>
+                      <div className="sup-composer-mode reply-mode-toggle" role="radiogroup" aria-label="Who sees this">
+                        <button type="button" role="radio" aria-checked={replyMode === 'customer'} className={`is-customer ${replyMode === 'customer' ? 'active' : ''}`} onClick={() => setReplyMode('customer')}>
+                          <Icon className="ti ti-location-arrow" /> Send to Customer
+                        </button>
+                        <button type="button" role="radio" aria-checked={replyMode === 'note'} className={replyMode === 'note' ? 'active' : ''} onClick={() => { setReplyMode('note'); setAsResolution(false); }}>
+                          <Icon className="ti ti-lock" /> Internal Note Only
+                        </button>
+                      </div>
+                    )}
+                    {hasOpenTicket && replyMode === 'customer' && (
+                      <label className="support-toggle-label">
                         <input
                           type="checkbox"
                           checked={asResolution}
@@ -1250,8 +1390,8 @@ export default function SupportPage() {
                       </label>
                     )}
                     <button className="btn-send" onClick={handleSendMessage} disabled={sending || !replyText.trim()}>
-                      <Icon className="ti ti-location-arrow" style={{ marginRight: '5px' }} />
-                      {sending ? 'Sending…' : (asResolution ? 'Send & Close Ticket' : 'Send Message')}
+                      <Icon className={`ti ${replyMode === 'note' && hasOpenTicket ? 'ti-lock' : 'ti-location-arrow'}`} style={{ marginRight: '5px' }} />
+                      {sending ? 'Saving…' : replyMode === 'note' && hasOpenTicket ? 'Add Internal Note' : (asResolution ? 'Send & Close Ticket' : 'Send Message')}
                     </button>
                   </div>
                 </div>
@@ -1309,7 +1449,7 @@ export default function SupportPage() {
                           value={activeTicket.tag}
                           onChange={e => handleTicketTagChange(e.target.value)}
                         >
-                          {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
+                          {TAGS.map(t => <option key={t} value={t}>{tagLabel(t)}</option>)}
                         </Select>
                       </div>
                       <div className="ticket-form-row">
@@ -1416,10 +1556,10 @@ export default function SupportPage() {
                       type="button"
                       className="support-create-ticket-fab"
                       onClick={openCreateTicketModal}
-                      title="Create a support ticket for this conversation"
+                      title="Track this conversation as a support ticket: assign it, tag it and follow it to resolution"
                     >
                       <Icon className="ti ti-ticket" />
-                      <span>Create Ticket</span>
+                      <span>Track as Ticket</span>
                     </button>
                   ) : null}
                   {!isThreadBlocked && (
@@ -1495,7 +1635,7 @@ export default function SupportPage() {
         <div className="legacy-modal-backdrop active" onClick={() => !creatingTicket && setShowCreateTicket(false)}>
           <div className="legacy-modal-dialog" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
             <div className="legacy-modal-header">
-              <h3><Icon className="ti ti-ticket" /> Create Support Ticket</h3>
+              <h3><Icon className="ti ti-ticket" /> Track as Support Ticket</h3>
               <button type="button" className="legacy-modal-close" onClick={() => setShowCreateTicket(false)} disabled={creatingTicket}>
                 <Icon className="ti ti-close" />
               </button>
@@ -1556,7 +1696,7 @@ export default function SupportPage() {
                       value={ticketForm.tag}
                       onChange={e => setTicketForm(f => ({ ...f, tag: e.target.value }))}
                     >
-                      {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
+                      {TAGS.map(t => <option key={t} value={t}>{tagLabel(t)}</option>)}
                     </Select>
                     <span className="float-label">Tag</span>
                   </div>
@@ -1605,6 +1745,7 @@ export default function SupportPage() {
           </div>
         </div>
       )}
+
 
       {/* Previous Tickets Modal */}
       {showPreviousTickets && (

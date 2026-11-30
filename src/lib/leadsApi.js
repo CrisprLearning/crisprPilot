@@ -25,12 +25,19 @@ export async function listLeads({
   status = '',
   interest = '',
   associateId = '',
+  source = '',
   followUpDate = '',
+  // Follow-up window: `followUp` is today | tomorrow | overdue, counted from
+  // `today` (the viewer's own date); `followUpFrom` / `followUpTo` are a range.
+  followUp = '',
+  followUpFrom = '',
+  followUpTo = '',
+  today = '',
   sortBy = 'createdAt',
   sortDir = 'desc',
 } = {}) {
   const { data } = await api.get(BASE, {
-    params: clean({ page, size, q, status, interest, associateId, followUpDate, sortBy, sortDir }),
+    params: clean({ page, size, q, status, interest, associateId, source, followUpDate, followUp, followUpFrom, followUpTo, today, sortBy, sortDir }),
   });
   return {
     items: Array.isArray(data?.data) ? data.data : [],
@@ -68,8 +75,10 @@ export async function addFollowUp(id, payload) {
   return unwrap(data);
 }
 
-export async function changeLeadStatus(id, status) {
-  const { data } = await api.patch(`${BASE}/${id}/status`, { status });
+// `extra`: { convertedCourse } (the catalog code bought, needed for
+// Converted) and / or { note }.
+export async function changeLeadStatus(id, status, extra = {}) {
+  const { data } = await api.patch(`${BASE}/${id}/status`, { status, ...clean(extra) });
   return unwrap(data);
 }
 

@@ -1,13 +1,18 @@
-import { api } from './api';
+import { api, idempotent } from './api';
+import { paiseToRupeesInput, rupeesToPaise as moneyRupeesToPaise } from './money';
 
 const BASE = '/admin/catalog';
 
-// Catalog prices are stored as whole paise; the console shows rupees.
-export const paiseToRupees = (paise) => (Number(paise) || 0) / 100;
-export const rupeesToPaise = (rupees) => Math.round((Number(rupees) || 0) * 100);
+// Catalog prices are whole paise in the API. Shown with formatMoney; typed in
+// rupees and converted by the shared money module (src/lib/money.js).
+// paiseToRupees: the text of a rupee form field ("4999.00").
+// rupeesToPaise: what was typed, in paise; null when it is not an amount with
+// at most two decimals.
+export const paiseToRupees = (paise) => paiseToRupeesInput(Number(paise) || 0);
+export const rupeesToPaise = (rupees) => moneyRupeesToPaise(rupees);
 
 // GET /admin/catalog/list → { page, size, total, totalPages, data: [...] }
-// filterBy: 'type' (course | exam) or 'status' (active | inactive).
+// filterBy: 'type' (course | exam | book | merchandise) or 'status' (active | inactive).
 export async function listCatalog({ page = 1, size = 100, searchKey = '', sortBy = 'createdAt', sortOrder = 'DESC', filterBy = '', filterValue = '' } = {}) {
   const { data } = await api.get(`${BASE}/list`, {
     params: {
@@ -37,15 +42,44 @@ export async function listAllCatalog(params = {}) {
   return items;
 }
 
-// POST /admin/catalog/add — required: code, type ('COURSE' | 'TEST'),
-// originalPrice, sellingPrice (paise), title, brief. A new item is always active.
-export async function addCatalogItem(payload) {
-  const { data } = await api.post(`${BASE}/add`, payload);
+// GET /admin/catalog/next-code?type= — the code a new item of the type is
+// offered: courses and test series share CR0001, CR0002, …; merchandise runs
+// M001, … and books CB001, …. The admin can still type another code.
+export async function getNextCatalogCode(type, config) {
+  const { data } = await api.get(`${BASE}/next-code`, { ...config, params: { type } });
+  return data?.data?.code || '';
+}
+
+// The body of add/update. With an image file it is sent as a form, where the
+// API reads objects (payment plans, other details) as JSON text; the file
+// replaces `displayImage` and is stored in Bunny by the API.
+function catalogBody(payload, imageFile) {
+  if (!imageFile) return payload;
+  const form = new FormData();
+  Object.entries(payload).forEach(([key, value]) => {
+    if (value === undefined || value === null || key === 'displayImage') return;
+    form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+  });
+  form.append('displayImage', imageFile);
+  return form;
+}
+
+// POST /admin/catalog/add — required: code, type ('COURSE' | 'TEST' | 'BOOK' |
+// 'MERCHANDISE'), originalPrice, sellingPrice (paise), title, brief. A new item
+// is always active. A book or merchandise item is sold in the student app's
+// Explore > Books & Materials. `coursePage` (the page URL) is unique to an
+// item. What the item maps to: `courseBundleId` (a course), `examSeriesId`
+// (a test series), `inventoryItemId` + `inventoryVariantId` (a book or
+// merchandise; the variant is needed when the inventory item has variants).
+// `options.idempotencyKey` is sent as the Idempotency-Key, so the item is added once however often
+// the form is submitted (the API honours a key on this form even though it carries a file).
+export async function addCatalogItem(payload, imageFile, options = {}) {
+  const { data } = await api.post(`${BASE}/add`, catalogBody(payload, imageFile), idempotent(options.idempotencyKey));
   return data;
 }
 
 // POST /admin/catalog/update?id= — only the fields sent are changed.
-export async function updateCatalogItem(id, payload) {
-  const { data } = await api.post(`${BASE}/update`, payload, { params: { id } });
+export async function updateCatalogItem(id, payload, imageFile) {
+  const { data } = await api.post(`${BASE}/update`, catalogBody(payload, imageFile), { params: { id } });
   return data;
 }

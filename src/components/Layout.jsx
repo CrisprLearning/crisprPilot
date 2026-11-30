@@ -6,8 +6,10 @@ import { apiErrorMessage, handleUnauthorized } from '../lib/api';
 import { protectedScreens, NAV_GROUPS } from '../lib/legacyScreens';
 import { getInitials, useUser } from '../lib/userStore';
 import { canAccess, isSuperAdmin } from '../lib/roles';
-import { has as permHas } from '../lib/permissions';
+import { hasView as permHas } from '../lib/permissions';
 import { consumeFlash } from '../lib/flash';
+import { brandName, useSettings } from '../lib/settingsStore';
+import { usePageTitle } from '../lib/pageTitle';
 import ToastRegion from './ToastRegion';
 import SpotlightSearch from './SpotlightSearch';
 import Icon from './Icon';
@@ -22,6 +24,9 @@ const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'C
 export default function Layout({ children, currentScreen }) {
   const navigate  = useNavigate();
   const location  = useLocation();
+  // The tab title of every screen: "<Brand> Pilot - <screen title>".
+  usePageTitle(currentScreen?.title);
+  const brand = brandName(useSettings());
   const { user, prefs, togglePin, reorderPins, updateUser } = useUser() || {};
 
   const pinnedPaths = prefs?.pinnedPaths || [];
@@ -378,7 +383,7 @@ export default function Layout({ children, currentScreen }) {
         >
           <img
             src="/assets/logo/logo.svg"
-            alt="Crispr"
+            alt={brand}
             className="sb-logo-img"
             onError={(e) => { e.target.style.display = 'none'; }}
           />
@@ -686,7 +691,7 @@ export default function Layout({ children, currentScreen }) {
                   className="sb-profile-modal-role"
                   style={user?.badgeColor ? { color: user.badgeColor } : undefined}
                 >
-                  {user?.roleLabel || 'Super Admin'}
+                  {displayRole || user?.roleLabel || ''}
                 </div>
               </div>
 

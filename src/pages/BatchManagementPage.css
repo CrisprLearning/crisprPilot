@@ -337,3 +337,13 @@
   .batch-management-page .batch-impact-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .batch-management-page .batch-seat-summary { flex-direction: column; align-items: flex-start; }
 }
+
+/* Access warnings (BatchAccessWarnings.jsx) and the access states of a student */
+.batch-management-page .batch-warning-points { margin: 0; padding-left: 20px; color: #334155; font-size: 13.5px; line-height: 1.6; }
+.batch-management-page .batch-warning-points:empty { display: none; }
+.batch-management-page .batch-warning-points li + li { margin-top: 6px; }
+.batch-management-page .batch-warning-check { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; font-size: 14px; font-weight: 600; color: #334155; cursor: pointer; }
+.batch-management-page .batch-warning-check input { width: 16px; height: 16px; accent-color: #006073; }
+.batch-management-page .batch-student-status.expired { background: #fde8d7; color: #9a3412; }
+.batch-management-page .batch-student-status.revoked { background: #fee4e2; color: #912018; }
+.batch-management-page .batch-access-detail { color: #64748b; font-size: 12px; }

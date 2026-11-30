@@ -356,3 +356,39 @@ PDF export stays client-side (`handleExportPDF`).
 2. **Are associates a fixed seed table or a managed entity?** v1 assumes seed.
 3. **Soft vs hard delete** — confirm before implementing §3.6.
 4. **Pagination size cap** — UI uses 8; backend should allow at least 100 for the PDF export (or have export call `size=large` / a dedicated `/leads/export` endpoint).
+
+---
+
+## PRD v1.0 additions (2026-11-26)
+
+What the Leads PRD v1.0 changed on top of the contract above. Where the two disagree, this section is what the backend does.
+
+**Status rules.** `Received -> In Progress -> Converted | Lost`, and `Lost -> In Progress` (re-open). Nothing else: no move back to `Received`, and `Converted` is final. A refused move is `422 validation_error` with `fields.status`. Every lead carries `nextStatuses`, the statuses it can move to now.
+
+- `POST /leads`: a new lead always starts as `Received`; any other `status` is refused. It takes an optional `catalogItems` (the courses and test series enquired about, active items only), logged as a `course` timeline event.
+- `PATCH /leads/:id`: cannot change the status (a different `status` is refused; the same one is ignored).
+- `PATCH /leads/:id/status` body: `{ status, convertedCourse?, note? }`. `convertedCourse` (a catalog code) is required for `Converted`; without it the answer is `422` with `fields.convertedCourse`. `note` is kept on the timeline (the reason a lead was lost, for example).
+
+**Courses.** `mappedCourses: [{ code, title }]` are the courses and test series the lead asked about (any number, oldest first; `catalogItems` holds the same codes); `convertedCourse: { code, title } | null` is what it bought. `PUT /leads/:id/catalog-items` (and `catalogItems` on `PATCH /leads/:id`) replaces the whole list. Each code must be an active catalog item unless the lead is already mapped to it. The console saves a pause after the last tick, so several picks make one `course` timeline event.
+
+**Notes.** `POST /leads/:id/followups` needs `nextFollowUp`; `interest` is optional and stays as it is when left out. `notesCount` is on every lead, in the list and in the detail.
+
+**Sources.** `Walk-in` is added. The console names the stored values: `WhatsApp` = WhatsApp Bot, `Website` = Website Form, `Phone` = Call.
+
+**List filters.** `source`; `followUp=today|tomorrow|overdue` with `today=YYYY-MM-DD` (the viewer's date; overdue leaves out Converted and Lost leads); `followUpFrom` / `followUpTo` for a range. All filters combine. Age sorts with `sortBy=createdAt`, the follow-up date with `sortBy=nextFollowUp`.
+
+**Age.** `ageHours` alongside `ageDays`.
+
+**Timeline.** Every event has `by`. The first is always `created` (`{ type, at, by, source }`). New types next to `followup`, `status` and `reassign`:
+
+| type | fields |
+| --- | --- |
+| `interest` | `from`, `to` |
+| `followup_date` | `from`, `to` (dates) |
+| `course` | `from`, `to` (codes), `fromTitle`, `toTitle` |
+
+A `status` event also has `note` and, for a conversion, `convertedCourse: { code, title }`. A `followup` event also has `nextFollowUp`. Interest, follow-up date, associate and course changes made through `PATCH /leads/:id` are logged too.
+
+**Export.** Done in the console: it pages through `GET /leads` with the table's filters and sort and writes a CSV (opens in Excel) with the table's columns plus `Notes Count`.
+
+Demo data: `php artisan db:seed --class=LeadDemoSeeder` (and `LeadDemoResetSeeder`) in crispr-api.

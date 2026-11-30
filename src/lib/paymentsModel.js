@@ -1,3 +1,5 @@
+import { orderModeLabel } from './paymentModes';
+
 // ─── Orders ↔ Payments domain helpers ────────────────────────────────────────
 // One order (a purchase of a catalog item) has exactly one INITIAL payment and
 // zero or more FOLLOW_UP payments. Orders are either FULL (settled by the
@@ -38,16 +40,20 @@ export function paymentLabel(payment) {
   return `Installment ${payment.installmentNo}`;
 }
 
+// What a payment's method is called. A payment mode of Settings → Payments
+// (switched on or not: an old record keeps its mode) carries the label staff
+// gave it; what is left are the names of the gateways and of methods only a
+// gateway reports, which are not modes anyone can pick.
 export function methodLabel(method) {
-  const map = {
-    upi: 'UPI', card: 'Card', netbanking: 'Net Banking', wallet: 'Wallet',
-    cash: 'Cash', cheque: 'Cheque', bank_transfer: 'Bank Transfer', dd: 'Demand Draft',
-  };
-  return map[method] || (method ? String(method).toUpperCase() : '—');
+  if (!method) return '—';
+  const configured = orderModeLabel(method);
+  if (configured) return configured;
+  const map = { razorpay: 'Razorpay', zoho_payments: 'Zoho Payments', gateway: 'Payment gateway', wallet: 'Wallet' };
+  return map[method] || String(method).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 
 export function methodIcon(method) {
-  if (method === 'card') return 'ti-credit-card';
+  if (method === 'card' || method === 'razorpay' || method === 'zoho_payments') return 'ti-credit-card';
   if (method === 'upi') return 'ti-mobile';
   if (method === 'wallet') return 'ti-wallet';
   if (method === 'netbanking' || method === 'bank_transfer') return 'ti-desktop';
@@ -86,7 +92,7 @@ export function summarizeOrder(order, payments, now = nowSec()) {
 
   let state;
   if (rows.some((p) => p.kind === 'INITIAL' && p.status === 'failed') && paid === 0) state = 'failed';
-  else if (outstanding <= 0.5) state = 'settled';
+  else if (outstanding <= 0) state = 'settled'; // amounts are whole paise
   else if (overdue.length) state = 'overdue';
   else if (paid > 0) state = 'partial';
   else state = 'unpaid';

@@ -8,6 +8,7 @@ export const NAV_GROUPS = [
   { id: 'support',     label: 'Support',       icon: 'ti ti-support'       },
   { id: 'tools',       label: 'Tools',         icon: 'ti ti-settings'          },
   { id: 'admin',       label: 'Admin',         icon: 'ti ti-shield'          },
+  { id: 'settings',    label: 'Settings',      icon: 'ti ti-adjustments'     },
 ];
 
 const screens = [
@@ -44,6 +45,16 @@ const screens = [
     icon: 'ti ti-layout-grid2',
     shortCode: 'BM',
     summary: 'Batch CRUD, course enrollments, and student assignment.',
+  },
+  {
+    path: '/batch-detail',
+    title: 'Batch',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: null,
+    icon: 'ti ti-layout-grid2',
+    summary: 'One batch: its students, course access, quizzes and exams, attendance, performance, class teachers and activity.',
   },
   {
     path: '/live-class-scheduler',
@@ -135,6 +146,17 @@ const screens = [
     icon: 'ti ti-help-alt',
     shortCode: 'QZ',
     summary: 'Quiz drafts, published quizzes, and report entry points.',
+  },
+  {
+    path: '/recap-tests',
+    title: 'Recap Tests',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'academics',
+    icon: 'ti ti-timer',
+    shortCode: 'RT',
+    summary: 'Short quizzes shown when a chapter video ends, each with a 6-character code.',
   },
   {
     path: '/question-bank',
@@ -271,6 +293,17 @@ const screens = [
     summary: 'Residence management, houses, occupancy and student allotments.',
   },
   {
+    path: '/leave-tracker',
+    title: 'Leave Tracker',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'people',
+    icon: 'ti ti-calendar',
+    shortCode: 'LT',
+    summary: 'Hostel leave for students in CRISP Residences: approve or reject what parents ask for, with curfew overlaps flagged, and see who is in each night.',
+  },
+  {
     path: '/instructor-portfolio',
     title: 'Instructors',
     legacyHtml: 'instructor-portfolio.html',
@@ -284,6 +317,28 @@ const screens = [
 
   // ── Commerce ──────────────────────────────────────────────────────────
   {
+    path: '/catalog',
+    title: 'Catalog',
+    legacyHtml: 'catalog.html',
+    controller: 'controllers/catalog.js',
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-package',
+    shortCode: 'CT',
+    summary: 'What is on sale: courses, test series, books and merchandise, with prices, payment plans and what each maps to.',
+  },
+  {
+    path: '/inventory',
+    title: 'Inventory',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-archive',
+    shortCode: 'IV',
+    summary: 'Books and merchandise in stock, their variants, and every change to a count.',
+  },
+  {
     path: '/orders',
     title: 'Orders',
     legacyHtml: 'orders.html',
@@ -292,7 +347,18 @@ const screens = [
     group: 'commerce',
     icon: 'ti ti-receipt',
     shortCode: 'OR',
-    summary: 'Order tracking, invoice actions, and student drill-down.',
+    summary: 'Every order: courses, test series, and books & materials, with what was paid on each.',
+  },
+  {
+    path: '/delivery-orders',
+    title: 'Delivery Orders',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-truck',
+    shortCode: 'DO',
+    summary: 'Books and materials to pack and send: received, processing, dispatched, completed, with call-backs and returns to inventory.',
   },
   {
     path: '/payments',
@@ -307,7 +373,7 @@ const screens = [
   },
   {
     path: '/hostel-fee',
-    title: 'Hostel Fee',
+    title: 'Hostel Fees',
     legacyHtml: 'hostel-fee.html',
     controller: 'controllers/hostel-fee.js',
     protected: true,
@@ -315,17 +381,6 @@ const screens = [
     icon: 'ti ti-home',
     shortCode: 'HF',
     summary: 'Hostel fee collection per student and month, payments, and the monthly invoices.',
-  },
-  {
-    path: '/catalog',
-    title: 'Catalog',
-    legacyHtml: 'catalog.html',
-    controller: 'controllers/catalog.js',
-    protected: true,
-    group: 'commerce',
-    icon: 'ti ti-package',
-    shortCode: 'CT',
-    summary: 'Catalog entries, publishing, and asset upload workflow.',
   },
   {
     path: '/commerce-reports',
@@ -442,15 +497,15 @@ const screens = [
     summary: 'Asset inventory, valuation, depreciation tracking and reports.',
   },
   {
-    path: '/leave-tracker',
-    title: 'Leave Tracker',
+    path: '/enrollments',
+    title: 'Enrollments',
     legacyHtml: null,
     controller: null,
     protected: true,
     group: 'tools',
-    icon: 'ti ti-calendar',
-    shortCode: 'LT',
-    summary: 'Track hostel leave requests raised by parents on the Hero\'s Portal, then approve or reject them.',
+    icon: 'ti ti-id-badge',
+    shortCode: 'EN',
+    summary: 'Every student\'s course access: filter by course, expiry and access level, suspend access, and export.',
   },
   {
     path: '/feedback-summary',
@@ -486,6 +541,50 @@ const screens = [
     summary: 'Generate student ID cards in bulk from a template and view historical generations.',
   },
   {
+    path: '/parent-profiles',
+    title: 'Parent Profiles',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-id-badge',
+    shortCode: 'PP',
+    summary: 'Parent accounts with their linked students; link or unlink a student and choose each student\'s primary contact.',
+  },
+  {
+    path: '/login-attempts',
+    title: 'Login Attempts',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-lock',
+    shortCode: 'LG',
+    summary: 'Recent passcode logins to the student and parent apps; block a number or unblock one that is locked out.',
+  },
+  {
+    path: '/whatsapp-bot',
+    title: 'WhatsApp Bot',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-comments',
+    shortCode: 'WB',
+    summary: 'Configure the WhatsApp bot: its menu and rules, admin numbers, resources, lead capture and conversation log.',
+  },
+  {
+    path: '/email-templates',
+    title: 'Email Templates',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-email',
+    shortCode: 'ET',
+    summary: 'The templates every email is sent from, with placeholders and their defaults, and the log of emails sent.',
+  },
+  {
     path: '/library',
     title: 'Library',
     legacyHtml: null,
@@ -494,7 +593,18 @@ const screens = [
     group: 'tools',
     icon: 'ti ti-book',
     shortCode: 'LB',
-    summary: 'Book catalog with per-copy codes and shelf locations; issue to enrolled students, due list, book and student history.',
+    summary: 'Libraries per location with their lending rules and batches; catalog, issue and return, overdue list, extensions, missed / damaged books, student and book history.',
+  },
+  {
+    path: '/institutional-holidays',
+    title: 'Institutional Holidays',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-calendar-x',
+    shortCode: 'IH',
+    summary: 'The days each centre is closed, marked on a calendar for one, several or all centres. Attendance and the scheduler read them.',
   },
   {
     path: '/digital-signage',
@@ -642,6 +752,18 @@ const screens = [
     icon: 'ti ti-stats-up',
     summary: 'Exam attempt analytics and export tools.',
   },
+  // ── Settings ──────────────────────────────────────────────────────────
+  {
+    path: '/settings',
+    title: 'Settings',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'settings',
+    icon: 'ti ti-adjustments',
+    shortCode: 'ST',
+    summary: 'Brand name, invoice details, payment modes and gateways, couriers, catalog charge types, and the Google Meet and YouTube Live keys.',
+  },
 ];
 
 // ─── Path → view-permission mapping (RBAC) ─────────────────────────────────
@@ -651,7 +773,9 @@ const screens = [
 const VIEW_PERMISSIONS = {
   '/landing': null,
   // Batches
-  '/batch': 'batches.view',
+  // A class teacher (batches.own.view) sees the batches they are tagged on.
+  '/batch': ['batches.view', 'batches.own.view'],
+  '/batch-detail': ['batches.view', 'batches.own.view'],
   '/live-class-scheduler': 'liveClass.view',
   '/live-class-activity-planner': 'liveClass.view',
   '/schedules': 'batches.view',
@@ -667,6 +791,7 @@ const VIEW_PERMISSIONS = {
   '/quiz-listing': 'quizzes.view',
   '/quiz-creation': 'quizAuthoring.view',
   '/quiz-attempt-report': 'quizReports.view',
+  '/recap-tests': 'courseAuthoring.view',
   '/exam-listing': 'exams.view',
   '/exam-creation-wizard': 'exams.edit',
   '/exam-attempt-report': 'exams.view',
@@ -687,10 +812,13 @@ const VIEW_PERMISSIONS = {
   '/residences': 'residences.view',
   // Commerce
   '/orders': 'orders.view',
+  '/delivery-orders': 'orders.deliver',
   '/payments': 'orders.view',
-  '/hostel-fee': 'hostelFee.view',
+  // A class teacher (hostelFee.own.view) sees the hostel fees of their own class.
+  '/hostel-fee': ['hostelFee.view', 'hostelFee.own.view'],
   '/commerce-reports': 'orders.view',
   '/catalog': 'catalog.view',
+  '/inventory': 'catalog.view',
   // Marketing
   '/leads-management': 'leads.view',
   '/messenger': 'broadcast.view',
@@ -699,16 +827,30 @@ const VIEW_PERMISSIONS = {
   // Support
   '/support': 'support.view',
   // Tools
+  '/enrollments': 'enrollments.view',
   '/feedback-summary': 'feedback.view',
   '/survey-dashboard': 'surveys.view',
-  '/offline-attendance': 'attendance.view',
+  // A class teacher (batches.own.view) sees their own batches' attendance.
+  '/offline-attendance': ['attendance.view', 'batches.own.view'],
   '/attendance-mapping': 'attendance.mapping.view',
   '/attendance-capture-location': 'attendance.mapping.view',
   '/assets': 'assets.view',
-  '/leave-tracker': 'residences.view',
+  '/digital-signage': 'signage.screens.view',
+  // The app's settings (changed with appSettings.edit) and its preparation journeys.
+  '/mobile-app-settings': ['appSettings.edit', 'preparationJourney.view'],
+  // A class teacher (hostelLeave.own.manage) sees and decides the hostel leave of their own class.
+  '/leave-tracker': ['residences.view', 'hostelLeave.own.manage'],
   '/instructor-payouts': 'payouts.view',
   '/icard-generator': 'icard.view',
   '/library': 'library.view',
+  '/institutional-holidays': ['holidays.view', 'holidays.edit'],
+  '/parent-profiles': 'parents.view',
+  '/login-attempts': 'loginAttempts.view',
+  '/whatsapp-bot': 'whatsappBot.view',
+  '/email-templates': 'emailTemplates.view',
+  '/forms': 'forms.view',
+  // Settings
+  '/settings': ['settings.view', 'settings.edit'],
 };
 
 // Attach `viewPermission` to each screen using the map.

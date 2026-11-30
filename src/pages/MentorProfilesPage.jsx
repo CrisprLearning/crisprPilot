@@ -6,21 +6,22 @@ import {
   getMentorProfile,
   addMentor,
   updateMentor,
+  deleteMentor,
   listMentorMappedCandidates,
+  mapMentorCandidates,
+  unmapMentorCandidate,
+  searchCandidates,
   staffPhotoProblem,
   STAFF_PHOTO_ACCEPT,
 } from '../lib/peopleApi';
 import ToastRegion from '../components/ToastRegion';
+import { confirmDialog } from '../components/DialogHost';
 import Avatar from '../components/Avatar';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
-
-// The People API has no endpoint to delete a mentor or to change which
-// students are mapped to one, so those actions are shown disabled.
-const NOT_AVAILABLE_TITLE = 'Not available yet: the API has no endpoint for this action.';
 
 function dash(value) {
   return value === null || value === undefined || value === '' ? '—' : value;
@@ -73,6 +74,12 @@ export default function MentorProfilesPage() {
   const [studentsSearchKey, setStudentsSearchKey] = useState('');
   const debouncedStudentsSearchKey = useDebouncedValue(studentsSearchKey);
   const [studentsCurrentPage, setStudentsCurrentPage] = useState(1);
+  // Managing mentees: the students modal with add and remove controls.
+  const [manageMentees, setManageMentees] = useState(false);
+  const [addStudentQuery, setAddStudentQuery] = useState('');
+  const debouncedAddStudentQuery = useDebouncedValue(addStudentQuery);
+  const [addStudentResults, setAddStudentResults] = useState({ items: [], loading: false, error: '' });
+  const [menteeBusyId, setMenteeBusyId] = useState(null);
   const [studentsPageSize] = useState(5);
   const [mappedStudents, setMappedStudents] = useState([]);
   const [mappedStudentsTotal, setMappedStudentsTotal] = useState(0);
@@ -178,6 +185,21 @@ export default function MentorProfilesPage() {
     loadMappedStudents(isCancelled);
     return () => { isCancelled.current = true; };
   }, [loadMappedStudents]);
+
+  // Students to add, searched by name, email or mobile (two characters or more).
+  useEffect(() => {
+    const query = debouncedAddStudentQuery.trim();
+    if (!studentsModalOpen || !manageMentees || query.length < 2) {
+      setAddStudentResults({ items: [], loading: false, error: '' });
+      return undefined;
+    }
+    let cancelled = false;
+    setAddStudentResults((current) => ({ ...current, loading: true, error: '' }));
+    searchCandidates({ searchKey: query, size: 8 })
+      .then((result) => { if (!cancelled) setAddStudentResults({ items: result.items, loading: false, error: '' }); })
+      .catch((error) => { if (!cancelled) setAddStudentResults({ items: [], loading: false, error: apiErrorMessage(error, 'Could not search students.') }); });
+    return () => { cancelled = true; };
+  }, [debouncedAddStudentQuery, studentsModalOpen, manageMentees]);
 
   useEffect(() => {
     const handleClick = (event) => {
@@ -370,12 +392,73 @@ export default function MentorProfilesPage() {
     openEditModal(selectedMentor);
   }
 
-  function viewMentoringStudents(mentor) {
+  // `manage` adds the controls that change who the mentor's students are.
+  function viewMentoringStudents(mentor, manage = false) {
     setSelectedMentorForStudents(mentor);
     setStudentsSearchKey('');
     setStudentsCurrentPage(1);
+    setManageMentees(manage);
+    setAddStudentQuery('');
     setStudentsModalOpen(true);
     setActiveKebabId(null);
+  }
+
+  async function removeMentor(mentor) {
+    setActiveKebabId(null);
+    const confirmed = await confirmDialog({
+      title: 'Delete mentor',
+      message: `${mentor.name} will be removed from the mentor directory. Students mapped to this mentor will be left without a mentor.`,
+      confirmLabel: 'Delete Mentor',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      const result = await deleteMentor(mentor.id);
+      const unmapped = Number(result?.unmappedStudents) || 0;
+      showToast('success', 'Mentor deleted', unmapped > 0
+        ? `${mentor.name} was removed. ${unmapped} ${unmapped === 1 ? 'student is' : 'students are'} now without a mentor.`
+        : `${mentor.name} was removed.`);
+      loadMentors();
+    } catch (error) {
+      showToast('error', 'Could not delete the mentor', apiErrorMessage(error, 'The mentor could not be deleted.'));
+    }
+  }
+
+  async function addMentee(student) {
+    if (!selectedMentorForStudents || menteeBusyId) return;
+    setMenteeBusyId(student.id);
+    try {
+      const result = await mapMentorCandidates(selectedMentorForStudents.id, [student.id]);
+      showToast('success', Number(result?.mapped) > 0 ? 'Student added' : 'Already a mentee',
+        Number(result?.mapped) > 0 ? `${student.name} is now mentored by ${selectedMentorForStudents.name}.` : `${student.name} is already mapped to this mentor.`);
+      setStudentsCurrentPage(1);
+      loadMappedStudents();
+    } catch (error) {
+      showToast('error', 'Could not add the student', apiErrorMessage(error, 'The student could not be mapped to this mentor.'));
+    } finally {
+      setMenteeBusyId(null);
+    }
+  }
+
+  async function removeMentee(student) {
+    if (!selectedMentorForStudents || menteeBusyId) return;
+    const confirmed = await confirmDialog({
+      title: 'Remove mentee',
+      message: `${student.name} will no longer be mentored by ${selectedMentorForStudents.name}, and will have no mentor until one is assigned.`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (!confirmed) return;
+    setMenteeBusyId(student.id);
+    try {
+      await unmapMentorCandidate(selectedMentorForStudents.id, student.id);
+      showToast('success', 'Student removed', `${student.name} is no longer mapped to this mentor.`);
+      loadMappedStudents();
+    } catch (error) {
+      showToast('error', 'Could not remove the student', apiErrorMessage(error, 'The student could not be removed from this mentor.'));
+    } finally {
+      setMenteeBusyId(null);
+    }
   }
 
   const startIndex = totalMentors === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1;
@@ -498,7 +581,7 @@ export default function MentorProfilesPage() {
                             <span>View Profile</span>
                           </button>
                           {can(PERMS.MENTORS_MENTEES_EDIT) && (
-                            <button type="button" className="kebab-dropdown-item manage-students" disabled title={NOT_AVAILABLE_TITLE} style={{ opacity: 0.5, cursor: 'not-allowed' }}>
+                            <button type="button" className="kebab-dropdown-item manage-students" onClick={() => viewMentoringStudents(mentor, true)}>
                               <Icon className="ti ti-user" />
                               <span>Manage Mentees</span>
                             </button>
@@ -510,7 +593,7 @@ export default function MentorProfilesPage() {
                             </button>
                           )}
                           {can(PERMS.MENTORS_DELETE) && (
-                            <button type="button" className="kebab-dropdown-item delete-action" disabled title={NOT_AVAILABLE_TITLE} style={{ opacity: 0.5, cursor: 'not-allowed' }}>
+                            <button type="button" className="kebab-dropdown-item delete-action" onClick={() => removeMentor(mentor)}>
                               <Icon className="ti ti-trash" />
                               <span>Delete Mentor</span>
                             </button>
@@ -764,7 +847,7 @@ export default function MentorProfilesPage() {
       <div className={`legacy-modal-backdrop ${studentsModalOpen ? 'active' : ''}`} onClick={() => setStudentsModalOpen(false)}>
         <div className="legacy-modal-dialog legacy-xl" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
           <div className="legacy-modal-header">
-            <h3><Icon className="ti ti-user" /> Students Mentored by {selectedMentorForStudents?.name}</h3>
+            <h3><Icon className="ti ti-user" /> {manageMentees ? 'Manage Mentees of' : 'Students Mentored by'} {selectedMentorForStudents?.name}</h3>
             <button type="button" className="legacy-modal-close" onClick={() => setStudentsModalOpen(false)}>
               <Icon className="ti ti-close" />
             </button>
@@ -776,6 +859,44 @@ export default function MentorProfilesPage() {
             </div>
           </div>
           <div className="legacy-modal-body mentor-students-body">
+            {manageMentees ? (
+              <div style={{ border: '1px solid #cfe0e4', borderRadius: 8, padding: 14, marginBottom: 14, background: '#f7fbfc' }}>
+                <div style={{ fontWeight: 600, color: '#006073', marginBottom: 8 }}><Icon className="ti ti-plus" /> Add a student</div>
+                <div className="search-wrapper">
+                  <Icon className="ti ti-search" />
+                  <input type="text" className="search-input" placeholder="Find a student by name, email, or mobile..." value={addStudentQuery} onChange={(event) => setAddStudentQuery(event.target.value)} />
+                </div>
+                <div className="mentor-small-copy" style={{ marginTop: 6 }}>A student has one mentor: adding one here moves them from the mentor they have now.</div>
+                {addStudentResults.error ? (
+                  <div className="mentor-small-copy" style={{ color: '#c0392b', marginTop: 8 }}>{addStudentResults.error}</div>
+                ) : addStudentResults.loading ? (
+                  <div className="mentor-small-copy" style={{ marginTop: 8 }}>Searching…</div>
+                ) : addStudentQuery.trim().length >= 2 && debouncedAddStudentQuery.trim() === addStudentQuery.trim() && addStudentResults.items.length === 0 ? (
+                  <div className="mentor-small-copy" style={{ marginTop: 8 }}>No active students match.</div>
+                ) : addStudentResults.items.length > 0 ? (
+                  <div style={{ marginTop: 8 }}>
+                    {addStudentResults.items.map((student) => {
+                      const alreadyMapped = mappedStudents.some((mapped) => Number(mapped.id) === Number(student.id));
+                      return (
+                        <div key={student.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px', borderTop: '1px solid #e9ecef' }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div className="mentor-student-name">{dash(student.name)}</div>
+                            <div className="mentor-small-copy">{[student.email, student.registeredMobile].filter(Boolean).join(' · ') || `ID: ${student.id}`}</div>
+                          </div>
+                          {alreadyMapped ? (
+                            <span className="mentor-small-copy">Already a mentee</span>
+                          ) : (
+                            <button type="button" className="btn btn-primary btn-sm" disabled={menteeBusyId !== null} onClick={() => addMentee(student)}>
+                              <Icon className="ti ti-plus" /> Add
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div className="mentor-scroll-table tall">
               {mappedStudentsError ? (
                 <div className="empty-state compact">
@@ -796,6 +917,7 @@ export default function MentorProfilesPage() {
                         <th>Phone</th>
                         <th>Journey</th>
                         <th className="centered-cell">Status</th>
+                        {manageMentees ? <th className="centered-cell" /> : null}
                       </tr>
                     </thead>
                     <tbody>
@@ -813,6 +935,13 @@ export default function MentorProfilesPage() {
                               <span className={`status-badge ${student.statusText === 'Active' ? 'status-active' : 'status-inactive'}`}>{student.statusText}</span>
                             ) : '—'}
                           </td>
+                          {manageMentees ? (
+                            <td className="centered-cell">
+                              <button type="button" className="btn btn-xs btn-danger" disabled={menteeBusyId !== null} onClick={() => removeMentee(student)}>
+                                <Icon className="ti ti-close" /> Remove
+                              </button>
+                            </td>
+                          ) : null}
                         </tr>
                       ))}
                     </tbody>

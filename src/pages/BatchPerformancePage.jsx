@@ -11,6 +11,7 @@ import {
 } from './BatchPerformanceWidgets';
 import './BatchPerformancePage.css';
 import Select from '../components/Select';
+import { formatMoneyCompact, paiseToDecimal } from '../lib/money';
 
 /**
  * Batch Performance — one screen that tells a batch head, class teacher or
@@ -24,13 +25,18 @@ import Select from '../components/Select';
  */
 
 const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
-// Rupees, in lakhs once that reads better: ₹45,000 · ₹12.4 L
-const rupees = (n) => (n >= 100000 ? `₹${num1(Math.round(n / 10000) / 10)} L` : `₹${Number(n).toLocaleString('en-IN')}`);
+// Fees come in paise. Shown in full, or in lakhs once that reads better: ₹45,000.00 · ₹12.4 L
+const rupees = (paise) => formatMoneyCompact(paise ?? 0);
 
 // ── Roster ──────────────────────────────────────────────────────────────
+// A student who sat tests whose papers carry no total has tests but no
+// score: that is "not scored yet", never "no tests".
+const isUnscored = (s) => s.performance == null && s.testsCounted > 0;
+
 function flagsFor(s) {
   const flags = [];
-  if (s.performance == null) flags.push(['ghost', 'No tests']);
+  if (isUnscored(s)) flags.push(['ghost', 'Not scored yet']);
+  else if (s.performance == null) flags.push(['ghost', 'No tests']);
   else if (s.performance < 50) flags.push(['low', 'Low scores']);
   if (s.performanceDelta != null && s.performanceDelta <= -10) flags.push(['fair', 'Slipping']);
   if (s.attendance.tracked && s.attendance.percent != null && s.attendance.percent < 75) flags.push(['low', 'Low attendance']);
@@ -44,12 +50,12 @@ function flagsFor(s) {
 const needsAttention = (s) => flagsFor(s).some(([tone]) => tone === 'low');
 
 function downloadCsv(students, batchName) {
-  const head = ['Rank', 'Student', 'Batch', 'Score %', 'Change', 'Tests counted', 'Last test', 'Accuracy %', 'Attempt rate %', 'Negative marks', 'Attendance % (30d)', 'Present days', 'Absent days', 'Lectures %', 'Active days (30d)', 'Learning minutes (30d)', 'Mentor', 'Residence', 'Fees overdue', 'Flags'];
+  const head = ['Rank', 'Student', 'Batch', 'Score %', 'Change', 'Tests counted', 'Last test', 'Accuracy %', 'Attempt rate %', 'Negative marks', 'Attendance % (30d)', 'Present days', 'Absent days', 'Lectures %', 'Active days (30d)', 'Learning minutes (30d)', 'Mentor', 'Residence', 'Fees overdue (₹)', 'Flags'];
   const cell = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const rows = students.map((s) => [
     s.rank, s.name, s.batchIds.map(batchName).join(' / '), s.performance, s.performanceDelta, s.testsCounted, s.lastTestOn, s.accuracy, s.attemptRate, s.negativeMarks,
     s.attendance.tracked ? s.attendance.percent : '', s.attendance.tracked ? s.attendance.present : '', s.attendance.tracked ? s.attendance.absent : '',
-    s.lectures, s.activity?.activeDays, s.activity?.learnMinutes, s.mentor, s.residence, s.feesOverdue, flagsFor(s).map(([, label]) => label).join('; '),
+    s.lectures, s.activity?.activeDays, s.activity?.learnMinutes, s.mentor, s.residence, paiseToDecimal(s.feesOverdue ?? 0), flagsFor(s).map(([, label]) => label).join('; '),
   ]);
   const csv = [head, ...rows].map((r) => r.map(cell).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
@@ -161,7 +167,7 @@ function Roster({ students, batches, hasActivity, hasMentors, onOpen }) {
                   <td>
                     <div className="bp-cell-bar">
                       <Bar percent={s.performance} tone={scoreTone(s.performance)} />
-                      <b>{s.performance == null ? '—' : `${s.performance}%`}</b>
+                      <b title={isUnscored(s) ? 'The papers this student sat have no total marks on record, so a percentage cannot be worked out.' : undefined}>{s.performance == null ? '—' : `${s.performance}%`}</b>
                       <span className="bp-cell-delta"><Delta value={s.performanceDelta} /></span>
                     </div>
                   </td>
@@ -307,15 +313,28 @@ export default function BatchPerformancePage() {
   const batchOptions = useMemo(() => {
     if (!options) return [];
     const inCourse = course ? options.batches.filter((b) => b.courseIds.includes(course.id)) : options.batches;
-    // Keep anything already selected visible even if it is outside the course.
-    return [...inCourse, ...options.batches.filter((b) => selectedBatchIds.includes(b.id) && !inCourse.includes(b))];
+    // Keep anything already selected visible even if it is outside the course
+    // or, for an archived batch opened by a link, outside the picker.
+    const listed = new Set(inCourse.map((b) => b.id));
+    return [...inCourse, ...selectedBatchIds.filter((id) => !listed.has(id)).map((id) => options.batches.find((b) => b.id === id) || { id })];
   }, [options, course, selectedBatchIds]);
-  const batchById = useMemo(() => new Map((options?.batches || []).map((b) => [b.id, b])), [options]);
+  // The pickers offer batches in use; an archived batch opened by a link is
+  // named from the report instead.
+  const batchById = useMemo(() => new Map([
+    ...(report?.scope?.batches || []).map((b) => [b.id, b]),
+    ...(options?.batches || []).map((b) => [b.id, b]),
+  ]), [options, report]);
+  const batchLabel = (id) => {
+    const b = batchById.get(id);
+    if (!b) return `Batch ${id}`;
+    const state = { Frozen: ' · frozen', Inactive: ' · frozen', Archived: ' · archived' }[b.status] || '';
+    return `${b.name} · ${b.typeLabel}${state}`;
+  };
   const courseChoices = useMemo(() => (options?.courses || []).map((c) => ({
     value: c.id, label: c.title, meta: `${c.code || 'no code'} · ${plural(c.batchIds.length, 'batch', 'batches')}${c.status === 'Draft' ? ' · draft' : ''}`,
   })), [options]);
 
-  const openStudent = (s) => navigate(`/student-360?id=${encodeURIComponent(s.candidateKey || s.id)}`);
+  const openStudent = (s) => navigate(`/student-360?id=${encodeURIComponent(s.id ?? s.candidateKey)}`);
   const openTest = (t) => navigate(t.type === 'exam' ? `/exam-attempt-report?exam=${t.id}` : `/quiz-attempt-report?quiz=${t.id}`);
 
   // Everything below is derived from the report once, for the cards.
@@ -367,6 +386,12 @@ export default function BatchPerformancePage() {
   const fees = report?.fees;
   const fb = report?.feedback;
   const cls = report?.classes;
+  // Some test reports say only how many answers were right. Their questions
+  // count as asked and right, but which of the rest were wrong and which left
+  // out is not on record, so attempt rate and accuracy leave them out.
+  const qSplit = q ? (q.breakdownAsked ?? q.asked) : 0;
+  const qUnsplit = q ? Math.max(0, q.asked - qSplit) : 0;
+  const qUnknown = q ? Math.max(0, q.asked - q.correct - q.wrong - q.skipped) : 0;
   const chapters = q?.chapters || [];
   const chapterRows = (chapterView === 'weak' ? chapters.slice(0, 6) : [...chapters].reverse().slice(0, 6)).map((c) => ({
     key: c.number, label: c.name.replace(/^Chapter \d+:\s*/, ''), tag: c.subject.replace(/^Plus (One|Two) - /, (_, y) => `${y === 'One' ? '+1' : '+2'} `).replace('Mathemtatics', 'Maths'),
@@ -394,6 +419,7 @@ export default function BatchPerformancePage() {
         <div className="bp-filter">
           <label>Course</label>
           <SelectDropdown
+            buttonClassName="filter-dropdown-btn"
             value={course?.id || ''}
             onChange={(v) => pickCourse(v)}
             options={[{ value: '', label: 'Any course', meta: 'pick batches directly' }, ...courseChoices]}
@@ -407,10 +433,11 @@ export default function BatchPerformancePage() {
         <div className="bp-filter">
           <label>Batches</label>
           <MultiSelectDropdown
+            buttonClassName="filter-dropdown-btn"
             value={selectedBatchIds}
             onChange={pickBatches}
             options={batchOptions.map((b) => b.id)}
-            getLabel={(id) => { const b = batchById.get(id); return b ? `${b.name} · ${b.typeLabel}${b.status === 'Inactive' ? ' · frozen' : ''}` : `Batch ${id}`; }}
+            getLabel={batchLabel}
             allLabel={course ? 'All batches in the course' : 'Pick batches'}
             plural="batches"
             searchPlaceholder="Search batches…"
@@ -466,7 +493,8 @@ export default function BatchPerformancePage() {
                 {view.scopeBatches.length === 1 && <h3>{view.scopeBatches[0].name}</h3>}
                 {view.scopeBatches.length > 1 && <h3>{plural(view.scopeBatches.length, 'batch', 'batches')} together</h3>}
                 {view.scopeBatches.length === 1 && <span className={`bp-mode is-${view.scopeBatches[0].typeLabel.toLowerCase()}`}>{view.scopeBatches[0].typeLabel}</span>}
-                {view.scopeBatches.length === 1 && view.scopeBatches[0].status === 'Inactive' && <Pill tone="ghost">Frozen</Pill>}
+                {view.scopeBatches.length === 1 && ['Frozen', 'Inactive'].includes(view.scopeBatches[0].status) && <Pill tone="ghost">Frozen</Pill>}
+                {view.scopeBatches.length === 1 && view.scopeBatches[0].status === 'Archived' && <Pill tone="ghost">Archived</Pill>}
               </div>
               {view.scopeBatches.length > 1 && (
                 <div className="bp-hero-chips">
@@ -489,7 +517,11 @@ export default function BatchPerformancePage() {
             <div className="bp-hero-score">
               <Donut value={report.overall.performance} label={report.overall.label} />
               {report.overall.label && <Pill tone={scoreTone(report.overall.performance)}>{report.overall.label}</Pill>}
-              <p>{report.overall.studentsWithTests > 0 ? <>Mean of {plural(report.overall.studentsWithTests, 'student')}' last five tests</> : 'No completed tests yet'}</p>
+              <p>
+                {report.overall.studentsWithTests > 0
+                  ? `Mean of ${report.overall.studentsWithTests === 1 ? "1 student's" : `${report.overall.studentsWithTests} students'`} last five tests`
+                  : view.students.some(isUnscored) ? 'No scored tests yet' : 'No completed tests yet'}
+              </p>
               {view.median != null && (
                 <dl className="bp-hero-range">
                   <div><dt>Top</dt><dd>{view.best}%</dd></div>
@@ -502,7 +534,7 @@ export default function BatchPerformancePage() {
 
           <div className="bp-stats">
             <Stat icon="ti ti-target" tint="teal" label="Accuracy" value={report.overall.accuracy == null ? 'NA' : num1(report.overall.accuracy)} unit={report.overall.accuracy == null ? '' : '%'}
-              sub="right answers of those attempted" />
+              sub="right answers of the questions asked" />
             <Stat icon="ti ti-write" tint="purple" label="Test turnout" value={view.turnout ?? 'NA'} unit={view.turnout == null ? '' : '%'}
               sub={view.tests.length ? `average over the last ${plural(view.tests.length, 'test')}` : 'no tests yet'} />
             <Stat icon="ti ti-calendar" tint="green" label="Attendance · 30 days" value={report.attendance.percent ?? 'NA'} unit={report.attendance.percent == null ? '' : '%'}
@@ -543,6 +575,7 @@ export default function BatchPerformancePage() {
                     <span><i className="is-good" />High (75%+) <b>{report.overall.distribution.high}</b></span>
                     <span><i className="is-fair" />Good (50–74%) <b>{report.overall.distribution.good}</b></span>
                     <span><i className="is-low" />Needs attention <b>{report.overall.distribution.needsAttention}</b></span>
+                    {report.overall.distribution.notScored > 0 && <span title="Sat tests whose papers have no total marks on record"><i className="is-none" />Not scored yet <b>{report.overall.distribution.notScored}</b></span>}
                     {report.overall.distribution.noTests > 0 && <span><i className="is-none" />No tests yet <b>{report.overall.distribution.noTests}</b></span>}
                   </div>
                 </>
@@ -611,13 +644,24 @@ export default function BatchPerformancePage() {
                     { key: 'correct', tone: 'good', label: 'Right', value: q.correct },
                     { key: 'wrong', tone: 'low', label: 'Wrong', value: q.wrong },
                     { key: 'skipped', tone: 'none', label: 'Left out', value: q.skipped },
+                    ...(qUnknown > 0 ? [{ key: 'unknown', tone: 'fair', label: 'Wrong or left out', value: qUnknown }] : []),
                   ]} />
-                  <div className="bp-minis">
-                    <Mini label="Attempt rate" value={q.attemptRate == null ? 'NA' : `${num1(q.attemptRate)}%`} note="of questions asked" />
-                    <Mini label="Accuracy" value={q.accuracy == null ? 'NA' : `${num1(q.accuracy)}%`} note="of those attempted" />
-                    <Mini label="Marks lost to negatives" value={num1(q.negativeMarksPerTest)} note="per test, per student" tone={q.negativeMarksPerTest > 0 ? 'low' : undefined} />
-                    {q.pace && <Mini label="Time per question" value={`${q.pace.secondsPerQuestion}s`} note={`ideal ${q.pace.idealSecondsPerQuestion}s · quizzes`} tone={q.pace.secondsPerQuestion > q.pace.idealSecondsPerQuestion * 1.15 ? 'fair' : undefined} />}
-                  </div>
+                  {qSplit > 0 && (
+                    <div className="bp-minis">
+                      <Mini label="Attempt rate" value={q.attemptRate == null ? 'NA' : `${num1(q.attemptRate)}%`} note={qUnsplit > 0 ? `of ${qSplit.toLocaleString()} questions with answers on record` : 'of questions asked'} />
+                      <Mini label="Accuracy on attempted" value={q.accuracy == null ? 'NA' : `${num1(q.accuracy)}%`} note="right answers of those attempted" />
+                      <Mini label="Marks lost to negatives" value={num1(q.negativeMarksPerTest)} note="per test, per student" tone={q.negativeMarksPerTest > 0 ? 'low' : undefined} />
+                      {q.pace && <Mini label="Time per question" value={`${q.pace.secondsPerQuestion}s`} note={`ideal ${q.pace.idealSecondsPerQuestion}s · quizzes`} tone={q.pace.secondsPerQuestion > q.pace.idealSecondsPerQuestion * 1.15 ? 'fair' : undefined} />}
+                    </div>
+                  )}
+                  {qUnsplit > 0 && (
+                    <p className="bp-foot">
+                      <Icon className="ti ti-info-alt" />{' '}
+                      {qSplit === 0
+                        ? 'These test reports record only how many answers were right, not which questions were attempted. The attempt rate, the accuracy on attempted questions and the split between wrong and left out cannot be worked out from them.'
+                        : `${qUnsplit.toLocaleString()} of the ${q.asked.toLocaleString()} questions come from test reports that record only how many answers were right, so they show as "Wrong or left out" when not right. The attempt rate and the accuracy cover the other ${qSplit.toLocaleString()}.`}
+                    </p>
+                  )}
                 </Card>
                 <Card title="By difficulty" icon="ti ti-stats-up" sub="Accuracy on the questions attempted">
                   <BarRows

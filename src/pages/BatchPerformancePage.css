@@ -42,7 +42,8 @@
 }
 .bp-filter { display: flex; flex-direction: column; gap: 5px; flex: 0 1 300px; min-width: 220px; }
 .bp-filter > label { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--bp-muted); }
-.bp-filter .msd-trigger, .bp-filter .sd-trigger { min-height: 44px; border-radius: 6px; }
+/* Both pickers wear the standard filter-dropdown button, stretched to the slot. */
+.bp-filter .msd-trigger.filter-dropdown-btn, .bp-filter .sd-trigger.filter-dropdown-btn { display: flex; width: 100%; max-width: none; }
 .bp-filter-note { margin: 0 0 0 auto; padding-bottom: 12px; font-size: 13px; color: var(--bp-muted); display: inline-flex; align-items: center; gap: 5px; }
 
 .bp-chip {

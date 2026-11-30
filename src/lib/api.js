@@ -21,11 +21,37 @@ export const api = axios.create({
   baseURL: BASE_URL,
 });
 
+// Idempotent writes. Every POST / PUT / PATCH / DELETE of the admin API is
+// protected on the server (crispr-api AdminIdempotency):
+//   - a request that carries an `Idempotency-Key` header is carried out once;
+//     sending the same key and body again (a second click, a retry after the
+//     connection dropped) is answered with the first response;
+//   - one without a key is still not carried out twice when it is an
+//     immediate, identical repeat of the caller's last write.
+// A form supplies its key through the axios config: `{ idempotencyKey }`
+// (see src/lib/useSubmitOnce.js, which holds one key per open form and renews
+// it after an answer). Only a key that is supplied is sent; reads never send one.
+const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+
+export function newIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+}
+
+// The axios config that sends `key` as the request's Idempotency-Key ({} when there is none).
+export function idempotent(key, config) {
+  return key ? { ...(config || {}), idempotencyKey: key } : (config || {});
+}
+
 api.interceptors.request.use((config) => {
   const token = getToken();
 
   if (token) {
     config.headers['X-Access-Token'] = token;
+  }
+
+  if (config.idempotencyKey && WRITE_METHODS.has(String(config.method || '').toLowerCase())) {
+    config.headers['Idempotency-Key'] = String(config.idempotencyKey);
   }
 
   return config;

@@ -1,20 +1,20 @@
 import { api, apiError, apiFieldErrors } from './api';
 import { listLocations } from './locationsApi';
+import { batchesApi } from './batchesApi';
+import { formatMoney, rupeesToPaise as moneyRupeesToPaise } from './money';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Library API client.
 //
-// Catalog (titles) → copies (one physical book each, with its own unique code
-// and shelf location) → loans (a copy issued to an enrolled student with a due
-// date). Full backend contract: LIBRARY_API_CONTRACT.md. The CrisprPilotApp
-// mobile app reads the same endpoints (docs/LIBRARY_API_CONTRACT.md there).
+// Libraries (one per location or several, each with its lending rules and the
+// batches allowed to use it) → titles in a library's catalog → copies (one
+// physical book each, with its own code) → loans (a copy issued to a student
+// of that library until it is returned to the same library).
 //
-// Base path resolves to `<origin>/api/admin/library` — the shared `api` axios
-// instance already prefixes `/api` and injects X-Access-Token.
-//
-// Every function calls the live endpoint and rejects on failure; callers run
-// the error through `libraryError()` and show their error state. There is no
-// sample-data fallback.
+// Full backend contract: LIBRARY_API_CONTRACT.md. Base path resolves to
+// `<origin>/api/admin/library`. Dates are ISO-8601 UTC strings, money is in
+// paise. Every function calls the live endpoint and rejects on failure;
+// callers run the error through `libraryError()`.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const BASE = '/admin/library';
@@ -23,13 +23,11 @@ export const COPY_STATUS = {
   available: { label: 'Available', tone: 'success' },
   issued: { label: 'Issued', tone: 'info' },
   damaged: { label: 'Damaged', tone: 'warning' },
-  lost: { label: 'Lost', tone: 'danger' },
+  missed: { label: 'Missed', tone: 'danger' },
   retired: { label: 'Retired', tone: 'muted' },
 };
 
-export const COPY_CONDITIONS = ['good', 'fair', 'damaged'];
-
-export const DEFAULT_LOAN_DAYS = 14;
+export const DEFAULT_RULES = { maxBooks: 3, maxDays: 14, extensionAllowed: true, extensionDays: 7, maxExtensions: 1, blockWhenOverdue: false };
 
 export function libraryError(err) {
   const { status, code, message, fields, extra } = apiError(err, 'Request failed');
@@ -47,11 +45,40 @@ function clean(params) {
 
 // ── Dashboard ────────────────────────────────────────────────────────────────
 
-export async function getLibraryStats() {
-  return (await api.get(`${BASE}/stats`)).data.data;
+// Totals for one library (or all), plus the same counts per library.
+export async function getLibraryStats(libraryId) {
+  return (await api.get(`${BASE}/stats`, { params: clean({ libraryId }) })).data.data;
 }
 
-// ── Catalog (titles) ─────────────────────────────────────────────────────────
+// ── Libraries & their settings ───────────────────────────────────────────────
+
+export async function listLibraries() {
+  return (await api.get(`${BASE}/libraries`)).data.data;
+}
+
+export async function createLibrary(body) {
+  return (await api.post(`${BASE}/libraries`, body)).data.data;
+}
+
+export async function updateLibrary(id, body) {
+  return (await api.patch(`${BASE}/libraries/${id}`, body)).data.data;
+}
+
+// ── Categories ───────────────────────────────────────────────────────────────
+
+export async function listCategories() {
+  return (await api.get(`${BASE}/categories`)).data.data;
+}
+
+export async function createCategory(name) {
+  return (await api.post(`${BASE}/categories`, { name })).data.data;
+}
+
+export async function updateCategory(id, body) {
+  return (await api.patch(`${BASE}/categories/${id}`, body)).data.data;
+}
+
+// ── Catalog (titles & copies) ────────────────────────────────────────────────
 
 export async function listBooks(params = {}) {
   return (await api.get(`${BASE}/books`, { params: clean(params) })).data; // { data, meta }
@@ -62,8 +89,6 @@ export async function getBook(id) {
   return (await api.get(`${BASE}/books/${id}`)).data.data;
 }
 
-// `body.copies` + `body.location` create that many copies up front, coded
-// `<codePrefix>-01`, `-02`, …
 export async function createBook(body) {
   return (await api.post(`${BASE}/books`, body)).data.data;
 }
@@ -76,31 +101,33 @@ export async function deleteBook(id) {
   await api.delete(`${BASE}/books/${id}`);
 }
 
-// ── Copies ───────────────────────────────────────────────────────────────────
-
-export async function addCopies(bookId, body) {
-  return (await api.post(`${BASE}/books/${bookId}/copies`, body)).data.data;
+export async function addCopies(bookId, count) {
+  return (await api.post(`${BASE}/books/${bookId}/copies`, { count })).data.data;
 }
 
-export async function updateCopy(copyId, body) {
-  return (await api.patch(`${BASE}/copies/${copyId}`, body)).data.data;
+// What the desk typed or scanned: `{ copy, books }`. `copy` is the copy with
+// exactly that code (with its title and current loan); `books` are titles
+// matching by name, ISBN or Library Code, in `libraryId` when given.
+export async function lookupBooks(q, libraryId) {
+  return (await api.get(`${BASE}/lookup`, { params: clean({ q, libraryId }) })).data.data;
 }
 
-// Resolve a scanned / typed copy code to the copy, its title and its current
-// loan (if any). 404 when no copy carries that code.
-export async function lookupCopy(code) {
-  return (await api.get(`${BASE}/copies/lookup`, { params: { code } })).data.data;
+// Mark a copy damaged / missed (against the student holding it, if any, with
+// `amount` paise charged to their caution deposit), or put a copy that is not
+// issued back to available / retired. Returns `{ copy, loan, charge }`.
+export async function markCopy(copyId, { status, amount, note }) {
+  return (await api.post(`${BASE}/copies/${copyId}/mark`, clean({ status, amount, note }))).data.data;
 }
 
 // ── Students ─────────────────────────────────────────────────────────────────
 
-// Typeahead over students. Each row carries `eligible` (enrolled in an active
-// batch) plus `batchName`, so the picker can show why someone can't borrow.
-export async function lookupStudents(q, { size = 10 } = {}) {
-  return (await api.get(`${BASE}/students`, { params: clean({ q, size }) })).data.data;
+// Typeahead over students. With `libraryId`, `eligible` says whether the
+// student may borrow from that library and `reason` why not.
+export async function lookupStudents(q, { libraryId, size = 10 } = {}) {
+  return (await api.get(`${BASE}/students`, { params: clean({ q, libraryId, size }) })).data.data;
 }
 
-// Student header + stats + every loan (open first, newest first).
+// Student header + libraries + stats + every loan (open first) + charges.
 export async function getStudentHistory(studentId) {
   return (await api.get(`${BASE}/students/${studentId}`)).data.data;
 }
@@ -111,38 +138,29 @@ export async function listLoans(params = {}) {
   return (await api.get(`${BASE}/loans`, { params: clean(params) })).data; // { data, meta }
 }
 
-export async function issueLoan({ copyId, copyCode, studentId, dueAt, note }) {
-  const body = clean({ copyId, copyCode, studentId, dueAt, note });
-  return (await api.post(`${BASE}/loans`, body)).data.data;
+// Name the copy (`copyId` / `copyCode`) or the title (`bookId`: its first
+// available copy is picked). Without `dueAt` the library's maximum applies.
+export async function issueLoan({ copyId, copyCode, bookId, studentId, libraryId, dueAt, note }) {
+  return (await api.post(`${BASE}/loans`, clean({ copyId, copyCode, bookId, studentId, libraryId, dueAt, note }))).data.data;
 }
 
-export async function returnLoan(loanId, { condition, note } = {}) {
-  const body = clean({ condition, note });
-  return (await api.post(`${BASE}/loans/${loanId}/return`, body)).data.data;
+// `libraryId` is the library taking the book back: it must be the one the
+// book was issued from (409 wrong_library otherwise).
+export async function returnLoan(loanId, { libraryId, note } = {}) {
+  return (await api.post(`${BASE}/loans/${loanId}/return`, clean({ libraryId, note }))).data.data;
 }
 
-export async function extendLoan(loanId, dueAt) {
-  return (await api.post(`${BASE}/loans/${loanId}/extend`, { dueAt })).data.data;
-}
-
-export async function deleteLoan(loanId) {
-  await api.delete(`${BASE}/loans/${loanId}`);
+// Approve an extension: the due date moves on by the library's extension days.
+export async function extendLoan(loanId, note) {
+  return (await api.post(`${BASE}/loans/${loanId}/extend`, clean({ note }))).data.data;
 }
 
 // ── Helpers shared by the page ───────────────────────────────────────────────
 
-export function defaultDueDate(days = DEFAULT_LOAN_DAYS) {
-  const d = new Date();
+export function addDays(date, days) {
+  const d = new Date(date);
   d.setDate(d.getDate() + days);
   return d;
-}
-
-// `YYYY-MM-DD` (local) → ISO string at 23:59 local that day.
-export function dueDateToIso(dateStr) {
-  if (!dateStr) return null;
-  const [y, m, d] = String(dateStr).split('-').map(Number);
-  if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d, 23, 59, 0, 0).toISOString();
 }
 
 export function toInputDate(value) {
@@ -152,10 +170,26 @@ export function toInputDate(value) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-// Physical library locations (branches) for the copy location picker, from
-// the shared locations API.
+// Paise ↔ the rupee figure shown and typed.
+// Both go through the shared money module (src/lib/money.js): always two decimals.
+export function formatRupees(paise) {
+  return formatMoney(paise);
+}
+
+// What was typed, in paise; 0 when it is empty or not an amount (at most two decimals).
+export function rupeesToPaise(value) {
+  return moneyRupeesToPaise(value) ?? 0;
+}
+
+// Physical locations (branches) a library can be at.
 export async function listLibraryLocations() {
   const resp = await listLocations({ page: 1, size: 100, filterBy: 'all' });
   const rows = Array.isArray(resp?.data) ? resp.data : [];
-  return rows.map((l) => ({ id: String(l.id), name: l.name || l.locationName || `Location ${l.id}` }));
+  return rows.map((l) => ({ id: Number(l.id), name: l.name || l.locationName || `Location ${l.id}` }));
+}
+
+// Batches a library can be assigned to (archived ones are left out by the API).
+export async function listLibraryBatches() {
+  const rows = await batchesApi.listAllBatches();
+  return rows.map((b) => ({ id: Number(b.id), name: b.name || b.batchName || `Batch ${b.id}` }));
 }

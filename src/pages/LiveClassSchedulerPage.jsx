@@ -4,6 +4,7 @@ import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import {
   listLiveClasses,
+  getLiveClass,
   createLiveClass,
   updateLiveClass,
   cancelLiveClass,
@@ -11,15 +12,20 @@ import {
   endLiveClass,
   provisionYoutube,
   rotateYoutubeKey,
+  getAudienceSize,
   liveClassError,
-  isYoutubeError,
+  liveClassErrorText,
+  liveClassFieldError,
+  isStreamSetupError,
+  toLocalInputValue,
+  startTimeProblem,
 } from '../lib/liveClassApi';
 import { api, apiErrorMessage } from '../lib/api';
 import { listAudienceBatches } from '../lib/audienceApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
-import { HostAccessModal, AttendanceReportModal } from '../components/LiveClassModals';
+import { HostAccessModal, AttendanceReportModal, MeetLinkModal, WaitingRoomModal } from '../components/LiveClassModals';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 
@@ -70,16 +76,58 @@ async function listAllPeople(kind) {
   return rows.filter((p) => p && p.name).map((p) => ({ id: Number(p.id), name: p.name }));
 }
 
-// "YYYY-MM-DDTHH:mm" in local time, for <input type="datetime-local">.
-function toLocalInputValue(value) {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const MODE_LABEL = { system: 'System', youtube: 'YouTube Live', meet: 'Google Meet' };
+
+// A webinar is a one-way stream on YouTube Live; a live classroom is a two-way
+// session on Google Meet. The session type fixes the streaming mode.
+const SESSION_WEBINAR = 'webinar';
+const SESSION_CLASSROOM = 'classroom';
+const SESSION_TYPES = [
+  { value: SESSION_WEBINAR, mode: 'youtube', label: 'Webinar', hint: 'One-way stream on YouTube Live. Any audience size.' },
+  { value: SESSION_CLASSROOM, mode: 'meet', label: 'Live classroom', hint: 'Two-way on Google Meet: students can unmute and talk.' },
+];
+const MEET_LIMIT = 150;
+const MEET_URL = /^https:\/\/meet\.google\.com\/[a-z0-9][a-z0-9-]{2,}(\?\S*)?$/i;
+
+const STATUS_OPTIONS = [
+  { value: 'created', label: 'Created' },
+  { value: 'scheduled', label: 'Scheduled' },
+  { value: 'live', label: 'Live Now' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+const KNOWN_STATUSES = STATUS_OPTIONS.map((o) => o.value);
+// Rows left by an older version carry a status the scheduler no longer sets
+// (e.g. "ongoing"). They are shown with that status as it is, and the API
+// lists them under ?status=other.
+const STATUS_FILTER_OPTIONS = [...STATUS_OPTIONS, { value: 'other', label: 'Other' }];
+
+// "ongoing" → "Ongoing", "on_hold" → "On hold"
+function rawStatusLabel(status) {
+  const text = String(status || '').replace(/[_-]+/g, ' ').trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Unknown';
 }
 
-const MODE_LABEL = { system: 'System', youtube: 'YouTube' };
+// "INSTRUCTOR:12" for a class whose host is a known instructor or mentor.
+function hostKeyOf(cls) {
+  return cls && cls.host_type && cls.host_ref_id ? `${String(cls.host_type).toUpperCase()}:${cls.host_ref_id}` : '';
+}
+
+// Which part of the Schedule / Edit form a server field error belongs to.
+function formSlotFor(field) {
+  if (field === 'title') return 'title';
+  if (field.startsWith('host_')) return 'host';
+  if (field === 'audience_type' || field === 'audience_ref' || field === 'batches' || field === 'participants_label') return 'audience';
+  if (field === 'scheduled_at') return 'time';
+  if (field.startsWith('duration_')) return 'duration';
+  if (field === 'meet_url') return 'meet';
+  return null;
+}
+
+function FieldError({ message }) {
+  if (!message) return null;
+  return <span role="alert" style={{ fontSize: '12px', color: '#b91c1c' }}>{message}</span>;
+}
 
 const YT_LIFECYCLE_LABEL = {
   created: 'Created',
@@ -105,6 +153,119 @@ function formatDateTime(value) {
   const h12 = hours % 12 || 12;
   const mm = String(minutes).padStart(2, '0');
   return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${h12}:${mm} ${ampm}`;
+}
+
+// "4:05 PM"
+function formatTimeOnly(value) {
+  const d = new Date(value);
+  const h12 = d.getHours() % 12 || 12;
+  return `${h12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() >= 12 ? 'PM' : 'AM'}`;
+}
+
+// "12 Jun", with the year when it is not this year.
+function formatDay(value) {
+  const d = new Date(value);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${d.getDate()} ${months[d.getMonth()]}${year}`;
+}
+
+function sameDay(a, b) {
+  return new Date(a).toDateString() === new Date(b).toDateString();
+}
+
+// A class still "scheduled" this long after its start time is flagged as overdue.
+const OVERDUE_GRACE_MS = 5 * 60 * 1000;
+// A class still live this long past its planned length is flagged as left running.
+const LIVE_OVERRUN_MINUTES = 60;
+const LIVE_DEFAULT_MINUTES = 180; // when the class has no duration
+
+const TIME_NOTE = { fontSize: '11px', color: '#59757b' };
+const TIME_FLAG = {
+  fontSize: '11px', fontWeight: 'bold', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a',
+  padding: '2px 6px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '4px',
+};
+
+// When the class is, was, or actually ran: a completed class shows the time
+// it ran, a cancelled one its scheduled time struck through; a class that
+// should have started, or has been live far past its length, is flagged.
+// Nothing is ended or changed from here except through the usual confirmation.
+function ClassTimeCell({ cls, onAction }) {
+  const now = Date.now();
+  const time = (value) => {
+    const t = value ? new Date(value).getTime() : NaN;
+    return Number.isNaN(t) ? null : t;
+  };
+  const scheduled = time(cls.scheduled_at);
+  const started = time(cls.started_at);
+  const ended = time(cls.ended_at);
+  const column = { display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' };
+
+  if (cls.status === 'completed') {
+    if (!started) {
+      return (
+        <div style={column}>
+          <span>{formatDateTime(cls.scheduled_at)}</span>
+          <span style={TIME_NOTE}>Scheduled time; when it ran was not recorded</span>
+        </div>
+      );
+    }
+    const until = ended ? ` – ${sameDay(started, ended) ? formatTimeOnly(ended) : formatDateTime(ended)}` : '';
+    return (
+      <div style={column}>
+        <span>Ran {formatDateTime(started)}{until}</span>
+        {scheduled && Math.abs(scheduled - started) > 15 * 60 * 1000 && (
+          <span style={TIME_NOTE}>Was scheduled for {formatDateTime(scheduled)}</span>
+        )}
+      </div>
+    );
+  }
+
+  if (cls.status === 'cancelled') {
+    return (
+      <div style={column}>
+        <span style={{ textDecoration: 'line-through', color: '#8aa0a5' }}>{formatDateTime(cls.scheduled_at)}</span>
+        <span style={TIME_NOTE}>{started ? 'Cancelled while live' : 'Cancelled, did not run'}</span>
+      </div>
+    );
+  }
+
+  if (cls.status === 'live') {
+    const since = started || scheduled;
+    const planned = Number(cls.duration_minutes) > 0 ? Number(cls.duration_minutes) : LIVE_DEFAULT_MINUTES;
+    const leftRunning = since && (now - since) / 60000 > planned + LIVE_OVERRUN_MINUTES;
+    return (
+      <div style={column}>
+        {leftRunning ? (
+          <button
+            type="button"
+            style={{ ...TIME_FLAG, cursor: 'pointer' }}
+            title={`Live since ${formatDateTime(since)}, well past its planned length. Click to end it.`}
+            onClick={() => onAction(cls, 'end')}
+          >
+            <Icon className="ti ti-alert-triangle" /> Live since {sameDay(since, now) ? formatTimeOnly(since) : formatDay(since)} &mdash; end it?
+          </button>
+        ) : (
+          <span>{since ? `Live since ${sameDay(since, now) ? formatTimeOnly(since) : formatDateTime(since)}` : 'Live'}</span>
+        )}
+        {scheduled && (!started || Math.abs(scheduled - started) > 15 * 60 * 1000) && (
+          <span style={TIME_NOTE}>Scheduled for {formatDateTime(scheduled)}</span>
+        )}
+      </div>
+    );
+  }
+
+  const overdue = (cls.status === 'scheduled' || cls.status === 'created') && scheduled && now - scheduled > OVERDUE_GRACE_MS;
+  return (
+    <div style={column}>
+      <span>{formatDateTime(cls.scheduled_at)}</span>
+      {overdue && (
+        <span style={TIME_FLAG} title="Its start time has passed and it has not been started. Start it, reschedule it or cancel it.">
+          <Icon className="ti ti-alert-triangle" /> Overdue &middot; not started
+        </span>
+      )}
+    </div>
+  );
 }
 
 function getPageNumbers(currentPage, totalPages) {
@@ -140,7 +301,7 @@ function StarRating({ rating }) {
 }
 
 function KebabMenu({ cls, onAction }) {
-  const [open, setOpen] = useState(false);
+  const [menuOpen, setOpen] = useState(false);
   const ref = useRef(null);
 
   useEffect(() => {
@@ -151,17 +312,25 @@ function KebabMenu({ cls, onAction }) {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
+  // A cancelled class has nothing left to do.
+  if (cls.status === 'cancelled') return null;
+  const upcoming = cls.status === 'created' || cls.status === 'scheduled';
+  const open = upcoming || cls.status === 'live';
+  // A row with a status from an older version can only be cancelled.
+  const unknown = !KNOWN_STATUSES.includes(cls.status);
+
   return (
     <div className="kebab-menu-container" ref={ref}>
       <button
         type="button"
+        aria-label={`Actions for ${cls.title}`}
         className="kebab-button"
         onClick={(event) => { event.stopPropagation(); setOpen((v) => !v); }}
       >
         <Icon className="ti ti-more-alt" />
       </button>
-        <div className={`kebab-dropdown${open ? ' active' : ''}`}>
-          {(cls.status === 'scheduled' || cls.status === 'live') && (
+        <div className={`kebab-dropdown${menuOpen ? ' active' : ''}`}>
+          {open && (
             <button
               type="button"
               className="kebab-dropdown-item"
@@ -181,7 +350,17 @@ function KebabMenu({ cls, onAction }) {
             </button>
           )}
 
-          {cls.mode === 'youtube' && cls.status !== 'completed' && (
+          {cls.status === 'live' && cls.ask_to_join && (
+            <button
+              type="button"
+              className="kebab-dropdown-item"
+              onClick={() => { setOpen(false); onAction(cls, 'waiting-room'); }}
+            >
+              <Icon className="ti ti-user" /> Waiting Room
+            </button>
+          )}
+
+          {cls.mode === 'youtube' && open && (
             <button
               type="button"
               className="kebab-dropdown-item"
@@ -191,7 +370,17 @@ function KebabMenu({ cls, onAction }) {
             </button>
           )}
 
-          {cls.status !== 'completed' && (
+          {cls.mode === 'meet' && open && (
+            <button
+              type="button"
+              className="kebab-dropdown-item"
+              onClick={() => { setOpen(false); onAction(cls, 'meet-link'); }}
+            >
+              <Icon className="ti ti-video-clapper" /> Google Meet Link
+            </button>
+          )}
+
+          {open && (
             <button
               type="button"
               className="kebab-dropdown-item"
@@ -222,29 +411,43 @@ function KebabMenu({ cls, onAction }) {
           )}
 
           {cls.status === 'scheduled' && (
-            <>
-              <button
-                type="button"
-                className="kebab-dropdown-item"
-                onClick={() => { setOpen(false); onAction(cls, 'launch'); }}
-              >
-                <Icon className="ti ti-player-play" /> Go Live Now
-              </button>
-              <button
-                type="button"
-                className="kebab-dropdown-item"
-                onClick={() => { setOpen(false); onAction(cls, 'reschedule'); }}
-              >
-                <Icon className="ti ti-calendar" /> Reschedule
-              </button>
-              <button
-                type="button"
-                className="kebab-dropdown-item danger-action"
-                onClick={() => { setOpen(false); onAction(cls, 'cancel'); }}
-              >
-                <Icon className="ti ti-close" /> Cancel Class
-              </button>
-            </>
+            <button
+              type="button"
+              className="kebab-dropdown-item"
+              onClick={() => { setOpen(false); onAction(cls, 'launch'); }}
+            >
+              <Icon className="ti ti-player-play" /> Go Live Now
+            </button>
+          )}
+
+          {upcoming && (
+            <button
+              type="button"
+              className="kebab-dropdown-item"
+              onClick={() => { setOpen(false); onAction(cls, 'edit'); }}
+            >
+              <Icon className="ti ti-pencil" /> Edit Class
+            </button>
+          )}
+
+          {upcoming && (
+            <button
+              type="button"
+              className="kebab-dropdown-item"
+              onClick={() => { setOpen(false); onAction(cls, 'reschedule'); }}
+            >
+              <Icon className="ti ti-calendar" /> Reschedule
+            </button>
+          )}
+
+          {(open || unknown) && (
+            <button
+              type="button"
+              className="kebab-dropdown-item danger-action"
+              onClick={() => { setOpen(false); onAction(cls, 'cancel'); }}
+            >
+              <Icon className="ti ti-close" /> Cancel Class
+            </button>
           )}
         </div>
     </div>
@@ -267,9 +470,18 @@ export default function LiveClassSchedulerPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
-  // Create Modal
+  // Schedule Live form: a new class, or `editingClass` being edited.
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingClass, setEditingClass] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  // React state alone lets two clicks in the same tick through, so each
+  // submit also holds a ref while its request is in flight.
+  const submitLockRef = useRef(false);
+  const rescheduleLockRef = useRef(false);
+  // Inline messages of the form, by part: title, host, audience, time, duration, meet.
+  const [formErrors, setFormErrors] = useState({});
+  // A class that was saved while its stream could not be set up: { id, title, mode, reason, cls }.
+  const [streamNotice, setStreamNotice] = useState(null);
 
   // Form State
   const [formTitle, setFormTitle] = useState('');
@@ -290,19 +502,23 @@ export default function LiveClassSchedulerPage() {
   const [rescheduleClass, setRescheduleClass] = useState(null);
   const [rescheduleAt, setRescheduleAt] = useState('');
   const [rescheduling, setRescheduling] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState(null);
 
   // Server pagination meta
   const [totalClasses, setTotalClasses] = useState(0);
-  // YouTube Live is the only streaming mode offered for new classes.
-  const formMode = 'youtube';
+  // Webinar (YouTube Live, the default) or live classroom (Google Meet).
+  const [formSessionType, setFormSessionType] = useState(SESSION_WEBINAR);
+  const formMode = SESSION_TYPES.find((t) => t.value === formSessionType).mode;
+  const [formMeetUrl, setFormMeetUrl] = useState('');
+  // How many students the chosen audience reaches, for the Google Meet limit.
+  const [audienceSize, setAudienceSize] = useState(null);
   const [formIsInstant, setFormIsInstant] = useState(false);
   const [formScheduledAt, setFormScheduledAt] = useState('');
-  const [formDuration, setFormDuration] = useState(60); // minutes
+  const [formDuration, setFormDuration] = useState(60); // minutes; '' for an edited class that has none
 
   // Toggles
   const [tglStrictModeration, setTglStrictModeration] = useState(false);
   const [tglAutoFeedback, setTglAutoFeedback] = useState(false);
-  const [tglWebinarMode, setTglWebinarMode] = useState(false);
   const [tglAskToJoin, setTglAskToJoin] = useState(false);
 
   const [toasts, setToasts] = useState([]);
@@ -311,9 +527,11 @@ export default function LiveClassSchedulerPage() {
   const [obsClassId, setObsClassId] = useState(null);
   const [showStreamKey, setShowStreamKey] = useState(false);
 
-  // Host link / attendance report dialogs (the class they are open for)
+  // Host link / attendance / Meet link / waiting room dialogs (the class they are open for)
   const [hostAccessClass, setHostAccessClass] = useState(null);
   const [attendanceClass, setAttendanceClass] = useState(null);
+  const [meetLinkClassId, setMeetLinkClassId] = useState(null);
+  const [waitingRoomClass, setWaitingRoomClass] = useState(null);
 
   function showToast(type, title, message) {
     const id = Date.now() + Math.random();
@@ -380,6 +598,20 @@ export default function LiveClassSchedulerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCreateModal, optionsAttempt]);
 
+  // Google Meet takes 150 people: for a live classroom, count the audience so
+  // the form can warn before the class is scheduled for more than that.
+  const batchKey = formAudience === AUDIENCE_BATCH ? [...formBatchIds].sort((a, b) => a - b).join(',') : '';
+  useEffect(() => {
+    setAudienceSize(null);
+    if (!showCreateModal || formSessionType !== SESSION_CLASSROOM) return undefined;
+    if (formAudience === AUDIENCE_BATCH && !batchKey) return undefined;
+    let cancelled = false;
+    getAudienceSize({ audienceType: formAudience, batches: batchKey ? batchKey.split(',').map(Number) : [] })
+      .then((size) => { if (!cancelled) setAudienceSize(size); })
+      .catch(() => { /* the warning is advisory; the room enforces the limit */ });
+    return () => { cancelled = true; };
+  }, [showCreateModal, formSessionType, formAudience, batchKey]);
+
   // searchQuery is debounced (2s) into debouncedSearchQuery, so typing in the
   // search box no longer fires a request per keystroke.
   useEffect(() => {
@@ -396,6 +628,10 @@ export default function LiveClassSchedulerPage() {
   const obsClass = useMemo(
     () => classesList.find((c) => c.id === obsClassId) || null,
     [classesList, obsClassId],
+  );
+  const meetLinkClass = useMemo(
+    () => classesList.find((c) => c.id === meetLinkClassId) || null,
+    [classesList, meetLinkClassId],
   );
 
   function copyToClipboard(text, label) {
@@ -463,15 +699,31 @@ export default function LiveClassSchedulerPage() {
 
   async function handleAction(cls, actionName) {
     if (actionName === 'cancel') {
+      const live = cls.status === 'live';
+      const ok = await confirmDialog({
+        title: 'Cancel Class',
+        message: live
+          ? `Cancel "${cls.title}" while it is live? The room closes for the host and every participant, and the class is marked cancelled instead of completed. This cannot be undone.`
+          : `Cancel "${cls.title}"? Students will no longer see it, and it cannot be scheduled again.`,
+        confirmLabel: 'Cancel Class', cancelLabel: 'Keep Class', confirmIcon: 'ti-close', danger: true,
+      });
+      if (!ok) return;
       try {
         await cancelLiveClass(cls.id);
-        showToast('success', 'Class Cancelled', `"${cls.title}" has been removed.`);
+        showToast('success', 'Class Cancelled', `"${cls.title}" has been cancelled.`);
         loadClasses();
       } catch (err) {
         const e = liveClassError(err);
         showToast('error', 'Cancel failed', e.message);
       }
     } else if (actionName === 'launch') {
+      const ahead = cls.scheduled_at && new Date(cls.scheduled_at).getTime() > Date.now();
+      const ok = await confirmDialog({
+        title: 'Go Live Now',
+        message: `Start "${cls.title}" now? The room opens to students straight away${ahead ? `, ahead of its scheduled time (${formatDateTime(cls.scheduled_at)})` : ''}. To stop it afterwards you have to end the class.`,
+        confirmLabel: 'Go Live Now', confirmIcon: 'ti-player-play',
+      });
+      if (!ok) return;
       try {
         const updated = await launchLiveClass(cls.id);
         replaceClass(updated);
@@ -505,115 +757,291 @@ export default function LiveClassSchedulerPage() {
       setHostAccessClass(cls);
     } else if (actionName === 'attendance') {
       setAttendanceClass(cls);
+    } else if (actionName === 'meet-link') {
+      setMeetLinkClassId(cls.id);
+    } else if (actionName === 'waiting-room') {
+      setWaitingRoomClass(cls);
     } else if (actionName === 'reschedule') {
       setRescheduleAt(toLocalInputValue(cls.scheduled_at));
+      setRescheduleError(null);
       setRescheduleClass(cls);
+    } else if (actionName === 'edit') {
+      openEditForm(cls);
     }
   }
 
-  // PATCH /admin/live-classes/{id} { scheduled_at } — only a class that is
-  // still "scheduled" can be moved.
+  function resetForm() {
+    setFormTitle('');
+    setFormHost('');
+    setFormAudience(AUDIENCE_ALL);
+    setFormBatchIds([]);
+    setFormSessionType(SESSION_WEBINAR);
+    setFormMeetUrl('');
+    setFormIsInstant(false);
+    setFormScheduledAt('');
+    setFormDuration(60);
+    setTglStrictModeration(false);
+    setTglAutoFeedback(false);
+    setTglAskToJoin(false);
+    setFormErrors({});
+  }
+
+  function openCreateForm() {
+    setEditingClass(null);
+    setFormErrors({});
+    setShowCreateModal(true);
+  }
+
+  // The Schedule Live form, filled with a class that has not started yet.
+  function openEditForm(cls) {
+    setFormTitle(cls.title || '');
+    setFormHost(hostKeyOf(cls));
+    setFormAudience(AUDIENCE_LABEL[cls.audience_type] ? cls.audience_type : '');
+    setFormBatchIds(Array.isArray(cls.batches) ? cls.batches.map(Number) : []);
+    setFormSessionType(cls.mode === 'meet' ? SESSION_CLASSROOM : SESSION_WEBINAR);
+    setFormMeetUrl('');
+    setFormIsInstant(false);
+    setFormScheduledAt(toLocalInputValue(cls.scheduled_at));
+    setFormDuration(Number(cls.duration_minutes) > 0 ? Number(cls.duration_minutes) : '');
+    setTglStrictModeration(Boolean(cls.strict_moderation));
+    setTglAutoFeedback(Boolean(cls.auto_feedback));
+    setTglAskToJoin(Boolean(cls.ask_to_join));
+    setFormErrors({});
+    setEditingClass(cls);
+    setShowCreateModal(true);
+  }
+
+  // Closing an edit drops what was typed, so the next "Schedule Live" starts empty.
+  function closeForm() {
+    if (submitLockRef.current) return;
+    setShowCreateModal(false);
+    if (editingClass) {
+      resetForm();
+      setEditingClass(null);
+    }
+  }
+
+  function clearFormError(slot) {
+    setFormErrors((current) => (current[slot] ? { ...current, [slot]: null } : current));
+  }
+
+  // Show a problem on its field, and as a toast in case the field is scrolled out of view.
+  function failForm(slot, message, title = 'Check the form') {
+    if (slot) setFormErrors((current) => ({ ...current, [slot]: message }));
+    showToast('error', title, message);
+  }
+
+  // A validation error from the server goes onto its field; anything else is a toast.
+  function showFormServerError(e, title) {
+    const problem = liveClassFieldError(e);
+    if (problem) failForm(formSlotFor(problem.field), problem.message, title);
+    else showToast('error', title, e.message);
+  }
+
+  // PATCH /admin/live-classes/{id} { scheduled_at } — only a class that has
+  // not started can be moved, and only to a time that is still ahead.
   async function handleRescheduleSubmit(e) {
     e.preventDefault();
-    if (!rescheduleClass) return;
-    if (!rescheduleAt) return showToast('error', 'Error', 'Please provide the new schedule time.');
-    const when = new Date(rescheduleAt);
-    if (Number.isNaN(when.getTime())) return showToast('error', 'Error', 'Invalid schedule time.');
+    if (!rescheduleClass || rescheduleLockRef.current) return;
+    if (!rescheduleAt) { setRescheduleError('Start time is required.'); return; }
+    const problem = startTimeProblem(rescheduleAt);
+    if (problem) { setRescheduleError(problem); return; }
+    if (rescheduleAt === toLocalInputValue(rescheduleClass.scheduled_at)) {
+      setRescheduleError('This is the current start time. Pick a different one.');
+      return;
+    }
+    rescheduleLockRef.current = true;
     setRescheduling(true);
+    setRescheduleError(null);
     try {
-      const updated = await updateLiveClass(rescheduleClass.id, { scheduled_at: when.toISOString() });
+      const updated = await updateLiveClass(rescheduleClass.id, { scheduled_at: new Date(rescheduleAt).toISOString() });
       replaceClass(updated);
       showToast('success', 'Class Rescheduled', `"${rescheduleClass.title}" now starts ${formatDateTime(updated?.scheduled_at)}.`);
       setRescheduleClass(null);
     } catch (err) {
       const e2 = liveClassError(err);
-      const first = e2.fields ? Object.values(e2.fields)[0] : null;
-      showToast('error', 'Reschedule failed', first || e2.message);
+      // A problem with the time is shown on the field; anything else as a toast.
+      if (liveClassFieldError(e2)) setRescheduleError(liveClassErrorText(e2));
+      else showToast('error', 'Reschedule failed', e2.message);
     } finally {
+      rescheduleLockRef.current = false;
       setRescheduling(false);
     }
   }
 
+  // POST /admin/live-classes for a new class; PATCH /admin/live-classes/{id}
+  // with the editable fields for a class being edited (the session type and
+  // streaming mode are fixed when a class is created).
   async function handleCreateSubmit(e) {
     e.preventDefault();
-    if (!formTitle) return showToast('error', 'Error', 'Please enter a title.');
-    if (!formIsInstant && !formScheduledAt) return showToast('error', 'Error', 'Please provide a schedule time.');
-
-    const [hostType, hostRefId] = formHost.split(':');
-    const hostPerson = (hostType === 'MENTOR' ? mentors : instructors).find((p) => String(p.id) === hostRefId);
-    if (!hostPerson) return showToast('error', 'Error', 'Please select a host.');
-
-    const audience = { audience_type: formAudience };
-    if (formAudience === AUDIENCE_BATCH) {
-      const picked = batches.filter((b) => formBatchIds.includes(b.id));
-      if (picked.length === 0) return showToast('error', 'Error', 'Please pick at least one batch.');
-      audience.participants_label = batchesLabel(picked.map((b) => b.name));
-      audience.batches = picked.map((b) => b.id);
-    } else {
-      audience.participants_label = AUDIENCE_LABEL[formAudience];
-    }
+    if (submitLockRef.current) return;
+    const editing = editingClass;
+    const title = formTitle.trim();
+    if (!title) return failForm('title', 'Class title is required.');
 
     const body = {
-      title: formTitle,
-      host_name: hostPerson.name,
-      host_type: hostType,
-      host_ref_id: hostPerson.id,
-      ...audience,
-      mode: formMode,
-      is_instant: formIsInstant,
-      duration_minutes: formDuration,
-      duration_label: durationLabel(formDuration),
-      // These four describe the live room participants get, not the video.
+      title,
+      // These describe the live room participants get, not the video.
       strict_moderation: tglStrictModeration,
       auto_feedback: tglAutoFeedback,
-      webinar_mode: tglWebinarMode,
       ask_to_join: tglAskToJoin,
     };
-    if (!formIsInstant) {
+    if (formDuration !== '') {
+      body.duration_minutes = Number(formDuration);
+      body.duration_label = durationLabel(Number(formDuration));
+    }
+
+    // Host: always for a new class; for an edit only when another one was picked.
+    if (!editing || formHost !== hostKeyOf(editing)) {
+      const [hostType, hostRefId] = formHost.split(':');
+      const hostPerson = (hostType === 'MENTOR' ? mentors : instructors).find((p) => String(p.id) === hostRefId);
+      if (!hostPerson) return failForm('host', 'Please select a host.');
+      body.host_name = hostPerson.name;
+      body.host_type = hostType;
+      body.host_ref_id = hostPerson.id;
+    }
+
+    // Audience: always for a new class; for an edit only when it was changed.
+    const sortedIds = (ids) => [...ids].map(Number).sort((a, b) => a - b).join(',');
+    const audienceChanged = !editing
+      || formAudience !== (AUDIENCE_LABEL[editing.audience_type] ? editing.audience_type : '')
+      || (formAudience === AUDIENCE_BATCH && sortedIds(formBatchIds) !== sortedIds(editing.batches || []));
+    if (audienceChanged) {
+      body.audience_type = formAudience;
+      if (formAudience === AUDIENCE_BATCH) {
+        const picked = batches.filter((b) => formBatchIds.includes(b.id));
+        if (picked.length === 0) return failForm('audience', 'Please pick at least one batch.');
+        body.participants_label = batchesLabel(picked.map((b) => b.name));
+        body.batches = picked.map((b) => b.id);
+      } else {
+        body.participants_label = AUDIENCE_LABEL[formAudience];
+        if (editing) body.batches = []; // the class is no longer for particular batches
+      }
+    }
+
+    // Start time: only a time that is still ahead. An edit that leaves the
+    // time alone does not send it, so a class whose time has passed can still
+    // be saved.
+    const timeChanged = !editing || formScheduledAt !== toLocalInputValue(editing.scheduled_at);
+    if (!formIsInstant && timeChanged) {
+      if (!formScheduledAt) return failForm('time', 'Start time is required.');
+      const problem = startTimeProblem(formScheduledAt);
+      if (problem) return failForm('time', problem);
       body.scheduled_at = new Date(formScheduledAt).toISOString();
     }
 
+    if (editing) {
+      submitLockRef.current = true;
+      setSubmitting(true);
+      try {
+        const updated = await updateLiveClass(editing.id, body);
+        replaceClass(updated);
+        showToast('success', 'Class Updated', `"${updated?.title || title}" was saved.`);
+        setShowCreateModal(false);
+        setEditingClass(null);
+        resetForm();
+      } catch (err) {
+        const e2 = liveClassError(err);
+        showFormServerError(e2, 'Could not save changes');
+        // The class changed underneath (started, ended, cancelled): show where it stands now.
+        if (e2.status === 409 || e2.status === 404) loadClasses();
+      } finally {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    const meetUrl = formMode === 'meet' ? formMeetUrl.trim() : '';
+    if (meetUrl && !MEET_URL.test(meetUrl)) {
+      return failForm('meet', 'Enter a Google Meet link, like https://meet.google.com/abc-defg-hij, or leave it empty.');
+    }
+    body.session_type = formSessionType;
+    body.mode = formMode;
+    body.is_instant = formIsInstant;
+    // Webinar mode is the session type: on for a webinar, off for a live classroom.
+    body.webinar_mode = formSessionType === SESSION_WEBINAR;
+    if (meetUrl) body.meet_url = meetUrl;
+
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
       const created = await createLiveClass(body);
       setClassesList((current) => [created, ...current.filter((c) => c.id !== created.id)]);
       setTotalClasses((n) => n + 1);
       setShowCreateModal(false);
-      showToast('success', 'Class Created', `"${formTitle}" is successfully added.`);
-
-      // The next thing the admin needs is the link and secret to send the host.
-      setHostAccessClass(created);
-
-      // Reset form
-      setFormTitle('');
-      setFormHost('');
-      setFormAudience(AUDIENCE_ALL);
-      setFormBatchIds([]);
-      setFormIsInstant(false);
-      setFormScheduledAt('');
-      setFormDuration(60);
-      setTglStrictModeration(false);
-      setTglAutoFeedback(false);
-      setTglWebinarMode(false);
-      setTglAskToJoin(false);
-    } catch (err) {
-      const e = liveClassError(err);
-      if (isYoutubeError(e.code)) {
-        // The class row exists but YouTube provisioning failed — refresh and let
-        // the admin retry via the "Provision stream" affordance.
-        setShowCreateModal(false);
-        showToast('error', 'Stream not provisioned', `${e.message} You can retry from the class's Stream Setup.`);
-        loadClasses();
-      } else if (e.fields) {
-        const first = Object.values(e.fields)[0];
-        showToast('error', 'Validation failed', first || e.message);
+      if (created.status === 'created') {
+        // A live classroom with no Google Meet link yet: that is the next step.
+        showToast('success', 'Class Created', `"${title}" is saved. Add its Google Meet link to schedule it.`);
+        setMeetLinkClassId(created.id);
       } else {
-        showToast('error', 'Could not create class', e.message);
+        showToast('success', 'Class Created', `"${title}" is successfully added.`);
+        // The next thing the admin needs is the link and secret to send the host.
+        setHostAccessClass(created);
+      }
+      resetForm();
+    } catch (err) {
+      const e2 = liveClassError(err);
+      if (isStreamSetupError(e2.code)) {
+        // The class exists, with status "Created"; only its YouTube broadcast
+        // or Google Meet could not be set up. The form is closed and emptied
+        // so that it cannot be submitted a second time, and the page says
+        // where to finish the set-up.
+        const menu = formMode === 'meet' ? 'Google Meet Link' : 'Stream Setup (OBS)';
+        setShowCreateModal(false);
+        resetForm();
+        const saved = e2.extra.class_id ? await getLiveClass(e2.extra.class_id).catch(() => null) : null;
+        if (saved) {
+          setClassesList((current) => [saved, ...current.filter((c) => c.id !== saved.id)]);
+          setTotalClasses((n) => n + 1);
+        } else {
+          loadClasses();
+        }
+        setStreamNotice({ id: saved?.id || e2.extra.class_id || null, title, mode: formMode, reason: e2.message, cls: saved });
+        showToast('error', 'Class created, stream not set up', `"${title}" is saved as "Created". Open ${menu} from its row menu to finish. Do not schedule it again.`);
+      } else if (e2.code === 'duplicate_class') {
+        // The same class went through a moment ago: show it instead of adding another.
+        showToast('error', 'Class already created', e2.message);
+        loadClasses();
+      } else {
+        showFormServerError(e2, 'Could not create class');
       }
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   }
+
+  // Open the place where a class's stream is set up, from the notice above the table.
+  function openStreamNotice() {
+    if (!streamNotice || !streamNotice.id) return;
+    if (streamNotice.cls) {
+      setClassesList((current) => (current.some((c) => c.id === streamNotice.id) ? current : [streamNotice.cls, ...current]));
+    }
+    if (streamNotice.mode === 'meet') {
+      setMeetLinkClassId(streamNotice.id);
+    } else {
+      setShowStreamKey(false);
+      setObsClassId(streamNotice.id);
+    }
+  }
+
+  // The notice goes once that class has its stream (it is no longer "Created").
+  const streamNoticeClass = streamNotice ? classesList.find((c) => c.id === streamNotice.id) : null;
+  const showStreamNotice = Boolean(streamNotice) && (!streamNoticeClass || streamNoticeClass.status === 'created');
+
+  // What the form shows for the class being edited.
+  const editingHostKey = hostKeyOf(editingClass);
+  const editingHostListed = !editingClass || !editingHostKey
+    || (editingHostKey.startsWith('MENTOR:') ? mentors : instructors).some((p) => `${editingHostKey.split(':')[0]}:${p.id}` === editingHostKey);
+  const shownMode = editingClass ? editingClass.mode : formMode;
+  const durationOptions = formDuration !== '' && !DURATION_OPTIONS.includes(Number(formDuration))
+    ? [...DURATION_OPTIONS, Number(formDuration)].sort((a, b) => a - b)
+    : DURATION_OPTIONS;
+  const startTimeChanged = !editingClass || formScheduledAt !== toLocalInputValue(editingClass.scheduled_at);
+  const startTimeError = formErrors.time || (!formIsInstant && startTimeChanged ? startTimeProblem(formScheduledAt) : null);
+  const rescheduleProblem = rescheduleError || (rescheduleClass ? startTimeProblem(rescheduleAt) : null);
+  const nowInputValue = toLocalInputValue(new Date());
 
   const hasActiveFilters = searchQuery || statusFilter || modeFilter;
 
@@ -636,7 +1064,7 @@ export default function LiveClassSchedulerPage() {
             <p>Schedule, manage, and monitor live streaming classes and interactive webinars.</p>
           </div>
         </div>
-        <button type="button" className="page-action-button" onClick={() => setShowCreateModal(true)}>
+        <button type="button" className="page-action-button" onClick={openCreateForm}>
           <Icon className="ti ti-video-clapper" /> Schedule Live
         </button>
       </div>
@@ -657,12 +1085,7 @@ export default function LiveClassSchedulerPage() {
           label="All Statuses"
           ariaLabel="Filter by status"
           value={statusFilter}
-          options={[
-            { value: '', label: 'All Statuses' },
-            { value: 'scheduled', label: 'Scheduled' },
-            { value: 'live', label: 'Live Now' },
-            { value: 'completed', label: 'Completed' },
-          ]}
+          options={[{ value: '', label: 'All Statuses' }, ...STATUS_FILTER_OPTIONS]}
           onChange={(value) => setStatusFilter(value)}
         />
         <FilterDropdown
@@ -671,8 +1094,9 @@ export default function LiveClassSchedulerPage() {
           value={modeFilter}
           options={[
             { value: '', label: 'All Modes' },
+            { value: 'youtube', label: 'YouTube Live' },
+            { value: 'meet', label: 'Google Meet' },
             { value: 'system', label: 'System' },
-            { value: 'youtube', label: 'YouTube' },
           ]}
           onChange={(value) => setModeFilter(value)}
         />
@@ -682,6 +1106,27 @@ export default function LiveClassSchedulerPage() {
           </button>
         )}
       </div>
+
+      {showStreamNotice && (
+        <div role="alert" style={{ margin: '16px 0 0', fontSize: '13px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '12px 14px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+          <Icon className="ti ti-alert-triangle" style={{ marginTop: '2px' }} />
+          <div style={{ flex: 1 }}>
+            <strong>&ldquo;{streamNotice.title}&rdquo; was created, but its {streamNotice.mode === 'meet' ? 'Google Meet link' : 'YouTube stream'} is not set up yet.</strong>
+            <div style={{ marginTop: '4px' }}>
+              {streamNotice.reason} The class is in the list below with status &ldquo;Created&rdquo;. To finish, open{' '}
+              <strong>{streamNotice.mode === 'meet' ? 'Google Meet Link' : 'Stream Setup (OBS)'}</strong> from its row menu. Do not schedule it again: that would add a second class.
+            </div>
+          </div>
+          {streamNotice.id && (
+            <button type="button" className="btn btn-default" onClick={openStreamNotice}>
+              <Icon className={streamNotice.mode === 'meet' ? 'ti ti-video-clapper' : 'ti ti-brand-youtube'} /> {streamNotice.mode === 'meet' ? 'Add Google Meet Link' : 'Open Stream Setup'}
+            </button>
+          )}
+          <button type="button" className="btn btn-default" onClick={() => setStreamNotice(null)} aria-label="Dismiss">
+            <Icon className="ti ti-close" /> Dismiss
+          </button>
+        </div>
+      )}
 
       {/* ── Table (Exam-attempt-report style) ── */}
       {loadError ? (
@@ -741,11 +1186,17 @@ export default function LiveClassSchedulerPage() {
                   </td>
                   <td>
                     {cls.status === 'live' && <span className="status-pill status-danger"><span className="pulsing-dot" style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#dc2626', marginRight: '4px', animation: 'blink 1.5s infinite' }}></span>Live Now</span>}
+                    {cls.status === 'created' && <span className="status-pill status-draft" title={cls.mode === 'meet' ? 'Add the Google Meet link to schedule it' : 'Set up the stream to schedule it'}>Created</span>}
                     {cls.status === 'scheduled' && <span className="status-pill status-upcoming">Scheduled</span>}
                     {cls.status === 'completed' && <span className="status-pill status-completed">Completed</span>}
                     {cls.status === 'cancelled' && <span className="status-pill status-inactive">Cancelled</span>}
+                    {!KNOWN_STATUSES.includes(cls.status) && (
+                      <span className="status-pill status-draft" title="A status from an older version of the scheduler. Find these rows under the Other status filter.">
+                        {rawStatusLabel(cls.status)}
+                      </span>
+                    )}
                   </td>
-                  <td className="ear-td-datetime">{formatDateTime(cls.scheduled_at)}</td>
+                  <td className="ear-td-datetime"><ClassTimeCell cls={cls} onAction={handleAction} /></td>
                   <td>{cls.duration_label}</td>
                   <td>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
@@ -753,7 +1204,18 @@ export default function LiveClassSchedulerPage() {
                         {cls.mode === 'youtube' && <Icon className="ti ti-brand-youtube" style={{ color: '#dc2626' }} />}
                         {MODE_LABEL[cls.mode] || cls.mode}
                       </span>
-                      {cls.mode === 'youtube' && (
+                      {cls.mode === 'meet' && cls.status !== 'cancelled' && (
+                        cls.meet?.meet_url ? (
+                          <span style={{ fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: '#0369a1', background: '#e0f2fe', padding: '2px 6px', borderRadius: '4px' }}>
+                            Link Set
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: '#b45309', background: '#fef3c7', padding: '2px 6px', borderRadius: '4px' }}>
+                            No Link
+                          </span>
+                        )
+                      )}
+                      {cls.mode === 'youtube' && cls.status !== 'cancelled' && (
                         cls.youtube && cls.youtube.provisioned_at ? (
                           <span style={{ fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: '#0369a1', background: '#e0f2fe', padding: '2px 6px', borderRadius: '4px' }}>
                             {YT_LIFECYCLE_LABEL[cls.youtube.lifecycle_status] || 'Provisioned'}
@@ -822,11 +1284,15 @@ export default function LiveClassSchedulerPage() {
 
       {/* ── Create Modal ── */}
       {showCreateModal && (
-        <div className="crispr-modal-backdrop active is-drawer drawer-wide" role="presentation" onClick={() => setShowCreateModal(false)}>
+        <div className="crispr-modal-backdrop active is-drawer drawer-wide" role="presentation" onClick={closeForm}>
           <div className="crispr-modal-dialog" style={{ maxWidth: '620px' }} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="crispr-modal-header">
-              <h3><Icon className="ti ti-video-clapper" /> Schedule Live Class</h3>
-              <button type="button" className="crispr-modal-close" onClick={() => setShowCreateModal(false)}>
+              <h3>
+                {editingClass
+                  ? <><Icon className="ti ti-pencil" /> Edit Live Class</>
+                  : <><Icon className="ti ti-video-clapper" /> Schedule Live Class</>}
+              </h3>
+              <button type="button" className="crispr-modal-close" onClick={closeForm}>
                 <Icon className="ti ti-close" />
               </button>
             </div>
@@ -840,17 +1306,33 @@ export default function LiveClassSchedulerPage() {
                       type="text"
                       className="ear-filter-input"
                       value={formTitle}
-                      onChange={(e) => setFormTitle(e.target.value)}
+                      onChange={(e) => { setFormTitle(e.target.value); clearFormError('title'); }}
                       placeholder="e.g. Physics Revision Class"
+                      maxLength={200}
                       autoFocus
                       required
                     />
+                    <FieldError message={formErrors.title} />
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Host (Instructor) <span style={{ color: '#dc2626' }}>*</span></label>
-                    <Select className="ear-filter-input" value={formHost} onChange={(e) => setFormHost(e.target.value)} disabled={optionsLoading} required>
-                      <option value="">{optionsLoading ? 'Loading hosts…' : 'Select who will run the class'}</option>
+                    <Select
+                      className="ear-filter-input"
+                      value={formHost}
+                      onChange={(e) => { setFormHost(e.target.value); clearFormError('host'); }}
+                      disabled={optionsLoading}
+                      required={!editingClass || Boolean(editingHostKey)}
+                    >
+                      <option value="">
+                        {optionsLoading
+                          ? 'Loading hosts…'
+                          : (editingClass && !editingHostKey && editingClass.host_name ? `Keep ${editingClass.host_name}` : 'Select who will run the class')}
+                      </option>
+                      {/* The class's host when it is no longer in the lists below (e.g. made inactive). */}
+                      {editingClass && editingHostKey && !editingHostListed && !optionsLoading && (
+                        <option value={editingHostKey}>{editingClass.host_name} (current host)</option>
+                      )}
                       {instructors.length > 0 && (
                         <optgroup label="Instructors">
                           {instructors.map((p) => <option key={`INSTRUCTOR:${p.id}`} value={`INSTRUCTOR:${p.id}`}>{p.name}</option>)}
@@ -862,6 +1344,7 @@ export default function LiveClassSchedulerPage() {
                         </optgroup>
                       )}
                     </Select>
+                    <FieldError message={formErrors.host} />
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} role="radiogroup" aria-label="Participants">
@@ -878,7 +1361,7 @@ export default function LiveClassSchedulerPage() {
                             }}
                           >
                             <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'bold', fontSize: '13px' }}>
-                              <input type="radio" name="lc-audience" value={o.value} checked={active} onChange={() => setFormAudience(o.value)} />
+                              <input type="radio" name="lc-audience" value={o.value} checked={active} onChange={() => { setFormAudience(o.value); clearFormError('audience'); }} />
                               {o.label}
                             </span>
                             <span style={{ fontSize: '11px', color: '#59757b' }}>{o.hint}</span>
@@ -886,10 +1369,15 @@ export default function LiveClassSchedulerPage() {
                         );
                       })}
                     </div>
+                    {editingClass && formAudience === '' && (
+                      <span style={{ fontSize: '11px', color: '#59757b' }}>
+                        This class uses an older audience setting ({editingClass.participants_label || editingClass.audience_type}). It stays as it is unless you pick one of the options above.
+                      </span>
+                    )}
                     {formAudience === AUDIENCE_BATCH && (
                       <MultiSelectDropdown
                         value={formBatchIds}
-                        onChange={setFormBatchIds}
+                        onChange={(ids) => { setFormBatchIds(ids); clearFormError('audience'); }}
                         options={batches.map((b) => b.id)}
                         getLabel={(id) => batches.find((b) => b.id === id)?.name || `Batch ${id}`}
                         allLabel={optionsLoading ? 'Loading batches…' : 'Pick one or more batches'}
@@ -901,6 +1389,7 @@ export default function LiveClassSchedulerPage() {
                         panelZIndex={100000}
                       />
                     )}
+                    <FieldError message={formErrors.audience} />
                   </div>
 
                   {optionsErrors.length > 0 && !optionsLoading && (
@@ -912,38 +1401,126 @@ export default function LiveClassSchedulerPage() {
                     </div>
                   )}
 
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} role="radiogroup" aria-label="Session type">
+                    <span style={{ fontWeight: 'bold', fontSize: '13px' }}>Session Type</span>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                      {SESSION_TYPES.map((t) => {
+                        const active = formSessionType === t.value;
+                        return (
+                          <label
+                            key={t.value}
+                            style={{
+                              display: 'flex', flexDirection: 'column', gap: '2px', padding: '10px 12px', borderRadius: '8px', cursor: editingClass ? 'not-allowed' : 'pointer',
+                              border: `1px solid ${active ? '#006073' : 'var(--line)'}`, background: active ? '#eef7f9' : 'white',
+                              opacity: editingClass && !active ? 0.55 : 1,
+                            }}
+                          >
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'bold', fontSize: '13px' }}>
+                              <input type="radio" name="lc-session-type" value={t.value} checked={active} disabled={Boolean(editingClass)} onChange={() => setFormSessionType(t.value)} />
+                              {t.label}
+                            </span>
+                            <span style={{ fontSize: '11px', color: '#59757b' }}>{t.hint}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {editingClass && (
+                      <span style={{ fontSize: '11px', color: '#59757b' }}>
+                        <Icon className="ti ti-lock" /> The session type and streaming mode are fixed once a class is created{editingClass.stream_ready ? ' (its stream is already set up)' : ''}. To change them, cancel this class and schedule a new one.
+                      </span>
+                    )}
+                  </div>
+
+                  {formMode === 'meet' && audienceSize && audienceSize.count > (audienceSize.meet_limit || MEET_LIMIT) && (
+                    <div role="alert" style={{ fontSize: '12px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                      <Icon className="ti ti-alert-triangle" style={{ marginTop: '1px' }} />
+                      <span style={{ flex: 1 }}>
+                        This audience has <strong>{audienceSize.count}</strong> students, but Google Meet takes {audienceSize.meet_limit || MEET_LIMIT}. The rest would be turned away once the room is full.
+                      </span>
+                      {!editingClass && <button type="button" className="btn btn-default" onClick={() => setFormSessionType(SESSION_WEBINAR)}>Use Webinar</button>}
+                    </div>
+                  )}
+
                   <div style={{ display: 'flex', gap: '16px' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}>
                       <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Streaming Mode</label>
-                      <Select className="ear-filter-input" value={formMode} disabled>
+                      <Select
+                        className="ear-filter-input"
+                        value={shownMode}
+                        disabled={Boolean(editingClass)}
+                        onChange={(e) => setFormSessionType(SESSION_TYPES.find((t) => t.mode === e.target.value).value)}
+                      >
                         <option value="youtube">YouTube Live (private)</option>
+                        <option value="meet">Google Meet</option>
+                        {editingClass && editingClass.mode === 'system' && <option value="system">System</option>}
                       </Select>
-                      <span style={{ fontSize: '11px', color: '#59757b' }}>Not listed on YouTube; shown only inside the class.</span>
+                      <span style={{ fontSize: '11px', color: '#59757b' }}>
+                        {editingClass
+                          ? 'Cannot be changed after the class is created.'
+                          : formMode === 'meet'
+                            ? `Up to ${audienceSize?.meet_limit || MEET_LIMIT} people. Opens in Google Meet from the live room.`
+                            : 'Created on the connected channel when you save. Not listed on YouTube; shown only inside the class.'}
+                      </span>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}>
                       <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Duration</label>
-                      <Select className="ear-filter-input" value={formDuration} onChange={(e) => setFormDuration(Number(e.target.value))}>
-                        {DURATION_OPTIONS.map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
+                      <Select className="ear-filter-input" value={formDuration} onChange={(e) => { setFormDuration(e.target.value === '' ? '' : Number(e.target.value)); clearFormError('duration'); }}>
+                        {formDuration === '' && <option value="">Not set</option>}
+                        {durationOptions.map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
                       </Select>
+                      <FieldError message={formErrors.duration} />
                     </div>
                   </div>
+
+                  {editingClass && editingClass.mode === 'meet' && (
+                    <span style={{ fontSize: '11px', color: '#59757b' }}>
+                      The Google Meet link is changed from the row menu, under Google Meet Link.
+                    </span>
+                  )}
+
+                  {!editingClass && formMode === 'meet' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <label style={{ fontWeight: 'bold', fontSize: '13px' }} htmlFor="lc-form-meet-url">Google Meet Link <span style={{ fontWeight: 'normal', color: '#59757b' }}>(optional)</span></label>
+                      <input
+                        id="lc-form-meet-url"
+                        type="url"
+                        className="ear-filter-input"
+                        value={formMeetUrl}
+                        onChange={(e) => { setFormMeetUrl(e.target.value); clearFormError('meet'); }}
+                        placeholder="https://meet.google.com/abc-defg-hij"
+                      />
+                      <FieldError message={formErrors.meet} />
+                      <span style={{ fontSize: '11px', color: '#59757b' }}>
+                        Leave empty to have a meeting created when Google Meet is connected. Otherwise the class is saved as &ldquo;Created&rdquo; until you add the link.
+                      </span>
+                    </div>
+                  )}
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <label style={{ fontWeight: 'bold', fontSize: '13px', display: 'flex', justifyContent: 'space-between' }}>
                       Start Time
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'normal', cursor: 'pointer' }}>
-                        <input type="checkbox" checked={formIsInstant} onChange={(e) => setFormIsInstant(e.target.checked)} /> Go live instantly
-                      </label>
+                      {!editingClass && (
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'normal', cursor: 'pointer' }}>
+                          <input type="checkbox" checked={formIsInstant} onChange={(e) => { setFormIsInstant(e.target.checked); clearFormError('time'); }} /> Go live instantly
+                        </label>
+                      )}
                     </label>
+                    {/* Only a time that is still ahead. An edit may keep the class's own time, even when that has passed. */}
                     <input
                       type="datetime-local"
                       className="ear-filter-input"
                       value={formScheduledAt}
-                      onChange={(e) => setFormScheduledAt(e.target.value)}
+                      onChange={(e) => { setFormScheduledAt(e.target.value); clearFormError('time'); }}
+                      min={startTimeChanged ? nowInputValue : undefined}
                       disabled={formIsInstant}
-                      style={{ opacity: formIsInstant ? 0.5 : 1 }}
+                      aria-invalid={startTimeError ? 'true' : undefined}
+                      style={{ opacity: formIsInstant ? 0.5 : 1, borderColor: startTimeError && !formIsInstant ? '#dc2626' : undefined }}
                     />
                     {formIsInstant && <span style={{ fontSize: '11px', color: '#59757b' }}>The class starts the moment you create it.</span>}
+                    {!formIsInstant && <FieldError message={startTimeError} />}
+                    {editingClass && !startTimeChanged && !startTimeError && editingClass.scheduled_at && new Date(editingClass.scheduled_at).getTime() <= Date.now() && (
+                      <span style={{ fontSize: '11px', color: '#92400e' }}>This start time has already passed. You can save other changes as it is, or pick a new time that is still ahead.</span>
+                    )}
                   </div>
 
                   <hr style={{ borderTop: '1px solid var(--line)', borderBottom: 'none', margin: '8px 0' }} />
@@ -955,28 +1532,21 @@ export default function LiveClassSchedulerPage() {
                       <input type="checkbox" checked={tglStrictModeration} onChange={(e) => setTglStrictModeration(e.target.checked)} style={{ marginTop: '4px' }} />
                       <div>
                         <div style={{ fontWeight: 'bold', fontSize: '13px' }}>Strict Moderation</div>
-                        <div style={{ fontSize: '11px', color: '#59757b' }}>Participants cannot chat freely; messages are moderated.</div>
+                        <div style={{ fontSize: '11px', color: '#59757b' }}>Each participant earns 1 chat credit every 5 minutes; a message costs 1. Emoji reactions stay unlimited.</div>
                       </div>
                     </label>
                     <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
                       <input type="checkbox" checked={tglAutoFeedback} onChange={(e) => setTglAutoFeedback(e.target.checked)} style={{ marginTop: '4px' }} />
                       <div>
                         <div style={{ fontWeight: 'bold', fontSize: '13px' }}>Auto Send Feedback</div>
-                        <div style={{ fontSize: '11px', color: '#59757b' }}>Participants get a feedback popup when the host ends the class.</div>
-                      </div>
-                    </label>
-                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
-                      <input type="checkbox" checked={tglWebinarMode} onChange={(e) => setTglWebinarMode(e.target.checked)} style={{ marginTop: '4px' }} />
-                      <div>
-                        <div style={{ fontWeight: 'bold', fontSize: '13px' }}>Webinar Mode</div>
-                        <div style={{ fontSize: '11px', color: '#59757b' }}>One way: only the host speaks, participants cannot chat.</div>
+                        <div style={{ fontSize: '11px', color: '#59757b' }}>Every participant gets a feedback prompt when the class ends.</div>
                       </div>
                     </label>
                     <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
                       <input type="checkbox" checked={tglAskToJoin} onChange={(e) => setTglAskToJoin(e.target.checked)} style={{ marginTop: '4px' }} />
                       <div>
                         <div style={{ fontWeight: 'bold', fontSize: '13px' }}>Ask To Join</div>
-                        <div style={{ fontSize: '11px', color: '#59757b' }}>Participants wait until the host lets them in.</div>
+                        <div style={{ fontSize: '11px', color: '#59757b' }}>Participants wait until the host or an admin lets them in.</div>
                       </div>
                     </label>
                   </div>
@@ -984,11 +1554,11 @@ export default function LiveClassSchedulerPage() {
                 </div>
               </div>
               <div className="crispr-modal-footer">
-                <button type="button" className="btn btn-default" onClick={() => setShowCreateModal(false)}>
+                <button type="button" className="btn btn-default" disabled={submitting} onClick={closeForm}>
                   <Icon className="ti ti-close" /> Cancel
                 </button>
                 <button type="submit" className="btn btn-success" disabled={submitting}>
-                  <Icon className="ti ti-check" /> {submitting ? 'Saving…' : (formIsInstant ? 'Launch Live Now' : 'Schedule Class')}
+                  <Icon className="ti ti-check" /> {submitting ? 'Saving…' : (editingClass ? 'Save Changes' : (formIsInstant ? 'Launch Live Now' : 'Schedule Class'))}
                 </button>
               </div>
             </form>
@@ -1015,10 +1585,15 @@ export default function LiveClassSchedulerPage() {
                     type="datetime-local"
                     className="ear-filter-input"
                     value={rescheduleAt}
-                    onChange={(e) => setRescheduleAt(e.target.value)}
+                    onChange={(e) => { setRescheduleAt(e.target.value); setRescheduleError(null); }}
+                    min={nowInputValue}
+                    aria-invalid={rescheduleProblem ? 'true' : undefined}
+                    style={{ borderColor: rescheduleProblem ? '#dc2626' : undefined }}
                     required
                     autoFocus
                   />
+                  <FieldError message={rescheduleProblem} />
+                  <span style={{ fontSize: '11px', color: '#59757b' }}>A class can only be moved to a time that is still ahead.</span>
                 </div>
               </div>
               <div className="crispr-modal-footer">
@@ -1134,6 +1709,12 @@ export default function LiveClassSchedulerPage() {
       )}
       {attendanceClass && (
         <AttendanceReportModal cls={attendanceClass} onClose={() => setAttendanceClass(null)} />
+      )}
+      {meetLinkClass && (
+        <MeetLinkModal cls={meetLinkClass} onClose={() => setMeetLinkClassId(null)} onSaved={replaceClass} showToast={showToast} />
+      )}
+      {waitingRoomClass && (
+        <WaitingRoomModal cls={waitingRoomClass} onClose={() => setWaitingRoomClass(null)} showToast={showToast} />
       )}
 
       <style dangerouslySetInnerHTML={{__html: `

@@ -2,9 +2,10 @@
 // served under /api/admin/people/student-view; every call takes ?candidateId=).
 // Bodies are { status: "success", data }. Reads need students.view; payments
 // need studentDetail.finance.view and hostel needs studentDetail.hostel.view.
-// Linking or unlinking a parent account needs studentDetail.parents.edit.
-// The API has no endpoint that reads or writes a student's mentor, feedback
-// history or activity log.
+// Linking or unlinking a parent account, adding a parent profile and choosing
+// the primary contact need studentDetail.parents.edit.
+// A student's mentor, feedback and activity are under
+// /api/admin/people/candidate/{id}/… (crispr-api People module).
 
 import { api } from './api';
 
@@ -16,9 +17,16 @@ async function read(path, candidateId, config = {}) {
 }
 
 // GET /admin/people/candidate/profile?id= → the registered_candidates row plus
-// genderText, aspirationText, classText, boardText.
+// genderText, aspirationText, classText, boardText (and isOfflineStudent 0/1).
 export async function getCandidateProfile(id, config = {}) {
   const { data } = await api.get('/admin/people/candidate/profile', { ...config, params: { id } });
+  return data?.data;
+}
+
+// PUT /admin/people/candidate/{id}/offline-student { isOfflineStudent } (batches.students.edit)
+// → { id, isOfflineStudent }. An offline student marks biometric attendance at a centre.
+export async function setCandidateOfflineStudent(id, isOfflineStudent) {
+  const { data } = await api.put(`/admin/people/candidate/${id}/offline-student`, { isOfflineStudent: !!isOfflineStudent });
   return data?.data;
 }
 
@@ -27,22 +35,70 @@ export async function getCandidateProfile(id, config = {}) {
 //     board, yearOfPassing, lastInstitution, joinedOn, status, parents: [...] }
 // A parent is a registered_parents account linked through candidate_parent_mapping:
 //   { id, name, countryCode, mobile, email, place, gender, relation, photo,
-//     status: 'active' | 'blocked' | 'inactive', linkedOn: 'YYYY-MM-DD' }
+//     status: 'active' | 'blocked' | 'inactive', linkedOn: 'YYYY-MM-DD', isPrimary }
+// isPrimary is true on exactly one linked parent, the student's primary
+// contact: the parent who gets the messages about the student (absence
+// alerts; a hostel leave decision goes to the parent who asked). The primary contact is listed first.
 export const getStudentProfile = (candidateId, config) => read('profile', candidateId, config);
 
-// GET parents/search?candidateId=&q= (3+ characters of a name, mobile or email)
+// GET parents/search?candidateId=&q= (2+ characters of a name, mobile or email)
 // → up to 20 parent accounts, each as above with `linked` (to this student)
 // in place of `linkedOn`.
 export const searchParentAccounts = (candidateId, q, config = {}) =>
   api.get(`${BASE}/parents/search`, { ...config, params: { candidateId, q } }).then(({ data }) => (Array.isArray(data?.data) ? data.data : []));
 
-// POST parents { candidateId, parentId } and DELETE parents?candidateId=&parentId=
-// both answer with the student's linked parents after the change.
-export const linkParentAccount = (candidateId, parentId) =>
-  api.post(`${BASE}/parents`, { candidateId, parentId }).then(({ data }) => (Array.isArray(data?.data) ? data.data : []));
+const asParents = ({ data }) => (Array.isArray(data?.data) ? data.data : []);
 
-export const unlinkParentAccount = (candidateId, parentId) =>
-  api.delete(`${BASE}/parents`, { params: { candidateId, parentId } }).then(({ data }) => (Array.isArray(data?.data) ? data.data : []));
+// Every change below answers with the student's linked parents after it.
+// POST parents { candidateId, parentId }: the first parent linked becomes the primary contact.
+export const linkParentAccount = (candidateId, parentId) => api.post(`${BASE}/parents`, { candidateId, parentId }).then(asParents);
+
+// POST parents { candidateId, parent: { name, countryCode, mobile, relation? } }: adds a
+// parent profile for a parent who has not signed in yet and links it. Their
+// first OTP login with that number opens the same profile. 409 when the
+// number already has a profile (error.message names it).
+export const createAndLinkParent = (candidateId, parent) => api.post(`${BASE}/parents`, { candidateId, parent }).then(asParents);
+
+// PUT parents/primary { candidateId, parentId }
+export const makePrimaryParent = (candidateId, parentId) => api.put(`${BASE}/parents/primary`, { candidateId, parentId }).then(asParents);
+
+// DELETE parents?candidateId=&parentId=. Unlinking the primary contact makes
+// the remaining parent linked the longest the primary contact.
+export const unlinkParentAccount = (candidateId, parentId) => api.delete(`${BASE}/parents`, { params: { candidateId, parentId } }).then(asParents);
+
+// A mapping is { mappingId, session, assignedAt, endedAt, mentor: { id, name,
+// photo, brief, specialisation, almaMater, graduationYear, mobile, email, active } }.
+// mobile and email are null unless the caller holds mentors.edit.
+const asMentors = (data) => ({ current: data?.current || null, previous: Array.isArray(data?.previous) ? data.previous : [] });
+
+// GET candidate/{id}/mentor (students.view) → { current: mapping | null, previous: [mapping] }
+export const getStudentMentor = (candidateId, config = {}) =>
+  api.get(`/admin/people/candidate/${candidateId}/mentor`, config).then(({ data }) => asMentors(data?.data));
+
+// PUT candidate/{id}/mentor { mentorId } and DELETE candidate/{id}/mentor
+// (studentDetail.mentor.edit) both answer with the student's mentors.
+export const assignStudentMentor = (candidateId, mentorId) =>
+  api.put(`/admin/people/candidate/${candidateId}/mentor`, { mentorId }).then(({ data }) => asMentors(data?.data));
+
+export const removeStudentMentor = (candidateId) =>
+  api.delete(`/admin/people/candidate/${candidateId}/mentor`).then(({ data }) => asMentors(data?.data));
+
+// GET candidate/{id}/feedback?page=&size= (students.view + feedback.view) →
+// the feedback the student sent under their name (anonymous feedback is never
+// listed): { items: [{ id, type, title, rating, comments, createdAt }], total, totalPages }
+export async function getStudentFeedback(candidateId, { page = 1, size = 20 } = {}, config = {}) {
+  const { data } = await api.get(`/admin/people/candidate/${candidateId}/feedback`, { ...config, params: { page, size } });
+  return {
+    items: Array.isArray(data?.data) ? data.data : [],
+    total: Number(data?.meta?.total) || 0,
+    totalPages: Math.max(1, Number(data?.meta?.totalPages) || 1),
+  };
+}
+
+// GET candidate/{id}/activity?limit= (students.view) → newest first
+// [{ type: 'enrollment' | 'exam' | 'quiz' | 'attendance' | 'feedback', title, detail, at (epoch seconds) }]
+export const getStudentActivity = (candidateId, limit = 50, config = {}) =>
+  api.get(`/admin/people/candidate/${candidateId}/activity`, { ...config, params: { limit } }).then(({ data }) => (Array.isArray(data?.data) ? data.data : []));
 
 // → { overall, attendance, lastTests, subjects, examTrend, summary, quizzes }
 export const getStudent360 = (candidateId, config) => read('student-360', candidateId, config);

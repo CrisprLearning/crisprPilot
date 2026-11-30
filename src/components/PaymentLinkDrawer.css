@@ -1,0 +1,41 @@
+/* The payment link side drawer (PaymentLinkDrawer.jsx), opened from an
+   installment of the order drawer. Scoped under .pl-drawer. */
+
+.pl-drawer .legacy-modal-body { display: flex; flex-direction: column; gap: 16px; }
+
+.pl-drawer .pl-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; margin: 0; padding: 14px 16px; border: 1px solid #d7e5e8; border-radius: 10px; background: #f7fbfc; }
+.pl-drawer .pl-summary div { min-width: 0; }
+.pl-drawer .pl-summary dt { margin: 0 0 2px; font-size: 12px; color: #59757b; }
+.pl-drawer .pl-summary dd { margin: 0; font-size: 14px; font-weight: 600; color: #12333b; overflow-wrap: anywhere; }
+.pl-drawer .pl-summary dd small { display: block; font-size: 12px; font-weight: 400; color: #59757b; }
+.pl-drawer .pl-amount { font-size: 20px !important; font-variant-numeric: tabular-nums; }
+
+.pl-drawer .pl-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.pl-drawer .pl-status.is-active { background: #e7f5f7; color: #00505f; }
+.pl-drawer .pl-status.is-paid { background: #d9f2e3; color: #166534; }
+.pl-drawer .pl-status.is-expired,
+.pl-drawer .pl-status.is-cancelled { background: #eef1f2; color: #4b5d62; }
+.pl-drawer .pl-status.is-warning { background: #fff3cd; color: #856404; }
+
+.pl-drawer .pl-url { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid #d7e5e8; border-radius: 8px; background: #fff; }
+.pl-drawer .pl-url code { flex: 1 1 220px; min-width: 0; font-size: 13px; color: #12333b; overflow-wrap: anywhere; background: none; padding: 0; }
+
+.pl-drawer .pl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.pl-drawer .pl-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 8px; background: #e7f5f7; color: #00505f; font-size: 13px; line-height: 1.5; }
+.pl-drawer .pl-note.is-warning { background: #fff3cd; color: #856404; }
+.pl-drawer .pl-note.is-error { background: #fdecec; color: #991b1b; }
+.pl-drawer .pl-note.is-good { background: #d9f2e3; color: #166534; }
+.pl-drawer .pl-note a { color: inherit; font-weight: 600; text-decoration: underline; }
+
+.pl-drawer .pl-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: #12333b; cursor: pointer; }
+.pl-drawer .pl-check input { width: 16px; height: 16px; margin-top: 2px; flex: none; }
+.pl-drawer .pl-check small { display: block; font-size: 12px; color: #59757b; }
+
+.pl-drawer .pl-section-title { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #12333b; display: flex; align-items: center; gap: 6px; }
+.pl-drawer .pl-subject { margin: 0 0 6px; font-size: 13px; color: #59757b; }
+.pl-drawer .pl-subject strong { color: #12333b; }
+
+@media (max-width: 560px) {
+  .pl-drawer .pl-summary { grid-template-columns: 1fr; }
+}

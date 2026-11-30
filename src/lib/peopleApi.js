@@ -8,6 +8,9 @@
 //   POST /instructor/add       multipart: name*, brief*, mobile*, expertSubject*, email,
 //                              qualifications, experienceYears, status, photo
 //   POST /instructor/update    ?id=  multipart: any of the fields above
+//   DELETE /instructor/{id}    (instructors.delete) soft delete
+//   GET  /instructor/teaching  ?id=  → { videos: { count, durationInSeconds },
+//                              chapters: [{ bundleId, bundleTitle, segment, moduleId, moduleName, chapterId, chapterTitle }] }
 //
 //   GET  /mentor/list          page, size, searchKey, sortBy (name | joined), order
 //   GET  /mentor/profile       ?id=
@@ -16,11 +19,13 @@
 //   POST /mentor/add           multipart: name*, brief*, mobile*, specialisation*, almaMater*,
 //                              graduationYear*, email, adminUserId, status, photo
 //   POST /mentor/update        ?id=  multipart: any of the fields above
+//   DELETE /mentor/{id}        (mentors.delete) soft delete → { unmappedStudents }
+//   POST /mentor/{id}/candidates  { candidateIds } (mentors.mentees.edit + students.all.view)
+//                              → { mapped }; each student leaves the mentor they had
+//   DELETE /mentor/{id}/candidates/{candidateId}  (mentors.mentees.edit)
 //
 // Success bodies are { status: "success", data, meta: { page, size, total, totalPages } }.
 // Failures reject with the standard error body (see api.js apiError).
-// There is no delete endpoint for either directory, and no endpoint that
-// writes the mentor ↔ student mapping.
 
 import { api } from './api';
 
@@ -90,6 +95,10 @@ function directory(kind) {
       const { data } = await api.post(`${BASE}/${kind}/update`, toFormData(fields, photo), { params: { id } });
       return data;
     },
+    async remove(id) {
+      const { data } = await api.delete(`${BASE}/${kind}/${id}`);
+      return data;
+    },
   };
 }
 
@@ -101,11 +110,43 @@ export const getInstructorProfile = instructors.profile;
 export const getInstructorsMetadata = instructors.metadata;
 export const addInstructor = instructors.add;
 export const updateInstructor = instructors.update;
+export const deleteInstructor = instructors.remove;
+
+// What an instructor teaches: their library videos and assigned chapters.
+export async function getInstructorTeaching(id) {
+  const { data } = await api.get(`${BASE}/instructor/teaching`, { params: { id } });
+  return {
+    videos: { count: Number(data?.data?.videos?.count) || 0, durationInSeconds: Number(data?.data?.videos?.durationInSeconds) || 0 },
+    chapters: Array.isArray(data?.data?.chapters) ? data.data.chapters : [],
+  };
+}
 
 export const listMentors = mentors.list;
 export const getMentorProfile = mentors.profile;
 export const addMentor = mentors.add;
 export const updateMentor = mentors.update;
+// → { message, unmappedStudents }
+export const deleteMentor = mentors.remove;
+
+// Make this the mentor of each student (in place of the one they had) → { mapped }.
+export async function mapMentorCandidates(mentorId, candidateIds) {
+  const { data } = await api.post(`${BASE}/mentor/${mentorId}/candidates`, { candidateIds });
+  return data;
+}
+
+export async function unmapMentorCandidate(mentorId, candidateId) {
+  const { data } = await api.delete(`${BASE}/mentor/${mentorId}/candidates/${candidateId}`);
+  return data;
+}
+
+// One page of students for the "add students" picker (students.view).
+// Rows are registered_candidates columns plus statusText.
+export async function searchCandidates({ searchKey = '', page = 1, size = 20 } = {}) {
+  const params = { page, size, sortBy: 'name', order: 'ASC', filterBy: 'active' };
+  if (searchKey) params.searchKey = searchKey;
+  const { data } = await api.get(`${BASE}/candidate/list`, { params });
+  return asPage(data, { page, size });
+}
 
 // One page of the students mapped to a mentor. Rows are registered_candidates
 // columns (id, name, email, registeredMobile, communicationMobile, …) plus

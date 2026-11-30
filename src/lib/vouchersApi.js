@@ -3,7 +3,8 @@ import { api } from './api';
 const BASE = '/admin/voucher';
 
 // GET /admin/voucher/list → { data: [...], pagination: { totalRecords, totalPages, ... } }
-// Amounts come back in rupees; validityUntil is dd-mm-yyyy.
+// Amounts (minOrderValue, maxDiscount, a fixed voucher's value) are in paise;
+// a percentage voucher's value is the percentage. validityUntil is dd-mm-yyyy.
 export async function listVouchers({ page = 1, size = 100 } = {}) {
   const { data } = await api.get(`${BASE}/list`, { params: { page, size } });
   return data;
@@ -24,7 +25,7 @@ export async function listAllVouchers() {
 }
 
 // POST /admin/voucher/add — required: code, discountType ('fixed' | 'percentage'),
-// value, minOrderValue, maxDiscount (rupees). Optional: validityUntil (dd-mm-yyyy),
+// value, minOrderValue, maxDiscount (paise; value is 0–100 for a percentage). Optional: validityUntil (dd-mm-yyyy),
 // userSpecific (1) with limitedOn: [candidateId, ...].
 export async function addVoucher(payload) {
   const { data } = await api.post(`${BASE}/add`, payload);

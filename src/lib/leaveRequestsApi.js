@@ -1,34 +1,41 @@
 import { api } from './api';
 
-// Hostel leave requests parents raise from the Hero's Portal. These live on the
-// legacy PHP API (restricted/hostel-leave/*, also used by leave-requests.html);
-// crispr-api has no admin route for them yet, so `api` is pointed at absolute
-// URLs here. It still adds X-Access-Token and handles a 401.
-const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-const LEGACY_BASE = isLocal ? 'http://localhost:3000' : 'https://crisprtech.app/crispr-apis';
-const BASE = `${LEGACY_BASE}/restricted/hostel-leave`;
+// Hostel Leave Tracker (crispr-api docs/HOSTEL_LEAVE_TRACKER_API.md): leave
+// parents raise for students staying in a CRISP Residence, and who is in each
+// night. Not academic leave. Times are 'YYYY-MM-DDTHH:MM' in India.
+const BASE = '/admin/residence/leaves';
 
 export const NOTE_MAX = 300;
+export const RANGE_MAX_DAYS = 31;
 
-// Legacy scripts answer HTTP 200 with { status: 'success' | 'error' | 'failed' }
-// and put the reason in `message` or `error`.
-function unwrap(response) {
-  const body = response?.data;
-  if (body?.status === 'success') return body;
-  throw new Error(body?.message || body?.error || 'Unexpected response from server');
-}
-
-// { today: 'YYYY-MM-DD', requests: [...] }, pending first (earliest out date
-// first), then the rest newest first.
-export async function listLeaveRequests() {
-  const { data } = unwrap(await api.get(`${BASE}/list-hostel-leave-requests.php`));
-  return { today: data?.today || '', requests: data?.requests || [] };
+// { today, counts: { all, pending, approved, rejected, cancelled }, requests, residences: [{ id, name, curfew }] }
+// residenceId, from and to (YYYY-MM-DD) narrow it on the server; status and
+// search are left to the page so the counts stay put while switching.
+export async function listLeaveRequests({ residenceId, from, to } = {}) {
+  const { data } = await api.get(BASE, {
+    params: { residenceId: residenceId || undefined, from: from || undefined, to: to || undefined, status: 'all' },
+  });
+  const body = data?.data || {};
+  return {
+    today: body.today || '',
+    requests: body.requests || [],
+    residences: body.residences || [],
+  };
 }
 
 // decision: 'approved' | 'rejected'. A rejection needs a note, which the parent
 // sees. Resolves with the updated request and who WhatsApp reached:
-// whatsapp { sent, error }, hostelWhatsapp [{ role, sent, error, to }].
+// whatsapp { sent, to, error } (the parent), hostelWhatsapp [{ role: 'warden' | 'owner', sent, to, error }].
 export async function decideLeaveRequest(id, decision, note) {
-  const body = unwrap(await api.post(`${BASE}/decide-hostel-leave-request.php`, { id, decision, note }));
-  return { request: body.data, whatsapp: body.whatsapp || {}, hostelWhatsapp: body.hostelWhatsapp || [] };
+  const { data } = await api.post(`${BASE}/${id}/decide`, { decision, note });
+  return { request: data?.data, whatsapp: data?.whatsapp || {}, hostelWhatsapp: data?.hostelWhatsapp || [] };
+}
+
+// Night by night, up to RANGE_MAX_DAYS: { from, to, residences, days: [{ date, total, onLeave, present,
+// pending, residences: [{ residenceId, name, total, onLeave, pending, present }], leaves: [...] }] }
+export async function getLeaveOccupancy({ residenceId, from, to }) {
+  const { data } = await api.get(`${BASE}/occupancy`, {
+    params: { residenceId: residenceId || undefined, from, to },
+  });
+  return data?.data || { days: [], residences: [] };
 }

@@ -44,7 +44,10 @@ event
  ├─ end_min         int (5..1440)   minutes from midnight, multiple of 5
  ├─ instructor      string|null     (free-text, references INSTRUCTOR_POOL)
  ├─ venue           string|null     (free-text, references VENUE_POOL)
- ├─ exam_id         string|null     references test-series exam
+ ├─ exam_id         string|null     references test-series exam (exam_config.id)
+ ├─ exam_series_id  int|null        the test series the exam was picked from
+ ├─ live_class_id   string|null     LIVE_STREAM only: the live class
+ │                                  (live_classes.id) the event was added from
  ├─ quiz_id         string|null     references quiz
  ├─ course_id       string|null     ┐
  ├─ module_id       string|null     │ references course → module → chapter
@@ -120,6 +123,16 @@ Triggered by: any mutation against a published schedule.
 > `?confirm_content_duplication=true` to proceed (see §6.5 / §6.6).
 > The server returns `409 CONTENT_DUPLICATION_REQUIRED` when the flag is
 > missing, with a payload listing the bound events.
+
+### 2.6 `PAST_DATE`
+> A schedule is created, duplicated, moved (date change) and published only
+> for **today or a later date** ("today" is the institute's day, Asia/Kolkata).
+> `POST /schedules`, `POST /{id}/duplicate`, a `PATCH /{id}` that changes
+> `date`, `POST /{id}/publish` and `POST /{id}/events/recurring` (origin
+> schedule's date) answer `422 past_date` with a plain message and
+> `error.fields.date`. Schedules already on a past date stay readable; a past
+> draft can still be renamed, re-linked, given events and deleted, and a past
+> published schedule can still be unpublished (it cannot be published again).
 
 ---
 
@@ -309,6 +322,49 @@ Returns **all** lookup data in one round-trip (cache-friendly).
 
 > If venues, test series, quizzes or courses already have their own list
 > endpoints, this can be a thin aggregator. Cache for 5 minutes server-side.
+
+**Where each list comes from** (only active rows; deleted rows never):
+
+| List | Source | `id` |
+| --- | --- | --- |
+| `batches` | `candidate_batches` (status 1) | batch id |
+| `instructors` | `instructor_portfolio` (status 1) | instructor id |
+| `venues` | `venues` (status 1) | venue id |
+| `test_series[].exams[]` | `exam_series_config` (active 1) → `testsIncluded[].testId` → `exam_config` (status 1), in the series' own order. The series is named after the catalog product that sells it, or "Test series {id}" when none does. A series with no exam left is not listed. | series id / exam id |
+| `quizzes` | `quiz_config` (status 1). Two quizzes with one title carry their code: "Weekly quiz (WEEK0002)". | the quiz `displayKey` |
+| `courses[].modules[].chapters[]` | `course_bundle_config` (active 1) with the modules and chapters of its syllabus that are **switched on** in the bundle. A module that is in several segments of the syllabus is listed once and its chapters carry the segment: "Genetics (Plus Two)". A bundle with nothing switched on is not listed; two bundles with one title carry their id: "IAT Coaching 2026 (#70005)". | bundle id / module id / chapter id |
+
+These are the ids the student timetable hands to the app
+(`metadata.course/module/chapter`, `metadata.series/exam`, `metadata.quiz`).
+One exam can be part of several series, so an `ONLINE_EXAM` event should
+send `exam_series_id` with `exam_id`.
+
+### 5.2 `GET /api/v1/schedules/live-classes?date=YYYY-MM-DD&batch_id[]=…`
+
+Read only. The live classes of the Live Class Scheduler that **start on
+`date`** (institute day), have status `created`, `scheduled` or `live`, and
+are open to all (`audience_type` `all`/`unrestricted`) or meant for any of
+the given batches. Without `batch_id[]`, only those open to all. Earliest
+first. `422 validation_error` when `date` is not a date.
+
+```json
+{ "data": [ {
+  "id": "01M8HHERFJN2GTBVD4NJ70KVWY", "title": "Doubt clearing", "status": "scheduled",
+  "session_type": "classroom", "scheduled_at": "2026-12-08T03:30:00.000000Z",
+  "start_min": 540, "end_min": 600, "duration_minutes": 60,
+  "host_name": "Meera Pillai", "host_type": "MENTOR", "instructor_id": null,
+  "open_to_all": true, "batch_ids": []
+} ] }
+```
+
+`start_min`/`end_min` are the class's start and length on the editor's
+five-minute grid (institute time). `instructor_id` is set when the host is
+an instructor. Live classes are **never put on a schedule automatically**:
+the editor lists the ones not yet on a schedule and the admin adds one as a
+`LIVE_STREAM` event carrying `live_class_id` (§7.1). A class counts as "on
+the schedule" when one of its events has that `live_class_id`. Copies of
+such an event on other days (duplicate, copy-events, recurrence) are plain
+live streams with `live_class_id` null.
 
 ---
 
@@ -618,7 +674,16 @@ content-duplication confirm modal matches what the server does.
 **Behaviour (transactional, atomic — no partial writes ever)**
 
 Let the originating schedule be `S` with batch set `B = S.batches`.
-Let `D = { dates from S.date through min(recurrence.until, S.date + 30d)
+`S` must be a draft (`409 published_immutable`) dated today or later
+(`422 past_date`).
+
+**The event is always added to `S` itself**, whether or not `S.date`'s
+weekday is among the chosen days: it is the event being created on that
+schedule, and the chosen days say where it repeats afterwards. An event in
+the way on `S` stops the whole request (`409 event_overlap`, the hit carries
+`S.date`).
+
+Let `D = { dates after S.date through min(recurrence.until, S.date + 30d)
             where weekday-1..7 lookup hits a true in recurrence.days }`.
 
 1. **Content-duplication gate.** If `event.type` is in
@@ -649,7 +714,9 @@ Let `D = { dates from S.date through min(recurrence.until, S.date + 30d)
      `{ name: S.name, date: d, batches: B }` and insert the event.
    - **Common-owner draft** → append the event.
    - **Partial coverage** → skip.
-7. Return `200 { placed_new, appended, skipped_partial, schedules: [<all touched schedules>] }`.
+7. Return `200 { added_to_origin: true, occurrences, placed_new, appended, skipped_partial, schedules: [S, <the other touched schedules>] }`.
+   `placed_new`, `appended` and `skipped_partial` count the days of `D`
+   only; `occurrences` = 1 (the origin) + `placed_new` + `appended`.
 
 **Note**: the partial-coverage case is the only silently-skipped one. All
 other failures are atomic-stop with a 409.

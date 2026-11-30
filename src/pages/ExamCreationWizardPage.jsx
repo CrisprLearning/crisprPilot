@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import { confirmDialog } from '../components/DialogHost';
-import { EXAM_MARKS_CORRECT, EXAM_MARKS_WRONG, createExam, examError } from '../lib/examApi';
+import { EXAM_MARKS_CORRECT, EXAM_MARKS_WRONG, EXAM_TITLE_MAX, createExam, examError, getExam, updateExam } from '../lib/examApi';
 import { SUBJECTS, getQuestion, listAllQuestions, questionBankError } from '../lib/questionBankApi';
 import Select from '../components/Select';
 
@@ -36,6 +36,33 @@ function blankSection(order) {
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
+
+// An exam read from the API (GET /exams/{id}) as the wizard's form. Each
+// section keeps, in `extra`, the fields the wizard does not edit, and its
+// questions as stored, so saving sends back what the API holds.
+function examToForm(detail) {
+  return {
+    title: detail.title || '',
+    brief: detail.brief || '',
+    specialTerms: detail.terms || '',
+    challengeQuestionAllowed: Number(detail.challengeQuestionAllowed) ? 1 : 0,
+    switchSectionsAllowed: Number(detail.switchSectionsAllowed) ? 1 : 0,
+    sections: (detail.sectionsData || []).map((section, index) => {
+      const { order, name, duration, totalQuestions, questions, ...extra } = section;
+      const stored = Array.isArray(questions) ? questions : [];
+      return {
+        id: `loaded-${index}`,
+        name: name || '',
+        order: order ?? index + 1,
+        duration: Number(duration) || 0,
+        totalQuestions: Number(totalQuestions) || stored.length,
+        questions: stored.map((q, qIndex) => ({ ...q, o: q.o ?? qIndex + 1, qi: Number(q.qi) })),
+        filters: { subject: '', level: '' },
+        extra,
+      };
+    }),
+  };
+}
 
 function Toggle({ checked, onChange, label }) {
   return (
@@ -117,6 +144,16 @@ function StepHeader({ current }) {
 
 export default function ExamCreationWizardPage() {
   const navigate  = useNavigate();
+  const location  = useLocation();
+  // ?edit=<exam id> opens an existing exam instead of a blank one.
+  const editParam = new URLSearchParams(location.search).get('edit') || '';
+  const editId    = /^\d+$/.test(editParam) ? Number(editParam) : null;
+
+  // The exam being edited, as the API returned it: null until loaded.
+  const [original, setOriginal]       = useState(null);
+  const [examLoading, setExamLoading] = useState(editId !== null);
+  const [loadExamError, setExamError]    = useState(editParam && editId === null ? 'The exam ID in the link is not valid.' : '');
+  const [examReloadKey, setExamReloadKey] = useState(0);
 
   const [step, setStep]     = useState(1);
   const [toasts, setToasts] = useState([]);
@@ -153,6 +190,10 @@ export default function ExamCreationWizardPage() {
   ]);
 
   // ── Derived ────────────────────────────────────────────────────────────────
+
+  const isEdit = editParam !== '';
+  // Once an exam has attempts the API refuses a change to its sections.
+  const sectionsLocked = isEdit && Number(original?.attempts) > 0;
 
   const totalDuration  = exam.sections.reduce((s, sec) => s + Number(sec.duration  || 0), 0);
   const totalQuestions = exam.sections.reduce((s, sec) => s + sec.questions.length,        0);
@@ -212,6 +253,29 @@ export default function ExamCreationWizardPage() {
   }, [toast]);
 
   useEffect(() => { loadBank(); }, [loadBank]);
+
+  useEffect(() => {
+    if (editId === null) return undefined;
+    const controller = new AbortController();
+    setExamLoading(true);
+    setExamError('');
+    getExam(editId, { signal: controller.signal })
+      .then((detail) => {
+        const form = examToForm(detail);
+        setOriginal(detail);
+        setExam(form);
+        setSelId(form.sections[0]?.id || null);
+        setEditingId(null);
+        setDraft(blankSection(form.sections.length + 1));
+        setExamLoading(false);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setExamError(examError(err).message);
+        setExamLoading(false);
+      });
+    return () => controller.abort();
+  }, [editId, examReloadKey]);
 
   function setExamField(field, value) {
     setExam((p) => ({ ...p, [field]: value }));
@@ -397,48 +461,51 @@ export default function ExamCreationWizardPage() {
   // ── Publish ────────────────────────────────────────────────────────────────
 
   async function publishExam() {
-    if (publishing) return;
+    if (publishing || (isEdit && !original)) return;
     if (!isExamReady()) { toast('error', 'Incomplete Exam', 'Complete all steps before publishing.'); return; }
     const payload = {
       title: exam.title.trim(),
       brief: exam.brief,
       terms: exam.specialTerms,
-      image: '',
+      // An edit leaves the exam's image as it is (the wizard does not set one).
+      ...(isEdit ? {} : { image: '' }),
       duration: totalDuration,
       totalQuestions,
       numberOfSections: exam.sections.length,
       challengeQuestionAllowed: Number(exam.challengeQuestionAllowed),
       switchSectionsAllowed: Number(exam.switchSectionsAllowed),
-      markingSchemeOverall: 1,
+      markingSchemeOverall: isEdit ? Number(original.markingSchemeOverall) : 1,
       sectionsData: exam.sections.map((s) => ({
+        ...(s.extra || {}),
         order: s.order,
         name: s.name,
         duration: Number(s.duration),
         totalQuestions: Number(s.totalQuestions),
-        questions: s.questions.map((q) => ({ o: q.o, qi: q.qi })),
+        questions: s.questions.map((q) => ({ ...q, o: q.o, qi: q.qi })),
       })),
     };
+    const save = (options) => (isEdit ? updateExam(editId, payload, options) : createExam(payload, options));
 
     setPublishing(true);
     try {
       try {
-        await createExam(payload);
+        await save();
       } catch (err) {
         // The API refuses unverified questions unless told to skip the check.
         const e = examError(err);
         if (!/are not verified questions/.test(e.message)) throw err;
         const proceed = await confirmDialog({
           title: 'Unverified Questions',
-          message: `${e.message}. Publish the exam anyway?`,
-          confirmLabel: 'Publish Anyway',
+          message: `${e.message}. ${isEdit ? 'Save' : 'Publish'} the exam anyway?`,
+          confirmLabel: isEdit ? 'Save Anyway' : 'Publish Anyway',
         });
         if (!proceed) return;
-        await createExam(payload, { skipVerification: true });
+        await save({ skipVerification: true });
       }
-      toast('success', 'Published', exam.title);
+      toast('success', isEdit ? 'Saved' : 'Published', exam.title);
       setTimeout(() => navigate('/exam-listing'), 800);
     } catch (err) {
-      toast('error', 'Publish failed', examError(err).message);
+      toast('error', isEdit ? 'Save failed' : 'Publish failed', examError(err).message);
     } finally {
       setPublishing(false);
     }
@@ -484,6 +551,34 @@ export default function ExamCreationWizardPage() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
+  if (isEdit && (examLoading || loadExamError)) {
+    return (
+      <section className="screen-card wizard-page">
+        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))} />
+        <div className="hero-row" style={{ marginBottom: 24 }}>
+          <div>
+            <p className="eyebrow">Exam Creation Wizard</p>
+            <h3 style={{ margin: '4px 0 0' }}>Edit Exam</h3>
+          </div>
+          <button className="ghost-button" type="button" onClick={() => navigate('/exam-listing')}>← Back to Exams</button>
+        </div>
+        <div className="detail-panel" style={{ textAlign: 'center', padding: 40 }}>
+          {loadExamError ? (
+            <>
+              <h4 style={{ marginTop: 0 }}>Could not load the exam</h4>
+              <p className="muted-copy">{loadExamError}</p>
+              {editId !== null && (
+                <button className="primary-button" type="button" onClick={() => setExamReloadKey((key) => key + 1)}>Retry</button>
+              )}
+            </>
+          ) : (
+            <p className="muted-copy" style={{ margin: 0 }}>Loading the exam…</p>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="screen-card wizard-page">
       <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))} />
@@ -492,10 +587,17 @@ export default function ExamCreationWizardPage() {
       <div className="hero-row" style={{ marginBottom: 24 }}>
         <div>
           <p className="eyebrow">Exam Creation Wizard</p>
-          <h3 style={{ margin: '4px 0 0' }}>Create New Exam</h3>
+          <h3 style={{ margin: '4px 0 0' }}>{isEdit ? `Edit Exam${original ? ` #${original.id}` : ''}` : 'Create New Exam'}</h3>
         </div>
         <button className="ghost-button" type="button" onClick={() => navigate('/exam-listing')}>← Back to Exams</button>
       </div>
+
+      {sectionsLocked && (
+        <div className="info-banner" style={{ background: '#fff7ed', borderColor: '#fcd34d', color: '#92400e', marginBottom: 20 }}>
+          This exam has {original.attempts} attempt{original.attempts === 1 ? '' : 's'}, so its sections and questions can no longer be changed
+          (the title, description, terms and settings can). To change the questions, duplicate the exam from the exam listing and edit the copy.
+        </div>
+      )}
 
       <StepHeader current={step} />
 
@@ -508,7 +610,7 @@ export default function ExamCreationWizardPage() {
             <div style={{ display: 'grid', gap: 16 }}>
               <label style={{ display: 'grid', gap: 6 }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Title *</span>
-                <input className="search-input" placeholder="e.g. IAT Mock Test - 1" value={exam.title}
+                <input className="search-input" placeholder="e.g. IAT Mock Test - 1" maxLength={EXAM_TITLE_MAX} value={exam.title}
                   onChange={(e) => setExamField('title', e.target.value)} />
               </label>
               <label style={{ display: 'grid', gap: 6 }}>
@@ -612,7 +714,9 @@ export default function ExamCreationWizardPage() {
           {/* Add / Edit form */}
           <div className="detail-panel" style={{ alignSelf: 'start' }}>
             <h4 style={{ marginTop: 0 }}>{editingSectionId ? `Editing: ${draft.name || 'Section'}` : 'Add Section'}</h4>
-            <SectionForm isEditing={Boolean(editingSectionId)} />
+            {/* Called, not mounted as a component: it is defined inside this render, so as
+                <SectionForm /> it would remount, and its inputs lose focus, on every keystroke. */}
+            {SectionForm({ isEditing: Boolean(editingSectionId) })}
           </div>
         </div>
       )}
@@ -859,7 +963,7 @@ export default function ExamCreationWizardPage() {
         <div className="action-row">
           {step === 4 && (
             <button className="primary-button" type="button" onClick={publishExam} disabled={publishing}>
-              {publishing ? 'Publishing…' : '🚀 Publish Exam'}
+              {isEdit ? (publishing ? 'Saving…' : 'Save Changes') : (publishing ? 'Publishing…' : '🚀 Publish Exam')}
             </button>
           )}
         </div>

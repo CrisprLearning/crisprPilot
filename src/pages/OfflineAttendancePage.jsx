@@ -2,7 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import ToastRegion from '../components/ToastRegion';
-import { listAttendanceRecords, sendParentNotification } from '../lib/attendanceApi';
+import HeaderActions from '../components/HeaderActions';
+import {
+  listAttendanceRecords, listDailyAttendance, getMonthlyReport, sendParentNotification, listNotificationLog,
+} from '../lib/attendanceApi';
+import { fetchHolidays, holidayFor } from '../lib/holidaysApi';
+import { usePermission } from '../lib/userStore';
 import { listCandidates, listBatches, listCandidatesInBatches } from '../lib/icardApi';
 import { searchInstructors } from '../lib/instructorsApi';
 import { listUsers } from '../lib/userAccountsApi';
@@ -80,36 +85,6 @@ const USER_TYPES = {
   4: 'Staff',
 };
 
-const STATUSES = {
-  0: 'Voided',
-  1: 'Valid',
-};
-
-const STATUS_CLASS = {
-  0: 'status-danger',
-  1: 'status-active',
-};
-
-// Sortable columns map to the API's `sortBy` enum.
-const SORTABLE = {
-  date: 'date',
-  firstIn: 'firstIn',
-  lastOut: 'lastOut',
-  swipesCount: 'swipesCount',
-};
-
-// Epoch (ms — falls back to s) → "08 Jun 2026, 09:35"
-function formatDateTime(value) {
-  if (!value) return '—';
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return '—';
-  const d = new Date(num < 1e11 ? num * 1000 : num);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-IN', {
-    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
-  });
-}
-
 function formatDateParts(year, month, day) {
   if (!year || !month || !day) return '—';
   const d = new Date(Number(year), Number(month) - 1, Number(day));
@@ -180,29 +155,6 @@ function downloadCSV(filename, csv) {
 function apiErrorMessage(error, fallback) {
   const body = error?.response?.data;
   return body?.error?.message || body?.message || error?.message || fallback;
-}
-
-// The records API filters by year/month/day (single date). Translate a from/to
-// range into the finest granularity common to both ends:
-//  • same day            → { year, month, day }
-//  • same year+month     → { year, month }
-//  • same year           → { year }
-//  • spanning / open-end → {} (broad)
-function rangeToParams(from, to) {
-  const lo = from || to;
-  const hi = to || from;
-  if (!lo && !hi) return {};
-  const [ly, lm, ld] = (lo || '').split('-').map(Number);
-  const [hy, hm, hd] = (hi || '').split('-').map(Number);
-  const out = {};
-  if (ly && ly === hy) {
-    out.year = ly;
-    if (lm === hm) {
-      out.month = lm;
-      if (ld === hd) out.day = ld;
-    }
-  }
-  return out;
 }
 
 // ── Batch multi-select typeahead ──────────────────────────────────────────
@@ -307,8 +259,24 @@ function BatchMultiSelect({ batches, selectedIds, onChange, placeholder = 'All b
   );
 }
 
+// Parents can be told about an absence on the day itself or up to this many days later (the API's limit).
+const NOTIFY_MAX_DAYS_BACK = 7;
+
+function daysAgo(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const rowKey = (r) => `${r.date}|${r.userType}|${r.userId}|${r.batchId}`;
+
 export default function OfflineAttendancePage() {
   const navigate = useNavigate();
+  const { can } = usePermission();
+  // Admins see every batch; a class teacher (batches.own.view) only their own.
+  const seesAll = can('attendance.view');
+  const canNotify = can('attendance.notification.send') || can('attendance.own.notify');
+  const canSeeLog = seesAll || can('attendance.notification.send') || can('batches.own.view');
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Read the initial URL params once (lazy-init of the filter state below).
@@ -320,36 +288,36 @@ export default function OfflineAttendancePage() {
       from: p.get('from') || '',
       to: p.get('to') || '',
       userType: p.get('userType') || '',
-      status: p.get('status') || '',
+      status: ['present', 'absent', 'not_punched'].includes(p.get('status')) ? p.get('status') : '',
       location: p.get('location') || '',
       batches: p.get('batches') || p.get('batch') || '',
-      sortBy: p.get('sortBy') || 'date',
-      sortOrder: p.get('sortOrder') || 'DESC',
       page: Math.max(1, parseInt(p.get('page'), 10) || 1),
-      size: parseInt(p.get('size'), 10) || 20,
+      size: PAGE_SIZE_OPTIONS.includes(parseInt(p.get('size'), 10)) ? parseInt(p.get('size'), 10) : 50,
     };
   }
   const init = initialParams.current;
 
-  // Filters (mapped to the attendance-record API)
-  const [searchUserId, setSearchUserId] = useState(init.search);
-  const debouncedSearchUserId = useDebouncedValue(searchUserId);
+  // Filters (mapped to /attendance-record/daily)
+  const [search, setSearch] = useState(init.search);
+  const debouncedSearch = useDebouncedValue(search);
   const [dateFrom, setDateFrom] = useState(() => init.from || todayStr()); // yyyy-mm-dd, defaults to today
-  const [dateTo, setDateTo] = useState(() => init.to || todayStr());        // yyyy-mm-dd, defaults to today
+  const [dateTo, setDateTo] = useState(() => init.to || init.from || todayStr());
   const [userTypeFilter, setUserTypeFilter] = useState(init.userType);
-  const [filterBy, setFilterBy] = useState(init.status);     // valid | voided | (all)
+  const [statusFilter, setStatusFilter] = useState(init.status); // '' | present | absent
   const [locationId, setLocationId] = useState(init.location);
-  const [locationLabel, setLocationLabel] = useState('');
   const [batchFilterIds, setBatchFilterIds] = useState(() => (init.batches ? init.batches.split(',').filter(Boolean) : []));
 
-  // Pagination / sort
+  // Pagination
   const [page, setPage] = useState(init.page);
   const [pageSize, setPageSize] = useState(init.size);
-  const [sortBy, setSortBy] = useState(init.sortBy);
-  const [sortOrder, setSortOrder] = useState(init.sortOrder);
 
   // Data
   const [records, setRecords] = useState([]);
+  const [counts, setCounts] = useState({ present: 0, absent: 0, late: 0, notPunched: 0, total: 0 });
+  // Institutional holidays of the listed range: [{ date, name, allCenters, locationIds }]
+  const [holidays, setHolidays] = useState([]);
+  // The offline batches in the list and whether each has timings: [{ batchId, batchName, set, attendanceCutoff }].
+  const [batchTimings, setBatchTimings] = useState([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
@@ -359,14 +327,15 @@ export default function OfflineAttendancePage() {
   const [locations, setLocations] = useState([]);
   const [batches, setBatches] = useState([]);
 
-  // Calendar view
   const [showCalendar, setShowCalendar] = useState(false);
-
-  // Monthly report builder
   const [showMonthlyReport, setShowMonthlyReport] = useState(false);
-
-  // Notify parents
   const [showNotifyParents, setShowNotifyParents] = useState(false);
+
+  // Absentees ticked for "Notify Parents": rowKey -> row
+  const [picked, setPicked] = useState({});
+  const [confirmNotify, setConfirmNotify] = useState(false);
+  const [notifying, setNotifying] = useState(false);
+  const [showLog, setShowLog] = useState(false);
 
   // Export dropdown
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -377,7 +346,7 @@ export default function OfflineAttendancePage() {
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const toolsRef = useRef(null);
 
-  // Date filter dropdown (All / Today / Yesterday / custom)
+  // Date filter dropdown (Today / Yesterday / custom range)
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
   const dateMenuRef = useRef(null);
@@ -392,7 +361,7 @@ export default function OfflineAttendancePage() {
     window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
   }, []);
 
-  // ── Load locations (for id → name resolution) ────────────────────────────
+  // ── Lookups: locations (filter) and batches (filter typeahead) ───────────
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -402,12 +371,11 @@ export default function OfflineAttendancePage() {
           const rows = resp.data?.data || resp.data?.locations || resp.data || [];
           setLocations(Array.isArray(rows) ? rows : []);
         }
-      } catch (_e) { /* silent — locations endpoint optional */ }
+      } catch (_e) { /* the location filter just stays empty */ }
     })();
     return () => { cancelled = true; };
   }, []);
 
-  // ── Load batches (for the batch filter typeahead) ─────────────────────────
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -419,46 +387,46 @@ export default function OfflineAttendancePage() {
     return () => { cancelled = true; };
   }, []);
 
-  // ── Load attendance records ───────────────────────────────────────────────
+  const queryFilters = useMemo(() => ({
+    dateFrom: dateFrom || dateTo || todayStr(),
+    dateTo: dateTo || dateFrom || todayStr(),
+    batchIds: batchFilterIds.length ? batchFilterIds.join(',') : undefined,
+    locationId: locationId || undefined,
+    userType: userTypeFilter || undefined,
+    status: statusFilter || undefined,
+    search: debouncedSearch.trim() || undefined,
+  }), [dateFrom, dateTo, batchFilterIds, locationId, userTypeFilter, statusFilter, debouncedSearch]);
+
+  // ── Load attendance ──────────────────────────────────────────────────────
   const loadRecords = useCallback(async (signal = { cancelled: false }) => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const { year, month, day } = rangeToParams(dateFrom, dateTo);
-      const resp = await listAttendanceRecords({
-        userId: /^\d+$/.test(debouncedSearchUserId.trim()) ? debouncedSearchUserId.trim() : undefined,
-        userType: userTypeFilter || undefined,
-        locationId: locationId || undefined,
-        batchIds: batchFilterIds.length ? batchFilterIds.join(',') : undefined,
-        year,
-        month,
-        day,
-        filterBy: filterBy || undefined,
-        sortBy,
-        sortOrder,
-        page,
-        size: pageSize,
-      });
+      const resp = await listDailyAttendance({ ...queryFilters, page, size: pageSize });
       if (signal.cancelled) return;
-
-      const rows = resp?.data || [];
+      const rows = Array.isArray(resp?.data) ? resp.data : [];
       const meta = resp?.pagination || {};
-      setRecords(Array.isArray(rows) ? rows : []);
-      const tot = Number(meta.total ?? (Array.isArray(rows) ? rows.length : 0));
-      setTotal(tot);
-      setTotalPages(Number(meta.lastPage ?? Math.max(1, Math.ceil(tot / pageSize))));
+      setRecords(rows);
+      setCounts({ present: 0, absent: 0, late: 0, notPunched: 0, total: rows.length, ...(resp?.counts || {}) });
+      setHolidays(Array.isArray(resp?.holidays) ? resp.holidays : []);
+      setBatchTimings(Array.isArray(resp?.timings) ? resp.timings : []);
+      setTotal(Number(meta.total ?? rows.length));
+      setTotalPages(Number(meta.lastPage ?? 1));
     } catch (error) {
       if (signal.cancelled) return;
       setRecords([]);
+      setCounts({ present: 0, absent: 0, late: 0, notPunched: 0, total: 0 });
+      setHolidays([]);
+      setBatchTimings([]);
       setTotal(0);
       setTotalPages(1);
-      const msg = apiErrorMessage(error, 'Failed to load attendance records.');
+      const msg = apiErrorMessage(error, 'Failed to load attendance.');
       setLoadError(msg);
-      showToast('error', 'Network Error', msg);
+      showToast('error', 'Could not load attendance', msg);
     } finally {
       if (!signal.cancelled) setIsLoading(false);
     }
-  }, [debouncedSearchUserId, dateFrom, dateTo, userTypeFilter, locationId, batchFilterIds, filterBy, sortBy, sortOrder, page, pageSize, showToast]);
+  }, [queryFilters, page, pageSize, showToast]);
 
   useEffect(() => {
     const signal = { cancelled: false };
@@ -466,72 +434,50 @@ export default function OfflineAttendancePage() {
     return () => { signal.cancelled = true; clearTimeout(timer); };
   }, [loadRecords]);
 
-  // Reset to page 1 when filters change
-  useEffect(() => { setPage(1); }, [searchUserId, dateFrom, dateTo, userTypeFilter, locationId, batchFilterIds, filterBy, sortBy, sortOrder, pageSize]);
+  // Back to page 1 (and nothing ticked) whenever a filter changes.
+  useEffect(() => { setPage(1); setPicked({}); }, [queryFilters, pageSize]);
 
-  // Batches only apply to students; drop any batch filter when a non-student
-  // user type is selected so a hidden filter can't keep narrowing results.
+  // Batches only apply to students; drop the batch filter for another user type.
   useEffect(() => {
-    if (userTypeFilter !== '' && String(userTypeFilter) !== '1' && batchFilterIds.length) {
-      setBatchFilterIds([]);
-    }
+    if (userTypeFilter !== '' && String(userTypeFilter) !== '1' && batchFilterIds.length) setBatchFilterIds([]);
   }, [userTypeFilter, batchFilterIds.length]);
 
   // ── Sync active filters → URL query params ────────────────────────────────
   useEffect(() => {
     const next = {};
-    if (searchUserId) next.search = searchUserId;
+    if (search) next.search = search;
     if (dateFrom) next.from = dateFrom;
     if (dateTo) next.to = dateTo;
     if (userTypeFilter) next.userType = userTypeFilter;
-    if (filterBy) next.status = filterBy;
+    if (statusFilter) next.status = statusFilter;
     if (locationId) next.location = String(locationId);
     if (batchFilterIds.length) next.batches = batchFilterIds.join(',');
-    if (sortBy && sortBy !== 'date') next.sortBy = sortBy;
-    if (sortOrder && sortOrder !== 'DESC') next.sortOrder = sortOrder;
     if (page > 1) next.page = String(page);
-    if (pageSize !== 20) next.size = String(pageSize);
+    if (pageSize !== 50) next.size = String(pageSize);
     setSearchParams(next, { replace: true });
-  }, [searchUserId, dateFrom, dateTo, userTypeFilter, filterBy, locationId, batchFilterIds, sortBy, sortOrder, page, pageSize, setSearchParams]);
+  }, [search, dateFrom, dateTo, userTypeFilter, statusFilter, locationId, batchFilterIds, page, pageSize, setSearchParams]);
 
-  // Close export menu on outside click / Escape
+  // Close the menus on outside click / Escape.
   useEffect(() => {
-    if (!showExportMenu) return undefined;
-    function onDown(e) { if (!exportRef.current?.contains(e.target)) setShowExportMenu(false); }
-    function onKey(e) { if (e.key === 'Escape') setShowExportMenu(false); }
+    const menus = [
+      [showExportMenu, exportRef, () => setShowExportMenu(false)],
+      [showToolsMenu, toolsRef, () => setShowToolsMenu(false)],
+      [dateMenuOpen, dateMenuRef, () => { setDateMenuOpen(false); setPickingDate(false); }],
+    ].filter(([open]) => open);
+    if (menus.length === 0) return undefined;
+    function onDown(e) { menus.forEach(([, ref, close]) => { if (!ref.current?.contains(e.target)) close(); }); }
+    function onKey(e) { if (e.key === 'Escape') menus.forEach(([, , close]) => close()); }
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [showExportMenu]);
-
-  // Close tools menu on outside click / Escape
-  useEffect(() => {
-    if (!showToolsMenu) return undefined;
-    function onDown(e) { if (!toolsRef.current?.contains(e.target)) setShowToolsMenu(false); }
-    function onKey(e) { if (e.key === 'Escape') setShowToolsMenu(false); }
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [showToolsMenu]);
-
-  // Close date menu on outside click / Escape
-  useEffect(() => {
-    if (!dateMenuOpen) return undefined;
-    function onDown(e) { if (!dateMenuRef.current?.contains(e.target)) { setDateMenuOpen(false); setPickingDate(false); } }
-    function onKey(e) { if (e.key === 'Escape') { setDateMenuOpen(false); setPickingDate(false); } }
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [dateMenuOpen]);
+  }, [showExportMenu, showToolsMenu, dateMenuOpen]);
 
   const safePage = Math.min(page, totalPages);
   const showingStart = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const showingEnd = Math.min(safePage * pageSize, total);
 
-  // The single selected date (dateFrom === dateTo). '' on both means "All".
   const selectedDate = dateFrom && dateFrom === dateTo ? dateFrom : '';
-  const isCustomRange = !!(dateFrom || dateTo)
-    && !(selectedDate === todayStr() || selectedDate === yesterdayStr());
+  const isCustomRange = !(selectedDate === todayStr() || selectedDate === yesterdayStr());
   const fmtShort = (s) => {
     if (!s) return '…';
     const d = new Date(`${s}T00:00:00`);
@@ -539,120 +485,102 @@ export default function OfflineAttendancePage() {
     return `${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}`;
   };
   const dateLabel = (() => {
-    if (!dateFrom && !dateTo) return 'All';
     if (selectedDate === todayStr()) return 'Today';
     if (selectedDate === yesterdayStr()) return 'Yesterday';
     if (selectedDate) {
       const d = new Date(`${selectedDate}T00:00:00`);
       if (!Number.isNaN(d.getTime())) return `${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}, ${d.getFullYear()}`;
     }
-    // Range
     return `${fmtShort(dateFrom)} – ${fmtShort(dateTo)}`;
   })();
   function setDatePreset(value) {
-    // value: '' (All) | 'today' | 'yesterday'
-    if (value === '') { setDateFrom(''); setDateTo(''); }
-    else if (value === 'today') { setDateFrom(todayStr()); setDateTo(todayStr()); }
-    else if (value === 'yesterday') { setDateFrom(yesterdayStr()); setDateTo(yesterdayStr()); }
+    const day = value === 'yesterday' ? yesterdayStr() : todayStr();
+    setDateFrom(day);
+    setDateTo(day);
     setDateMenuOpen(false);
     setPickingDate(false);
   }
 
-  // The date range defaults to today; only count it as an applied filter when changed.
+  // The date defaults to today; only count it as a filter when changed.
   const dateIsDefault = dateFrom === todayStr() && dateTo === todayStr();
-  const activeFilterCount = (dateIsDefault ? 0 : 1) + (batchFilterIds.length ? 1 : 0);
+  const activeFilterCount = (dateIsDefault ? 0 : 1) + (batchFilterIds.length ? 1 : 0) + (locationId ? 1 : 0)
+    + (statusFilter ? 1 : 0) + (userTypeFilter ? 1 : 0) + (search ? 1 : 0);
   const hasActiveFilters = activeFilterCount > 0;
 
   function clearFilters() {
-    setSearchUserId('');
+    setSearch('');
     setDateFrom(todayStr());
     setDateTo(todayStr());
     setUserTypeFilter('');
-    setFilterBy('');
+    setStatusFilter('');
     setLocationId('');
-    setLocationLabel('');
     setBatchFilterIds([]);
   }
 
-  function toggleSort(col) {
-    const apiCol = SORTABLE[col];
-    if (!apiCol) return;
-    if (sortBy === apiCol) {
-      setSortOrder((d) => (d === 'ASC' ? 'DESC' : 'ASC'));
-    } else {
-      setSortBy(apiCol);
-      setSortOrder('DESC');
-    }
-  }
-
-  function getSortIcon(col) {
-    if (sortBy !== SORTABLE[col]) return 'ti-arrows-vertical';
-    return sortOrder === 'ASC' ? 'ti-arrow-up' : 'ti-arrow-down';
-  }
-
-  function locationName(id) {
-    if (id == null || id === '') return '—';
-    const l = locations.find((x) => String(x.id ?? x.code) === String(id));
-    return l?.name || l?.title || l?.code || `#${id}`;
-  }
-
-  // Resolve a record's batch name: prefer the value the API returns on the
-  // record, falling back to the batches lookup via its id.
-  function batchName(r) {
-    const direct = r?.batchName || r?.batch?.name;
-    if (direct) return direct;
-    const bid = r?.batchId ?? r?.batch?.id;
-    if (bid == null || bid === '') return '—';
-    const b = batches.find((x) => String(x.id) === String(bid));
-    return b?.name || `Batch ${bid}`;
-  }
-
-  // Resolve the location label when the id arrived from the URL (no label yet).
-  useEffect(() => {
-    if (!locationId || locationLabel || !locations.length) return;
-    const l = locations.find((x) => String(x.id ?? x.code) === String(locationId));
-    if (l) setLocationLabel(l.name || l.title || l.code || `#${locationId}`);
-  }, [locationId, locationLabel, locations]);
-
   const exportColumns = useMemo(() => [
-    { label: 'Record ID', value: (r) => r.id ?? '' },
+    { label: 'Date', value: (r) => formatDateLabel(r.date) },
+    { label: 'Name', value: (r) => r.userName || '' },
     { label: 'User ID', value: (r) => r.userId ?? '' },
-    { label: 'User Type', value: (r) => USER_TYPES[Number(r.userType)] || r.userType || '' },
-    { label: 'Batch', value: (r) => batchName(r) },
-    { label: 'Date', value: (r) => formatDateParts(r.dateYear, r.dateMonth, r.dateDay) },
-    { label: 'First In', value: (r) => formatDateTime(r.firstIn) },
-    { label: 'Last Out', value: (r) => formatDateTime(r.lastOut) },
-    { label: 'Captured At', value: (r) => r.capturedLocationName || '' },
-    { label: 'Status', value: (r) => STATUSES[Number(r.status)] || '' },
-  ], [locations]);
+    { label: 'User Type', value: (r) => USER_TYPES[Number(r.userType)] || '' },
+    { label: 'Batch', value: (r) => r.batchName || '' },
+    { label: 'Location', value: (r) => r.locationName || '' },
+    { label: 'Biometric ID', value: (r) => r.biometricKey || '' },
+    { label: 'Check-In', value: (r) => (r.checkIn ? formatTime(r.checkIn) : '') },
+    { label: 'Check-Out', value: (r) => (r.checkOut ? formatTime(r.checkOut) : '') },
+    { label: 'Status', value: (r) => statusLabel(r) },
+    { label: 'Punch-in cutoff', value: (r) => formatClock(r.cutoff) },
+    { label: 'Holiday', value: (r) => r.holiday || '' },
+  ], []);
 
-  const rangeLabel = dateFrom && dateTo
-    ? (dateFrom === dateTo ? dateFrom : `${dateFrom}_to_${dateTo}`)
-    : (dateFrom || dateTo || 'all');
+  const rangeLabel = dateFrom === dateTo ? dateFrom : `${dateFrom}_to_${dateTo}`;
 
-  function handleExportCSV() {
+  // Export every row the current filters match (not only this page).
+  async function exportRows(kind) {
     setShowExportMenu(false);
-    if (records.length === 0) {
-      showToast('info', 'Nothing to export', 'There are no records in the current view.');
-      return;
+    setExporting(true);
+    try {
+      const resp = await listDailyAttendance({ ...queryFilters, exportAll: true });
+      const rows = Array.isArray(resp?.data) ? resp.data : [];
+      if (rows.length === 0) {
+        showToast('info', 'Nothing to export', 'No attendance matches the current filters.');
+        return;
+      }
+      if (kind === 'csv') {
+        downloadCSV(`offline_attendance_${rangeLabel}.csv`, toCSV(rows, exportColumns));
+        showToast('success', 'Export Ready', `${rows.length} row(s) downloaded as CSV.`);
+      } else if (printRowsAsPDF(rows, `Offline Attendance — ${dateLabel}`, resp?.counts)) {
+        showToast('success', 'Export Ready', 'Use your browser dialog to save as PDF.');
+      }
+    } catch (error) {
+      showToast('error', 'Export failed', apiErrorMessage(error, 'Could not export attendance.'));
+    } finally {
+      setExporting(false);
     }
-    downloadCSV(`attendance_records_${rangeLabel}.csv`, toCSV(records, exportColumns));
-    showToast('success', 'Export Ready', 'Attendance CSV downloaded.');
   }
 
-  function printRowsAsPDF(rows, title) {
+  function printRowsAsPDF(rows, title, rowCounts) {
     const escapeHtml = (val) => String(val ?? '').replace(/[&<>"']/g, (c) => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
     ));
+    const filterBits = [
+      batchFilterIds.length ? `Batch: ${batchFilterIds.map((id) => batches.find((b) => String(b.id) === String(id))?.name || id).join(', ')}` : '',
+      locationId ? `Location: ${locations.find((l) => String(l.id) === String(locationId))?.name || locationId}` : '',
+      statusFilter ? `Status: ${STATUS_LABELS[statusFilter]}` : '',
+      userTypeFilter ? `User type: ${USER_TYPES[userTypeFilter]}` : '',
+      search ? `Search: ${search}` : '',
+    ].filter(Boolean).join(' · ');
     const head = exportColumns.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('');
     const body = rows.map((r) => (
-      `<tr>${exportColumns.map((c) => `<td>${escapeHtml(c.value(r))}</td>`).join('')}</tr>`
+      `<tr class="${r.status}">${exportColumns.map((c) => `<td>${escapeHtml(c.value(r))}</td>`).join('')}</tr>`
     )).join('');
     const win = window.open('', '_blank');
     if (!win) {
       showToast('error', 'Popup blocked', 'Allow popups to export as PDF.');
       return false;
     }
+    const tally = rowCounts
+      ? ` · Present ${rowCounts.present} · Absent ${rowCounts.absent}${rowCounts.late ? ` (${rowCounts.late} punched in late)` : ''}${rowCounts.notPunched ? ` · Not punched in yet ${rowCounts.notPunched}` : ''}`
+      : '';
     win.document.write(`<!doctype html><html><head><title>${escapeHtml(title)}</title>
       <style>
         body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#222;margin:24px;}
@@ -661,10 +589,12 @@ export default function OfflineAttendancePage() {
         table{border-collapse:collapse;width:100%;font-size:11px;}
         th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;}
         th{background:#f3f5f6;}
-        tr:nth-child(even) td{background:#fafbfc;}
+        tr.absent td:last-child{color:#b91c1c;font-weight:600;}
+        tr.present td:last-child{color:#15803d;font-weight:600;}
+        @media print{@page{size:landscape;margin:10mm;}}
       </style></head><body>
       <h1>${escapeHtml(title)}</h1>
-      <div class="meta">Generated ${new Date().toLocaleString()} · ${rows.length} record(s)</div>
+      <div class="meta">${filterBits ? `${escapeHtml(filterBits)}<br/>` : ''}Generated ${escapeHtml(new Date().toLocaleString())} · ${rows.length} row(s)${escapeHtml(tally)}</div>
       <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
       <script>window.onload=function(){window.print();}<\/script>
       </body></html>`);
@@ -672,17 +602,74 @@ export default function OfflineAttendancePage() {
     return true;
   }
 
-  function handleExportPDF() {
-    setShowExportMenu(false);
-    if (records.length === 0) {
-      showToast('info', 'Nothing to export', 'There are no records in the current view.');
-      return;
-    }
-    const titleRange = dateFrom || dateTo ? ` — ${dateFrom || '…'} to ${dateTo || '…'}` : '';
-    if (printRowsAsPDF(records, `Attendance Records${titleRange}`)) {
-      showToast('success', 'Export Ready', 'Use your browser dialog to save as PDF.');
-    }
+  // A row can be ticked when it is a student's absence their parents have not
+  // been told about yet, on a day recent enough to notify.
+  const oldestNotifiable = daysAgo(NOTIFY_MAX_DAYS_BACK);
+  const isNotifiable = (r) => r.status === 'absent' && Number(r.userType) === 1 && !r.parentNotifiedAt
+    && r.date >= oldestNotifiable && r.date <= todayStr();
+  const notifiableOnPage = records.filter(isNotifiable);
+  const pickedRows = Object.values(picked);
+  // Ticked students nobody can be told about: no parent linked, or the primary contact's number is not valid.
+  const pickedSkipped = pickedRows.filter((r) => parentIssue(r));
+  const pickedCanNotify = pickedRows.filter((r) => !parentIssue(r));
+  const pickedNoParent = pickedSkipped.filter((r) => parentIssue(r) === 'none').length;
+  const pickedBadNumber = pickedSkipped.length - pickedNoParent;
+  const canOpenStudent = can('studentDetail.view');
+  const allOnPagePicked = notifiableOnPage.length > 0 && notifiableOnPage.every((r) => picked[rowKey(r)]);
+
+  function togglePick(r) {
+    setPicked((cur) => {
+      const next = { ...cur };
+      if (next[rowKey(r)]) delete next[rowKey(r)]; else next[rowKey(r)] = r;
+      return next;
+    });
   }
+
+  function togglePickPage() {
+    setPicked((cur) => {
+      const next = { ...cur };
+      notifiableOnPage.forEach((r) => { if (allOnPagePicked) delete next[rowKey(r)]; else next[rowKey(r)] = r; });
+      return next;
+    });
+  }
+
+  // One request per day (the API takes one date), absentees grouped by batch.
+  async function sendNotifications() {
+    setNotifying(true);
+    const byDate = {};
+    pickedRows.forEach((r) => {
+      byDate[r.date] = byDate[r.date] || {};
+      (byDate[r.date][r.batchId] = byDate[r.date][r.batchId] || []).push(r.userId);
+    });
+    const results = [];
+    const failures = [];
+    for (const [date, batchesOfDay] of Object.entries(byDate)) {
+      const [y, m, d] = date.split('-');
+      try {
+        const resp = await sendParentNotification({
+          date: `${d}-${m}-${y}`,
+          data: Object.entries(batchesOfDay).map(([batch, absentees]) => ({ batch: Number(batch), absentees })),
+        });
+        results.push(resp?.data || {});
+      } catch (error) {
+        failures.push(`${formatDateLabel(date)}: ${apiErrorMessage(error, 'not sent')}`);
+      }
+    }
+    setNotifying(false);
+    setConfirmNotify(false);
+    setPicked({});
+    if (failures.length) showToast('error', 'Some notifications were not sent', failures.join(' · '));
+    if (results.length) {
+      const summary = notifySummary(results);
+      showToast(summary.notified ? 'success' : 'info', summary.notified ? 'Parents notified' : 'No parent was notified', summary.text);
+    }
+    loadRecords();
+  }
+
+  const locationOptions = useMemo(
+    () => [...locations].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))),
+    [locations],
+  );
 
   return (
     <div className="quiz-attempt-report-page data-table-page">
@@ -694,6 +681,42 @@ export default function OfflineAttendancePage() {
         .att-export-item:first-child{border-top:none;}
         .att-export-item:hover{background:#eaf3f5;}
         .att-export-item i{color:var(--muted);font-size:15px;width:18px;text-align:center;}
+        .att-counts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;}
+        .att-count{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line,#d7e5e8);background:#fff;color:var(--ink,#16353c);cursor:pointer;}
+        .att-count.on{border-color:#006073;background:#eaf3f5;}
+        .att-count .dot{width:8px;height:8px;border-radius:50%;}
+        .att-count .dot.present{background:#16a34a;}
+        .att-count .dot.absent{background:#dc2626;}
+        .att-count .dot.not_punched{background:#94a3b8;}
+        .att-count small{font-weight:500;opacity:.8;}
+        .status-pill.status-waiting{background:#eef2f6;color:#475467;}
+        .att-late{display:block;margin-top:3px;font-size:11.5px;color:#b42318;}
+        .att-waiting{display:block;margin-top:3px;font-size:11.5px;color:#667085;}
+        .att-timings{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 14px;border:1px solid #b9dbe3;border-radius:10px;background:#f0f8fa;color:#0b4a57;font-size:13px;line-height:1.5;}
+        .att-timings.warn{border-color:#f5d48a;background:#fffaeb;color:#7a4b00;}
+        .att-timings > i,.att-timings > svg{flex-shrink:0;margin-top:2px;}
+        .att-holidays{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 14px;border:1px solid #f0c356;border-radius:10px;background:#fff4d6;color:#7a4b00;font-size:13px;line-height:1.45;}
+        .att-holidays > i,.att-holidays > svg{flex-shrink:0;margin-top:2px;}
+        .att-holidays ul{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 0;padding:0;list-style:none;}
+        .att-holidays li small{opacity:.85;}
+        .att-holiday-tag{display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid #f0c356;border-radius:999px;background:#fff4d6;color:#7a4b00;font-size:11px;font-weight:700;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;}
+        .att-pick{width:16px;height:16px;cursor:pointer;accent-color:#006073;}
+        .att-pick-col{width:36px;}
+        .att-notified{display:block;margin-top:4px;font-size:11px;color:#15803d;white-space:nowrap;}
+        .att-notified i{margin-right:3px;}
+        .att-notified{white-space:normal;}
+        .att-noparent{display:block;margin-top:4px;font-size:11px;color:#b45309;}
+        .att-noparent i{margin-right:3px;}
+        .att-noparent a{color:#006073;font-weight:600;text-decoration:underline;}
+        .att-confirm-skip{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#fff7e6;color:#8a5a00;font-size:13px;line-height:1.45;}
+        .att-confirm-skipped strong{color:#8a5a00;}
+        .att-confirm-skipped span{color:#b45309;}
+        .att-notify-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid #f5c2c7;background:#fff5f5;border-radius:10px;font-size:13px;color:#7f1d1d;}
+        .att-notify-bar .grow{flex:1;min-width:200px;}
+        .att-confirm-list{max-height:240px;overflow:auto;border:1px solid var(--line,#d7e5e8);border-radius:8px;margin-top:10px;}
+        .att-confirm-list div{padding:7px 12px;border-top:1px solid #f1f5f8;font-size:13px;display:flex;justify-content:space-between;gap:10px;}
+        .att-confirm-list div:first-child{border-top:none;}
+        .att-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#f3f6f7;border-radius:5px;padding:2px 6px;}
       `}</style>
 
       {/* ── Standard Page Header ── */}
@@ -702,132 +725,128 @@ export default function OfflineAttendancePage() {
           <span className="page-header-icon-box"><Icon className="fa fa-check-square-o" /></span>
           <div>
             <h2>Offline Attendance</h2>
-            <p>Biometric attendance records captured from devices across locations.</p>
+            <p>Biometric attendance of offline batches: who was present, who was absent and who has not punched in yet each class day.</p>
           </div>
         </div>
-        <div ref={toolsRef} style={{ position: 'relative' }}>
-          <button type="button" className="page-action-button" onClick={() => setShowToolsMenu((o) => !o)}>
-            <Icon className="fa fa-cog" style={{ marginRight: 6 }} /> Tools
-          </button>
-          {showToolsMenu && (
-            <div style={{
-              position: 'absolute', top: 'calc(100% + 6px)', right: 0, minWidth: 240,
-              background: '#fff', border: '1px solid var(--line)', borderRadius: 8,
-              boxShadow: '0 14px 38px rgba(0,0,0,0.12)', zIndex: 50, overflow: 'hidden',
-            }}>
-              <button type="button" className="att-export-item" onClick={() => { setShowToolsMenu(false); setShowNotifyParents(true); }}>
-                <Icon className="fa fa-paper-plane" /> Notify Parents
-              </button>
-              <button type="button" className="att-export-item" onClick={() => { setShowToolsMenu(false); setShowMonthlyReport(true); }}>
-                <Icon className="ti ti-download" /> Download Monthly Report
-              </button>
-              <button type="button" className="att-export-item" onClick={() => { setShowToolsMenu(false); setShowCalendar(true); }}>
-                <Icon className="ti ti-calendar" /> Calendar View
-              </button>
-              <button type="button" className="att-export-item" onClick={() => { setShowToolsMenu(false); navigate('/attendance-mapping'); }}>
-                <Icon className="ti ti-settings" /> Update Attendance Mapping
-              </button>
-              <button type="button" className="att-export-item" onClick={() => { setShowToolsMenu(false); navigate('/attendance-capture-location'); }}>
-                <Icon className="ti ti-location-pin" /> Attendance Capture Locations
-              </button>
-            </div>
-          )}
-        </div>
+        <HeaderActions
+          actions={[
+            seesAll && { key: 'notify', icon: 'fa-paper-plane', label: 'Notify Parents', onSelect: () => setShowNotifyParents(true) },
+            canSeeLog && { key: 'log', icon: 'ti-history', label: 'Notification Log', onSelect: () => setShowLog(true) },
+            seesAll && { key: 'report', icon: 'ti-download', label: 'Download Monthly Report', onSelect: () => setShowMonthlyReport(true) },
+            seesAll && { key: 'calendar', icon: 'ti-calendar', label: 'Calendar View', onSelect: () => setShowCalendar(true) },
+            seesAll && { key: 'mapping', icon: 'ti-settings', label: 'Attendance Mapping', onSelect: () => navigate('/attendance-mapping') },
+            can('attendance.mapping.view') && { key: 'unmapped', icon: 'ti-help-alt', label: 'Unmapped Punches', onSelect: () => navigate('/attendance-mapping?view=unmapped') },
+            seesAll && { key: 'locations', icon: 'ti-location-pin', label: 'Attendance Capture Locations', onSelect: () => navigate('/attendance-capture-location') },
+          ]}
+        />
       </div>
 
       {showCalendar && (
         <CalendarViewModal onClose={() => setShowCalendar(false)} showToast={showToast} />
       )}
-
       {showMonthlyReport && (
         <MonthlyReportModal onClose={() => setShowMonthlyReport(false)} showToast={showToast} />
       )}
-
       {showNotifyParents && (
         <NotifyParentsModal onClose={() => setShowNotifyParents(false)} showToast={showToast} />
+      )}
+      {showLog && (
+        <NotificationLogDrawer onClose={() => setShowLog(false)} batches={batches} initialBatchIds={batchFilterIds} />
+      )}
+      {confirmNotify && (
+        <div className="legacy-modal-backdrop active" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !notifying) setConfirmNotify(false); }}>
+          <div className="legacy-modal-dialog" style={{ maxWidth: 520 }} role="dialog" aria-modal="true" aria-labelledby="att-confirm-title">
+            <div className="legacy-modal-header">
+              <h3 id="att-confirm-title"><Icon className="ti ti-send" /> Notify parents</h3>
+              <button type="button" className="legacy-modal-close" disabled={notifying} onClick={() => setConfirmNotify(false)}><Icon className="ti ti-close" /></button>
+            </div>
+            <div className="legacy-modal-body">
+              <p style={{ margin: 0, fontSize: 14 }}>
+                {pickedCanNotify.length === 0
+                  ? 'None of the ticked students has a parent who can be notified.'
+                  : `The primary contact of ${pickedCanNotify.length === 1 ? 'this student' : `these ${pickedCanNotify.length} students`} will get an absence message on WhatsApp.`}
+                {' '}Each parent is told at most once per student per day, and every message is kept in the notification log.
+              </p>
+              {pickedSkipped.length > 0 && (
+                <div className="att-confirm-skip" role="note">
+                  <Icon className="ti ti-alert" />
+                  <span>
+                    <strong>{pickedSkipped.length} of {pickedRows.length} will be skipped</strong>
+                    {pickedNoParent > 0 ? ` — ${pickedNoParent} ${pickedNoParent === 1 ? 'has' : 'have'} no parent linked` : ''}
+                    {pickedBadNumber > 0 ? `${pickedNoParent > 0 ? ',' : ' —'} ${pickedBadNumber} ${pickedBadNumber === 1 ? 'has' : 'have'} a primary contact without a valid mobile number` : ''}
+                    . Nothing is logged for them, so they can be notified later today once a parent is linked on the student's page.
+                  </span>
+                </div>
+              )}
+              <div className="att-confirm-list">
+                {[...pickedRows].sort((a, b) => (a.date === b.date ? String(a.userName).localeCompare(String(b.userName)) : b.date.localeCompare(a.date))).map((r) => (
+                  <div key={rowKey(r)} className={parentIssue(r) ? 'att-confirm-skipped' : ''}>
+                    <strong>{r.userName || `ID ${r.userId}`}</strong>
+                    <span>
+                      {formatDateLabel(r.date)} · {r.batchName || 'Batch'} · {parentIssue(r) === 'none' ? 'Skipped: no parent linked'
+                        : parentIssue(r) === 'number' ? 'Skipped: no valid parent number'
+                          : `to ${r.parentContact.name}${r.parentContact.mobile ? ` (${r.parentContact.mobile})` : ''}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="legacy-modal-footer">
+              <button type="button" className="legacy-btn legacy-btn-default" disabled={notifying} onClick={() => setConfirmNotify(false)}>Cancel</button>
+              <button type="button" className="legacy-btn legacy-btn-success" disabled={notifying || pickedCanNotify.length === 0} onClick={sendNotifications}>
+                <Icon className="ti ti-send" /> {notifying ? 'Sending…' : `Notify ${pickedCanNotify.length} parent${pickedCanNotify.length === 1 ? '' : 's'}`}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── Filter bar ── */}
       <div className="filter-bar" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
         <style>{`
-          .am-combo { display:flex; align-items:stretch; flex:0 1 auto; width:340px; max-width:100%; min-height:40px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; overflow:hidden; transition:width .28s ease; }
-          .am-combo.collapsed { width:auto; }
-          .am-combo.collapsed .am-combo-select { border-right:none; border-radius:8px; padding-right:28px; }
-          .am-combo-select { border:none; background:#f3f8f9; border-right:1px solid var(--line,#d7e5e8); padding:0 14px 0 12px; font-size:13px; font-weight:600; color:var(--ink,#16353c); cursor:pointer; outline:none; max-width:170px; }
-          .am-combo-field { display:flex; flex:1; align-items:stretch; overflow:hidden; animation:amComboReveal .3s ease; }
-          @keyframes amComboReveal { from { opacity:0; max-width:0; transform:translateX(-8px); } to { opacity:1; max-width:300px; transform:none; } }
-          .am-combo-icon { display:flex; align-items:center; padding:0 12px; border:none; background:transparent; color:#94a3b8; }
-          .am-combo-icon.clearable { cursor:pointer; color:#64748b; }
-          .am-combo-input { flex:1; border:none; outline:none; padding:10px 12px; font-size:13px; color:var(--ink,#16353c); background:transparent; min-width:0; }
           .fb-date-menu { position:relative; }
           .fb-date-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:150px; padding:9px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; font-size:13px; font-weight:600; color:var(--ink,#16353c); cursor:pointer; outline:none; }
           .fb-date-btn.active { border-color:#006073; }
           .fb-date-lbl { display:flex; align-items:center; gap:6px; }
           .fb-date-lbl i { color:#6b7280; font-size:14px; }
-          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:180px; background:#fff; border:1px solid var(--line,#d7e5e8); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
+          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:200px; background:#fff; border:1px solid var(--line,#d7e5e8); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
           .fb-date-opt { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 14px; border:none; background:#fff; color:#374151; font-size:13px; text-align:left; cursor:pointer; }
           .fb-date-opt:hover { background:#f3f8f9; }
           .fb-date-opt.on { background:#e0f2f1; font-weight:600; }
           .fb-date-opt.on i { color:#006073; font-size:12px; }
           .fb-date-opt-custom { border-top:1px solid #f1f5f9; }
-          .fb-batch { width:260px; max-width:100%; }
+          .fb-batch { width:240px; max-width:100%; }
+          .fb-select { min-width:150px; }
         `}</style>
-        <div className={`am-combo${userTypeFilter ? '' : ' collapsed'}`}>
-          <Select className="am-combo-select" value={userTypeFilter} onChange={(e) => { const v = e.target.value; setUserTypeFilter(v); if (!v) setSearchUserId(''); }}>
-            <option value="">All User Types</option>
-            {Object.entries(USER_TYPES).map(([val, label]) => (
-              <option key={val} value={val}>{label}</option>
-            ))}
-          </Select>
-          {userTypeFilter && (
-            <div className="am-combo-field">
-              <input
-                type="text"
-                className="am-combo-input"
-                placeholder="Search by user ID..."
-                value={searchUserId}
-                onChange={(e) => setSearchUserId(e.target.value)}
-              />
-              <button
-                type="button"
-                className={`am-combo-icon${searchUserId ? ' clearable' : ''}`}
-                onClick={() => { if (searchUserId) setSearchUserId(''); }}
-                tabIndex={searchUserId ? 0 : -1}
-                aria-label={searchUserId ? 'Clear search' : 'Search'}
-              >
-                <Icon className={`ti ${searchUserId ? 'ti-close' : 'ti-search'}`} />
-              </button>
-            </div>
-          )}
+        <div className="search-wrapper" style={{ width: 260, maxWidth: '100%' }}>
+          <Icon className="ti ti-search search-icon" />
+          <input
+            type="text"
+            className="search-input"
+            placeholder="Search name, ID or biometric ID…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search attendance"
+          />
         </div>
         <div ref={dateMenuRef} className="fb-date-menu">
-          <button
-            type="button"
-            className={`fb-date-btn${(dateFrom || dateTo) ? ' active' : ''}`}
-            onClick={() => setDateMenuOpen((o) => !o)}
-          >
+          <button type="button" className={`fb-date-btn${dateIsDefault ? '' : ' active'}`} onClick={() => setDateMenuOpen((o) => !o)}>
             <span className="fb-date-lbl"><Icon className="ti ti-calendar" /> {dateLabel}</span>
             <Icon className={`ti ti-chevron-${dateMenuOpen ? 'up' : 'down'}`} style={{ fontSize: 12 }} />
           </button>
           {dateMenuOpen && (
             <div className="fb-date-pop">
-              {[
-                { key: '', label: 'All' },
-                { key: 'today', label: 'Today' },
-                { key: 'yesterday', label: 'Yesterday' },
-              ].map((o) => {
-                const isOn = (o.key === '' && !dateFrom && !dateTo)
-                  || (o.key === 'today' && selectedDate === todayStr())
-                  || (o.key === 'yesterday' && selectedDate === yesterdayStr());
+              {[{ key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' }].map((o) => {
+                const isOn = selectedDate === (o.key === 'today' ? todayStr() : yesterdayStr());
                 return (
-                  <button key={o.key || 'all'} type="button" className={`fb-date-opt${isOn ? ' on' : ''}`} onClick={() => setDatePreset(o.key)}>
+                  <button key={o.key} type="button" className={`fb-date-opt${isOn ? ' on' : ''}`} onClick={() => setDatePreset(o.key)}>
                     {o.label}
                     {isOn && <Icon className="ti ti-check" />}
                   </button>
                 );
               })}
               <button type="button" className={`fb-date-opt fb-date-opt-custom${isCustomRange ? ' on' : ''}`} onClick={() => setPickingDate(true)}>
-                Select date range
+                Select date or range
                 {isCustomRange && <Icon className="ti ti-check" />}
               </button>
               {(pickingDate || isCustomRange) && (
@@ -836,8 +855,8 @@ export default function OfflineAttendancePage() {
                     <input
                       type="date"
                       value={dateFrom}
-                      max={dateTo || undefined}
-                      onChange={(e) => setDateFrom(e.target.value)}
+                      max={todayStr()}
+                      onChange={(e) => { const v = e.target.value; setDateFrom(v); if (!dateTo || v > dateTo) setDateTo(v); }}
                       style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13, color: '#4b5563', cursor: 'pointer' }}
                     />
                   </label>
@@ -850,6 +869,7 @@ export default function OfflineAttendancePage() {
                       style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13, color: '#4b5563', cursor: 'pointer' }}
                     />
                   </label>
+                  <span style={{ fontSize: 11, color: '#94a3b8' }}>Up to 92 days. Same From and To = a single date.</span>
                   <button
                     type="button"
                     className="crispr-btn crispr-btn-primary"
@@ -863,16 +883,32 @@ export default function OfflineAttendancePage() {
             </div>
           )}
         </div>
-        {/* Batches only apply to students — show only for "All User Types" or "Students". */}
         {(userTypeFilter === '' || String(userTypeFilter) === '1') && (
           <div className="fb-batch">
-            <BatchMultiSelect
-              batches={batches}
-              selectedIds={batchFilterIds}
-              onChange={setBatchFilterIds}
-              placeholder="Filter by batches…"
-            />
+            <BatchMultiSelect batches={batches} selectedIds={batchFilterIds} onChange={setBatchFilterIds} placeholder="All batches" />
           </div>
+        )}
+        {seesAll && (
+        <Select className="fb-select" value={locationId} onChange={(e) => setLocationId(e.target.value)} aria-label="Location">
+          <option value="">All locations</option>
+          {locationOptions.map((l) => (
+            <option key={l.id} value={String(l.id)}>{l.centerName ? `${l.name} (${l.centerName})` : l.name}</option>
+          ))}
+        </Select>
+        )}
+        <Select className="fb-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status">
+          <option value="">All statuses</option>
+          <option value="present">Present</option>
+          <option value="not_punched">Not punched in yet</option>
+          <option value="absent">Absent</option>
+        </Select>
+{seesAll && (
+                <Select className="fb-select" value={userTypeFilter} onChange={(e) => setUserTypeFilter(e.target.value)} aria-label="User type">
+          <option value="">All user types</option>
+          {Object.entries(USER_TYPES).map(([val, label]) => (
+            <option key={val} value={val}>{label}s</option>
+          ))}
+        </Select>
         )}
         {hasActiveFilters && (
           <button type="button" className="filter-clear-btn" onClick={clearFilters}>
@@ -884,10 +920,10 @@ export default function OfflineAttendancePage() {
             <button
               type="button"
               className="qar-btn-export"
-              disabled={exporting || isLoading || records.length === 0}
+              disabled={exporting || isLoading || total === 0}
               onClick={() => setShowExportMenu((o) => !o)}
             >
-              <Icon className={`ti ${exporting ? 'ti-reload' : 'ti-download'}`} /> Export List
+              <Icon className={`ti ${exporting ? 'ti-reload' : 'ti-download'}`} /> {exporting ? 'Exporting…' : 'Export List'}
             </button>
             {showExportMenu && (
               <div style={{
@@ -895,10 +931,10 @@ export default function OfflineAttendancePage() {
                 background: '#fff', border: '1px solid var(--line)', borderRadius: 8,
                 boxShadow: '0 14px 38px rgba(0,0,0,0.12)', zIndex: 50, overflow: 'hidden',
               }}>
-                <button type="button" className="att-export-item" onClick={handleExportPDF}>
+                <button type="button" className="att-export-item" onClick={() => exportRows('pdf')}>
                   <Icon className="ti ti-file-text" /> Export as PDF
                 </button>
-                <button type="button" className="att-export-item" onClick={handleExportCSV}>
+                <button type="button" className="att-export-item" onClick={() => exportRows('csv')}>
                   <Icon className="ti ti-file-spreadsheet" /> Export as CSV
                 </button>
               </div>
@@ -907,79 +943,185 @@ export default function OfflineAttendancePage() {
         </div>
       </div>
 
+      {!loadError && (
+        <div className="att-counts" role="group" aria-label="Status totals">
+          <button type="button" className={`att-count${statusFilter === '' ? ' on' : ''}`} onClick={() => setStatusFilter('')}>
+            All {counts.total}
+          </button>
+          <button type="button" className={`att-count${statusFilter === 'present' ? ' on' : ''}`} onClick={() => setStatusFilter(statusFilter === 'present' ? '' : 'present')}>
+            <span className="dot present" /> Present {statusFilter && statusFilter !== 'present' ? '–' : counts.present}
+          </button>
+          {(counts.notPunched > 0 || statusFilter === 'not_punched') && (
+            <button type="button" className={`att-count${statusFilter === 'not_punched' ? ' on' : ''}`} title="No punch yet, and the batch's attendance notifying time has not passed" onClick={() => setStatusFilter(statusFilter === 'not_punched' ? '' : 'not_punched')}>
+              <span className="dot not_punched" /> Not punched in yet {statusFilter && statusFilter !== 'not_punched' ? '–' : counts.notPunched}
+            </button>
+          )}
+          <button type="button" className={`att-count${statusFilter === 'absent' ? ' on' : ''}`} onClick={() => setStatusFilter(statusFilter === 'absent' ? '' : 'absent')}>
+            <span className="dot absent" /> Absent {statusFilter && statusFilter !== 'absent' ? '–' : counts.absent}
+            {(!statusFilter || statusFilter === 'absent') && counts.late > 0 ? <small> ({counts.late} punched in late)</small> : null}
+          </button>
+        </div>
+      )}
+
+      {!loadError && batchTimings.some((t) => t.set) && (
+        <div className="att-timings" role="note" aria-label="Attendance notifying time">
+          <Icon className="ti ti-alarm-clock" />
+          <div>
+            <strong>Punch-in cutoff (attendance notifying time):</strong>{' '}
+            {cutoffGroups(batchTimings).map(([cutoff, names], i) => (
+              <span key={cutoff}>{i > 0 ? '; ' : ''}<b>{formatClock(cutoff)}</b> — {names.slice(0, 4).join(', ')}{names.length > 4 ? ` and ${names.length - 4} more` : ''}</span>
+            ))}.
+            {' '}On a class day a student who has not punched in by then is Absent, and a punch after it still counts as absent. Until the cutoff, students without a punch show as “Not punched in yet”.
+          </div>
+        </div>
+      )}
+      {!loadError && batchTimings.some((t) => !t.set) && (
+        <div className="att-timings warn" role="note" aria-label="Batches without timings">
+          <Icon className="ti ti-alert" />
+          <div>
+            <strong>Timings are not set for {batchTimings.filter((t) => !t.set).length === 1 ? 'this batch' : `${batchTimings.filter((t) => !t.set).length} batches`}:</strong>{' '}
+            {batchTimings.filter((t) => !t.set).slice(0, 6).map((t) => t.batchName).join(', ')}{batchTimings.filter((t) => !t.set).length > 6 ? ` and ${batchTimings.filter((t) => !t.set).length - 6} more` : ''}.
+            {' '}There, a day counts as a class day once the first student punches in, everyone else is Absent from that moment, and there is no cutoff. Set them under Batches → Batch Timings.
+          </div>
+        </div>
+      )}
+
+      {!loadError && holidays.length > 0 && (
+        <div className="att-holidays" role="note" aria-label="Institutional holidays in this range">
+          <Icon className="ti ti-calendar-x" />
+          <div>
+            <strong>{holidays.length === 1 ? 'Institutional holiday' : 'Institutional holidays'} in this range.</strong>
+            {' '}Not a class day at the centre: nobody is marked Absent, and anyone who came in is still listed Present.
+            <ul>
+              {holidays.slice(0, 8).map((h) => (
+                <li key={`${h.date}-${h.name}-${h.allCenters ? 'all' : h.locationIds.join('-')}`}>
+                  <b>{formatDateLabel(h.date)}</b> — {h.name}{' '}
+                  <small>({h.allCenters ? 'all centres' : h.locationIds.map((id) => locationOptions.find((l) => String(l.id) === String(id))?.name || `centre #${id}`).join(', ')})</small>
+                </li>
+              ))}
+              {holidays.length > 8 ? <li>+{holidays.length - 8} more</li> : null}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {canNotify && !loadError && (counts.absent > 0 || pickedRows.length > 0) && statusFilter !== 'present' && (
+        <div className="att-notify-bar" role="region" aria-label="Notify parents">
+          <Icon className="ti ti-info-circle" />
+          <span className="grow">
+            {pickedRows.length
+              ? `${pickedRows.length} absentee${pickedRows.length === 1 ? '' : 's'} ticked. Untick anyone you know has a reason (left early, on leave…).`
+              : `Tick the absent students whose parents should be told. Absences from the last ${NOTIFY_MAX_DAYS_BACK} days can be notified.`}
+          </span>
+          {pickedRows.length > 0 && (
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setPicked({})}>Clear</button>
+          )}
+          <button type="button" className="legacy-btn legacy-btn-success" disabled={pickedRows.length === 0} onClick={() => setConfirmNotify(true)}>
+            <Icon className="ti ti-send" /> Notify Parents{pickedRows.length ? ` (${pickedRows.length})` : ''}
+          </button>
+        </div>
+      )}
+
       {/* ── Table ── */}
-      {isLoading ? (
+      {isLoading && records.length === 0 ? (
         <div className="students-table-container">
           <table className="students-table thead-loading">
             <thead>
-              <tr>
-                <th>User</th>
-                <th>User Type</th>
-                <th>Batch</th>
-                <th>Date</th>
-                <th>First In</th>
-                <th>Last Out</th>
-                <th>Captured At</th>
-                <th>Status</th>
-              </tr>
+              <tr>{TABLE_HEADINGS.map((h) => <th key={h}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {Array.from({ length: 8 }, (_, i) => (
                 <tr key={`sk-${i}`}>
-                  {Array.from({ length: 8 }, (_, j) => (
-                    <td key={j}><div className="table-skeleton medium" /></td>
-                  ))}
+                  {TABLE_HEADINGS.map((h) => <td key={h}><div className="table-skeleton medium" /></td>)}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : records.length > 0 ? (
-        <div className="students-table-container">
+        <div className="students-table-container" style={isLoading ? { opacity: 0.6 } : undefined}>
           <table className="students-table">
             <thead>
               <tr>
-                <th>User</th>
-                <th>User Type</th>
-                <th>Batch</th>
-                <th className={`sortable${sortBy === 'date' ? ' active' : ''}`} onClick={() => toggleSort('date')}>
-                  Date <Icon className={`ti ${getSortIcon('date')} sort-icon`} />
-                </th>
-                <th className={`sortable${sortBy === 'firstIn' ? ' active' : ''}`} onClick={() => toggleSort('firstIn')}>
-                  First In <Icon className={`ti ${getSortIcon('firstIn')} sort-icon`} />
-                </th>
-                <th className={`sortable${sortBy === 'lastOut' ? ' active' : ''}`} onClick={() => toggleSort('lastOut')}>
-                  Last Out <Icon className={`ti ${getSortIcon('lastOut')} sort-icon`} />
-                </th>
-                <th>Captured At</th>
-                <th>Status</th>
+                {canNotify && (
+                  <th className="att-pick-col">
+                    <input
+                      type="checkbox"
+                      className="att-pick"
+                      checked={allOnPagePicked}
+                      disabled={notifiableOnPage.length === 0}
+                      onChange={togglePickPage}
+                      aria-label="Tick every absentee on this page"
+                      title={notifiableOnPage.length ? 'Tick every absentee on this page' : 'No absentee on this page can be notified'}
+                    />
+                  </th>
+                )}
+                {TABLE_HEADINGS.map((h) => <th key={h}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
-              {records.map((r, idx) => {
-                const statusKey = Number(r.status);
-                return (
-                  <tr key={r.id ?? `${r.userId ?? 'row'}-${idx}`}>
-                    <td>
-                      <div className="qar-user-cell">
-                        <strong>{r.userName || '—'}</strong>
-                        {r.userId != null && <span className="qar-user-id">ID: {r.userId}</span>}
-                      </div>
+              {records.map((r) => (
+                <tr key={`${r.date}-${r.userType}-${r.userId}-${r.batchId}-${r.status}`}>
+                  {canNotify && (
+                    <td className="att-pick-col">
+                      {isNotifiable(r) && (
+                        <input
+                          type="checkbox"
+                          className="att-pick"
+                          checked={!!picked[rowKey(r)]}
+                          onChange={() => togglePick(r)}
+                          aria-label={`Notify the parents of ${r.userName || r.userId}`}
+                        />
+                      )}
                     </td>
-                    <td>{USER_TYPES[Number(r.userType)] || '—'}</td>
-                    <td>{batchName(r)}</td>
-                    <td>{formatDateParts(r.dateYear, r.dateMonth, r.dateDay)}</td>
-                    <td className="qar-datetime">{formatDateTime(r.firstIn)}</td>
-                    <td className="qar-datetime">{formatDateTime(r.lastOut)}</td>
-                    <td>{r.capturedLocationName || '—'}</td>
-                    <td>
-                      <span className={`status-pill ${STATUS_CLASS[statusKey] || ''}`}>
-                        {STATUSES[statusKey] || '—'}
+                  )}
+                  <td>{formatDateLabel(r.date)}</td>
+                  <td>
+                    <div className="qar-user-cell">
+                      <strong>{r.userName || '—'}</strong>
+                      <span className="qar-user-id">
+                        {Number(r.userType) === 1 ? '' : `${USER_TYPES[Number(r.userType)] || 'User'} · `}ID: {r.userId}
                       </span>
-                    </td>
-                  </tr>
-                );
-              })}
+                    </div>
+                  </td>
+                  <td>{r.batchName || '—'}</td>
+                  <td>{r.locationName || '—'}</td>
+                  <td>{r.biometricKey ? <span className="att-key">{r.biometricKey}</span> : '—'}</td>
+                  <td className="qar-datetime">{formatTime(r.checkIn)}</td>
+                  <td className="qar-datetime">{formatTime(r.checkOut)}</td>
+                  <td>
+                    <span className={`status-pill ${r.status === 'present' ? 'status-active' : r.status === 'not_punched' ? 'status-waiting' : 'status-danger'}`}>
+                      {STATUS_LABELS[r.status] || 'Absent'}
+                    </span>
+                    {r.late ? <span className="att-late">Punched {formatClock(clockOf(r.checkIn))}, after the {formatClock(r.cutoff)} cutoff</span> : null}
+                    {r.status === 'not_punched' && r.cutoff ? <span className="att-waiting">Absent if no punch by {formatClock(r.cutoff)}</span> : null}
+                    {r.holiday ? <span className="att-holiday-tag" title={`Institutional holiday: ${r.holiday}`}>Holiday · {r.holiday}</span> : null}
+                    {r.parentNotifiedAt && (
+                      <span className="att-notified" title={`Notified ${formatTime(r.parentNotifiedAt)}${r.parentNotifiedBy ? ` by ${r.parentNotifiedBy}` : ''}`}>
+                        <Icon className="ti ti-check" />
+                        {r.parentNotifiedTo
+                          ? `Notified ${r.parentNotifiedTo.name}${r.parentNotifiedTo.mobile ? ` (${r.parentNotifiedTo.mobile})` : ''}`
+                          : 'Parent notified'}
+                        {r.parentNotifiedBy ? ` · by ${r.parentNotifiedBy}` : ''}
+                      </span>
+                    )}
+                    {!r.parentNotifiedAt && Number(r.userType) === 1 && r.status !== 'present' && parentIssue(r) && (
+                      <span className="att-noparent" title="Absence alerts go to the student's primary contact. This student has nobody who can be notified.">
+                        <Icon className="ti ti-alert" />
+                        {parentIssue(r) === 'none' ? 'No parent linked' : `${r.parentContact.name}'s number is not valid`}
+                        {canOpenStudent && (
+                          <>
+                            {' · '}
+                            <a href={`/student-360?id=${encodeURIComponent(r.userId)}`} onClick={(e) => { e.preventDefault(); navigate(`/student-360?id=${encodeURIComponent(r.userId)}`); }}>
+                              {parentIssue(r) === 'none' ? 'Link a parent' : 'Open student'}
+                            </a>
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
 
@@ -998,12 +1140,7 @@ export default function OfflineAttendancePage() {
                 p === '...' ? (
                   <span key={`el-${idx}`} className="pagination-ellipsis">...</span>
                 ) : (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`pagination-btn${safePage === p ? ' active' : ''}`}
-                    onClick={() => setPage(p)}
-                  >
+                  <button key={p} type="button" className={`pagination-btn${safePage === p ? ' active' : ''}`} onClick={() => setPage(p)}>
                     {p}
                   </button>
                 )
@@ -1026,14 +1163,213 @@ export default function OfflineAttendancePage() {
       ) : (
         <div className="qar-empty-state">
           <Icon className="ti ti-search" />
-          <h4>No Attendance Records</h4>
+          <h4>No attendance for {dateLabel.toLowerCase() === 'today' ? 'today' : dateLabel}</h4>
           {hasActiveFilters
             ? <p>Try adjusting your filters.</p>
-            : <p>No attendance has been captured yet.</p>}
+            : <p>Nobody has punched in at a biometric device yet. Students in offline batches show as absent once anyone in their batch is present.</p>}
         </div>
       )}
     </div>
   );
+}
+
+// ── Notify Parents: who was told, who was skipped and why ───────────────────
+// A student's absence alert goes to their primary contact (the one linked
+// parent who is messaged). `parentContact` on a daily row is that parent, or
+// null when no parent is linked; canNotify is false when their number is not valid.
+const parentIssue = (r) => (!r.parentContact ? 'none' : r.parentContact.canNotify === false ? 'number' : '');
+
+// Adds up the `data` of one or more send-parent-notification responses.
+function notifySummary(results) {
+  const sum = (key) => results.reduce((total, data) => total + (Array.isArray(data?.[key]) ? data[key].length : 0), 0);
+  const notified = results.reduce((total, data) => total + Number(data?.notified || 0), 0);
+  const counts = {
+    notified,
+    already: sum('alreadyNotifiedIds'),
+    noParent: sum('noParentIds'),
+    badNumber: sum('invalidParentMobileIds'),
+    notEligible: sum('notEligibleIds'),
+    holiday: sum('holidayIds'),
+  };
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const skipped = [
+    counts.noParent && `${plural(counts.noParent, 'student has', 'students have')} no parent linked`,
+    counts.badNumber && `${plural(counts.badNumber, 'student\'s', 'students\'')} primary contact has no valid mobile number`,
+    counts.already && `${plural(counts.already, 'was', 'were')} already notified for that day`,
+    counts.notEligible && `${plural(counts.notEligible, 'is', 'are')} not absent that day or not an active student`,
+    counts.holiday && `${plural(counts.holiday, 'is', 'are')} on a holiday`,
+  ].filter(Boolean);
+  const skippedTotal = counts.noParent + counts.badNumber + counts.already + counts.notEligible + counts.holiday;
+  const text = `${notified === 0 ? 'No parent was notified' : `${plural(notified, 'parent', 'parents')} notified`}.${
+    skipped.length ? ` Skipped ${skippedTotal}: ${skipped.join('; ')}.` : ''}${
+    counts.noParent + counts.badNumber ? ' Link a parent with a valid number on the student\'s page, then notify again.' : ''}`;
+  return { ...counts, skippedTotal, text };
+}
+
+// ── Notification Log: audit of parent absence notifications (drawer) ─────────
+// Admins see every batch; a class teacher sees their own (the API scopes it).
+function NotificationLogDrawer({ onClose, batches, initialBatchIds }) {
+  const [dateFrom, setDateFrom] = useState(() => daysAgo(30));
+  const [dateTo, setDateTo] = useState(() => todayStr());
+  const [batchIds, setBatchIds] = useState(initialBatchIds || []);
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  const [page, setPage] = useState(1);
+  const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [lastPage, setLastPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const size = 25;
+
+  useEffect(() => {
+    function onKey(e) { if (e.key === 'Escape') onClose(); }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  useEffect(() => { setPage(1); }, [dateFrom, dateTo, batchIds, debouncedSearch]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    listNotificationLog({
+      dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, batchIds, search: debouncedSearch.trim() || undefined, page, size,
+    }).then((resp) => {
+      if (cancelled) return;
+      setRows(Array.isArray(resp?.data) ? resp.data : []);
+      setTotal(Number(resp?.pagination?.total || 0));
+      setLastPage(Number(resp?.pagination?.lastPage || 1));
+    }).catch((e) => {
+      if (!cancelled) { setRows([]); setTotal(0); setError(apiErrorMessage(e, 'Could not load the notification log.')); }
+    }).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [dateFrom, dateTo, batchIds, debouncedSearch, page]);
+
+  const formatSent = (ms) => {
+    const d = new Date(Number(ms));
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  };
+
+  return (
+    <div className="legacy-modal-backdrop active is-drawer drawer-wide" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <style>{`
+        .anl-filters { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:14px; }
+        .anl-filters label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:600; color:#6b7280; }
+        .anl-filters input[type=date] { padding:8px 10px; border-radius:8px; border:1px solid var(--line,#d7e5e8); font-size:13px; color:#374151; }
+        .anl-table { width:100%; border-collapse:collapse; font-size:13px; }
+        .anl-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:#59757b; padding:8px 10px; border-bottom:1px solid var(--line,#d7e5e8); background:#f8fbfc; position:sticky; top:0; }
+        .anl-table td { padding:9px 10px; border-bottom:1px solid #eef3f5; vertical-align:top; color:#16353c; }
+        .anl-sub { display:block; font-size:11px; color:#6c757d; }
+        .anl-route { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:#eaf3f5; color:#006073; }
+        .anl-route.automated { background:#f3f4f6; color:#4b5563; }
+        .anl-empty { padding:28px 10px; text-align:center; color:#6c757d; font-size:13px; }
+        .anl-pager { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:12px; color:#64748b; }
+      `}</style>
+      <div className="legacy-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="anl-title">
+        <div className="legacy-modal-header">
+          <h3 id="anl-title"><Icon className="ti ti-history" /> Parent Notification Log</h3>
+          <button type="button" className="legacy-modal-close" onClick={onClose} aria-label="Close"><Icon className="ti ti-close" /></button>
+        </div>
+        <div className="legacy-modal-body">
+          <p style={{ margin: '0 0 12px', fontSize: 13, color: '#59757b' }}>
+            Students whose parents were told about an absence: the day, who sent it and when.
+          </p>
+          <div className="anl-filters">
+            <label>Absent from
+              <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} />
+            </label>
+            <label>To
+              <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} />
+            </label>
+            <div style={{ width: 220 }}>
+              <BatchMultiSelect batches={batches} selectedIds={batchIds} onChange={setBatchIds} placeholder="All batches" />
+            </div>
+            <div className="search-wrapper" style={{ width: 200 }}>
+              <Icon className="ti ti-search search-icon" />
+              <input type="text" className="search-input" placeholder="Student name or ID…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search students" />
+            </div>
+          </div>
+
+          {error ? (
+            <div className="anl-empty">{error}</div>
+          ) : (
+            <div style={{ opacity: loading ? 0.6 : 1 }}>
+              <table className="anl-table">
+                <thead>
+                  <tr><th>Absent on</th><th>Student</th><th>Batch</th><th>Notified</th><th>Via</th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td>{formatDateLabel(r.date)}</td>
+                      <td><strong>{r.studentName || '—'}</strong><span className="anl-sub">ID: {r.studentId}</span></td>
+                      <td>{r.batchName || '—'}</td>
+                      <td>{formatSent(r.sentAt)}<span className="anl-sub">{r.route === 'automated' ? 'Scheduled' : `by ${r.sentByName || 'an admin'}`}</span></td>
+                      <td><span className={`anl-route ${r.route}`}>{r.route === 'automated' ? 'Automatic' : 'Manual'}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!loading && rows.length === 0 && <div className="anl-empty">No parent notifications in this period.</div>}
+            </div>
+          )}
+
+          <div className="anl-pager">
+            <span>{total} notification{total === 1 ? '' : 's'}</span>
+            <span style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="pagination-btn" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}><Icon className="ti ti-angle-left" /> Previous</button>
+              <button type="button" className="pagination-btn" disabled={page >= lastPage} onClick={() => setPage((p) => p + 1)}>Next <Icon className="ti ti-angle-right" /></button>
+            </span>
+          </div>
+        </div>
+        <div className="legacy-modal-footer">
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TABLE_HEADINGS = ['Date', 'Name', 'Batch', 'Location', 'Biometric ID', 'Check-In', 'Check-Out', 'Status'];
+
+// Epoch ms (or s) → "09:35 AM"
+const STATUS_LABELS = { present: 'Present', absent: 'Absent', not_punched: 'Not punched in yet' };
+
+// "09:00" as "9:00 am"; '' for no time.
+function formatClock(clock) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(clock || ''));
+  if (!match) return '';
+  const hour = Number(match[1]);
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${match[2]} ${hour < 12 ? 'am' : 'pm'}`;
+}
+
+// A punch (epoch ms) as its India clock time "HH:MM", the timezone attendance is decided in.
+function clockOf(epochMs) {
+  if (!epochMs) return '';
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(Number(epochMs)));
+}
+
+// A row's status in words, for exports: a late punch is an absence that says when.
+function statusLabel(r) {
+  if (r.late) return `Absent (punched ${formatClock(clockOf(r.checkIn))}, after the ${formatClock(r.cutoff)} cutoff)`;
+  return STATUS_LABELS[r.status] || 'Absent';
+}
+
+// Batches with timings grouped by cutoff: [[cutoff, [batch names]], ...], earliest first.
+function cutoffGroups(timings) {
+  const groups = new Map();
+  timings.filter((t) => t.set).forEach((t) => groups.set(t.attendanceCutoff, [...(groups.get(t.attendanceCutoff) || []), t.batchName]));
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+function formatTime(value) {
+  const num = Number(value);
+  if (!value || !Number.isFinite(num) || num <= 0) return '—';
+  const d = new Date(num < 1e11 ? num * 1000 : num);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
 // ── Calendar View: pick people (≤5) + a month, then show a presence calendar ──
@@ -1051,7 +1387,11 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
   const [selected, setSelected] = useState([]); // [{ uid, id, userType, name }]
 
   const [loadingCal, setLoadingCal] = useState(false);
-  const [calData, setCalData] = useState({}); // uid -> Set(presentDays)
+  // uid -> { [day]: { status: 'present' | 'absent', rows: [daily rows] } }
+  const [calData, setCalData] = useState({});
+  // uid -> { [day]: holiday name } — institutional holidays of that person's centre
+  const [holData, setHolData] = useState({});
+  const [openDay, setOpenDay] = useState(null);
 
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose(); }
@@ -1102,18 +1442,29 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
     setLoadingCal(true);
     try {
       const [y, m] = monthDate.split('-');
-      const year = Number(y); const month = Number(m);
+      const last = new Date(Number(y), Number(m), 0).getDate();
       const entries = await Promise.all(selected.map(async (p) => {
-        const resp = await listAttendanceRecords({
-          userId: p.id, userType: p.userType, year, month, size: 100, filterBy: 'valid',
+        const resp = await listDailyAttendance({
+          dateFrom: `${monthDate}-01`, dateTo: `${monthDate}-${String(last).padStart(2, '0')}`,
+          userType: p.userType, userId: p.id, exportAll: true,
         });
-        const rows = resp?.data || [];
-        const present = new Set(
-          rows.filter((r) => Number(r.status) === 1).map((r) => Number(r.dateDay)),
-        );
-        return [p.uid, present];
+        const byDay = {};
+        (resp?.data || []).forEach((r) => {
+          const day = Number(String(r.date).slice(8, 10));
+          // Over a person's batches: present beats absent beats not punched in yet.
+          const rank = { not_punched: 1, absent: 2, present: 3 };
+          const cur = byDay[day] || { status: r.status, rows: [] };
+          cur.rows.push(r);
+          if ((rank[r.status] || 0) > (rank[cur.status] || 0)) cur.status = r.status;
+          byDay[day] = cur;
+        });
+        const holidays = {};
+        (resp?.personHolidays || []).forEach((h) => { holidays[Number(String(h.date).slice(8, 10))] = h.name || 'Holiday'; });
+        return [p.uid, byDay, holidays];
       }));
-      setCalData(Object.fromEntries(entries));
+      setCalData(Object.fromEntries(entries.map(([uid, byDay]) => [uid, byDay])));
+      setHolData(Object.fromEntries(entries.map(([uid, , holidays]) => [uid, holidays])));
+      setOpenDay(null);
       setView('calendar');
     } catch (error) {
       const msg = apiErrorMessage(error, 'Could not load attendance.');
@@ -1129,6 +1480,29 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const todayMidnight = new Date(); todayMidnight.setHours(0, 0, 0, 0);
 
+  // First names, unless two selected people share one: then full names.
+  const firstNames = selected.map((s) => firstName(s.name));
+  const labelOf = (s) => (firstNames.filter((f) => f === firstName(s.name)).length > 1 ? s.name : firstName(s.name));
+
+  // The institutional holiday of a person's centre on a day (its name), if any.
+  const holidayOf = (s, d) => holData[s.uid]?.[d] || null;
+  // The holiday to print on a day's cell: the one the selected people share, else the first.
+  const dayHoliday = (d) => selected.map((s) => holidayOf(s, d)).find(Boolean) || null;
+  const holidayForAll = (d) => selected.length > 0 && selected.every((s) => holidayOf(s, d));
+
+  // present | holiday (an institutional holiday, not a class day) | absent (a
+  // class day they missed) | off (non-student, no punch) | none (no class
+  // that day, or a future day). A punch on a holiday still shows as present.
+  function dayState(s, d) {
+    const cellDate = new Date(year, month - 1, d);
+    const entry = cellDate > todayMidnight ? null : calData[s.uid]?.[d];
+    if (entry?.status === 'present') return 'present';
+    if (holidayOf(s, d)) return 'holiday';
+    if (cellDate > todayMidnight) return 'none';
+    if (entry) return entry.status;
+    return Number(s.userType) === 1 ? 'none' : 'off';
+  }
+
   function downloadCalendarPDF() {
     const esc = (val) => String(val ?? '').replace(/[&<>"']/g, (c) => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -1138,13 +1512,12 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
     for (let i = 0; i < cells.length; i += 7) {
       const week = cells.slice(i, i + 7).map((d) => {
         if (d == null) return '<td class="empty"></td>';
-        const cellDate = new Date(year, month - 1, d);
-        const isFuture = cellDate > todayMidnight;
-        const people = isFuture ? '' : selected.map((s) => {
-          const present = calData[s.uid]?.has(d);
-          return `<div class="row"><span class="dot ${present ? 'present' : 'absent'}"></span>${esc(firstName(s.name))}</div>`;
+        const people = selected.map((s) => {
+          const state = dayState(s, d);
+          return state === 'none' ? '' : `<div class="row"><span class="dot ${state}"></span>${esc(labelOf(s))}</div>`;
         }).join('');
-        return `<td><div class="num">${d}</div>${people}</td>`;
+        const holiday = dayHoliday(d);
+        return `<td class="${holidayForAll(d) ? 'holiday' : ''}"><div class="num">${d}</div>${holiday ? `<div class="hol">${esc(holiday)}</div>` : ''}${people}</td>`;
       }).join('');
       rowsHtml.push(`<tr>${week}</tr>`);
     }
@@ -1167,12 +1540,20 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
         .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
         .dot.present{background:#16a34a;}
         .dot.absent{background:#dc2626;}
+        .dot.not_punched{background:#fff;border:1.5px solid #94a3b8;box-sizing:border-box;}
+        .dot.off{background:#cbd5e1;}
+        .dot.holiday{background:#f59e0b;border-radius:2px;}
+        td.holiday{background:#fff4d6;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+        .hol{font-size:10px;font-weight:700;color:#7a4b00;margin-bottom:3px;}
         @media print{@page{size:landscape;margin:12mm;}}
       </style></head><body>
       <h1>Attendance Calendar — ${esc(monthLabel)}</h1>
       <div class="legend">
         <span><span class="dot present"></span>Present</span>
         <span><span class="dot absent"></span>Absent</span>
+        <span><span class="dot holiday"></span>Holiday (not a class day)</span>
+        <span><span class="dot off"></span>No punch (staff / instructors)</span>
+        <span>Blank = no class</span>
       </div>
       <table><thead><tr>${dow}</tr></thead><tbody>${rowsHtml.join('')}</tbody></table>
       <script>window.onload=function(){window.print();}<\/script>
@@ -1203,11 +1584,26 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
         .att-cal-day { border:1px solid var(--line,#d7e5e8); border-radius:8px; min-height:84px; padding:6px; background:#fff; display:flex; flex-direction:column; gap:3px; }
         .att-cal-day.empty { border:none; background:transparent; }
         .att-cal-daynum { font-weight:700; font-size:12px; color:#16353c; }
-        .att-cal-row { display:flex; align-items:center; gap:5px; font-size:11px; color:#16353c; }
+        .att-cal-row { display:flex; align-items:center; gap:5px; font-size:11px; color:#16353c; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
         .att-cal-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
         .att-cal-dot.present { background:#16a34a; }
         .att-cal-dot.absent { background:#dc2626; }
-        .att-cal-legend { display:flex; gap:16px; align-items:center; font-size:12px; color:#59757b; margin-bottom:12px; }
+        .att-cal-dot.not_punched { background:#fff; border:1.5px solid #94a3b8; box-sizing:border-box; }
+        .att-cal-dot.off { background:#cbd5e1; }
+        .att-cal-dot.holiday { background:#f59e0b; border-radius:2px; }
+        .att-cal-day.is-holiday { background:#fff4d6; border-color:#f0c356; }
+        .att-cal-day.is-holiday:disabled { opacity:1; }
+        .att-cal-holiday { font-size:11px; font-weight:700; line-height:1.2; color:#7a4b00; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+        .att-cal-holiday-pill { background:#fff4d6; color:#7a4b00; border:1px solid #f0c356; }
+        button.att-cal-day { cursor:pointer; text-align:left; font:inherit; }
+        button.att-cal-day:hover { border-color:#006073; }
+        .att-cal-day.open { border-color:#006073; box-shadow:0 0 0 2px rgba(0,96,115,.15); }
+        .att-cal-detail-card { margin-top:14px; border:1px solid var(--line,#d7e5e8); border-radius:10px; padding:12px 14px; background:#f8fbfc; }
+        .att-cal-detail-card h4 { margin:0 0 8px; font-size:14px; color:#16353c; }
+        .att-cal-detail-row { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:12px; color:#16353c; padding:6px 0; border-top:1px solid #e8eff1; }
+        .att-cal-detail-row:first-of-type { border-top:none; }
+        .att-cal-detail-row strong { min-width:120px; }
+        .att-cal-legend { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:12px; color:#59757b; margin-bottom:12px; }
       `}</style>
       <div className="legacy-modal-dialog" style={{ maxWidth: view === 'calendar' ? 920 : 560 }} role="dialog" aria-modal="true">
         <div className="legacy-modal-header">
@@ -1317,7 +1713,12 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
             <div className="legacy-modal-body">
               <div className="att-cal-legend">
                 <span><span className="att-cal-dot present" style={{ display: 'inline-block', marginRight: 6 }} />Present</span>
-                <span><span className="att-cal-dot absent" style={{ display: 'inline-block', marginRight: 6 }} />Absent</span>
+                <span><span className="att-cal-dot absent" style={{ display: 'inline-block', marginRight: 6 }} />Absent (also a punch after the cutoff)</span>
+                <span><span className="att-cal-dot not_punched" style={{ display: 'inline-block', marginRight: 6 }} />Not punched in yet</span>
+                <span><span className="att-cal-dot holiday" style={{ display: 'inline-block', marginRight: 6 }} />Holiday (not a class day)</span>
+                <span><span className="att-cal-dot off" style={{ display: 'inline-block', marginRight: 6 }} />No punch (staff / instructors)</span>
+                <span>Blank = no class</span>
+                <span style={{ marginLeft: 'auto' }}>Click a date for details</span>
               </div>
               <div className="att-cal-grid">
                 {WEEKDAYS.map((w) => <div key={w} className="att-cal-dow">{w}</div>)}
@@ -1325,22 +1726,66 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
                   if (d == null) return <div key={`e-${idx}`} className="att-cal-day empty" />;
                   const cellDate = new Date(year, month - 1, d);
                   const isFuture = cellDate > todayMidnight;
+                  const holiday = dayHoliday(d);
                   return (
-                    <div key={d} className="att-cal-day">
+                    <button
+                      key={d}
+                      type="button"
+                      className={`att-cal-day${openDay === d ? ' open' : ''}${holidayForAll(d) ? ' is-holiday' : ''}`}
+                      disabled={isFuture}
+                      onClick={() => setOpenDay(openDay === d ? null : d)}
+                      aria-label={`Details for ${d} ${monthLabel}${holiday ? ` — holiday: ${holiday}` : ''}`}
+                      title={holiday ? `Holiday: ${holiday}` : undefined}
+                    >
                       <div className="att-cal-daynum">{d}</div>
-                      {!isFuture && selected.map((s) => {
-                        const present = calData[s.uid]?.has(d);
+                      {holiday ? <div className="att-cal-holiday">{holiday}</div> : null}
+                      {selected.map((s) => {
+                        const state = dayState(s, d);
+                        if (state === 'none') return null;
                         return (
                           <div key={s.uid} className="att-cal-row">
-                            <span className={`att-cal-dot ${present ? 'present' : 'absent'}`} />
-                            {firstName(s.name)}
+                            <span className={`att-cal-dot ${state}`} />
+                            {labelOf(s)}
                           </div>
                         );
                       })}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
+              {openDay != null && (
+                <div className="att-cal-detail-card">
+                  <h4>{formatDateParts(year, month, openDay)}</h4>
+                  {selected.map((s) => {
+                    const state = dayState(s, openDay);
+                    const rows = calData[s.uid]?.[openDay]?.rows || [];
+                    const presentRows = rows.filter((r) => r.status === 'present');
+                    const label = { present: 'Present', absent: 'Absent', not_punched: 'Not punched in yet', holiday: 'Holiday', off: 'No punch', none: 'No class' }[state];
+                    const holiday = holidayOf(s, openDay);
+                    return (
+                      <div key={s.uid} className="att-cal-detail-row">
+                        <strong>{s.name}</strong>
+                        <span className={`status-pill ${state === 'present' ? 'status-active' : state === 'absent' ? 'status-danger' : state === 'not_punched' ? 'status-waiting' : state === 'holiday' ? 'att-cal-holiday-pill' : ''}`}>{label}</span>
+                        {holiday ? <span>{state === 'present' ? `Came in on a holiday: ${holiday}` : holiday}</span> : null}
+                        {presentRows.map((r) => (
+                          <span key={`${r.batchId}-${r.locationId}`}>
+                            In {formatTime(r.checkIn)}{r.checkOut ? ` · Out ${formatTime(r.checkOut)}` : ''}
+                            {r.locationName ? ` · ${r.locationName}` : ''}
+                            {r.batchName ? ` · ${r.batchName}` : ''}
+                          </span>
+                        ))}
+                        {(state === 'absent' || state === 'not_punched') && rows.map((r) => (
+                          <span key={`a-${r.batchId}`}>
+                            {r.batchName || 'Batch'}{r.locationName ? ` · ${r.locationName}` : ''}
+                            {r.late ? ` · punched ${formatClock(clockOf(r.checkIn))}, after the ${formatClock(r.cutoff)} cutoff` : ''}
+                            {r.status === 'not_punched' && r.cutoff ? ` · absent if no punch by ${formatClock(r.cutoff)}` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
             <div className="legacy-modal-footer">
               <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setView('select')}>
@@ -1418,7 +1863,7 @@ function MonthlyReportModal({ onClose, showToast }) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
 
-  const [criteria, setCriteria] = useState('students');
+  const [criteria, setCriteria] = useState('students_batchwise');
   const [building, setBuilding] = useState(false);
 
   // Batchwise mode
@@ -1507,87 +1952,124 @@ function MonthlyReportModal({ onClose, showToast }) {
     return out.filter((p) => (seen.has(p.uid) ? false : seen.add(p.uid)));
   }
 
-  async function downloadReport() {
+  // Build the report as { groups: [{ title, note, rows }], days, workingNote }.
+  // Each row: { name, biometricKey, workingDays, present, absent, percentage, daily: { [d]: 'P'|'A'|'H'|null } }.
+  // Batchwise reads the server's per-batch summary (class days = days someone in
+  // the batch punched in, institutional holidays of its centre left out); the
+  // other criteria count every elapsed day except the all-centres holidays.
+  // H = holiday: not a working day, neither present nor absent.
+  async function buildReport(year, month) {
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+
+    if (criteria === 'students_batchwise') {
+      const [reports, defaultLocByBatch] = await Promise.all([
+        Promise.all(batchIds.map((batchId) => getMonthlyReport({ batchId, year, month }))),
+        fetchBatchDefaultLocations(batchIds),
+      ]);
+      const groups = reports.filter(Boolean).map((rep) => {
+        const loc = defaultLocByBatch[String(rep.batch?.id)];
+        let note = `${rep.workingDays} class day${rep.workingDays === 1 ? '' : 's'}`;
+        note += rep.timings?.set ? ` · punch in by ${formatClock(rep.timings.attendanceCutoff)}` : ' · no batch timings';
+        if (loc) note += loc.anyLocation ? ' · any location' : (loc.names.length ? ` · at ${loc.names.join(', ')}` : '');
+        const holidays = rep.holidays || [];
+        if (holidays.length) note += ` · holidays: ${holidays.map((h) => `${h.day} ${h.name}`).join(', ')}`;
+        return {
+          title: rep.batch?.name || 'Batch',
+          note,
+          rows: (rep.rows || []).map((r) => ({
+            name: r.name, biometricKey: r.biometricKey || '', workingDays: r.workingDays, present: r.present,
+            absent: r.absent, late: r.late || 0, percentage: r.percentage, daily: r.daily || {},
+          })),
+        };
+      });
+      return { groups, days, workingNote: 'Working days = the class days of the batch\'s timings; for a batch without timings, the days on which at least one student punched in. L = punched in after the attendance notifying time (counted as absent). N = not punched in yet today. Institutional holidays (H) of the batch\'s centre are not working days.' };
+    }
+
+    const people = await gatherPeople();
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    // No batch, so no centre: only the holidays marked for all centres apply.
+    const mm = String(month).padStart(2, '0');
+    const holidayList = await fetchHolidays({ from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(daysInMonth).padStart(2, '0')}` }).catch(() => []);
+    const holidayDays = days.filter((d) => holidayFor(holidayList, `${year}-${mm}-${String(d).padStart(2, '0')}`));
+    const elapsed = days.filter((d) => new Date(year, month - 1, d) <= today && !holidayDays.includes(d));
+    const rows = await Promise.all(people.map(async (p) => {
+      const resp = await listAttendanceRecords({ userId: p.id, userType: p.userType, year, month, size: 100, filterBy: 'present' });
+      const present = new Set((resp?.data || []).filter((r) => Number(r.status) === 1).map((r) => Number(r.dateDay)));
+      const daily = {};
+      days.forEach((d) => { daily[d] = present.has(d) ? 'P' : holidayDays.includes(d) ? 'H' : (elapsed.includes(d) ? 'A' : null); });
+      const presentCount = elapsed.filter((d) => present.has(d)).length;
+      return {
+        name: p.name, biometricKey: '', workingDays: elapsed.length, present: presentCount,
+        absent: elapsed.length - presentCount,
+        percentage: elapsed.length ? Math.round((presentCount * 1000) / elapsed.length) / 10 : null,
+        daily,
+      };
+    }));
+    return {
+      groups: [{ title: REPORT_CRITERIA.find((c) => c.value === criteria)?.label || '', note: '', rows }],
+      days,
+      workingNote: `Working days = days of the month so far${holidayDays.length ? `, less the holidays marked for all centres (H): ${holidayDays.join(', ')}` : ''}.`,
+    };
+  }
+
+  async function downloadReport(format) {
     const [y, m] = monthValue.split('-');
     const year = Number(y); const month = Number(m);
-    const daysInMonth = new Date(year, month, 0).getDate();
     const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const fileStem = `monthly_attendance_${monthValue}`;
 
     setBuilding(true);
     try {
-      const people = await gatherPeople();
-      if (people.length === 0) {
-        showToast('info', 'Nobody found', needBatches ? 'Pick at least one batch.' : 'No people found for this criteria.');
+      const report = await buildReport(year, month);
+      const total = report.groups.reduce((n, g) => n + g.rows.length, 0);
+      if (total === 0) {
+        showToast('info', 'Nobody found', needBatches ? 'The selected batches have no students.' : 'No people found for this criteria.');
         return;
       }
-      const entries = await Promise.all(people.map(async (p) => {
-        const resp = await listAttendanceRecords({
-          userId: p.id, userType: p.userType, year, month, size: 100, filterBy: 'valid',
-        });
-        const rows = resp?.data || [];
-        const present = new Set(
-          rows.filter((r) => Number(r.status) === 1).map((r) => Number(r.dateDay)),
-        );
-        return [p.uid, present];
-      }));
-      const present = Object.fromEntries(entries);
+      const pct = (r) => (r.percentage == null ? '—' : `${r.percentage}%`);
 
-      // For batchwise reports, resolve each batch's default attendance location(s).
-      let defaultLocByBatch = {};
-      if (criteria === 'students_batchwise') {
-        defaultLocByBatch = await fetchBatchDefaultLocations(batchIds);
+      if (format === 'csv') {
+        const columns = [
+          ...(report.groups.length > 1 || needBatches ? [{ label: 'Batch', value: (r) => r.group }] : []),
+          { label: 'Name', value: (r) => r.name },
+          { label: 'Biometric ID', value: (r) => r.biometricKey },
+          { label: 'Total Working Days', value: (r) => r.workingDays },
+          { label: 'Days Present', value: (r) => r.present },
+          { label: 'Days Absent', value: (r) => r.absent },
+          { label: 'Of which punched in late', value: (r) => r.late ?? '' },
+          { label: 'Attendance %', value: (r) => (r.percentage == null ? '' : r.percentage) },
+          ...report.days.map((d) => ({ label: String(d), value: (r) => r.daily[d] || '' })),
+        ];
+        const flat = report.groups.flatMap((g) => g.rows.map((r) => ({ ...r, group: g.title })));
+        downloadCSV(`${fileStem}.csv`, toCSV(flat, columns));
+        showToast('success', 'Report Ready', 'Monthly summary downloaded as CSV.');
+        return;
       }
 
       const esc = (val) => String(val ?? '').replace(/[&<>"']/g, (c) => (
         { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
       ));
-      const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-      const headCells = days.map((d) => `<th>${d}</th>`).join('');
-      // Number of days in the month that have actually occurred (exclude future).
-      const applicableDays = days.filter((d) => new Date(year, month - 1, d) <= today).length;
-      const renderRow = (s) => {
-        let presentCount = 0;
-        const cells = days.map((d) => {
-          const cellDate = new Date(year, month - 1, d);
-          if (cellDate > today) return '<td class="future"></td>';
-          const ok = present[s.uid]?.has(d);
-          if (ok) presentCount += 1;
-          return `<td><span class="dot ${ok ? 'present' : 'absent'}"></span></td>`;
+      const headCells = report.days.map((d) => `<th>${d}</th>`).join('');
+      const colSpan = report.days.length + 7;
+      const renderRow = (r) => {
+        const cells = report.days.map((d) => {
+          const v = r.daily[d];
+          if (!v) return '<td class="blank"></td>';
+          if (v === 'H') return '<td class="hol">H</td>';
+          if (v === 'N') return '<td><span class="dot waiting"></span></td>';
+          if (v === 'L') return '<td class="late"><span class="dot absent"></span>L</td>';
+          return `<td><span class="dot ${v === 'P' ? 'present' : 'absent'}"></span></td>`;
         }).join('');
-        return `<tr><th class="name">${esc(s.name)}</th>${cells}<td class="total">${presentCount}/${applicableDays}</td></tr>`;
+        return `<tr><th class="name">${esc(r.name)}</th><td class="bio">${esc(r.biometricKey || '—')}</td>${cells}`
+          + `<td class="total">${r.workingDays}</td><td class="total">${r.present}</td><td class="total">${r.absent}</td><td class="total">${pct(r)}</td></tr>`;
       };
-
-      let bodyRows;
-      if (criteria === 'students_batchwise') {
-        const colSpan = days.length + 2;
-        // Preserve the order batches were selected in, then any stragglers.
-        const grouped = new Map();
-        batchIds.forEach((bid) => grouped.set(String(bid), []));
-        people.forEach((p) => {
-          const key = String(p.batchId ?? '');
-          if (!grouped.has(key)) grouped.set(key, []);
-          grouped.get(key).push(p);
-        });
-        const parts = [];
-        grouped.forEach((students, bid) => {
-          if (students.length === 0) return;
-          const bname = students[0]?.batchName || 'Batch';
-          const loc = defaultLocByBatch[String(bid)];
-          let locLabel = '';
-          if (loc) {
-            locLabel = loc.anyLocation
-              ? 'Attendance recorded at any location'
-              : (loc.names.length ? `Attendance tracked at ${loc.names.join(', ')}` : '');
-          }
-          const locHtml = locLabel ? ` <span class="batch-loc">(${esc(locLabel)})</span>` : '';
-          parts.push(`<tr class="batch-head"><th class="batch-name" colspan="${colSpan}">${esc(bname)}${locHtml}</th></tr>`);
-          students.forEach((s) => parts.push(renderRow(s)));
-        });
-        bodyRows = parts.join('');
-      } else {
-        bodyRows = people.map(renderRow).join('');
-      }
+      const bodyRows = report.groups.map((g) => {
+        const head = report.groups.length > 1 || needBatches
+          ? `<tr class="batch-head"><th class="batch-name" colspan="${colSpan}">${esc(g.title)}${g.note ? ` <span class="batch-loc">(${esc(g.note)})</span>` : ''}</th></tr>`
+          : '';
+        return head + g.rows.map(renderRow).join('');
+      }).join('');
 
       const win = window.open('', '_blank');
       if (!win) { showToast('error', 'Popup blocked', 'Allow popups to download the report PDF.'); return; }
@@ -1595,29 +2077,40 @@ function MonthlyReportModal({ onClose, showToast }) {
         <style>
           body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#16353c;margin:18px;}
           h1{font-size:17px;margin:0 0 2px;text-transform:uppercase;letter-spacing:.02em;}
-          .sub{font-size:11px;color:#6c757d;margin-bottom:4px;}
+          .sub{font-size:11px;color:#6c757d;margin-bottom:6px;}
           .legend{font-size:11px;color:#59757b;margin-bottom:10px;display:flex;gap:16px;}
           .legend .dot{margin-right:5px;}
           table{border-collapse:collapse;width:100%;table-layout:fixed;}
           th,td{border:1px solid #d7e5e8;text-align:center;font-size:9px;padding:2px;}
           thead th{background:#f3f5f6;color:#16353c;font-weight:700;}
           th.name{width:120px;text-align:left;padding:3px 6px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-          td.future{background:#f8fafc;}
-          th.total,td.total{width:42px;font-weight:700;font-size:10px;background:#eef5f6;color:#006073;}
+          th.bio,td.bio{width:46px;font-size:9px;}
+          td.blank{background:#f8fafc;}
+          td.hol{background:#fff4d6;color:#7a4b00;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+          .legend .hol{display:inline-block;width:11px;height:11px;line-height:11px;margin-right:5px;background:#fff4d6;border:1px solid #f0c356;color:#7a4b00;font-size:8px;font-weight:700;text-align:center;}
+          th.total,td.total{width:34px;font-weight:700;font-size:9px;background:#eef5f6;color:#006073;}
           tr.batch-head th.batch-name{background:#006073;color:#fff;text-align:left;font-size:11px;font-weight:700;padding:5px 8px;text-transform:uppercase;letter-spacing:.02em;}
           tr.batch-head .batch-loc{font-weight:500;font-size:10px;text-transform:none;letter-spacing:0;opacity:.85;}
           .dot{display:inline-block;width:9px;height:9px;border-radius:50%;}
           .dot.present{background:#16a34a;}
           .dot.absent{background:#dc2626;}
+          .dot.waiting{background:#fff;border:1.5px solid #94a3b8;box-sizing:border-box;}
+          td.late{color:#b91c1c;font-weight:700;font-size:7px;}
+          td.late .dot{width:6px;height:6px;margin-right:1px;}
           @media print{@page{size:landscape;margin:8mm;}}
         </style></head><body>
         <h1>${esc(monthLabel)}</h1>
+        <div class="sub">${esc(report.workingNote)}</div>
         <div class="legend">
           <span><span class="dot present"></span>Present</span>
           <span><span class="dot absent"></span>Absent</span>
+          <span><span class="dot absent"></span>L = punched in late (absent)</span>
+          <span><span class="dot waiting"></span>Not punched in yet</span>
+          <span><span class="hol">H</span>Holiday (not a working day)</span>
+          <span>Blank = no class</span>
         </div>
         <table>
-          <thead><tr><th class="name">Name</th>${headCells}<th class="total">All</th></tr></thead>
+          <thead><tr><th class="name">Name</th><th class="bio">Bio ID</th>${headCells}<th class="total">Work</th><th class="total">P</th><th class="total">A</th><th class="total">%</th></tr></thead>
           <tbody>${bodyRows}</tbody>
         </table>
         <script>window.onload=function(){window.print();}<\/script>
@@ -1747,11 +2240,19 @@ function MonthlyReportModal({ onClose, showToast }) {
             <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Cancel</button>
             <button
               type="button"
+              className="legacy-btn legacy-btn-default"
+              disabled={building || (needBatches && batchIds.length === 0)}
+              onClick={() => downloadReport('csv')}
+            >
+              <Icon className="ti ti-file-spreadsheet" /> CSV
+            </button>
+            <button
+              type="button"
               className="legacy-btn legacy-btn-success"
               disabled={building || (needBatches && batchIds.length === 0)}
-              onClick={downloadReport}
+              onClick={() => downloadReport('pdf')}
             >
-              <Icon className="ti ti-download" /> {building ? 'Building…' : 'Download PDF'}
+              <Icon className="ti ti-download" /> {building ? 'Building…' : 'Download Monthly Report'}
             </button>
           </div>
         </div>
@@ -1832,25 +2333,6 @@ function NotifyParentsModal({ onClose, showToast }) {
     });
   }
 
-  // Returns a Set of String(userId) present (status valid) for the given day.
-  async function fetchPresentSet(year, month, day) {
-    const present = new Set();
-    let page = 1;
-    const size = 200;
-    // safety cap to avoid runaway pagination
-    for (let i = 0; i < 25; i += 1) {
-      const resp = await listAttendanceRecords({
-        userType: 1, year, month, day, filterBy: 'valid', size, page,
-      });
-      const rows = resp?.data || [];
-      rows.forEach((r) => { if (Number(r.status) === 1) present.add(String(r.userId)); });
-      const last = resp?.pagination?.lastPage || 1;
-      if (page >= last || rows.length === 0) break;
-      page += 1;
-    }
-    return present;
-  }
-
   async function runPreview() {
     if (selectedBatchIds.length === 0) {
       showToast('info', 'No batch selected', 'Pick at least one batch.');
@@ -1860,39 +2342,41 @@ function NotifyParentsModal({ onClose, showToast }) {
       showToast('info', 'No date', 'Pick a date.');
       return;
     }
-    const [y, m, d] = dateValue.split('-').map(Number);
     setBuilding(true);
     try {
-      const [candResp, present] = await Promise.all([
-        listCandidatesInBatches(selectedBatchIds),
-        fetchPresentSet(y, m, d),
-      ]);
-      const candidates = candResp?.data || [];
+      // The same daily list the page shows, so "absent" follows the batch's
+      // timings, cutoff and holidays: nobody is listed before the cutoff or
+      // on a day the batch has no class.
+      const absent = [];
+      for (let page = 1; page <= 25; page += 1) {
+        const resp = await listDailyAttendance({
+          dateFrom: dateValue, dateTo: dateValue, batchIds: selectedBatchIds, userType: 1, status: 'absent', page, size: 200,
+        });
+        const rows = Array.isArray(resp?.data) ? resp.data : [];
+        absent.push(...rows);
+        if (page >= (resp?.pagination?.lastPage || 1) || rows.length === 0) break;
+      }
       // Group absentees by batch
       const groupMap = new Map();
       selectedBatchIds.forEach((bid) => {
-        groupMap.set(bid, {
+        groupMap.set(String(bid), {
           batchId: bid,
           batchName: batchById[bid]?.name || `Batch ${bid}`,
           students: [],
         });
       });
-      candidates.forEach((c) => {
-        const id = c.id ?? c.candidateId ?? c.candidateKey;
-        if (id == null) return;
-        const isPresent = present.has(String(id));
-        if (isPresent) return; // only absentees
-        const bid = String(c.batchId ?? c.batch?.id ?? '');
-        const group = groupMap.get(bid) || groupMap.get(selectedBatchIds[0]);
-        if (!group) return;
-        group.students.push({ id, name: c.name || `#${id}` });
+      absent.forEach((r) => {
+        const group = groupMap.get(String(r.batchId));
+        if (!group || r.userId == null || r.parentNotifiedAt) return;
+        if (group.students.some((s) => Number(s.id) === Number(r.userId))) return;
+        group.students.push({ id: r.userId, name: r.userName || `#${r.userId}` });
       });
       const groups = Array.from(groupMap.values())
         .map((g) => ({ ...g, students: g.students.sort((a, b) => Number(a.id) - Number(b.id)) }))
         .filter((g) => g.students.length > 0);
       const total = groups.reduce((acc, g) => acc + g.students.length, 0);
       setPreview({ groups, total });
-      if (total === 0) showToast('success', 'No absentees', 'Everyone in the selected batches was present.');
+      if (total === 0) showToast('success', 'No absentees to notify', 'Nobody in the selected batches is absent and still to be notified for that day.');
     } catch (error) {
       showToast('error', 'Preview Failed', apiErrorMessage(error, 'Could not load attendance for that day.'));
     } finally {
@@ -1911,14 +2395,14 @@ function NotifyParentsModal({ onClose, showToast }) {
         absentees: g.students.map((s) => Number(s.id)),
       }))
       .filter((g) => g.absentees.length > 0);
-    const total = data.reduce((acc, g) => acc + g.absentees.length, 0);
     setSending(true);
     try {
       // The wrapper logs to attendance_notification_log (de-duping repeat
       // notifications for the same student/date) and then internally calls the
       // campaign API — so we don't hit createCampaign directly here.
-      await sendParentNotification({ date, data });
-      showToast('success', 'Parents Notified', `WhatsApp alert queued for ${total} ${total === 1 ? 'parent' : 'parents'}.`);
+      const resp = await sendParentNotification({ date, data });
+      const summary = notifySummary([resp?.data || {}]);
+      showToast(summary.notified ? 'success' : 'info', summary.notified ? 'Parents Notified' : 'No Parent Was Notified', summary.text);
       onClose();
     } catch (error) {
       showToast('error', 'Notify Failed', apiErrorMessage(error, 'Could not send notifications.'));

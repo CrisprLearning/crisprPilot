@@ -1,0 +1,302 @@
+/* WhatsApp Bot (Tools).
+   Built on the shared systems: data-table-page (header banner, page-action-button,
+   filter bar, students-table, status-pill, kebab row menu, table-skeleton,
+   pagination, empty-state), the wcm-section-card settings cards, and the
+   is-drawer side sheet. What is here is only what those do not cover: the
+   section tabs, drawer form fields, keyword chips, the switch and the menu
+   preview. */
+
+.whatsapp-bot-page { --wb-ink: #334155; --wb-strong: #2c3e50; --wb-muted: #64748b; --wb-brand: #006073; --wb-line: #e5e7eb; }
+
+/* Header: the bot's state beside the tab's primary action */
+.whatsapp-bot-page .wb-header-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.whatsapp-bot-page .wb-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; text-transform: uppercase; white-space: nowrap;
+}
+.whatsapp-bot-page .wb-status.on { background: #d4edda; color: #155724; }
+.whatsapp-bot-page .wb-status.off { background: #fff3cd; color: #856404; }
+
+/* Section tabs (as on Library and Support) */
+.whatsapp-bot-page .wb-tabs { display: flex; gap: 4px; margin: 4px 0 16px; border-bottom: 1px solid var(--wb-line); }
+.whatsapp-bot-page .wb-tabs button {
+  display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px;
+  border: none; border-bottom: 2px solid transparent; background: none; color: #64748b;
+  font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.whatsapp-bot-page .wb-tabs button:hover { color: #0f172a; }
+.whatsapp-bot-page .wb-tabs button.active { color: #006073; border-bottom-color: #006073; }
+.whatsapp-bot-page .wb-tabs button:focus-visible { outline: 2px solid #006073; outline-offset: -2px; border-radius: 6px 6px 0 0; }
+
+.whatsapp-bot-page .wb-intro { margin: 0 0 16px; max-width: 900px; font-size: 14px; line-height: 1.55; color: var(--wb-muted); }
+.whatsapp-bot-page .wb-section-title { margin: 26px 0 12px; font-size: 16px; font-weight: 600; color: #006073; }
+.whatsapp-bot-page .wb-section-title span { margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--wb-muted); }
+.whatsapp-bot-page code { padding: 1px 6px; border-radius: 4px; background: #f1f5f9; color: #0f172a; font-size: 12px; }
+
+.whatsapp-bot-page .wb-state { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 48px 16px; color: var(--wb-muted); font-size: 14px; }
+.wb-spin { animation: wbSpin 0.9s linear infinite; }
+@keyframes wbSpin { to { transform: rotate(360deg); } }
+
+/* Settings: the shared section cards, with a subtitle under each title */
+.whatsapp-bot-page .wb-settings { max-width: 920px; padding-bottom: 8px; }
+.whatsapp-bot-page .wcm-section-header { flex-wrap: wrap; gap: 10px; }
+.whatsapp-bot-page .wcm-section-title { display: inline-flex; align-items: center; gap: 10px; }
+.whatsapp-bot-page .wb-section-sub { margin: 4px 0 0; font-size: 12px; color: #64748b; }
+.wb-card-lead { margin: 0 0 14px; font-size: 13px; line-height: 1.55; color: #64748b; }
+.whatsapp-bot-page .wb-card-lead a { color: #006073; font-weight: 600; }
+.whatsapp-bot-page .wb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+
+.whatsapp-bot-page .wb-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+.whatsapp-bot-page .wb-toggle-row strong { display: block; font-size: 14px; font-weight: 600; color: var(--wb-strong); }
+.whatsapp-bot-page .wb-toggle-row div > span { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: #64748b; }
+
+.whatsapp-bot-page .wb-copy { display: flex; gap: 8px; margin-top: 4px; }
+.whatsapp-bot-page .wb-copy input { margin-top: 0; }
+.whatsapp-bot-page .wb-copy .legacy-btn { flex-shrink: 0; }
+
+.whatsapp-bot-page .wb-connection { margin: 0 0 12px; padding: 0; list-style: none; }
+.whatsapp-bot-page .wb-connection li { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; font-size: 13px; line-height: 1.5; }
+.whatsapp-bot-page .wb-connection li.ok { color: #155724; }
+.whatsapp-bot-page .wb-connection li.bad { color: #856404; }
+.whatsapp-bot-page .wb-connection svg, .whatsapp-bot-page .wb-connection i { flex-shrink: 0; margin-top: 2px; }
+
+.whatsapp-bot-page .wb-savebar {
+  position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
+  padding: 14px 20px; border-radius: 8px; background: #fff; box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12);
+}
+.whatsapp-bot-page .wb-savebar span { margin-right: auto; font-size: 13px; color: #64748b; }
+
+/* Switch (as on Mobile App Settings) */
+.wb-switch { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 0; border: none; background: none; font: inherit; cursor: pointer; }
+.wb-switch-track { position: relative; flex: none; width: 44px; height: 24px; border-radius: 999px; background: #cbd5e1; transition: background 0.15s ease; }
+.wb-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform 0.15s ease; }
+.wb-switch.on .wb-switch-track { background: #006073; }
+.wb-switch.on .wb-switch-track::after { transform: translateX(20px); }
+.wb-switch-label { min-width: 24px; font-size: 13px; font-weight: 600; color: #52606d; }
+.wb-switch.on .wb-switch-label { color: #006073; }
+.wb-switch:disabled { opacity: 0.55; cursor: default; }
+.wb-switch:focus-visible { outline: none; }
+.wb-switch:focus-visible .wb-switch-track { box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.25); }
+
+/* Form fields: the settings cards and every drawer */
+.wb-form .wb-field { display: block; margin-bottom: 14px; }
+.wb-form .wb-field-label { display: block; font-size: 12.5px; font-weight: 600; color: #59757b; }
+.wb-form .wb-field-label em { margin-left: 6px; font-style: normal; font-weight: 500; font-size: 11px; color: #8aa2a7; text-transform: uppercase; letter-spacing: 0.4px; }
+.wb-form input[type="text"],
+.wb-form input[type="number"],
+.wb-form input[type="tel"],
+.wb-form input[type="url"],
+.wb-form textarea {
+  display: block; width: 100%; margin-top: 4px; padding: 9px 11px;
+  border: 1px solid #c9dade; border-radius: 8px; background: #fff;
+  color: #16353c; font: inherit; font-size: 14px; line-height: 1.45;
+}
+.wb-form textarea { min-height: 62px; resize: vertical; }
+.wb-form input[readonly] { background: #f8fafc; color: #475569; }
+.wb-form input:disabled, .wb-form textarea:disabled { background: #f8fafc; color: #64748b; }
+.wb-form input:focus, .wb-form textarea:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.1); }
+.wb-form .has-error input, .wb-form .has-error textarea, .wb-form .has-error .wb-keywords { border-color: #c0392b; }
+.wb-form .wb-field .ui-select { margin-top: 4px; }
+.wb-field-help { display: block; margin-top: 4px; font-size: 12px; line-height: 1.45; color: #64748b; }
+.wb-field-error { display: block; margin-top: 4px; font-size: 11.5px; color: #c0392b; }
+.wb-form-error { display: flex; align-items: center; gap: 6px; margin: 4px 0 12px; font-size: 13px; font-weight: 600; color: #c0392b; }
+.wb-form h4 { margin: 18px 0 10px; font-size: 13px; font-weight: 700; color: #16353c; }
+.wb-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; font-size: 13.5px; color: #16353c; cursor: pointer; }
+.wb-check input { width: 16px; height: 16px; accent-color: #006073; }
+
+.wb-type-choice { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.wb-type-choice.three { grid-template-columns: repeat(3, 1fr); }
+.wb-type-choice button {
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px;
+  border: 1px solid #c9dade; border-radius: 8px; background: #fff; color: #33545b; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.wb-type-choice button.active { border-color: #006073; background: #eef7f8; color: #006073; box-shadow: inset 0 0 0 1px #006073; }
+.wb-type-choice button:disabled { opacity: 0.6; cursor: default; }
+
+/* Keyword chips */
+.wb-keywords { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; padding: 6px 8px; min-height: 40px; border: 1px solid #c9dade; border-radius: 8px; background: #fff; }
+.wb-keywords:focus-within { border-color: #006073; box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.1); }
+.wb-keywords.is-disabled { background: #f8fafc; }
+.wb-form .wb-keywords input[type="text"] { flex: 1; width: auto; min-width: 110px; margin: 0; padding: 4px 2px; border: 0; box-shadow: none; background: transparent; }
+.wb-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
+.wb-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 700; }
+.wb-chip button { display: inline-flex; padding: 0; border: 0; background: none; color: #64748b; font-size: 11px; cursor: pointer; }
+.wb-chip button:hover { color: #b91c1c; }
+
+/* Table cells */
+.whatsapp-bot-page .wb-strong { font-weight: 600; color: var(--wb-strong); }
+.whatsapp-bot-page .wb-sub { font-size: 12px; color: var(--wb-muted); margin-top: 3px; }
+.whatsapp-bot-page .wb-chips .wb-sub { margin-top: 0; }
+.whatsapp-bot-page .wb-branch { color: #94a3b8; font-weight: 400; }
+.whatsapp-bot-page .wb-clamp { max-width: 320px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.whatsapp-bot-page .wb-number { width: 56px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--wb-strong); }
+.whatsapp-bot-page .wb-nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.whatsapp-bot-page .wb-warn { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; font-weight: 600; color: #856404; }
+.whatsapp-bot-page .wb-link { display: block; max-width: 460px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #006073; }
+.whatsapp-bot-page .actions-column { width: 64px; }
+.whatsapp-bot-page .kebab-dropdown-item:disabled { opacity: 0.45; cursor: default; background: none; }
+
+/* What a thing is (not its state, which is a status-pill) */
+.whatsapp-bot-page .wb-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: #f1f5f9; color: #475569; }
+.whatsapp-bot-page .wb-type-pdf { background: #fee2e2; color: #b91c1c; }
+.whatsapp-bot-page .wb-type-link, .whatsapp-bot-page .wb-next-submenu { background: #dbeafe; color: #1d4ed8; }
+.whatsapp-bot-page .wb-type-image { background: #ede9fe; color: #6d28d9; }
+.whatsapp-bot-page .wb-next-connect, .whatsapp-bot-page .wb-kind-human { background: #fff3cd; color: #856404; }
+.whatsapp-bot-page .wb-next-lead_capture { background: #d4edda; color: #155724; }
+.whatsapp-bot-page .wb-role-admin, .whatsapp-bot-page .wb-pool-admin, .whatsapp-bot-page .wb-kind-admin { background: #ede9fe; color: #6d28d9; }
+.whatsapp-bot-page .wb-kind-bot { background: #e0f2f4; color: #006073; }
+
+/* Menu tab: the list, with a preview of the conversation beside it on wide screens */
+.whatsapp-bot-page .wb-menu-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.whatsapp-bot-page .wb-preview { position: sticky; top: 16px; padding: 16px; border-radius: 8px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
+.whatsapp-bot-page .wb-preview h4 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: #006073; }
+.whatsapp-bot-page .wb-phone { display: flex; flex-direction: column; gap: 8px; padding: 14px 12px; border-radius: 8px; background: #ece5dd; }
+.whatsapp-bot-page .wb-bubble { max-width: 92%; padding: 7px 10px; border-radius: 8px; font-size: 13px; line-height: 1.45; color: #111b21; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.1); }
+.whatsapp-bot-page .wb-bubble.in { align-self: flex-end; background: #d9fdd3; }
+.whatsapp-bot-page .wb-bubble.out { align-self: flex-start; background: #fff; }
+.whatsapp-bot-page .wb-preview .wb-sub { margin-top: 10px; }
+
+/* Logs */
+.whatsapp-bot-page .wb-log-filters { flex-wrap: wrap; }
+.whatsapp-bot-page .wb-refresh { margin-left: auto; }
+.whatsapp-bot-page .wb-date-range { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid #dee2e6; border-radius: 6px; background: #fff; font-size: 13px; color: var(--wb-muted); }
+.whatsapp-bot-page .wb-date-range.has-error { border-color: #dc2626; }
+.whatsapp-bot-page .wb-date-range input[type="date"] { border: 0; background: transparent; color: var(--wb-ink); font: inherit; font-size: 13px; padding: 6px 0; }
+.whatsapp-bot-page .wb-date-range input[type="date"]:focus { outline: 2px solid #006073; outline-offset: 2px; border-radius: 3px; }
+.whatsapp-bot-page .wb-log-body { max-width: 440px; font-size: 13px; line-height: 1.45; color: var(--wb-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.whatsapp-bot-page .legacy-btn:disabled { opacity: 0.6; cursor: default; }
+
+/* Beside the table only where there is room for both; otherwise the preview goes under it. */
+@media (max-width: 1640px) {
+  .whatsapp-bot-page .wb-menu-layout { grid-template-columns: minmax(0, 1fr); }
+  .whatsapp-bot-page .wb-preview { position: static; max-width: 380px; }
+}
+@media (max-width: 720px) {
+  .whatsapp-bot-page .wb-grid { grid-template-columns: minmax(0, 1fr); }
+  .whatsapp-bot-page .wb-header-actions { flex-wrap: wrap; }
+  .whatsapp-bot-page .wb-tabs { overflow-x: auto; }
+  .wb-type-choice { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Menu tab: the option tree.
+   Each level is indented by --wb-step; a rail runs down a menu while it has
+   more options, and an elbow joins each option to its menu's rail. */
+.whatsapp-bot-page .wb-tree-cell { --wb-step: 26px; --wb-pad: 15px; position: relative; }
+.whatsapp-bot-page .wb-tree-label { padding-left: calc(var(--wb-level, 0) * var(--wb-step)); }
+.whatsapp-bot-page .wb-strong.wb-tree-label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+.whatsapp-bot-page .wb-tree-rail,
+.whatsapp-bot-page .wb-tree-elbow,
+.whatsapp-bot-page .wb-tree-stem {
+  position: absolute; left: calc(var(--wb-pad) + var(--wb-level, 0) * var(--wb-step) + 9px);
+  border-left: 2px solid #cfdfe3; pointer-events: none;
+}
+/* A menu's line, running past this row to the options below it. */
+.whatsapp-bot-page .wb-tree-rail { top: 0; bottom: -1px; }
+/* Down from the row above, then across to this option's name. */
+.whatsapp-bot-page .wb-tree-elbow { top: 0; height: calc(50% - 9px); width: 14px; border-bottom: 2px solid #cfdfe3; border-bottom-left-radius: 8px; }
+/* From an open sub-menu's toggle down to its first option. */
+.whatsapp-bot-page .wb-tree-stem { top: calc(50% + 2px); bottom: -1px; }
+
+.whatsapp-bot-page .wb-tree-toggle {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; padding: 0;
+  border: 1px solid #c9dade; border-radius: 5px; background: #fff; color: #006073; font-size: 12px; cursor: pointer;
+}
+.whatsapp-bot-page .wb-tree-toggle:hover { background: #e0f2f4; border-color: #006073; }
+.whatsapp-bot-page .wb-tree-toggle:focus-visible { outline: 2px solid #006073; outline-offset: 2px; }
+.whatsapp-bot-page .wb-tree-count { padding: 1px 8px; border-radius: 999px; background: #e0f2f4; color: #006073; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.whatsapp-bot-page .wb-tree-parent .wb-tree-label > span:not(.wb-tree-count) { color: #006073; }
+.whatsapp-bot-page .wb-tree-child > td { background: #fafcfd; }
+.whatsapp-bot-page .students-table tbody tr.wb-tree-child:hover > td { background: #f3f8f9; }
+
+.whatsapp-bot-page .wb-number { white-space: nowrap; }
+.whatsapp-bot-page .wb-path { font-weight: 500; color: #94a3b8; }
+
+.whatsapp-bot-page .wb-tree-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; font-size: 12.5px; color: var(--wb-muted); }
+.whatsapp-bot-page .wb-tree-tools > span { display: inline-flex; align-items: center; gap: 6px; }
+.whatsapp-bot-page .wb-tree-fold { flex: none; padding: 0; border: 0; background: none; color: #006073; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.whatsapp-bot-page .wb-tree-fold:hover { text-decoration: underline; }
+/* A parent's keywords sit under its name, clear of the line down to its sub-menu. */
+.whatsapp-bot-page .wb-tree-parent .wb-chips.wb-tree-label { margin-left: 26px; }
+
+/* "View Tree": the rule set as a top-down tree in a popup.
+   Nested lists; each <li> draws the half-lines that join it to its siblings,
+   and each child <ul> the drop from its parent. */
+.whatsapp-bot-page .wb-tree-tools > span { margin-right: auto; }
+.whatsapp-bot-page .wb-tree-view {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 6px 12px;
+  border: 1px solid #c9dade; border-radius: 6px; background: #fff; color: #006073; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.whatsapp-bot-page .wb-tree-view:hover { background: #e0f2f4; border-color: #006073; }
+
+.legacy-modal-dialog.wb-flow-dialog { width: 96vw; max-width: 1500px; height: calc(100vh - 48px); }
+.wb-flow-bar { display: flex; align-items: center; gap: 16px; padding: 10px 24px; border-bottom: 1px solid #e5e7eb; background: #fff; font-size: 12.5px; color: #64748b; }
+.wb-flow-bar > span { margin-right: auto; }
+.wb-flow-bar .wb-tree-fold { flex: none; padding: 0; border: 0; background: none; color: #006073; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.wb-flow-bar .wb-tree-fold:hover { text-decoration: underline; }
+.wb-flow-zoom { display: inline-flex; align-items: center; border: 1px solid #c9dade; border-radius: 6px; overflow: hidden; }
+.wb-flow-zoom button { min-width: 30px; height: 28px; padding: 0 8px; border: 0; background: #fff; color: #006073; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.wb-flow-zoom button:hover:not(:disabled) { background: #e0f2f4; }
+.wb-flow-zoom button:disabled { color: #b6c4c8; cursor: default; }
+.wb-flow-zoom-value { border-left: 1px solid #c9dade !important; border-right: 1px solid #c9dade !important; min-width: 52px !important; }
+
+.legacy-modal-body.wb-flow-canvas { overflow: auto; padding: 28px 24px 40px; background: #f8fafc; }
+.wb-flow { --wb-wire: #9db8be; display: inline-block; min-width: 100%; }
+.wb-flow ul { position: relative; display: flex; justify-content: center; margin: 0; padding: 24px 0 0; list-style: none; }
+.wb-flow > ul { padding-top: 0; }
+.wb-flow li { position: relative; display: flex; flex-direction: column; align-items: center; padding: 24px 6px 0; }
+.wb-flow > ul > li { padding-top: 0; }
+/* The two half-lines above a node, out to its neighbours. */
+.wb-flow li::before, .wb-flow li::after { content: ''; position: absolute; top: 0; right: 50%; width: 50%; height: 24px; border-top: 2px solid var(--wb-wire); }
+.wb-flow li::after { right: auto; left: 50%; border-left: 2px solid var(--wb-wire); }
+.wb-flow li:first-child::before, .wb-flow li:last-child::after { border-top: 0; }
+.wb-flow li:last-child::before { border-right: 2px solid var(--wb-wire); border-top-right-radius: 8px; }
+.wb-flow li:first-child::after { border-top-left-radius: 8px; }
+.wb-flow li:last-child::after { border-left: 0; }
+.wb-flow li:only-child::before { border-right: 0; border-radius: 0; }
+.wb-flow li:only-child::after { border-left: 2px solid var(--wb-wire); border-radius: 0; }
+.wb-flow > ul > li::before, .wb-flow > ul > li::after { display: none; }
+/* The drop from a parent to the line its children hang from. */
+.wb-flow ul ul::before { content: ''; position: absolute; top: 0; left: 50%; height: 24px; border-left: 2px solid var(--wb-wire); margin-left: -1px; }
+
+.wb-flow-node {
+  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+  width: 172px; padding: 9px 11px; border: 1.5px solid #c9dade; border-radius: 10px; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); text-align: left;
+}
+.wb-flow-head { display: flex; align-items: flex-start; gap: 7px; font-size: 13px; line-height: 1.35; color: #2c3e50; }
+.wb-flow-head strong { font-weight: 600; overflow-wrap: anywhere; }
+.wb-flow-head svg, .wb-flow-head i { flex: none; margin-top: 2px; color: #006073; }
+.wb-flow-number { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #006073; color: #fff; font-size: 11px; font-weight: 700; }
+.wb-flow-keys { font-size: 11px; line-height: 1.4; color: #475569; overflow-wrap: anywhere; }
+.wb-flow-detail { font-size: 11.5px; line-height: 1.4; color: #64748b; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wb-flow-node .wb-tag { padding: 2px 8px; font-size: 11px; background: #f1f5f9; color: #475569; }
+.wb-flow-node .wb-type-pdf { background: #fee2e2; color: #b91c1c; }
+.wb-flow-node .wb-type-link { background: #dbeafe; color: #1d4ed8; }
+.wb-flow-node .wb-type-image { background: #ede9fe; color: #6d28d9; }
+.wb-flow-end { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; padding-top: 6px; border-top: 1px dashed #d7e1e7; align-self: stretch; font-size: 11px; font-weight: 600; color: #64748b; }
+.wb-flow-end-connect { color: #856404; }
+.wb-flow-end-lead_capture { color: #155724; }
+.wb-flow-off { padding: 1px 8px; border-radius: 999px; background: #f8d7da; color: #721c24; font-size: 10.5px; font-weight: 700; text-transform: uppercase; }
+.wb-flow-fold { display: inline-flex; align-items: center; gap: 4px; align-self: stretch; justify-content: center; margin-top: 2px; padding: 3px 0; border: 0; border-top: 1px dashed #d7e1e7; background: none; color: #006073; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.wb-flow-fold:hover { text-decoration: underline; }
+
+.wb-flow-root { border-color: #006073; background: #006073; }
+.wb-flow-root .wb-flow-head, .wb-flow-root .wb-flow-head svg, .wb-flow-root .wb-flow-head i { color: #fff; }
+.wb-flow-root .wb-flow-detail { color: rgba(255, 255, 255, 0.85); }
+.wb-flow-menu { border-color: #006073; background: #eef7f8; }
+.wb-flow-group { border-style: dashed; background: #fffdf5; border-color: #e6c15a; }
+.wb-flow-node.is-inactive { opacity: 0.6; }
+
+/* A menu whose options all end there: stacked under it, each joined to a rail down the left. */
+.wb-flow ul.is-stack { flex-direction: column; align-items: flex-start; padding: 0 0 0 28px; }
+.wb-flow ul.is-stack::before { display: none; }
+.wb-flow ul.is-stack > li { align-items: flex-start; padding: 12px 0 0; }
+.wb-flow ul.is-stack > li::before { top: 0; right: auto; left: -16px; width: 0; height: 100%; border-top: 0; border-right: 0; border-radius: 0; border-left: 2px solid var(--wb-wire); }
+.wb-flow ul.is-stack > li:last-child::before { display: none; }
+.wb-flow ul.is-stack > li::after { top: 0; left: -16px; width: 16px; height: 34px; border-top: 0; border-left: 2px solid var(--wb-wire); border-bottom: 2px solid var(--wb-wire); border-radius: 0 0 0 8px; }
+.wb-flow ul.is-stack > li:first-child::before, .wb-flow ul.is-stack > li:only-child::before { border-left: 2px solid var(--wb-wire); }
+
+.legacy-modal-body.wb-flow-canvas { cursor: grab; user-select: none; }
+.legacy-modal-body.wb-flow-canvas:active { cursor: grabbing; }
+.wb-flow-node { cursor: default; }

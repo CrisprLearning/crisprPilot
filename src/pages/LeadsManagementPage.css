@@ -1,0 +1,319 @@
+/* Leads: the lead detail sheet (right-side drawer, standard width).
+   It reads top to bottom the way a lead is worked: reach the lead, see where
+   it stands and what is next, write the note, then the history. */
+
+.ld-body { display: flex; flex-direction: column; gap: 18px; background: #fff; }
+.ld-actions { padding-top: 4px; }
+.ld-body > * { margin: 0; }
+
+/* ── Header: who the lead is ── */
+.crispr-modal-header.ld-header { gap: 12px; align-items: center; }
+.ld-avatar {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 18px; font-weight: 700; text-transform: uppercase;
+}
+.ld-header-text { flex: 1; min-width: 0; }
+.ld-header-text h3 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-header-text p { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 3px 0 0; color: rgba(255, 255, 255, 0.82); font-size: 12.5px; font-weight: 400; }
+.ld-header-text p .ti { font-size: 12px; }
+.ld-header-status { flex-shrink: 0; }
+
+.ld-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+/* ── Reach the lead ── */
+.ld-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.ld-action {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; border: 1px solid #dfe8eb; border-radius: 10px;
+  background: #fff; color: #1e293b; font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ld-action:hover, .ld-action:focus-visible { border-color: #006073; background: #f3fafb; color: #1e293b; text-decoration: none; outline: none; }
+.ld-action > .ti { flex-shrink: 0; color: #006073; font-size: 16px; }
+.ld-action span { display: flex; flex-direction: column; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-action small { color: #64748b; font-size: 11px; font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase; }
+.ld-action { position: relative; }
+.ld-action.is-preferred { border-color: #7fc4cf; background: #f3fafb; }
+/* The lead's preferred way to be reached wears a tag on its top edge. */
+.ld-action.is-preferred::after {
+  content: 'Preferred'; position: absolute; top: -8px; right: 10px; padding: 1px 7px; border-radius: 999px;
+  background: #006073; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.3px; line-height: 14px;
+}
+.ld-action.is-plain > .ti { color: #64748b; }
+
+/* ── Where the lead stands: Received > In Progress > Converted / Lost ── */
+.ld-steps { display: flex; list-style: none; padding: 0; }
+.ld-step { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; text-align: center; }
+.ld-step + .ld-step::before { content: ''; position: absolute; top: 13px; right: calc(50% + 18px); left: calc(-50% + 18px); height: 2px; background: #e2e8f0; }
+.ld-step.is-done + .ld-step::before { background: #006073; }
+.ld-step-dot {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 2px solid #e2e8f0; border-radius: 50%;
+  background: #fff; color: #94a3b8; font-size: 12px; font-weight: 700;
+}
+.ld-step-label { color: #94a3b8; font-size: 12.5px; font-weight: 600; }
+.ld-step.is-done .ld-step-dot { border-color: #006073; background: #006073; color: #fff; }
+.ld-step.is-done .ld-step-label { color: #475569; }
+.ld-step.is-current .ld-step-dot { border-color: #006073; color: #006073; box-shadow: 0 0 0 4px rgba(0, 96, 115, 0.12); }
+.ld-step.is-current .ld-step-label { color: #006073; }
+.ld-step.is-won .ld-step-dot { border-color: #16a34a; background: #16a34a; color: #fff; }
+.ld-step.is-won .ld-step-label { color: #15803d; }
+.ld-step.is-lost .ld-step-dot { border-color: #dc2626; background: #dc2626; color: #fff; }
+.ld-step.is-lost .ld-step-label { color: #b91c1c; }
+
+/* ── What happens next ── */
+.ld-next {
+  --next-ink: #006073; --next-bg: #f3fafb; --next-line: #cfe6ea;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 14px; border: 1px solid var(--next-line); border-radius: 10px; background: var(--next-bg);
+}
+.ld-next > .ti { flex-shrink: 0; color: var(--next-ink); font-size: 20px; }
+.ld-next > div { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+.ld-next small { color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+.ld-next strong { color: #0f172a; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.ld-next-badge { padding: 3px 10px; border-radius: 999px; background: #fff; color: var(--next-ink); border: 1px solid var(--next-line); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ld-next.is-overdue, .ld-next.is-lost { --next-ink: #b91c1c; --next-bg: #fef2f2; --next-line: #fecaca; }
+.ld-next.is-today { --next-ink: #a16207; --next-bg: #fffbeb; --next-line: #fde68a; }
+.ld-next.is-won { --next-ink: #15803d; --next-bg: #f0fdf4; --next-line: #bbf7d0; }
+.ld-next.is-none { --next-ink: #64748b; --next-bg: #f8fafc; --next-line: #e2e8f0; }
+/* "Change date": the label is the button, the date input sits invisibly over it. */
+.ld-next-change { position: relative; margin: 0; padding: 6px 12px; border: 1px solid #d9e2e7; border-radius: 8px; background: #fff; color: #334155; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ld-next-change:hover, .ld-next-change:focus-within { border-color: #006073; color: #006073; }
+.ld-next-change input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ld-next-change input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+
+/* ── Interest, owner, course ── */
+.ld-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.ld-facts > div { min-width: 0; }
+.ld-facts > .is-wide { grid-column: 1 / -1; }
+.ld-facts dt { margin: 0 0 6px; color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+.ld-facts dd { margin: 0; }
+.ld-owner { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 3px 10px 3px 3px; border: 1px solid #dfe8eb; border-radius: 999px; background: #fff; color: #1e293b; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ld-owner:hover, .ld-owner:focus-visible { border-color: #006073; color: #006073; outline: none; }
+.ld-owner-avatar { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #e0f2f1; color: #006073; font-size: 11px; font-weight: 700; }
+.ld-owner .ti { color: #94a3b8; font-size: 11px; }
+
+/* Mapped courses: the shared multi-select, full width, with the picks as tags under it. */
+.ld-facts .msd, .lm-form-courses .msd { display: block; }
+:is(.ld-facts, .lm-form-courses) .msd-trigger.ld-course-trigger {
+  min-height: 44px; padding: 0 14px; border: 1px solid #d9e2e7; border-radius: 8px; color: #1e293b; font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+:is(.ld-facts, .lm-form-courses) .msd-trigger.ld-course-trigger:hover { border-color: #006073; }
+:is(.ld-facts, .lm-form-courses) .msd-trigger.ld-course-trigger:focus-visible { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.1); }
+.ld-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ld-tag { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 6px 5px 12px; border-radius: 8px; background: #e7f5f7; color: #006073; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.ld-tag button { display: inline-flex; flex-shrink: 0; padding: 4px; border: 0; border-radius: 4px; background: none; color: #5b8a93; font-size: 10px; cursor: pointer; }
+.ld-tag button:hover, .ld-tag button:focus-visible { background: #cfe8ec; color: #b42318; outline: none; }
+.lm-form-courses .ld-tags { margin-bottom: 4px; }
+.lm-more-count { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #e7f5f7; color: #006073; font-size: 11px; font-weight: 700; white-space: nowrap; }
+
+.ld-link { padding: 0; border: 0; border-bottom: 1px dashed #006073; background: none; color: #006073; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.ld-link:hover { border-bottom-style: solid; }
+
+.ld-enquiry { font-style: normal; padding: 10px 14px; border: 0; border-left: 3px solid #cfe6ea; border-radius: 0 8px 8px 0; background: #f8fafb; color: #334155; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.ld-enquiry small::before { content: none; }
+.ld-enquiry small { display: block; font-style: normal; margin-bottom: 3px; color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+
+.ld-text { margin: 0; color: #334155; font-size: 14px; line-height: 1.5; }
+.ld-text.is-muted { color: #94a3b8; }
+
+.ld-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ld-field + .ld-field { margin-top: 14px; }
+.ld-label { color: #475569; font-size: 12.5px; font-weight: 600; }
+.ld-hint { display: block; margin: 8px 0 0; color: #64748b; font-size: 12.5px; }
+.ld-error { margin: 8px 0 0; color: #b42318; font-size: 13px; font-weight: 600; }
+
+.ld-picker-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #e6edf0; border-radius: 8px; color: #64748b; font-size: 13.5px; }
+.ld-picker-note.is-error { color: #b42318; }
+
+/* ── Note box ── */
+.ld-composer { padding: 14px; border: 1px solid #dfe8eb; border-radius: 12px; background: #f8fafb; }
+.ld-composer:focus-within { border-color: #9fd0d8; }
+.ld-textarea {
+  display: block; width: 100%; min-height: 76px; padding: 10px 12px; border: 1px solid #d9e2e7; border-radius: 8px; background: #fff;
+  color: #1e293b; font: inherit; font-size: 14px; resize: vertical;
+}
+.ld-textarea:focus, .ld-date:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.1); }
+.ld-composer-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+.ld-composer-row .ld-field + .ld-field { margin-top: 0; }
+.ld-date { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #d9e2e7; border-radius: 8px; background: #fff; color: #334155; font: inherit; font-size: 14px; }
+.ld-date.is-invalid { border-color: #b42318; box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12); }
+.ld-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 40px; border: 1px solid #d9e2e7; border-radius: 8px; background: #fff; overflow: hidden; }
+.ld-seg-btn { padding: 0 6px; border: 0; border-left: 1px solid #e6edf0; background: none; color: #475569; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ld-seg-btn:first-child { border-left: 0; }
+.ld-seg-btn:hover { background: #f1f5f9; }
+.ld-seg-btn:focus-visible { outline: 2px solid #006073; outline-offset: -2px; }
+.ld-seg-btn.is-active.is-high { background: #dcfce7; color: #15803d; }
+.ld-seg-btn.is-active.is-neutral { background: #fef9c3; color: #a16207; }
+.ld-seg-btn.is-active.is-low { background: #fee2e2; color: #b91c1c; }
+.ld-composer-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.ld-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.ld-quick-btn { height: 30px; padding: 0 12px; border: 1px solid #d9e2e7; border-radius: 999px; background: #fff; color: #475569; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ld-quick-btn:hover { border-color: #006073; color: #006073; }
+.ld-quick-btn.is-active { border-color: #006073; background: #e7f5f7; color: #006073; }
+
+/* ── Timeline: notes as cards, everything else as one quiet line ── */
+.ld-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.ld-section-head h4 { margin: 0; color: #0f172a; font-size: 15px; font-weight: 700; }
+.ld-tabs { display: inline-flex; padding: 3px; border-radius: 8px; background: #f1f5f9; }
+.ld-tab { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: #64748b; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ld-tab.is-active { background: #fff; color: #006073; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
+.ld-tab:focus-visible { outline: 2px solid #006073; outline-offset: 1px; }
+
+.ld-feed { list-style: none; margin: 0; padding: 0; }
+.ld-ev { position: relative; display: flex; gap: 12px; padding-bottom: 14px; }
+.ld-ev:last-child { padding-bottom: 0; }
+.ld-ev:not(:last-child)::before { content: ''; position: absolute; top: 28px; bottom: 0; left: 13px; width: 2px; background: #e9eef1; }
+.ld-ev-dot {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
+  background: color-mix(in srgb, var(--ld-dot, #94a3b8) 14%, #fff); color: var(--ld-dot, #64748b); font-size: 12px;
+}
+.ld-ev-main { flex: 1; min-width: 0; padding-top: 4px; }
+.ld-ev-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.ld-ev-head strong { color: #334155; font-size: 13.5px; font-weight: 600; }
+.ld-ev-meta { margin-left: auto; color: #94a3b8; font-size: 12px; white-space: nowrap; }
+.ld-ev-body { margin-top: 2px; color: #475569; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.ld-ev-note { margin-top: 4px; color: #64748b; font-size: 12.5px; }
+.ld-ev.is-note .ld-ev-main { padding: 10px 12px; border: 1px solid #e6edf0; border-radius: 10px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+.ld-ev.is-note .ld-ev-body { margin-top: 6px; color: #1e293b; font-size: 14px; white-space: pre-wrap; }
+.ld-ev.is-note .ld-ev-note { display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 6px; background: #f1f5f9; }
+.ld-ev.is-reassign { --ld-dot: #b7791f; }
+.ld-ev.is-converted .ld-ev-head strong { color: #15803d; }
+.ld-ev.is-lost .ld-ev-head strong { color: #b91c1c; }
+
+/* ── Contact preferences: folded away, the current choice on the fold ── */
+.ld-more { border: 1px solid #e6edf0; border-radius: 10px; }
+.ld-more summary { display: flex; align-items: center; gap: 8px; padding: 12px 14px; color: #334155; font-size: 13.5px; font-weight: 600; cursor: pointer; list-style: none; }
+.ld-more summary::-webkit-details-marker { display: none; }
+.ld-more summary > .ti:first-child { color: #64748b; }
+.ld-more-value { margin-left: auto; color: #64748b; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-more-caret { color: #94a3b8; font-size: 11px; transition: transform 0.15s ease; }
+.ld-more[open] .ld-more-caret { transform: rotate(180deg); }
+.ld-more-body { padding: 4px 14px 14px; }
+.ld-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ld-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid #d9e2e7; border-radius: 8px;
+  background: #fff; color: #334155; font: inherit; font-size: 13px; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ld-chip:hover { border-color: #006073; }
+.ld-chip.is-active { border-color: #006073; background: #f0fafb; color: #006073; font-weight: 600; }
+
+/* ── Footer: the status moves open to this lead ── */
+.crispr-modal-footer.ld-footer { align-items: center; justify-content: space-between; gap: 12px; }
+.ld-footer-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ld-footer-note { color: #64748b; font-size: 13px; }
+.legacy-btn.ld-btn-won { border: 1px solid #16a34a; background: #16a34a; color: #fff; }
+.legacy-btn.ld-btn-won:hover { border-color: #15803d; background: #15803d; color: #fff; }
+.legacy-btn.ld-btn-lost { border: 1px solid #fecaca; background: #fff; color: #b91c1c; }
+.legacy-btn.ld-btn-lost:hover { border-color: #dc2626; background: #fef2f2; color: #b91c1c; }
+
+@media (max-width: 560px) {
+  .ld-composer-row, .ld-facts { grid-template-columns: minmax(0, 1fr); }
+  .ld-step-label { font-size: 11.5px; }
+  .ld-ev-meta { margin-left: 0; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-action, .ld-chip, .ld-more-caret { transition: none; }
+}
+
+/* ── Table: Interest and Status pills that open a menu to change the value ──
+   The trigger is the shared Select, restyled as the pill it replaces, with a
+   small caret. Colours follow the current value through data-tone. */
+.ui-select.filter-dropdown-btn.ui-select--lead-pill {
+  --pill-bg: #f1f5f9;
+  --pill-ink: #475569;
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  gap: 6px;
+  padding: 0 8px 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--pill-ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ui-select--lead-pill > .ti { font-size: 9px; opacity: 0.7; }
+.ui-select.filter-dropdown-btn.ui-select--lead-pill:hover,
+.ui-select.filter-dropdown-btn.ui-select--lead-pill.open,
+.ui-select.filter-dropdown-btn.ui-select--lead-pill:focus-visible {
+  border-color: var(--pill-ink);
+  background: var(--pill-bg);
+  color: var(--pill-ink);
+  box-shadow: none;
+}
+.ui-select--lead-pill:hover > .ti, .ui-select--lead-pill.open > .ti { opacity: 1; }
+
+.ui-select.filter-dropdown-btn.ui-select--lead-pill[data-tone='high'],
+.ui-select.filter-dropdown-btn.ui-select--lead-pill[data-tone='converted'] { --pill-bg: #dcfce7; --pill-ink: #15803d; }
+.ui-select.filter-dropdown-btn.ui-select--lead-pill[data-tone='neutral'],
+.ui-select.filter-dropdown-btn.ui-select--lead-pill[data-tone='in-progress'] { --pill-bg: #fef9c3; --pill-ink: #a16207; }
+.ui-select.filter-dropdown-btn.ui-select--lead-pill[data-tone='low'],
+.ui-select.filter-dropdown-btn.ui-select--lead-pill[data-tone='lost'] { --pill-bg: #fee2e2; --pill-ink: #b91c1c; }
+.ui-select.filter-dropdown-btn.ui-select--lead-pill[data-tone='received'] { --pill-bg: #e0f2fe; --pill-ink: #0369a1; }
+
+/* Sortable column headers: a button that looks like the header it sits in. */
+.lm-sort { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; white-space: nowrap; }
+.lm-sort .ti { font-size: 11px; opacity: 0.6; }
+.lm-sort:hover .ti, th[aria-sort='ascending'] .lm-sort .ti, th[aria-sort='descending'] .lm-sort .ti { opacity: 1; }
+.lm-sort:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
+
+/* ── Leads table: ten columns that always fit the page ──
+   Fixed layout with a share per column (see the <colgroup>), so the table is
+   as wide as its container and never pushes the page sideways. Text wraps or
+   shortens inside its column. Under 1180px there is not room for ten columns,
+   so the table keeps a workable width and scrolls inside its own box. */
+.students-table.lm-table { width: 100%; table-layout: fixed; }
+.students-table.lm-table th { padding: 12px 8px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; }
+.students-table.lm-table td { overflow-wrap: anywhere; }
+.students-table.lm-table th:first-child, .students-table.lm-table td:first-child { padding-left: 16px !important; }
+.lm-table .lm-sort { white-space: normal; text-align: inherit; }
+
+.lm-table .lm-name { display: block; max-width: 100%; font-size: 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6b7280; font-size: 12px; }
+.lm-source { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: #475569; font-size: 13px; font-weight: 500; }
+.lm-source .ti { flex-shrink: 0; color: #64748b; }
+.lm-associate { max-width: 100%; border-bottom: 0; font-size: 13px; line-height: 1.35; text-decoration: underline dashed; text-underline-offset: 3px; }
+.lm-associate:hover { text-decoration-style: solid; }
+/* The first mapped course, on two lines at most. */
+.lm-course { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: #334155; font-size: 13px; line-height: 1.35; }
+.lm-table .lm-more-count { margin: 3px 0 0; }
+.lm-table .ui-select.filter-dropdown-btn.ui-select--lead-pill { max-width: 100%; gap: 4px; padding: 0 6px 0 8px; }
+.lm-table .ui-select--lead-pill .filter-dropdown-label { overflow: hidden; text-overflow: ellipsis; }
+.lm-table .kebab-button { margin: 0 auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 1180px) {
+  .data-table-page .students-table-container.lm-table-wrap { overflow-x: auto !important; }
+  .students-table.lm-table { min-width: 940px; }
+}
+
+/* Admissions: where a lead stands in a course's pools, and the bulk bar. */
+/* Under a lead's name: where it stands in the Admission Workflow. The stage
+   (pool) with its place among the three, the current status, then the course. */
+.lm-admission { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin-top: 6px; padding: 5px 8px; border: 1px solid #d5e6ea; border-radius: 8px; background: #f5fafb; text-decoration: none; }
+.lm-admission:hover, .lm-admission:focus-visible { border-color: #006073; text-decoration: none; outline: none; }
+.lm-admission-stage { display: flex; align-items: center; gap: 5px; max-width: 100%; color: #006073; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.lm-admission-stage .ti { font-size: 11px; }
+.lm-admission-steps { display: inline-flex; gap: 3px; margin-left: 2px; }
+.lm-admission-steps i { width: 6px; height: 6px; border-radius: 50%; background: #cfe0e4; }
+.lm-admission-steps i.is-on { background: #006073; }
+.lm-admission-status { display: inline-block; max-width: 100%; padding: 2px 8px; border-radius: 9px; background: #e7f5f7; color: #006073; font-size: 11.5px; font-style: normal; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.lm-admission-status.is-progress { background: #e0f2fe; color: #0369a1; }
+.lm-admission-status.is-waiting { background: #fef3c7; color: #92400e; }
+.lm-admission-status.is-done { background: #dcfce7; color: #15803d; }
+.lm-admission-status.is-rejected { background: #fee2e2; color: #b91c1c; }
+.lm-admission-course { max-width: 100%; color: #64748b; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 14px; color: #16353c; border: 1px solid #a9cbd2; border-radius: 8px; background: #e4f1f3; font-size: 14px; }
+.lm-bulk-clear { margin-left: auto; border: 0; background: none; color: #006073; font-size: 13px; font-weight: 600; cursor: pointer; }
+.lm-bulk-clear:hover { text-decoration: underline; }
+.ld-admissions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.ld-admission { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #a9cbd2; border-radius: 8px; background: #f1f8f9; color: #33545b; font-size: 13px; text-decoration: none; }
+.ld-admission:hover { border-color: #006073; }
+.ld-admission span { flex: 1; min-width: 0; }
+.ld-admission em { flex-shrink: 0; }
+.ld-admission small { color: #64748b; font-size: 12px; }
+.ld-admit-link { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; }

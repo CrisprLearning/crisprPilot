@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import ToastRegion from '../components/ToastRegion';
-import { Can } from '../lib/userStore';
+import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
-import { listMappings, createMapping, revokeMapping } from '../lib/attendanceMappingApi';
+import { listMappings, createMapping, revokeMapping, listUnmappedPunches } from '../lib/attendanceMappingApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import { listCandidates } from '../lib/icardApi';
+import { batchesApi } from '../lib/batchesApi';
+import { listInstructors, listMentors } from '../lib/peopleApi';
 import LocationPicker from '../components/LocationPicker';
+import UnmappedPunchesPanel from '../components/attendance/UnmappedPunchesPanel';
 import FilterDropdown from '../components/FilterDropdown';
+import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 
@@ -100,16 +104,35 @@ function getPageNumbers(currentPage, totalPages) {
 
 export default function AttendanceMappingPage() {
   const navigate = useNavigate();
+  const canEditMapping = usePermission().can(PERMS.ATTENDANCE_MAPPING_EDIT);
+
+  // Mappings | Unmapped punches (?view=unmapped). An unmapped punch opens the
+  // Add Mapping form with its key and location filled in.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = searchParams.get('view') === 'unmapped' ? 'unmapped' : 'mappings';
+  const setView = (next) => setSearchParams(next === 'unmapped' ? { view: 'unmapped' } : {}, { replace: true });
+  const [openUnmapped, setOpenUnmapped] = useState(null); // how many open unmapped punches, once known
+  const [addPrefill, setAddPrefill] = useState(null); // { key, locationId, locationLabel } from an unmapped punch
+  const [justMapped, setJustMapped] = useState(null); // { key, locationId, at }: the unmapped key just mapped
+  // The count on the Unmapped tab, before the tab is opened.
+  useEffect(() => {
+    let cancelled = false;
+    listUnmappedPunches({ size: 1 }).then((resp) => { if (!cancelled) setOpenUnmapped(Number(resp?.open ?? 0)); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   // Filters (search matches device key; filterBy maps to mapping status)
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebouncedValue(searchQuery);
   const [userTypeFilter, setUserTypeFilter] = useState('');
   const [filterBy, setFilterBy] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
+  const [batchFilter, setBatchFilter] = useState('');
 
   // Add mapping
   const [showAddModal, setShowAddModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [addError, setAddError] = useState(null);
 
   // Pagination
   const [page, setPage] = useState(1);
@@ -124,6 +147,7 @@ export default function AttendanceMappingPage() {
 
   // Lookups
   const [locations, setLocations] = useState([]);
+  const [batches, setBatches] = useState([]);
 
   const [toasts, setToasts] = useState([]);
   const toastIdRef = useRef(0);
@@ -173,6 +197,18 @@ export default function AttendanceMappingPage() {
     return () => { cancelled = true; };
   }, []);
 
+  // ── Load batches (Batch filter; offline batches first) ───────────────────
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const rows = await batchesApi.listAllBatches();
+        if (!cancelled) setBatches(rows);
+      } catch (_e) { /* silent — needs batches.view; the filter just stays empty */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   // ── Load mappings ────────────────────────────────────────────────────────
   const loadMappings = useCallback(async (signal = { cancelled: false }) => {
     setIsLoading(true);
@@ -182,6 +218,8 @@ export default function AttendanceMappingPage() {
         search: debouncedSearchQuery.trim() || undefined,
         userType: userTypeFilter || undefined,
         filterBy: filterBy || undefined,
+        locationId: locationFilter || undefined,
+        batchId: batchFilter || undefined,
         page,
         size: pageSize,
       });
@@ -204,7 +242,7 @@ export default function AttendanceMappingPage() {
     } finally {
       if (!signal.cancelled) setIsLoading(false);
     }
-  }, [debouncedSearchQuery, userTypeFilter, filterBy, page, pageSize, showToast]);
+  }, [debouncedSearchQuery, userTypeFilter, filterBy, locationFilter, batchFilter, page, pageSize, showToast]);
 
   useEffect(() => {
     const signal = { cancelled: false };
@@ -213,19 +251,37 @@ export default function AttendanceMappingPage() {
   }, [loadMappings]);
 
   // Reset to page 1 when filters change
-  useEffect(() => { setPage(1); }, [searchQuery, userTypeFilter, filterBy, pageSize]);
+  useEffect(() => { setPage(1); }, [searchQuery, userTypeFilter, filterBy, locationFilter, batchFilter, pageSize]);
 
   const safePage = Math.min(page, totalPages);
   const showingStart = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const showingEnd = Math.min(safePage * pageSize, total);
 
-  const hasActiveFilters = !!searchQuery || !!userTypeFilter || !!filterBy;
+  const hasActiveFilters = !!searchQuery || !!userTypeFilter || !!filterBy || !!locationFilter || !!batchFilter;
 
   function clearFilters() {
     setSearchQuery('');
     setUserTypeFilter('');
     setFilterBy('');
+    setLocationFilter('');
+    setBatchFilter('');
   }
+
+  const locationOptions = useMemo(() => [
+    { value: '', label: 'All Locations' },
+    ...locations.map((l) => ({ value: String(l.id), label: l.name || l.title || `Location ${l.id}` })),
+  ], [locations]);
+
+  const batchOptions = useMemo(() => {
+    const opt = (b) => ({ value: String(b.id), label: b.batchName || `Batch ${b.id}` });
+    const offline = batches.filter((b) => b.type === 'OFFLINE').map(opt);
+    const online = batches.filter((b) => b.type !== 'OFFLINE').map(opt);
+    return [
+      { value: '', label: 'All Batches' },
+      ...(offline.length ? [{ group: 'Offline batches', options: offline }] : []),
+      ...(online.length ? [{ group: 'Online batches', options: online }] : []),
+    ];
+  }, [batches]);
 
   function locationName(id) {
     const l = locations.find((x) => String(x.id ?? x.code) === String(id));
@@ -234,13 +290,20 @@ export default function AttendanceMappingPage() {
 
   async function handleAddSubmit(payload) {
     setSubmitting(true);
+    setAddError(null);
     try {
       await createMapping(payload);
-      showToast('success', 'Mapping Added', `Key ${payload.key} mapped successfully.`);
+      showToast('success', 'Mapping Added', `Biometric ID ${payload.key} mapped successfully.`);
       setShowAddModal(false);
+      // Mapped from an unmapped punch: the panel offers to count today's punch of this key.
+      if (addPrefill) setJustMapped({ key: String(payload.key), locationId: payload.locationId, at: Date.now() });
+      setAddPrefill(null);
       loadMappings();
     } catch (error) {
-      const msg = apiErrorMessage(error, 'Failed to add mapping.');
+      const fields = error?.response?.data?.error?.fields || {};
+      const fieldMsg = (name) => (Array.isArray(fields[name]) ? fields[name][0] : fields[name]) || '';
+      const msg = fieldMsg('batchId') || apiErrorMessage(error, 'Failed to add mapping.');
+      setAddError({ message: msg, code: error?.response?.data?.error?.code || null, field: fieldMsg('batchId') ? 'batchId' : (fieldMsg('key') ? 'key' : null) });
       showToast('error', 'Failed to Add', msg);
     } finally {
       setSubmitting(false);
@@ -257,7 +320,7 @@ export default function AttendanceMappingPage() {
     setRevoking(true);
     try {
       await revokeMapping(revokeTarget.id);
-      showToast('success', 'Access Revoked', `Key ${revokeTarget.key} revoked.`);
+      showToast('success', 'Access Revoked', `Biometric ID ${revokeTarget.key} revoked.`);
       setRevokeTarget(null);
       loadMappings();
     } catch (error) {
@@ -272,7 +335,7 @@ export default function AttendanceMappingPage() {
     <div className="quiz-attempt-report-page data-table-page attendance-mapping-page">
       <style>{`
         .attendance-mapping-page .am-table-scroll { overflow-x: auto; }
-        .attendance-mapping-page .am-table-scroll .students-table { min-width: 1080px; }
+        .attendance-mapping-page .am-table-scroll .students-table { min-width: 1240px; }
         /* overflow-x:auto forces overflow-y to auto, which clips the kebab dropdown.
            Let it escape while a menu is open (matches the assets-table pattern). */
         .attendance-mapping-page .am-table-scroll:has(.kebab-dropdown.active) { overflow: visible; }
@@ -286,23 +349,47 @@ export default function AttendanceMappingPage() {
           <span className="page-header-icon-box"><Icon className="fa fa-id-badge" /></span>
           <div>
             <h2>Attendance Mapping</h2>
-            <p>Map attendance device keys to users at each location, with access validity windows.</p>
+            <p>Map biometric IDs to students and staff at each location, with optional access validity windows.</p>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="page-back-button" onClick={() => navigate('/offline-attendance')}>
-            <Icon className="ti ti-angle-left" /> Back to Attendance
-          </button>
-          <Can permission={PERMS.ATTENDANCE_MAPPING_EDIT}>
-            <button type="button" className="page-action-button" onClick={() => setShowAddModal(true)}>
-              <Icon className="ti ti-plus" /> Add Mapping
-            </button>
-          </Can>
-        </div>
+        <HeaderActions
+          actions={[
+            canEditMapping && { key: 'add', icon: 'ti-plus', label: 'Add Mapping', onSelect: () => { setAddError(null); setAddPrefill(null); setShowAddModal(true); } },
+            { key: 'back', icon: 'ti-angle-left', label: 'Back to Attendance', onSelect: () => navigate('/offline-attendance') },
+          ]}
+        />
       </div>
 
+      <div className="am-views" role="tablist" aria-label="Attendance mapping views">
+        <style>{`
+          .am-views{display:inline-flex;gap:4px;margin:0 0 14px;padding:4px;border:1px solid var(--line,#d7e5e8);border-radius:10px;background:#f6fafb;}
+          .am-views button{border:none;background:transparent;border-radius:7px;padding:7px 16px;font-size:13.5px;font-weight:600;color:#59757b;cursor:pointer;display:inline-flex;align-items:center;gap:8px;}
+          .am-views button.active{background:#fff;color:#006073;box-shadow:0 1px 2px rgba(16,24,40,.08);}
+          .am-views .am-view-count{background:#fde8c8;color:#7a4b00;border-radius:999px;font-size:11.5px;padding:1px 8px;}
+        `}</style>
+        <button type="button" role="tab" aria-selected={view === 'mappings'} className={view === 'mappings' ? 'active' : ''} onClick={() => setView('mappings')}>Mappings</button>
+        <button type="button" role="tab" aria-selected={view === 'unmapped'} className={view === 'unmapped' ? 'active' : ''} onClick={() => setView('unmapped')} title="Punches whose biometric ID maps to nobody">
+          Unmapped punches{openUnmapped ? <span className="am-view-count">{openUnmapped}</span> : null}
+        </button>
+      </div>
+
+      {view === 'unmapped' && (
+        <UnmappedPunchesPanel
+          locations={locations}
+          canEdit={canEditMapping}
+          justMapped={justMapped}
+          onOpenCount={setOpenUnmapped}
+          showToast={showToast}
+          onMapKey={(punch) => {
+            setAddError(null);
+            setAddPrefill({ key: punch.key, locationId: punch.locationId, locationLabel: punch.locationName || '' });
+            setShowAddModal(true);
+          }}
+        />
+      )}
+
       {/* ── Filter bar ── */}
-      <div className="filter-bar">
+      <div className="filter-bar" style={view === 'unmapped' ? { display: 'none' } : undefined}>
         <style>{`
           .am-combo { display:flex; align-items:stretch; flex:0 1 auto; width:380px; max-width:100%; min-height:40px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; overflow:hidden; transition:width .28s ease; }
           .am-combo.collapsed { width:auto; }
@@ -326,7 +413,7 @@ export default function AttendanceMappingPage() {
               <input
                 type="text"
                 className="am-combo-input"
-                placeholder="Search by device key..."
+                placeholder="Search by Biometric ID..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -353,14 +440,36 @@ export default function AttendanceMappingPage() {
           ]}
           onChange={(value) => setFilterBy(value)}
         />
+        <FilterDropdown
+          label="All Locations"
+          value={locationFilter}
+          options={locationOptions}
+          maxHeight={320}
+          onChange={(value) => setLocationFilter(value)}
+        />
+        <FilterDropdown
+          label="All Batches"
+          value={batchFilter}
+          options={batchOptions}
+          maxHeight={320}
+          onChange={(value) => setBatchFilter(value)}
+        />
+        {hasActiveFilters && (
+          <button type="button" className="page-back-button" onClick={clearFilters}>
+            <Icon className="ti ti-close" /> Clear
+          </button>
+        )}
       </div>
 
       {/* ── Add Mapping Modal ── */}
       {showAddModal && (
         <AddMappingModal
           submitting={submitting}
-          onClose={() => setShowAddModal(false)}
+          error={addError}
+          onClearError={() => setAddError(null)}
+          onClose={() => { setShowAddModal(false); setAddPrefill(null); }}
           onSubmit={handleAddSubmit}
+          prefill={addPrefill}
         />
       )}
 
@@ -380,9 +489,10 @@ export default function AttendanceMappingPage() {
             </div>
             <div className="legacy-modal-body">
               <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: '#334155' }}>
-                Are you sure you want to revoke attendance access for key{' '}
+                Are you sure you want to revoke attendance access for Biometric ID{' '}
                 <strong>{revokeTarget.key}</strong>
-                {revokeTarget.userName ? <> ({revokeTarget.userName})</> : null}? This action cannot be undone.
+                {revokeTarget.userName ? <> ({revokeTarget.userName})</> : null}
+                {revokeTarget.locationName ? <> at {revokeTarget.locationName}</> : null}? The device will stop recording attendance for this ID.
               </p>
             </div>
             <div className="legacy-modal-footer">
@@ -398,17 +508,18 @@ export default function AttendanceMappingPage() {
       )}
 
       {/* ── Table ── */}
-      {isLoading ? (
+      {view === 'unmapped' ? null : isLoading ? (
         <div className="students-table-container">
           <div className="am-table-scroll">
           <table className="students-table thead-loading">
             <thead>
               <tr>
-                <th>Key</th>
+                <th>Biometric ID</th>
                 <th>User</th>
                 <th>User Type</th>
+                <th>Batch</th>
                 <th>Location</th>
-                <th>Access Provided</th>
+                <th>Mapped</th>
                 <th>Access Expiry</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -417,7 +528,7 @@ export default function AttendanceMappingPage() {
             <tbody>
               {Array.from({ length: 8 }, (_, i) => (
                 <tr key={`sk-${i}`}>
-                  {Array.from({ length: 8 }, (_, j) => (
+                  {Array.from({ length: 9 }, (_, j) => (
                     <td key={j}><div className="table-skeleton medium" /></td>
                   ))}
                 </tr>
@@ -432,11 +543,12 @@ export default function AttendanceMappingPage() {
           <table className="students-table">
             <thead>
               <tr>
-                <th>Key</th>
+                <th>Biometric ID</th>
                 <th>User</th>
                 <th>User Type</th>
+                <th>Batch</th>
                 <th>Location</th>
-                <th>Access Provided</th>
+                <th>Mapped</th>
                 <th>Access Expiry</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -455,13 +567,27 @@ export default function AttendanceMappingPage() {
                       </div>
                     </td>
                     <td>{r.userTypeLabel || USER_TYPES[Number(r.userType)] || '—'}</td>
+                    <td>{r.batchName || (r.batchId ? `Batch ${r.batchId}` : '—')}</td>
                     <td>{r.locationName || r.location || locationName(r.locationId)}</td>
-                    <td className="qar-datetime">{formatTimestamp(r.accessProvidedAt)}</td>
-                    <td className="qar-datetime">{formatTimestamp(r.accessExpiryAt)}</td>
+                    <td className="qar-datetime">
+                      <div className="qar-user-cell">
+                        <span>{formatTimestamp(r.mappedAt || r.accessProvidedAt)}</span>
+                        {r.mappedByName && <span className="qar-user-id">by {r.mappedByName}</span>}
+                      </div>
+                    </td>
+                    <td className="qar-datetime">{Number(r.accessExpiryAt) > 0 ? formatTimestamp(r.accessExpiryAt) : 'Never'}</td>
                     <td>
-                      <span className={`status-pill ${STATUS_CLASS[statusKey] || ''}`}>
-                        {r.statusLabel || STATUSES[statusKey] || '—'}
-                      </span>
+                      <div className="qar-user-cell">
+                        <span className={`status-pill ${STATUS_CLASS[statusKey] || ''}`} style={{ alignSelf: 'flex-start' }}>
+                          {r.statusLabel || STATUSES[statusKey] || '—'}
+                        </span>
+                        {statusKey === 2 && (r.revokedAt || r.revokedByName) && (
+                          <span className="qar-user-id">
+                            {r.revokedAt ? formatTimestamp(r.revokedAt) : ''}
+                            {r.revokedByName ? ` by ${r.revokedByName}` : ''}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className={`center-align ${activeKebabId === r.id ? 'cell-active-menu' : ''}`}>
                       <Can permission={PERMS.ATTENDANCE_MAPPING_EDIT}>
@@ -533,20 +659,46 @@ export default function AttendanceMappingPage() {
           <h4>No Mappings Found</h4>
           {hasActiveFilters
             ? <p>Try adjusting your filters.</p>
-            : <p>No attendance device keys have been mapped yet.</p>}
+            : <p>No Biometric IDs have been mapped yet.</p>}
         </div>
       )}
     </div>
   );
 }
 
-// ── Add mapping: key + user picker + type + location + validity window ────────
-function AddMappingModal({ submitting, onClose, onSubmit }) {
-  const [key, setKey] = useState('');
+// ── Add mapping: user (student + batch) + location + Biometric ID + optional expiry ──
+// Instructors and mentors are searched in their directories; staff are entered by user ID.
+async function searchUsers(userType, q) {
+  if (userType === '1') {
+    const resp = await listCandidates({ page: 1, size: 20, searchKey: q });
+    const rows = Array.isArray(resp?.data) ? resp.data : [];
+    return rows.map((c) => ({
+      userId: c.id,
+      displayId: c.candidateKey || c.id,
+      candidateKey: c.candidateKey || null,
+      name: c.name || 'Unknown',
+      sub: c.mobile || c.registeredMobile || c.communicationMobile || '',
+    }));
+  }
+  const list = userType === '2' ? listInstructors : listMentors;
+  const page = await list({ page: 1, size: 20, searchKey: q });
+  return (page?.items || []).map((p) => ({
+    userId: p.id,
+    displayId: p.id,
+    name: p.name || 'Unknown',
+    sub: p.mobile || p.phone || p.email || '',
+  }));
+}
+
+// `prefill` ({ key, locationId, locationLabel }) starts the form from an unmapped punch.
+function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, prefill = null }) {
+  const [key, setKey] = useState(prefill?.key || '');
   const [userType, setUserType] = useState('1');
-  const [locationId, setLocationId] = useState('');
-  const [locationLabel, setLocationLabel] = useState('');
+  const [locationId, setLocationId] = useState(prefill?.locationId || '');
+  const [locationLabel, setLocationLabel] = useState(prefill?.locationLabel || '');
+  const [expiryMode, setExpiryMode] = useState('never');
   const [accessExpiryAt, setAccessExpiryAt] = useState('');
+  const [staffUserId, setStaffUserId] = useState('');
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -554,15 +706,24 @@ function AddMappingModal({ submitting, onClose, onSubmit }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(null);
 
+  // The chosen student's batches
+  const [studentBatches, setStudentBatches] = useState([]);
+  const [batchesLoading, setBatchesLoading] = useState(false);
+  const [batchesError, setBatchesError] = useState('');
+  const [batchId, setBatchId] = useState('');
+
+  const isStudent = userType === '1';
+  const isStaff = userType === '4';
+
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose(); }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // Debounced user search (only meaningful for student lookups)
+  // Debounced user search
   useEffect(() => {
-    if (selected) return undefined;
+    if (selected || isStaff) return undefined;
     const q = query.trim();
     if (q.length < 2) { setResults([]); setOpen(false); return undefined; }
     let cancelled = false;
@@ -570,10 +731,8 @@ function AddMappingModal({ submitting, onClose, onSubmit }) {
     setOpen(true);
     const t = setTimeout(async () => {
       try {
-        const resp = await listCandidates({ page: 1, size: 20, searchKey: q });
-        if (cancelled) return;
-        const rows = resp?.data || [];
-        setResults(Array.isArray(rows) ? rows : []);
+        const rows = await searchUsers(userType, q);
+        if (!cancelled) setResults(rows);
       } catch (_e) {
         if (!cancelled) setResults([]);
       } finally {
@@ -581,23 +740,52 @@ function AddMappingModal({ submitting, onClose, onSubmit }) {
       }
     }, 300);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [query, selected]);
+  }, [query, selected, userType, isStaff]);
+
+  // Load the picked student's batches (batch is optional)
+  useEffect(() => {
+    setStudentBatches([]);
+    setBatchId('');
+    setBatchesError('');
+    if (!isStudent || !selected) return undefined;
+    let cancelled = false;
+    setBatchesLoading(true);
+    batchesApi.listStudentBatches({ id: selected.userId, candidateKey: selected.candidateKey, name: selected.name })
+      .then((rows) => {
+        if (cancelled) return;
+        setStudentBatches(rows);
+        // Preselect when the student is in exactly one offline batch.
+        const offline = rows.filter((b) => b.type === 'OFFLINE');
+        if (offline.length === 1) setBatchId(String(offline[0].id));
+        else if (rows.length === 1) setBatchId(String(rows[0].id));
+      })
+      .catch((e) => { if (!cancelled) setBatchesError(apiErrorMessage(e, 'Could not load this student’s batches.')); })
+      .finally(() => { if (!cancelled) setBatchesLoading(false); });
+    return () => { cancelled = true; };
+  }, [selected, isStudent]);
 
   function pick(c) {
     // The mapping API expects an integer userId — that's the numeric `id`,
     // not the UUID `candidateKey` used for display elsewhere.
-    setSelected({
-      userId: c.id,
-      displayId: c.candidateKey || c.id,
-      name: c.name || 'Unknown',
-    });
+    setSelected(c);
     setOpen(false);
     setResults([]);
+    onClearError?.();
   }
 
-  const numericUserId = Number(selected?.userId);
-  const hasNumericUser = Number.isInteger(numericUserId);
-  const canSubmit = !!key.trim() && hasNumericUser && !!locationId && !!accessExpiryAt && !submitting;
+  function changeUserType(value) {
+    setUserType(value);
+    setSelected(null);
+    setQuery('');
+    setResults([]);
+    setStaffUserId('');
+    onClearError?.();
+  }
+
+  const numericUserId = Number(isStaff ? staffUserId : selected?.userId);
+  const hasNumericUser = Number.isInteger(numericUserId) && numericUserId > 0;
+  const expiryOk = expiryMode === 'never' || !!accessExpiryAt;
+  const canSubmit = !!key.trim() && hasNumericUser && !!locationId && expiryOk && !submitting;
 
   function submit() {
     onSubmit({
@@ -605,12 +793,18 @@ function AddMappingModal({ submitting, onClose, onSubmit }) {
       userId: numericUserId,
       userType: Number(userType),
       locationId: Number(locationId),
-      // Backend expects the access to lapse at the end of the chosen day (IST).
-      accessExpiryAt: endOfDayIstEpoch(accessExpiryAt),
+      batchId: isStudent && batchId ? Number(batchId) : undefined,
+      // Backend expects the access to lapse at the end of the chosen day (IST); omitted = never expires.
+      accessExpiryAt: expiryMode === 'date' ? endOfDayIstEpoch(accessExpiryAt) : undefined,
     });
   }
 
   const captionStyle = { fontSize: 11, fontWeight: 600, letterSpacing: '0.2px', color: '#64748b' };
+  const fieldErrStyle = { fontSize: 12, color: '#dc2626', marginTop: 4 };
+  const keyError = error && (error.field === 'key' || error.code === 'biometric_key_in_use' || error.code === 'attendance_mapping_exists') ? error.message : '';
+  const batchError = error && error.field === 'batchId' ? error.message : '';
+  const generalError = error && !keyError && !batchError ? error.message : '';
+  const userLabel = USER_TYPES[userType] || 'User';
 
   return (
     <div
@@ -627,28 +821,18 @@ function AddMappingModal({ submitting, onClose, onSubmit }) {
         </div>
         <form className="batch-modal-form form-modal" onSubmit={(e) => { e.preventDefault(); if (canSubmit) submit(); }}>
           <div className="legacy-modal-body">
+            {generalError && (
+              <div role="alert" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', marginBottom: 12, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: 13 }}>
+                <Icon className="ti ti-alert" /> <span>{generalError}</span>
+              </div>
+            )}
             <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-device-desktop" /> Device & User</div>
+              <div className="asset-form-section-title"><Icon className="ti ti-user" /> User</div>
               <div className="asset-form-grid">
-                {/* Device key */}
-                <label className="field-cell">
-                  <div className="float-field">
-                    <input
-                      type="text"
-                      className="float-control"
-                      placeholder=" "
-                      value={key}
-                      onChange={(e) => setKey(e.target.value)}
-                    />
-                    <span className="float-label">Device Key <span className="req">*</span></span>
-                  </div>
-                  <span className="field-hint">The biometric device identifier, e.g. 10001.</span>
-                </label>
-
                 {/* User type */}
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <Select className="float-control" value={userType} onChange={(e) => setUserType(e.target.value)}>
+                    <Select className="float-control" value={userType} onChange={(e) => changeUserType(e.target.value)}>
                       {Object.entries(USER_TYPES).map(([val, label]) => (
                         <option key={val} value={val}>{label}</option>
                       ))}
@@ -657,61 +841,100 @@ function AddMappingModal({ submitting, onClose, onSubmit }) {
                   </div>
                 </label>
 
-                {/* User picker */}
-                <div className="field-cell full-span" style={{ position: 'relative' }}>
-                  <span style={captionStyle}>User <span className="req">*</span></span>
-                  {selected ? (
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: 8, background: '#f8fafc' }}>
-                      <div>
-                        <div style={{ fontWeight: 600, color: '#1e293b' }}>{selected.name}</div>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>User ID: {selected.userId}</div>
-                      </div>
-                      <button type="button" className="legacy-btn legacy-btn-default" style={{ padding: '6px 12px' }} onClick={() => { setSelected(null); setQuery(''); }}>Change</button>
+                {isStaff ? (
+                  <label className="field-cell">
+                    <div className="float-field">
+                      <input
+                        type="number"
+                        min="1"
+                        className="float-control"
+                        placeholder=" "
+                        value={staffUserId}
+                        onChange={(e) => { setStaffUserId(e.target.value); onClearError?.(); }}
+                      />
+                      <span className="float-label">Staff User ID <span className="req">*</span></span>
                     </div>
-                  ) : (
-                    <>
-                      <div className="float-field">
-                        <input
-                          type="text"
-                          className="float-control"
-                          placeholder=" "
-                          value={query}
-                          onChange={(e) => setQuery(e.target.value)}
-                          onFocus={() => { if (results.length) setOpen(true); }}
-                        />
-                        <span className="float-label">Search by name, mobile or ID…</span>
+                  </label>
+                ) : <div className="field-cell" />}
+
+                {/* User picker */}
+                {!isStaff && (
+                  <div className="field-cell full-span" style={{ position: 'relative' }}>
+                    <span style={captionStyle}>{userLabel} <span className="req">*</span></span>
+                    {selected ? (
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: 8, background: '#f8fafc' }}>
+                        <div>
+                          <div style={{ fontWeight: 600, color: '#1e293b' }}>{selected.name}</div>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>User ID: {selected.userId}</div>
+                        </div>
+                        <button type="button" className="legacy-btn legacy-btn-default" style={{ padding: '6px 12px' }} onClick={() => { setSelected(null); setQuery(''); onClearError?.(); }}>Change</button>
                       </div>
-                      {open && query.trim().length >= 2 && (
-                        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 5, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, marginTop: 4, maxHeight: 240, overflowY: 'auto', boxShadow: '0 8px 20px rgba(0,0,0,0.12)' }}>
-                          {searching ? (
-                            <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>Searching…</div>
-                          ) : results.length === 0 ? (
-                            <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>No users found.</div>
-                          ) : results.map((c) => {
-                            const id = c.candidateKey || c.id;
-                            const mobile = c.mobile || c.registeredMobile || c.communicationMobile || '';
-                            return (
+                    ) : (
+                      <>
+                        <div className="float-field">
+                          <input
+                            type="text"
+                            className="float-control"
+                            placeholder=" "
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            onFocus={() => { if (results.length) setOpen(true); }}
+                          />
+                          <span className="float-label">Search {userLabel.toLowerCase()} by name, mobile or ID…</span>
+                        </div>
+                        {open && query.trim().length >= 2 && (
+                          <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 5, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, marginTop: 4, maxHeight: 240, overflowY: 'auto', boxShadow: '0 8px 20px rgba(0,0,0,0.12)' }}>
+                            {searching ? (
+                              <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>Searching…</div>
+                            ) : results.length === 0 ? (
+                              <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>No users found.</div>
+                            ) : results.map((c) => (
                               <button
                                 type="button"
-                                key={id}
+                                key={c.userId}
                                 onClick={() => pick(c)}
                                 style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 14px', border: 'none', borderBottom: '1px solid #f1f3f5', background: '#fff', cursor: 'pointer' }}
                               >
-                                <div style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>{c.name || 'Unknown'}</div>
-                                <div style={{ fontSize: 12, color: '#64748b' }}>ID: {id}{mobile ? ` · ${mobile}` : ''}</div>
+                                <div style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>{c.name}</div>
+                                <div style={{ fontSize: 12, color: '#64748b' }}>ID: {c.displayId}{c.sub ? ` · ${c.sub}` : ''}</div>
                               </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* Batch — the chosen student's batches (optional) */}
+                {isStudent && (
+                  <label className="field-cell full-span">
+                    <div className="float-field float-always">
+                      <Select
+                        className="float-control"
+                        value={batchId}
+                        disabled={!selected || batchesLoading}
+                        onChange={(e) => { setBatchId(e.target.value); onClearError?.(); }}
+                      >
+                        <option value="">
+                          {!selected ? 'Pick a student first' : batchesLoading ? 'Loading batches…' : studentBatches.length ? 'No batch' : 'Not in any batch'}
+                        </option>
+                        {studentBatches.map((b) => (
+                          <option key={b.id} value={String(b.id)}>{b.name}{b.type === 'OFFLINE' ? ' (Offline)' : b.type === 'ONLINE' ? ' (Online)' : ''}</option>
+                        ))}
+                      </Select>
+                      <span className="float-label">Batch</span>
+                    </div>
+                    {batchError ? <span style={fieldErrStyle}>{batchError}</span>
+                      : batchesError ? <span style={fieldErrStyle}>{batchesError}</span>
+                        : <span className="field-hint">Optional. The student&apos;s offline batch whose attendance this ID records.</span>}
+                  </label>
+                )}
               </div>
             </div>
 
             <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-map-pin" /> Location & Access</div>
+              <div className="asset-form-section-title"><Icon className="ti ti-map-pin" /> Location &amp; Device</div>
               <div className="asset-form-grid">
                 {/* Location */}
                 <div className="field-cell">
@@ -723,27 +946,62 @@ function AddMappingModal({ submitting, onClose, onSubmit }) {
                     onChange={(sel) => {
                       setLocationId(sel ? sel.id : '');
                       setLocationLabel(sel ? sel.name : '');
+                      onClearError?.();
                     }}
                   />
                 </div>
 
-                {/* Access expiry — date only; expires at end of day (IST) */}
+                {/* Biometric ID */}
                 <label className="field-cell">
-                  <div className="float-field float-always date-custom">
+                  <div className="float-field">
                     <input
-                      type="date"
+                      type="text"
                       className="float-control"
-                      value={accessExpiryAt}
-                      onChange={(e) => setAccessExpiryAt(e.target.value)}
-                      onClick={openDatePicker}
-                      onKeyDown={openDatePicker}
+                      placeholder=" "
+                      value={key}
+                      onChange={(e) => { setKey(e.target.value); onClearError?.(); }}
                     />
-                    <span className="float-label">Access Expiry <span className="req">*</span></span>
-                    <span className={`date-display ${!accessExpiryAt ? 'is-empty' : ''}`}>
-                      {accessExpiryAt ? formatDateLabel(accessExpiryAt) : 'Set a Date'}
-                    </span>
+                    <span className="float-label">Biometric ID <span className="req">*</span></span>
+                  </div>
+                  {keyError
+                    ? <span style={fieldErrStyle}>{keyError}</span>
+                    : <span className="field-hint">The ID enrolled on the biometric device, e.g. 10001.</span>}
+                </label>
+              </div>
+            </div>
+
+            <div className="asset-form-section">
+              <div className="asset-form-section-title"><Icon className="ti ti-calendar" /> Access</div>
+              <div className="asset-form-grid">
+                <label className="field-cell">
+                  <div className="float-field float-always">
+                    <Select className="float-control" value={expiryMode} onChange={(e) => setExpiryMode(e.target.value)}>
+                      <option value="never">Never</option>
+                      <option value="date">On a date</option>
+                    </Select>
+                    <span className="float-label">Access Expires</span>
                   </div>
                 </label>
+
+                {/* Access expiry — date only; expires at end of day (IST) */}
+                {expiryMode === 'date' && (
+                  <label className="field-cell">
+                    <div className="float-field float-always date-custom">
+                      <input
+                        type="date"
+                        className="float-control"
+                        value={accessExpiryAt}
+                        onChange={(e) => setAccessExpiryAt(e.target.value)}
+                        onClick={openDatePicker}
+                        onKeyDown={openDatePicker}
+                      />
+                      <span className="float-label">Expiry Date <span className="req">*</span></span>
+                      <span className={`date-display ${!accessExpiryAt ? 'is-empty' : ''}`}>
+                        {accessExpiryAt ? formatDateLabel(accessExpiryAt) : 'Set a Date'}
+                      </span>
+                    </div>
+                  </label>
+                )}
               </div>
             </div>
           </div>

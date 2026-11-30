@@ -1,0 +1,20 @@
+/* "View Invoice": the picker of an order's invoice and payment receipts, and the PDF viewer. */
+.odoc-dialog { width: min(620px, calc(100vw - 32px)); }
+.odoc-dialog.is-viewing { width: min(920px, calc(100vw - 32px)); }
+.odoc-lead { margin: 0 0 14px; font-size: 13.5px; line-height: 1.5; color: #33545b; }
+
+.odoc-list { margin: 0; padding: 0; list-style: none; border: 1px solid #d7e5e8; border-radius: 10px; overflow: hidden; }
+.odoc-list li + li { border-top: 1px solid #e6eff1; }
+.odoc-list button { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 14px; width: 100%; padding: 13px 16px; border: 0; background: #fff; font: inherit; text-align: left; cursor: pointer; color: #59757b; }
+.odoc-list button:hover, .odoc-list button:focus-visible { background: #f3f8f9; outline: none; }
+.odoc-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 8px; background: #eef5f6; color: #006073; font-size: 18px; }
+.odoc-icon.is-invoice { background: #16353c; color: #fff; }
+.odoc-what { min-width: 0; }
+.odoc-what strong { display: block; font-size: 14.5px; color: #16353c; }
+.odoc-what span { display: block; font-size: 12.5px; color: #59757b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odoc-amount { text-align: right; font-size: 14.5px; font-weight: 700; color: #16353c; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.odoc-amount small { display: block; font-size: 11px; font-weight: 500; color: #59757b; }
+
+.odoc-viewer { min-height: 200px; }
+.odoc-viewer iframe { display: block; width: 100%; height: min(72vh, 900px); border: 1px solid #d7e5e8; border-radius: 8px; background: #f3f5f6; }
+.odoc-dialog .legacy-modal-footer a.legacy-btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }

@@ -1,21 +1,8 @@
 import { api } from './api';
-import { ACCEPT, BUNNY_FOLDERS, DEFAULT_MAX_UPLOAD_BYTES, validateUpload as validateStorageUpload } from './bunnyStorageApi';
 
+// Assets register (Tools → Assets). Money is in paise, dates are epoch
+// seconds. See ASSETS_API_CONTRACT.md.
 const BASE = '/admin/asset';
-
-// Asset invoices live in the shared Bunny storage zone. The frontend posts
-// the raw file to the asset endpoint below; the backend forwards it to this
-// folder and returns the resulting CDN URL. See STORAGE_BUNNY_API_CONTRACT.md.
-export const ASSET_INVOICE_FOLDER = BUNNY_FOLDERS.ASSET_INVOICES;
-
-// Client-side guard mirroring the backend: invoices accept PDF or images.
-export function validateInvoiceFile(file) {
-  return validateStorageUpload(file, {
-    accept: ACCEPT.DOCUMENT,
-    maxBytes: DEFAULT_MAX_UPLOAD_BYTES,
-    typeError: 'Unsupported file type. Upload a PDF or an image.',
-  });
-}
 
 export const ASSET_TYPES = {
   1: 'Devices',
@@ -25,15 +12,29 @@ export const ASSET_TYPES = {
   5: 'Miscellaneous',
 };
 
-export const ASSET_TYPE_OPTIONS = Object.entries(ASSET_TYPES).map(([value, label]) => ({
-  value: Number(value),
-  label,
-}));
+export const ASSET_TYPE_OPTIONS = Object.entries(ASSET_TYPES).map(([value, label]) => ({ value: Number(value), label }));
 
-export const ASSET_STATUS = {
-  1: 'Active',
-  0: 'Inactive',
+export const PAYMENT_MODES = {
+  cash: 'Cash',
+  upi: 'UPI',
+  card: 'Card',
+  bank_transfer: 'Bank Transfer',
+  cheque: 'Cheque',
+  emi: 'EMI',
 };
+
+export const PAYMENT_MODE_OPTIONS = Object.entries(PAYMENT_MODES).map(([value, label]) => ({ value, label }));
+
+// The photo is compressed in the browser to at most this many bytes.
+export const IMAGE_MAX_BYTES = 100 * 1024;
+
+export const INVOICE_MAX_BYTES = 10 * 1024 * 1024;
+
+// The server returns assetCode; this is the same rule, for ids typed or shown before it arrives.
+export function assetCode(id) {
+  const n = Number(id);
+  return Number.isFinite(n) && n > 0 ? `A${String(n).padStart(3, '0')}` : '';
+}
 
 function clean(params) {
   const out = {};
@@ -44,50 +45,88 @@ function clean(params) {
   return out;
 }
 
-export async function addAsset(payload) {
-  const { data } = await api.post(`${BASE}/add`, payload);
-  return data;
-}
-
-export async function updateAsset(payload) {
-  const { data } = await api.post(`${BASE}/update`, payload);
-  return data;
-}
-
 export async function listAssets({
-  id,
   page = 1,
   size = 20,
-  timestampFrom,
-  timestampTo,
+  q,
+  ids,
   filterBy = 'all',
-  locationId,
   type,
+  locationId,
+  purchasedFrom,
+  purchasedTo,
+  valueMin,
+  valueMax,
+  valueBasis,
   sortBy = 'createdAt',
   sortOrder = 'DESC',
 } = {}) {
   const { data } = await api.get(`${BASE}/list`, {
-    params: clean({ id, page, size, timestampFrom, timestampTo, filterBy, locationId, type, sortBy, sortOrder }),
+    params: clean({
+      page, size, q, ids: Array.isArray(ids) ? ids.join(',') : ids, filterBy, type, locationId,
+      purchasedFrom, purchasedTo, valueMin, valueMax, valueBasis, sortBy, sortOrder,
+    }),
   });
-  return data;
+  return { rows: Array.isArray(data?.data) ? data.data : [], pagination: data?.pagination || {}, summary: data?.summary || null };
+}
+
+// Every asset matching the filters, page by page (100 a page, the API's most).
+export async function listAllAssets(filters, { limit = 5000 } = {}) {
+  const out = [];
+  for (let page = 1; out.length < limit; page += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const { rows, pagination } = await listAssets({ ...filters, page, size: 100 });
+    out.push(...rows);
+    if (rows.length < 100 || page >= Number(pagination.lastPage || 1)) break;
+  }
+  return out;
+}
+
+export async function getAsset(id) {
+  const { data } = await api.get(`${BASE}/${id}`);
+  return data?.data || null;
+}
+
+export async function addAsset(payload) {
+  const { data } = await api.post(`${BASE}/add`, payload);
+  return data?.data;
+}
+
+export async function updateAsset(payload) {
+  const { data } = await api.post(`${BASE}/update`, payload);
+  return data?.data;
+}
+
+export async function setAssetStatus(id, status) {
+  const { data } = await api.post(`${BASE}/status`, { id, status });
+  return data?.data;
 }
 
 export async function uploadInvoice(id, file) {
   const form = new FormData();
   form.append('id', String(id));
   form.append('invoice', file);
-  const { data } = await api.post(`${BASE}/upload-invoice`, form, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  });
-  return data;
+  const { data } = await api.post(`${BASE}/upload-invoice`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  return data?.data;
 }
 
 export async function removeInvoice(id) {
   const { data } = await api.post(`${BASE}/remove-invoice`, { id });
-  return data;
+  return data?.data;
 }
 
-export async function getAsset(id) {
-  const { data } = await api.get(`${BASE}/list`, { params: { id } });
-  return data;
+export async function uploadImage(id, blob, fileName = 'asset.jpg') {
+  const form = new FormData();
+  form.append('id', String(id));
+  form.append('image', blob, fileName);
+  const { data } = await api.post(`${BASE}/upload-image`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  return data?.data;
+}
+
+export function validateInvoiceFile(file) {
+  if (!file) return 'Choose a PDF.';
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  if (!isPdf) return 'The invoice must be a PDF.';
+  if (file.size > INVOICE_MAX_BYTES) return 'The invoice must be 10 MB or smaller.';
+  return null;
 }

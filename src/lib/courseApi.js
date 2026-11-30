@@ -6,15 +6,16 @@ import { api } from './api';
 //
 // A bundle is a syllabus (segment → module → chapter) plus which chapters are
 // switched on. A chapter is addressed by (bundle, segment, module, chapter)
-// and holds ordered parts, stored as [{ o: order, t: "V"|"M"|"Q", ref }]:
+// and holds ordered parts, stored as [{ o: order, t: "V"|"M"|"Q"|"R", ref }]:
 //   V → video_content_library.videoId
 //   M → material_metadata.uuid
 //   Q → quiz_config.displayKey
+//   R → recap_tests.code (a recap test, shown when a video ends)
 
 const BASE = '/admin/course';
 
-export const PART_TYPE_FROM_API = { V: 'VIDEO', M: 'MATERIAL', Q: 'QUIZ' };
-export const PART_TYPE_TO_API = { VIDEO: 'V', MATERIAL: 'M', QUIZ: 'Q' };
+export const PART_TYPE_FROM_API = { V: 'VIDEO', M: 'MATERIAL', Q: 'QUIZ', R: 'RECAP' };
+export const PART_TYPE_TO_API = { VIDEO: 'V', MATERIAL: 'M', QUIZ: 'Q', RECAP: 'R' };
 
 export function partTypeFromApi(t) {
   return PART_TYPE_FROM_API[String(t || '').trim().charAt(0).toUpperCase()] || 'UNKNOWN';
@@ -54,15 +55,20 @@ export async function listAllBundles() {
 
 // GET /course/get-content?id= → { bundleId, title,
 //   content: [{ segment, name, modules: [{ moduleId, moduleName,
-//     chapters: [{ chapterId, title, enabled }] }] }] }
+//     chapters: [{ chapterId, title, enabled, instructor }] }] }] }
+// `instructor` is the one assigned to the chapter — { id, name, photo, brief,
+// expertSubject, qualifications, experienceYears, active } — or null.
 export async function getBundleContent(bundleId) {
   const { data } = await api.get(`${BASE}/get-content`, { params: { id: bundleId } });
   return data?.data || { bundleId, title: null, content: [] };
 }
 
 // GET /course/get-content?id=&segment=&module=&chapter= → { bundleId, enabled,
-//   partsIncluded: [{ type: "V"|"M"|"Q", ref, o, title?, duration?, libraryId? }] }
-// (title, duration and libraryId come only with videos found in the library.)
+//   partsIncluded: [{ type: "V"|"M"|"Q", ref, o, title?, duration?, libraryId?, url? }] }
+// (title, duration and libraryId come only with videos found in the library;
+// url only with materials whose file is stored; a recap test that still
+// exists comes with its title, its timer in seconds as duration, and
+// totalQuestions.)
 // Resolves to { enabled, parts } with parts in order and `type` spelled out.
 export async function getChapterParts(bundleId, segment, module, chapter) {
   const { data } = await api.get(`${BASE}/get-content`, {
@@ -80,6 +86,7 @@ export async function getChapterParts(bundleId, segment, module, chapter) {
       title: p.title ?? null,
       duration: p.duration == null ? null : Number(p.duration),
       libraryId: p.libraryId ?? null,
+      url: p.url ?? null,
     }));
   return { enabled: data?.data?.enabled === true, parts };
 }
@@ -109,14 +116,35 @@ export async function toggleChapter(bundleId, segment, module, chapter) {
 
 // POST /course/save-chapter-config?bundle=&segment=&module=&chapter=
 // body: the chapter's parts, [{ o, t, ref }], replacing any saved before.
-// `parts` here is the ordered list of { type: "VIDEO"|"MATERIAL"|"QUIZ", ref }
+// `parts` here is the ordered list of { type: "VIDEO"|"MATERIAL"|"QUIZ"|"RECAP", ref }
 // (a part of a type this client does not know keeps the `t` it was read with).
 export async function saveChapterParts(bundleId, segment, module, chapter, parts) {
-  const body = parts.map((p, i) => ({ o: i + 1, t: PART_TYPE_TO_API[p.type] || p.t, ref: p.ref }));
+  // Students' watch progress is kept by part number (`o`), so a recap test
+  // must not take one: it carries the number of the part it follows (0 when
+  // it comes first) and is told apart by its place in the list.
+  let order = 0;
+  const body = parts.map((p) => {
+    if (p.type !== 'RECAP') order += 1;
+    return { o: order, t: PART_TYPE_TO_API[p.type] || p.t, ref: p.ref };
+  });
   const { data } = await api.post(`${BASE}/save-chapter-config`, body, {
     params: { bundle: bundleId, segment, module, chapter },
   });
   return data;
+}
+
+// What a chapter material may be: the API takes a PDF or an image of at most 25 MB.
+export const MATERIAL_ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
+export const MATERIAL_MAX_BYTES = 25 * 1024 * 1024;
+
+// POST /course/upload-material — multipart `file` → { uuid, url }. The material
+// joins a chapter when that chapter's parts are saved with a MATERIAL part
+// whose ref is the uuid.
+export async function uploadChapterMaterial(file) {
+  const form = new FormData();
+  form.append('file', file);
+  const { data } = await api.post(`${BASE}/upload-material`, form);
+  return { uuid: data?.uuid, url: data?.url };
 }
 
 // POST /course/assign-instructor-to-chapter?instructor=&bundle=&segment=&module=&chapter=

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { examError, listAllExamAttempts } from '../lib/examApi';
+import { examError, getExam, listAllExamAttempts, listAllExams } from '../lib/examApi';
 import { listAllStudentBatches, listCandidateIdsInBatches } from '../lib/quizApi';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
@@ -53,6 +53,12 @@ function formatMinutes(startedAt, completedAt) {
   const mins = Math.floor(diff / 60000);
   const secs = Math.floor((diff % 60000) / 1000);
   return `${mins} min ${secs} sec`;
+}
+
+// Marks as a share of the exam's maximum, e.g. "71.7%"; '' when there is none.
+function formatPercent(score, maxMarks) {
+  if (score == null || !(maxMarks > 0)) return '';
+  return `${(Math.round((score / maxMarks) * 1000) / 10).toFixed(1).replace(/\.0$/, '')}%`;
 }
 
 function getRankClass(rank) {
@@ -152,7 +158,12 @@ export default function ExamAttemptReportPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const examId = new URLSearchParams(location.search).get('exam') || '';
-  const [examIdInput, setExamIdInput] = useState('');
+
+  // The exam being reported on (title, maximum marks, sections).
+  const [exam, setExam] = useState(null);
+  // Exams to choose from while none is chosen: null until loaded.
+  const [examOptions, setExamOptions] = useState(null);
+  const [examOptionsError, setExamOptionsError] = useState('');
 
   const [attempts, setAttempts] = useState([]);
   const [isLoading, setIsLoading] = useState(Boolean(examId));
@@ -188,6 +199,7 @@ export default function ExamAttemptReportPage() {
     studentName: true,
     rollNumber: true,
     totalScore: true,
+    percentage: true,
     strikeRate: true,
   });
 
@@ -203,10 +215,15 @@ export default function ExamAttemptReportPage() {
     if (!examId) return;
     setIsLoading(true);
     setLoadError('');
+    setExam(null);
+    setAttempts([]);
     try {
-      setAttempts(await listAllExamAttempts(examId));
+      const [details, rows] = await Promise.all([getExam(examId), listAllExamAttempts(examId)]);
+      setExam(details);
+      setAttempts(rows);
     } catch (err) {
       const message = examError(err).message;
+      setExam(null);
       setAttempts([]);
       setLoadError(message);
       showToast('error', 'Could not load the report', message);
@@ -216,6 +233,21 @@ export default function ExamAttemptReportPage() {
   }, [examId, showToast]);
 
   useEffect(() => { loadAttempts(); }, [loadAttempts]);
+
+  const loadExamOptions = useCallback(async () => {
+    setExamOptions(null);
+    setExamOptionsError('');
+    try {
+      setExamOptions(await listAllExams());
+    } catch (err) {
+      setExamOptionsError(examError(err).message);
+    }
+  }, []);
+
+  // The exam list is only needed while no exam is chosen.
+  useEffect(() => {
+    if (!examId) loadExamOptions();
+  }, [examId, loadExamOptions]);
 
   const loadBatches = useCallback(async () => {
     setBatchesError('');
@@ -278,8 +310,8 @@ export default function ExamAttemptReportPage() {
     return () => { cancelled = true; };
   }, [memberBatchKey, batchFilterActive, membersReloadKey, showToast]);
 
-  // The API has no endpoint that returns an exam's details (title, maximum
-  // marks), so scores are shown as marks and there is no percentage.
+  const maxMarks = Number(exam?.maxMarks) || 0;
+
   const rankings = useMemo(() => {
     const completed = attempts
       .filter((a) => a.status === 'completed')
@@ -303,6 +335,9 @@ export default function ExamAttemptReportPage() {
   const averageScore = completedRows.length
     ? (completedRows.reduce((sum, r) => sum + r.score, 0) / completedRows.length).toFixed(1).replace(/\.0$/, '')
     : '—';
+  const averagePercent = completedRows.length
+    ? formatPercent(completedRows.reduce((sum, r) => sum + r.score, 0) / completedRows.length, maxMarks)
+    : '';
 
   const filteredRankings = useMemo(() => {
     let next = [...rankings];
@@ -318,9 +353,13 @@ export default function ExamAttemptReportPage() {
       // can be said to match.
       next = batchMemberIds ? next.filter((r) => batchMemberIds.has(String(r.studentId))) : [];
     }
+    // Attempts with nothing in the sorted column (no rank or score while in
+    // progress) stay at the end in either direction.
+    const missing = (value) => value === null || value === undefined || value === '' || value === '-';
     next.sort((a, b) => {
-      const av = a[sortColumn] ?? '';
-      const bv = b[sortColumn] ?? '';
+      const av = a[sortColumn];
+      const bv = b[sortColumn];
+      if (missing(av) || missing(bv)) return Number(missing(av)) - Number(missing(bv));
       if (av < bv) return sortDirection === 'asc' ? -1 : 1;
       if (av > bv) return sortDirection === 'asc' ? 1 : -1;
       return 0;
@@ -370,6 +409,7 @@ export default function ExamAttemptReportPage() {
         case 'studentName': return r.studentName;
         case 'rollNumber': return r.rollNumber;
         case 'totalScore': return r.status === 'completed' && r.score != null ? r.score : '-';
+        case 'percentage': return r.status === 'completed' ? (formatPercent(r.score, maxMarks) || '-') : '-';
         case 'strikeRate': return r.status === 'completed' && r.strikeRate != null ? `${r.strikeRate}%` : '-';
         default: return '';
       }
@@ -393,7 +433,7 @@ export default function ExamAttemptReportPage() {
   @media print { body { margin: 12mm; } }
 </style></head><body>
   <h1>${esc(examTitle)} — Rank List</h1>
-  <div class="meta">${filteredRankings.length} record(s) · Generated ${new Date().toLocaleString('en-IN')}</div>
+  <div class="meta">${maxMarks > 0 ? `Maximum marks ${maxMarks} · ` : ''}${filteredRankings.length} record(s) · Generated ${new Date().toLocaleString('en-IN')}</div>
   <table><thead><tr>${headRow}</tr></thead><tbody>${bodyRows}</tbody></table>
   <script>window.onload = function () { window.print(); };</script>
 </body></html>`;
@@ -424,43 +464,53 @@ export default function ExamAttemptReportPage() {
 
   const exportColumnLabels = {
     rank: 'Rank', studentName: 'Student Name', rollNumber: 'Roll Number',
-    totalScore: 'Total Score', strikeRate: 'Strike Rate',
+    totalScore: 'Total Score', percentage: 'Percentage', strikeRate: 'Strike Rate',
   };
-  const examTitle = `Exam #${examId}`;
+  const examTitle = exam?.title || `Exam #${examId}`;
 
-  function openExam(event) {
-    event.preventDefault();
-    const id = examIdInput.trim();
-    if (!/^\d+$/.test(id) || Number(id) <= 0) {
-      showToast('error', 'Invalid exam ID', 'Enter the numeric ID of the exam.');
-      return;
-    }
-    navigate(`/exam-attempt-report?exam=${id}`);
-  }
-
-  // No exam chosen: the API cannot list exams, so the exam is picked by ID.
+  // No exam chosen: pick one from the exam list.
   if (!examId) {
     return (
       <section className="report-page exam-attempt-report-page data-table-page">
         <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
+        {examOptions && examOptions.length > 0 ? (
+          <div className="filter-bar">
+            <Select
+              value=""
+              onChange={(event) => { if (event.target.value) navigate(`/exam-attempt-report?exam=${event.target.value}`); }}
+              style={{ minWidth: 360 }}
+            >
+              <option value="">Select an exam</option>
+              {examOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.title} (#{option.id}) · {option.attempts} attempt{option.attempts === 1 ? '' : 's'}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
         <div className="ear-empty-state">
           <Icon className="ti ti-bar-chart" />
           <h4>Exam Attempt Report</h4>
-          <p>The API does not list exams yet, so enter the numeric ID of the exam whose attempts you want to see.</p>
-          <form onSubmit={openExam} style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
-            <input
-              type="text"
-              inputMode="numeric"
-              className="search-input"
-              style={{ maxWidth: 200 }}
-              placeholder="Exam ID"
-              value={examIdInput}
-              onChange={(event) => setExamIdInput(event.target.value)}
-            />
-            <button type="submit" className="ear-btn-export">
-              <Icon className="ti ti-arrow-right" /> View Attempts
-            </button>
-          </form>
+          {examOptionsError ? (
+            <>
+              <p>Could not load the exams: {examOptionsError}</p>
+              <button type="button" className="ear-btn-export" style={{ marginTop: 16 }} onClick={loadExamOptions}>
+                <Icon className="ti ti-reload" /> Retry
+              </button>
+            </>
+          ) : examOptions === null ? (
+            <p>Loading exams…</p>
+          ) : examOptions.length === 0 ? (
+            <>
+              <p>No exams have been created yet.</p>
+              <button type="button" className="ear-back-btn" style={{ marginTop: 16 }} onClick={() => navigate('/exam-listing')}>
+                <Icon className="ti ti-arrow-left" /> Exam Listing
+              </button>
+            </>
+          ) : (
+            <p>Choose the exam whose attempts you want to see.</p>
+          )}
         </div>
       </section>
     );
@@ -498,10 +548,21 @@ export default function ExamAttemptReportPage() {
             <h2 className="ear-header-title">
               <Icon className="ti ti-bar-chart" /> {examTitle}
             </h2>
-            <p className="ear-header-desc">Attempts on this exam. The API does not return the exam's title, sections or maximum marks yet, so scores are shown as marks.</p>
+            <p className="ear-header-desc">
+              {exam ? (
+                <>
+                  Exam #{exam.id} · {exam.duration} min · {exam.totalQuestions} questions · Maximum marks {exam.maxMarks}
+                  {exam.sections.length > 0 ? ` · ${exam.sections.map((section) => section.name).join(', ')}` : ''}
+                  {Number(exam.status) === 1 ? '' : ' · Inactive'}
+                </>
+              ) : 'Loading the exam…'}
+            </p>
           </div>
 
           <div className="ear-header-actions">
+            <button type="button" className="ear-back-btn" onClick={() => navigate('/exam-attempt-report')}>
+              <Icon className="ti ti-exchange-vertical" /> Another Exam
+            </button>
             <button type="button" className="ear-back-btn" onClick={() => navigate('/exam-listing')}>
               <Icon className="ti ti-arrow-left" /> Back
             </button>
@@ -534,8 +595,8 @@ export default function ExamAttemptReportPage() {
             <div className="ear-stat-card">
               <div className="ear-stat-icon ear-stat-teal"><Icon className="ti ti-bar-chart" /></div>
               <div className="ear-stat-info">
-                <h3>{averageScore}</h3>
-                <p>Avg Score</p>
+                <h3>{isLoading ? '—' : averageScore}{!isLoading && averagePercent ? <small style={{ fontSize: '0.6em', marginLeft: 6 }}>{averagePercent}</small> : null}</h3>
+                <p>Avg Score{maxMarks > 0 ? ` (of ${maxMarks})` : ''}</p>
               </div>
             </div>
           </div>
@@ -602,7 +663,10 @@ export default function ExamAttemptReportPage() {
                 </th>
                 <th>Email</th>
                 <th>Status</th>
-                <th>Score</th>
+                <th className={`sortable${sortColumn === 'score' ? ' active' : ''}`} onClick={() => toggleSort('score')}>
+                  Score <Icon className={`ti ${getSortIcon('score')} sort-icon`} />
+                </th>
+                <th>Percentage</th>
                 <th className={`sortable${sortColumn === 'strikeRate' ? ' active' : ''}`} onClick={() => toggleSort('strikeRate')}>
                   Strike Rate <Icon className={`ti ${getSortIcon('strikeRate')} sort-icon`} />
                 </th>
@@ -614,7 +678,7 @@ export default function ExamAttemptReportPage() {
               <tbody>
                 {Array.from({ length: 8 }, (_, i) => (
                   <tr key={`sk-${i}`}>
-                    {Array.from({ length: 9 }, (_, j) => (
+                    {Array.from({ length: 10 }, (_, j) => (
                       <td key={j}><div className="table-skeleton medium" /></td>
                     ))}
                   </tr>
@@ -646,12 +710,17 @@ export default function ExamAttemptReportPage() {
                   </td>
                   <td>
                     {ranking.status === 'completed' && ranking.score != null ? (
-                      <span className="ear-score-badge">
-                        {ranking.score}
+                      <span className="ear-score-badge" style={{ whiteSpace: 'nowrap' }}>
+                        {ranking.score}{maxMarks > 0 ? ` / ${maxMarks}` : ''}
                       </span>
                     ) : (
                       <span className="ear-td-muted">-</span>
                     )}
+                  </td>
+                  <td>
+                    {ranking.status === 'completed' && formatPercent(ranking.score, maxMarks)
+                      ? <strong>{formatPercent(ranking.score, maxMarks)}</strong>
+                      : <span className="ear-td-muted">-</span>}
                   </td>
                   <td>
                     {ranking.status === 'completed' && ranking.strikeRate != null ? (
@@ -950,9 +1019,17 @@ export default function ExamAttemptReportPage() {
                   <div className="ear-attempt-detail-value">
                     {viewAttemptItem.status === 'completed' ? (
                       <span className="ear-score-badge">
-                        {viewAttemptItem.score ?? '-'}
+                        {viewAttemptItem.score ?? '-'}{viewAttemptItem.score != null && maxMarks > 0 ? ` / ${maxMarks}` : ''}
                       </span>
                     ) : '-'}
+                  </div>
+                </div>
+                <div className="ear-attempt-detail-group">
+                  <div className="ear-attempt-detail-label">Percentage</div>
+                  <div className="ear-attempt-detail-value">
+                    {viewAttemptItem.status === 'completed' && formatPercent(viewAttemptItem.score, maxMarks)
+                      ? <strong>{formatPercent(viewAttemptItem.score, maxMarks)}</strong>
+                      : '-'}
                   </div>
                 </div>
                 <div className="ear-attempt-detail-group">

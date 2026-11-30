@@ -32,13 +32,21 @@ export const EVENT_TYPES = {
 // explicit confirmation.
 export const CONTENT_BOUND_TYPES = new Set(['ONLINE_EXAM', 'ONLINE_QUIZ', 'RECORDED_LECTURE']);
 
-// Summary categories (CLASSES / EXAMS / LIVE) — used by both the list
-// page row summary and the split-day column headers.
+// Summary categories (CLASSES / EXAMS / LIVE / OTHER) — used by both the
+// list page row summary and the split-day column headers. OTHER collects
+// events whose type is none of the known ones, so a schedule that has
+// events never reads as empty.
 export const SUMMARY_CATEGORIES = [
   { key: 'CLASSES', label: 'Classes', color: '#c4b5fd', types: ['CLASSROOM_LECTURE', 'RECORDED_LECTURE', 'DISCUSSION'] },
   { key: 'EXAMS',   label: 'Exams',   color: '#f87171', types: ['ONLINE_EXAM', 'OFFLINE_EXAM', 'ONLINE_QUIZ'] },
   { key: 'LIVE',    label: 'Live',    color: '#fcd34d', types: ['LIVE_STREAM'] },
+  { key: 'OTHER',   label: 'Other',   color: '#94a3b8', types: [] },
 ];
+
+// Minutes of a categorizeEvents() result, all categories together.
+export function totalMinutes(totals) {
+  return SUMMARY_CATEGORIES.reduce((sum, cat) => sum + (totals[cat.key] || 0), 0);
+}
 
 export const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const WEEKDAY_INIT  = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -50,6 +58,11 @@ export function dateKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}
 export function parseKey(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
 export function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 export function sameDay(a, b) { return dateKey(a) === dateKey(b); }
+// Today as YYYY-MM-DD. Schedules are created, moved and published only for
+// today or a later date (the server enforces the same rule).
+export function todayKey() { return dateKey(new Date()); }
+export function isPastKey(k) { return !!k && k < todayKey(); }
+export function isWeekend(d) { const day = d.getDay(); return day === 0 || day === 6; }
 export function startOfWeek(d, mondayStart = true) {
   const x = new Date(d);
   const day = x.getDay();
@@ -80,15 +93,14 @@ export function arraysEqualUnordered(a, b) {
 }
 
 export function categorizeEvents(events) {
-  const totals = { CLASSES: 0, EXAMS: 0, LIVE: 0 };
+  const totals = { CLASSES: 0, EXAMS: 0, LIVE: 0, OTHER: 0 };
   for (const e of events) {
     // Accept either normalized `start`/`end` or raw `start_min`/`end_min`.
     const start = e.start ?? e.start_min ?? 0;
     const end   = e.end   ?? e.end_min   ?? 0;
     const dur = Math.max(0, end - start);
-    for (const cat of SUMMARY_CATEGORIES) {
-      if (cat.types.includes(e.type)) { totals[cat.key] += dur; break; }
-    }
+    const cat = SUMMARY_CATEGORIES.find((c) => c.types.includes(e.type));
+    totals[cat ? cat.key : 'OTHER'] += dur;
   }
   return totals;
 }
@@ -106,9 +118,13 @@ export function fmtCompactDuration(mins) {
 // Used by event tile detail lines, the recurrence-confirmation modal, etc.
 // They walk the lookups graph from the latest snapshot so callers can stay
 // synchronous.
-export function findExamRef(examId) {
+// An exam can be part of several test series: `seriesId` (the event's
+// exam_series_id) picks the one meant; without it the first match is used.
+export function findExamRef(examId, seriesId = null) {
   if (!examId) return null;
-  for (const ts of _lookups.test_series || []) {
+  const all = _lookups.test_series || [];
+  const meant = seriesId ? all.filter((ts) => String(ts.id) === String(seriesId)) : [];
+  for (const ts of [...meant, ...all]) {
     const ex = (ts.exams || []).find((e) => String(e.id) === String(examId));
     if (ex) return { seriesId: ts.id, seriesName: ts.name, examId: ex.id, examName: ex.name };
   }
@@ -139,6 +155,15 @@ export function findEventOverlaps(events, candidate, excludeId = null) {
     candidate.start < e.end &&
     candidate.end > e.start
   );
+}
+// The other schedule that already has this batch on `date`, or null. Works
+// on the schedules passed in (the store's), so the day has to be loaded.
+export function batchConflictOn(schedules, { excludeId = null, date, batchId }) {
+  return (schedules || []).find((s) =>
+    s.id !== excludeId &&
+    s.date === date &&
+    (s.batches || []).some((b) => String(b.id) === String(batchId))
+  ) || null;
 }
 export function findBatchConflicts({ excludeId = null, date, batchIds }) {
   const out = [];
@@ -200,14 +225,24 @@ export function normalizeEvent(e) {
     instructor: e.instructor ?? null,
     venue:      e.venue ?? null,
     examId:     e.exam_id   ?? e.examId   ?? null,
+    examSeriesId: e.exam_series_id ?? e.examSeriesId ?? null,
+    liveClassId: e.live_class_id ?? e.liveClassId ?? null,
     quizId:     e.quiz_id   ?? e.quizId   ?? null,
     courseId:   e.course_id ?? e.courseId ?? null,
     moduleId:   e.module_id ?? e.moduleId ?? null,
     chapterId:  e.chapter_id ?? e.chapterId ?? null,
   };
 }
+// examSeriesId, instructorId and liveClassId are optional companions: they
+// are sent only when the caller sets them, so a PATCH that does not know
+// about them leaves what the server has.
 export function denormalizeEvent(e) {
+  const optional = {};
+  if (e.examSeriesId !== undefined) optional.exam_series_id = e.examSeriesId || null;
+  if (e.instructorId !== undefined) optional.instructor_id = e.instructorId || null;
+  if (e.liveClassId !== undefined) optional.live_class_id = e.liveClassId || null;
   return {
+    ...optional,
     title:      e.title,
     type:       e.type,
     start_min:  e.start,
@@ -285,6 +320,20 @@ export async function loadSchedulesInRange({ from, to, batch_id, published } = {
   return normalized;
 }
 
+// Live classes of a day for a set of batches (see fetchDayLiveClasses).
+// Not kept in the store: each notice asks for its own day.
+export async function loadDayLiveClasses(date, batchIds = []) {
+  return schedulesApi.fetchDayLiveClasses({ date, batch_ids: (batchIds || []).map(String) });
+}
+
+// Make sure one day's schedules are in the store (batch pickers need them
+// to tell which batches are taken on a date outside the visible window).
+export async function loadSchedulesOnDate(date) {
+  const { items } = await schedulesApi.fetchSchedules({ from: date, to: date, include: 'events' });
+  upsertSchedules(items);
+  return items;
+}
+
 export async function loadSchedule(id) {
   const s = await schedulesApi.fetchSchedule(id);
   upsertSchedule(s);
@@ -355,7 +404,7 @@ export async function recurringEvent(scheduleId, { event, recurrence, confirmCon
     confirm_content_duplication: confirmContentDuplication,
   });
   if (data?.schedules) upsertSchedules(data.schedules);
-  return data; // { placed_new, appended, skipped_partial, schedules }
+  return data; // { added_to_origin, occurrences, placed_new, appended, skipped_partial, schedules }
 }
 
 // Re-export the normalizer so consumers don't reach into schedulesApi.

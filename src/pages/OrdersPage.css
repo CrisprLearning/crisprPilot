@@ -1,0 +1,244 @@
+/* Orders, Payments and Commerce Reports: the few rules these pages add on top
+   of the shared table, modal and drawer styles (styles/app.css, drawer.css). */
+
+.co-date-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #d7e5e8;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 12.5px;
+  color: #59757b;
+}
+
+.co-date-filter input[type="date"] {
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: #16353c;
+  min-width: 118px;
+}
+
+.co-table-refreshing {
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.co-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.co-source.is-online { background: #e6f4f7; color: #006073; }
+.co-source.is-fee { background: #f3effb; color: #5b3fa8; }
+.co-source.is-manual { background: #fff4e0; color: #9a5b00; }
+.orders-page .co-cell-sub { display: block; font-size: 12px; color: #59757b; }
+.orders-page .co-order-state { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: #59757b; }
+.orders-page .co-order-state.is-cancelled, .orders-page .co-order-state.is-refunded { color: #b91c1c; }
+.orders-page .co-order-state.is-confirmed { color: #15803d; }
+/* An order with a book or merchandise line (Items Summary cell). */
+.co-source.is-product { margin-top: 4px; background: #eef2f4; color: #59757b; }
+/* …and where its delivery stands once it is paid: "Received" is the one to act on. */
+.co-source.is-delivery-received { background: #f59e0b; color: #fff; }
+.co-source.is-delivery-processing { background: #dbeafe; color: #1e40af; }
+.co-source.is-delivery-despatched { background: #d1ecf1; color: #0c5460; }
+.co-source.is-delivery-completed { background: #d4edda; color: #155724; }
+.co-source.is-delivery-cancelled { background: #f8d7da; color: #721c24; }
+.co-source.is-delivery-called_back { background: #ede9fe; color: #5b21b6; }
+.co-source.is-delivery-returned { background: #e2e8f0; color: #334155; }
+/* What the order is for: Course, Test Series, Book… (Items Summary cell). */
+.co-item-types { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.co-item-types .co-source { margin-top: 0; }
+.co-source.is-type { background: #eef2f4; color: #59757b; }
+
+/* Where a book / merchandise order is sent, in the order drawer. */
+.co-deliver {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #f3d9b1;
+  border-radius: 8px;
+  background: #fffaf2;
+  color: #16353c;
+}
+.co-deliver h5 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 700; color: #b45309; }
+.co-deliver h5 .status-pill { margin-left: auto; }
+.co-deliver p { margin: 0 0 3px; font-size: 14px; line-height: 1.5; }
+.co-deliver .co-deliver-meta { margin-top: 8px; font-size: 12.5px; color: #59757b; }
+.co-deliver .co-deliver-meta strong { color: #16353c; }
+.co-deliver-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
+.co-deliver-form { display: grid; gap: 8px; margin-top: 10px; }
+.co-deliver-form label { display: block; font-size: 12px; font-weight: 600; color: #59757b; }
+.co-deliver-form input {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  padding: 7px 10px;
+  border: 1px solid #d7e5e8;
+  border-radius: 6px;
+  background: #fff;
+  color: #16353c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  box-sizing: border-box;
+}
+.co-deliver-form input:focus { outline: none; border-color: #006073; }
+.co-deliver-form .has-error input { border-color: #c0392b; }
+
+.co-drawer-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 56px 16px;
+  color: #59757b;
+  font-size: 13.5px;
+}
+
+.co-spin { animation: coSpin 0.9s linear infinite; }
+
+@keyframes coSpin {
+  to { transform: rotate(360deg); }
+}
+
+.co-gateway {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 14px 0;
+  font-size: 12.5px;
+  color: #59757b;
+}
+
+.co-gateway code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: #16353c;
+  background: #f4f9fa;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.co-note {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #fff8e8;
+  color: #7a5b12;
+  font-size: 13px;
+}
+
+.co-field-error {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: #c0392b;
+}
+
+.co-form-error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fdecea;
+  color: #a5281b;
+  font-size: 12.5px;
+}
+
+.opc-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+}
+
+.crp-breakdowns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+
+.crp-breakdown {
+  border: 1px solid #d7e5e8;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 12px 14px;
+}
+
+.crp-breakdown h5 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #59757b;
+}
+
+.crp-breakdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.crp-breakdown td {
+  padding: 4px 0;
+  border-top: 1px solid #eef4f5;
+  color: #16353c;
+}
+
+.crp-breakdown tr:first-child td { border-top: none; }
+.crp-breakdown td.crp-num { text-align: right; white-space: nowrap; }
+.crp-breakdown td small { color: #59757b; }
+
+.crp-breakdown-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #8a97a3;
+}
+
+/* Part payment: where the unpaid remainder goes. */
+.co-part-payment { padding: 12px 14px; border: 1px solid #d7e5e8; border-radius: 8px; background: #f7fbfc; }
+.co-radio { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; font-size: 13.5px; color: #16353c; cursor: pointer; }
+.co-radio input { margin-top: 3px; }
+.opc-step-actions { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.co-email-preview { max-height: 340px; overflow: auto; padding: 16px 18px; border: 1px solid #d7e5e8; border-radius: 8px; background: #fff; }
+.co-email-preview a { pointer-events: none; }
+.co-radio { flex-direction: row !important; }
+
+.co-order-facts { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: #f7fbfc; border: 1px solid #e0ecee; }
+.co-order-facts p { margin: 2px 0; font-size: 13.5px; color: #33545b; display: flex; align-items: center; gap: 8px; }
+.co-order-facts p.is-bad { color: #b91c1c; }
+
+/* The refunds recorded so far, in the Refund dialog. */
+.co-refund-history {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  list-style: none;
+  border: 1px solid #e6eff1;
+  border-radius: 8px;
+  background: #f7fafb;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.co-refund-history li + li { margin-top: 4px; }
+
+/* Refunds listed under the Collected figure. */
+.stat-info .orders-stat-note {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b42318;
+}

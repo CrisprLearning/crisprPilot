@@ -355,6 +355,16 @@ export default function ClassNotesPage() {
   // Checksum + duplicate probe of a processed file: { file, checksum, duplicateOf }.
   const [probe, setProbe] = useState(null);
   const [uploading, setUploading] = useState(false);
+  // The upload sheet (a right-side drawer). It stays mounted while closed, so a
+  // half-prepared PDF survives closing and reopening it.
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const closeUpload = useCallback(() => { if (!uploading) setUploadOpen(false); }, [uploading]);
+  useEffect(() => {
+    if (!uploadOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') closeUpload(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [uploadOpen, closeUpload]);
   const [progress, setProgress] = useState(0);
   // 'uploading' while the PDF goes to storage, 'saving' while its details are saved.
   const [uploadPhase, setUploadPhase] = useState('uploading');
@@ -623,14 +633,24 @@ export default function ClassNotesPage() {
             <p>Chapter-wise PDF notes, shown under Resources in the app.</p>
           </div>
         </div>
+        <Can permission={PERMS.CLASS_NOTES_EDIT}>
+          <button type="button" className="page-action-button" onClick={() => setUploadOpen(true)}>
+            <Icon className="ti ti-upload" /> Upload Note
+          </button>
+        </Can>
       </div>
 
       <Can permission={PERMS.CLASS_NOTES_EDIT}>
-        <div className="cn-upload-card">
-          <div className="cn-upload-head">
-            <h3>Upload a class note</h3>
+        <div className={`legacy-modal-backdrop is-drawer cn-upload-drawer ${uploadOpen ? 'active' : ''}`} onClick={closeUpload}>
+        <div className="legacy-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="cn-upload-title" onClick={(e) => e.stopPropagation()}>
+          <div className="legacy-modal-header">
+            <h3 id="cn-upload-title"><Icon className="ti ti-upload" /> Upload a class note</h3>
+            <button type="button" className="legacy-modal-close" aria-label="Close" onClick={closeUpload} disabled={uploading}>
+              <Icon className="ti ti-close" />
+            </button>
           </div>
 
+          <div className="legacy-modal-body">
           <div className="cn-upload-grid">
             {/* ── Step 1: the PDF ─────────────────────────────────────── */}
             <div className="cn-step cn-step-file">
@@ -709,8 +729,10 @@ export default function ClassNotesPage() {
             </div>
           </div>
 
+          </div>
+
           {/* ── Footer: upload progress, or a summary once everything is set ── */}
-          <div className="cn-upload-footer">
+          <div className="legacy-modal-footer cn-upload-footer">
             {uploading ? (
               <div className="cn-progress" role="status">
                 <div className="cn-progress-bar">
@@ -729,10 +751,12 @@ export default function ClassNotesPage() {
                 </span>
               </span>
             )}
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={closeUpload} disabled={uploading}>Close</button>
             <button type="button" className="cn-upload-btn" disabled={!canSubmit} onClick={handleUpload}>
               <Icon className="ti ti-upload" /> {uploading ? 'Uploading…' : 'Upload class note'}
             </button>
           </div>
+        </div>
         </div>
       </Can>
 
@@ -925,7 +949,7 @@ export default function ClassNotesPage() {
           {hasFilters ? (
             <p>No class notes match your search or filters. <button type="button" onClick={clearAllFilters}>Clear all filters</button> to see every note.</p>
           ) : (
-            <p>No class notes have been uploaded yet. Pick a chapter and upload the first PDF above.</p>
+            <p>No class notes have been uploaded yet. Use Upload Note to add the first PDF.</p>
           )}
         </div>
       )}

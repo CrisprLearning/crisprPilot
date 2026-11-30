@@ -1,5 +1,17 @@
 # Digital Signage + Smart Kiosk CMS — Data Model & API Contract
 
+> **Out of date in places (December 2026).** The API the console and the TV
+> player use is documented in the backend repo:
+> `crispr-api/docs/SIGNAGE_API_INTEGRATION.md`, whose **§0 "How it works
+> now"** covers what changed since this file was written: admin-set pairing
+> codes and unpair, 6–8 character screen codes, a screen's location in the
+> branch, loops with their own branches / screens / date range / time window
+> and Draft or Published status, several loops playing in order, the eleven
+> content blocks (check-in feed and alert broadcast are no longer blocks),
+> live data behind the class board, timetable, attendance and highlights
+> slides, and instant or timed alerts. Where this file disagrees, that one
+> is right.
+
 Target stack: **PHP 8.4 / Laravel 11+ / MySQL 8.x / Redis / Pusher or Laravel Reverb (WebSockets)**
 
 This document is the complete contract the React admin (`/digital-signage`) and

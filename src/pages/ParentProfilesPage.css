@@ -1,0 +1,92 @@
+/* Parent Profiles (Tools): on top of the shared data-table-page styles. */
+
+.parent-profiles-page .page-header-section { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.parent-profiles-page .filter-bar .search-wrapper { min-width: 220px; }
+.parent-profiles-page .pp-row { cursor: pointer; }
+.parent-profiles-page .pp-avatar { flex-shrink: 0; }
+.parent-profiles-page .pp-name-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ink, #16353c); cursor: pointer; text-align: left; }
+.parent-profiles-page .pp-name-btn:hover, .parent-profiles-page .pp-name-btn:focus-visible { color: var(--brand, #006073); text-decoration: underline; outline: none; }
+.parent-profiles-page .pp-actions { text-align: right; white-space: nowrap; }
+.parent-profiles-page .pp-children { display: flex; align-items: flex-start; gap: 10px; }
+.parent-profiles-page .pp-count {
+  flex-shrink: 0; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #e0f0f3; color: #00566a; font-size: 12px; font-weight: 700;
+}
+.parent-profiles-page .pp-child { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.6; }
+.parent-profiles-page .pp-child a { color: var(--brand, #006073); font-weight: 600; }
+.parent-profiles-page .pp-star { color: #c98a00; font-size: 12px; }
+
+.pp-sub { font-size: 12px; color: var(--muted, #59757b); }
+.pp-block { display: block; margin-top: 2px; }
+.pp-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  background: #eef4f5; color: #45626a;
+}
+.pp-tone-bad { background: #fdecea; color: #b42318; }
+.pp-tone-warn { background: #fff4de; color: #8a5a00; }
+.pp-tone-good { background: #e6f6ec; color: #1a7f43; }
+.pp-tone-muted { background: #eef1f3; color: #55676d; }
+.pp-tone-primary { background: #fff4de; color: #8a5a00; }
+
+/* The drawer and the add modal are drawn outside the page section. */
+.parent-profiles-drawer .pp-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.parent-profiles-drawer .pp-head-dp {
+  width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: #e0eef0; color: #006073; font-size: 20px; font-weight: 700;
+}
+.parent-profiles-drawer .pp-head-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 18px; font-weight: 700; color: #16353c; }
+.parent-profiles-drawer .pp-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; margin: 0 0 20px; }
+.parent-profiles-drawer .pp-fields dt { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #6c757d; }
+.parent-profiles-drawer .pp-fields dd { margin: 4px 0 0; font-size: 14px; color: #16353c; overflow-wrap: anywhere; }
+.parent-profiles-drawer .pp-fields a { color: #006073; }
+.parent-profiles-drawer .pp-section-title { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: #16353c; }
+.parent-profiles-drawer .pp-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; }
+.parent-profiles-drawer .pp-note-warn { background: #fff7e6; color: #8a5a00; }
+.parent-profiles-drawer .pp-note-error { background: #fdecea; color: #b42318; }
+.parent-profiles-drawer .pp-empty { padding: 22px 14px; border: 1px dashed #d7e5e8; border-radius: 10px; text-align: center; font-size: 13px; color: #59757b; }
+.parent-profiles-drawer .pp-empty-error { border-color: #f3c1bb; color: #b42318; }
+
+.parent-profiles-drawer .pp-table-wrap { border: 1px solid #e3ecee; border-radius: 10px; overflow-x: auto; }
+.parent-profiles-drawer .pp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.parent-profiles-drawer .pp-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: #59757b; padding: 8px 10px; border-bottom: 1px solid #d7e5e8; background: #f8fbfc; white-space: nowrap; }
+.parent-profiles-drawer .pp-table td { padding: 10px; border-bottom: 1px solid #eef3f5; vertical-align: top; color: #16353c; }
+.parent-profiles-drawer .pp-table tr:last-child td { border-bottom: 0; }
+.parent-profiles-drawer .pp-table a { color: #006073; }
+.parent-profiles-drawer .pp-unlinked td { background: #fafbfc; color: #6c757d; }
+.parent-profiles-drawer .pp-row-actions { text-align: right; white-space: nowrap; }
+.parent-profiles-drawer .pp-row-actions .legacy-btn + .legacy-btn { margin-left: 6px; }
+.parent-profiles-drawer .pp-danger-btn { color: #b42318; border-color: #f3c1bb; }
+.parent-profiles-drawer .pp-danger-btn:hover:not(:disabled) { background: #fdecea; }
+.parent-profiles-drawer .legacy-btn:disabled { opacity: 0.6; cursor: default; }
+
+.parent-profiles-drawer .pp-typeahead { margin-top: 22px; }
+.parent-profiles-drawer .pp-search { position: relative; margin-bottom: 10px; }
+.parent-profiles-drawer .pp-search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); display: inline-flex; color: #59757b; font-size: 16px; pointer-events: none; }
+.parent-profiles-drawer .pp-search input {
+  width: 100%; box-sizing: border-box; padding: 11px 14px 11px 40px;
+  border: 1px solid #d7e5e8; border-radius: 10px; background: #fff;
+  font: inherit; font-size: 14px; color: #16353c;
+}
+.parent-profiles-drawer .pp-search input:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12); }
+.parent-profiles-drawer .pp-results { list-style: none; margin: 0; padding: 0; border: 1px solid #e3ecee; border-radius: 10px; max-height: 300px; overflow-y: auto; }
+.parent-profiles-drawer .pp-results li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; }
+.parent-profiles-drawer .pp-results li + li { border-top: 1px solid #e3ecee; }
+.parent-profiles-drawer .pp-results li.pp-active { background: #f1f8f9; box-shadow: inset 3px 0 0 #006073; }
+.parent-profiles-drawer .pp-results li[aria-disabled="true"] { cursor: default; }
+.parent-profiles-drawer .pp-result-dp {
+  width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: #e0eef0; color: #006073; font-size: 13px; font-weight: 700;
+}
+.parent-profiles-drawer .pp-result-text { flex: 1; min-width: 0; }
+.parent-profiles-drawer .pp-result-name { font-size: 14px; font-weight: 600; color: #16353c; }
+.parent-profiles-drawer .pp-keys { margin-top: 8px; }
+.parent-profiles-drawer .pp-keys kbd { display: inline-block; padding: 0 5px; color: #45626a; border: 1px solid #d7e5e8; border-radius: 4px; background: #f8fbfc; font-size: 11px; font-family: inherit; }
+
+@media (max-width: 640px) {
+  .parent-profiles-drawer .pp-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

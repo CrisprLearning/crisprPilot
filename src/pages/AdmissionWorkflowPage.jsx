@@ -1,86 +1,107 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import Avatar from '../components/Avatar';
-import { confirmDialog } from '../components/DialogHost';
+import AdmissionEmailDrawer from '../components/admission/AdmissionEmailDrawer';
+import AdmissionSetupDrawer from '../components/admission/AdmissionSetupDrawer';
+import AdmissionTimelineDrawer from '../components/admission/AdmissionTimelineDrawer';
+import { AddToBatchModal, NoteModal, ScreeningModal } from '../components/admission/AdmissionModals';
 import Icon from '../components/Icon';
+import Select from '../components/Select';
 import SelectDropdown from '../components/SelectDropdown';
 import ToastRegion from '../components/ToastRegion';
 import * as client from '../lib/admissionsApi';
+import { POOLS, SCREENING_RESULTS, SCREENING_TYPES } from '../lib/admissionsApi';
 import { apiError } from '../lib/api';
 import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
 import './AdmissionWorkflowPage.css';
+import { formatMoney } from '../lib/money';
 
-const STAGES = [
-  { id: 'interest', title: 'Interest Pool', hint: 'Invite to the interview or screening test', icon: 'ti-email', dropLabel: '' },
-  { id: 'shortlist', title: 'Shortlist Pool', hint: 'Send the selection letter and confirm once paid', icon: 'ti-star', dropLabel: 'Drop to move to Shortlist' },
-  { id: 'selection', title: 'Selection Pool', hint: 'Map each student to an open batch', icon: 'ti-medall', dropLabel: 'Drop to confirm selection' },
-];
+const POOL_ICONS = { interest: 'ti-heart', shortlist: 'ti-star', selection: 'ti-medall' };
+const PAGE_SIZES = [10, 20, 50, 100];
 
-// The workflow only moves forward, one pool at a time.
-const NEXT_STAGE = { interest: 'shortlist', shortlist: 'selection' };
+function getPageNumbers(currentPage, totalPages) {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+  const pages = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+  return [...pages].filter((page) => page >= 1 && page <= totalPages).sort((a, b) => a - b);
+}
+
+const POOL_HINTS = {
+  interest: 'Leads who showed interest. Email the interview or exam details, record the result, then shortlist.',
+  shortlist: 'Passed screening. Send the Pay & Join invite; a student moves on by paying through it.',
+  selection: 'Paid for the course. Add them to a batch and send the welcome email.',
+};
+
+const SCREENING_LABEL = Object.fromEntries(SCREENING_TYPES.map((t) => [t.value, t.label]));
+const RESULT_TONE = { pending: 'status-pending', pass: 'status-success', fail: 'status-danger' };
+const INVITE_LABEL = { none: 'Not sent', active: 'Sent', expired: 'Expired', used: 'Used' };
+const INVITE_TONE = { none: 'status-pending', active: 'status-info', expired: 'status-danger', used: 'status-success' };
 
 function formatDate(value) {
-  if (!value) return '';
+  if (!value) return '—';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
+  if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function isFull(batch) {
-  return batch.capacity !== null && batch.capacity !== undefined && batch.mappedCount >= batch.capacity;
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
 export default function AdmissionWorkflowPage() {
   const { can } = usePermission();
   const canEdit = can(PERMS.ADMISSIONS_EDIT);
+  const canManage = can(PERMS.ADMISSIONS_MANAGE);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [courses, setCourses] = useState([]);
   const [applications, setApplications] = useState([]);
   const [batches, setBatches] = useState([]);
   const [isLoadingCourses, setIsLoadingCourses] = useState(true);
-  const [isLoadingBoard, setIsLoadingBoard] = useState(false);
+  const [isLoadingPools, setIsLoadingPools] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState('');
-  const [pendingIds, setPendingIds] = useState(() => new Set());
-  const [dragging, setDragging] = useState(null);
-  const [dropStage, setDropStage] = useState(null);
-  const [mapTarget, setMapTarget] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [selected, setSelected] = useState(() => new Set());
+  const [openMenu, setOpenMenu] = useState(null);
+  const [busy, setBusy] = useState(false);
+  // { kind: 'email' | 'shortlist' | 'screening' | 'remove' | 'moveBack' | 'batch' | 'timeline' | 'setup', rows, template? }
+  const [panel, setPanel] = useState(null);
   const [toasts, setToasts] = useState([]);
   const toastId = useRef(0);
 
   const courseParam = Number(searchParams.get('courseId')) || null;
   const courseId = courses.some((c) => c.id === courseParam) ? courseParam : courses[0]?.id ?? null;
+  const course = courses.find((c) => c.id === courseId);
+  const pool = POOLS.some((p) => p.id === searchParams.get('pool')) ? searchParams.get('pool') : 'interest';
 
   const showToast = useCallback((type, title, message) => {
     const id = ++toastId.current;
     setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
+    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5500);
   }, []);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
+  const setParams = useCallback((next) => {
+    const params = new URLSearchParams(searchParams);
+    Object.entries(next).forEach(([key, value]) => params.set(key, String(value)));
+    setSearchParams(params, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   useEffect(() => {
     let cancelled = false;
     setIsLoadingCourses(true);
-    setLoadError('');
     client.listCourses()
-      .then((rows) => {
-        if (!cancelled) setCourses(rows);
-      })
+      .then((rows) => { if (!cancelled) setCourses(rows); })
       .catch((err) => {
         if (cancelled) return;
-        const { message } = apiError(err, 'Could not load courses.');
-        setLoadError(message);
-        showToast('error', 'Could not load admissions', message);
+        setLoadError(apiError(err, 'Could not load the admission courses.').message);
       })
-      .finally(() => {
-        if (!cancelled) setIsLoadingCourses(false);
-      });
+      .finally(() => { if (!cancelled) setIsLoadingCourses(false); });
     return () => { cancelled = true; };
-  }, [reloadKey, showToast]);
+  }, [reloadKey]);
 
   useEffect(() => {
     if (!courseId) {
@@ -89,7 +110,7 @@ export default function AdmissionWorkflowPage() {
       return undefined;
     }
     let cancelled = false;
-    setIsLoadingBoard(true);
+    setIsLoadingPools(true);
     setLoadError('');
     Promise.all([client.listApplications(courseId), client.listBatches(courseId)])
       .then(([rows, batchRows]) => {
@@ -103,19 +124,20 @@ export default function AdmissionWorkflowPage() {
         setBatches([]);
         setLoadError(apiError(err, 'Could not load this course.').message);
       })
-      .finally(() => {
-        if (!cancelled) setIsLoadingBoard(false);
-      });
+      .finally(() => { if (!cancelled) setIsLoadingPools(false); });
     return () => { cancelled = true; };
   }, [courseId, reloadKey]);
 
-  const visible = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const rows = !query
-      ? applications
-      : applications.filter((a) => [a.name, a.email, a.mobile].filter(Boolean).join(' ').toLowerCase().includes(query));
-    return [...rows].sort((a, b) => String(b.stageEnteredAt).localeCompare(String(a.stageEnteredAt)));
-  }, [applications, search]);
+  // A selection belongs to one pool of one course.
+  useEffect(() => { setSelected(new Set()); setOpenMenu(null); }, [pool, courseId]);
+  useEffect(() => { setCurrentPage(1); }, [pool, courseId, search, pageSize]);
+
+  useEffect(() => {
+    if (openMenu === null) return undefined;
+    const close = () => setOpenMenu(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [openMenu]);
 
   const totals = useMemo(() => {
     const out = { interest: 0, shortlist: 0, selection: 0 };
@@ -123,409 +145,448 @@ export default function AdmissionWorkflowPage() {
     return out;
   }, [applications]);
 
-  const invitable = useMemo(
-    () => visible.filter((a) => a.stage === 'interest' && a.email && !a.invitedAt),
-    [visible],
-  );
+  const rows = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    // Newest arrivals in the pool first.
+    return applications
+      .filter((a) => a.stage === pool && (!query || [a.name, a.email, a.mobile].filter(Boolean).join(' ').toLowerCase().includes(query)))
+      .sort((a, b) => String(b.stageEnteredAt).localeCompare(String(a.stageEnteredAt)) || b.id - a.id);
+  }, [applications, pool, search]);
+
+  const selectedRows = useMemo(() => rows.filter((r) => selected.has(r.id)), [rows, selected]);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const page = Math.min(currentPage, totalPages);
+  const startIndex = (page - 1) * pageSize;
+  const pageRows = rows.slice(startIndex, startIndex + pageSize);
+  // The header tick selects the page on screen; the selection itself carries across pages.
+  const allSelected = pageRows.length > 0 && pageRows.every((r) => selected.has(r.id));
+  const isLoading = isLoadingPools || isLoadingCourses;
+  const awaitingBatch = applications.filter((a) => a.stage === 'selection' && !a.batch).length;
+
+  function togglePage(checked) {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      pageRows.forEach((r) => { if (checked) next.add(r.id); else next.delete(r.id); });
+      return next;
+    });
+  }
+
+  function toggle(id) {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
 
   function mergeApplications(updated) {
+    if (!updated?.length) return;
     const byId = new Map(updated.map((a) => [a.id, a]));
     setApplications((cur) => cur.map((a) => byId.get(a.id) || a));
   }
 
-  // Runs one server action with the affected cards locked until it settles.
-  async function runAction(ids, action) {
-    setPendingIds((cur) => new Set([...cur, ...ids]));
+  // Says what a bulk action did: how many went through, and why the rest did not.
+  function report(done, failed, verb, nameOf) {
+    if (done > 0) showToast('success', `${plural(done, 'student')} ${verb}`, failed.length ? `${failed.length} could not be done.` : '');
+    failed.slice(0, 3).forEach((f) => showToast('error', nameOf?.(f.id) || 'Not done', f.message));
+    if (failed.length > 3) showToast('error', 'Not done', `${failed.length - 3} more could not be done.`);
+  }
+
+  // Runs one server action, then closes the open panel and refreshes counts.
+  async function run(action) {
+    setBusy(true);
     try {
       await action();
-      return true;
+      setPanel(null);
+      setSelected(new Set());
+      // Course counts in the picker follow the pools.
+      client.listCourses().then(setCourses).catch(() => {});
     } catch (err) {
-      const parsed = apiError(err, 'That did not go through. Please try again.');
-      showToast('error', 'Could not update', parsed.message);
-      // The board is out of date (someone else moved this student): refresh it.
-      if (parsed.status === 404 || parsed.status === 409) reload();
-      return false;
+      const { status, message } = apiError(err, 'That did not go through. Try again.');
+      showToast('error', 'Not done', message);
+      // Someone else has probably changed the pools: show them as they are now.
+      if (status === 404 || status === 409) { setPanel(null); reload(); }
     } finally {
-      setPendingIds((cur) => {
-        const next = new Set(cur);
-        ids.forEach((id) => next.delete(id));
-        return next;
-      });
+      setBusy(false);
     }
   }
 
-  async function sendInvites(rows) {
-    const ids = rows.map((a) => a.id);
-    await runAction(ids, async () => {
-      const result = await client.sendInvites(ids);
-      const sent = result?.applications || [];
-      const failed = result?.failed || [];
-      mergeApplications(sent);
-      if (sent.length > 0) {
-        const who = sent.length === 1 ? sent[0].name : `${sent.length} students`;
-        showToast('success', 'Invite sent', `Invited ${who}.`);
-      }
-      if (failed.length > 0) {
-        const detail = failed.length === 1 ? failed[0].message : `${failed.length} invites could not be sent. ${failed[0].message}`;
-        showToast('error', 'Invite not sent', detail);
-      }
-    });
+  const nameOf = (id) => applications.find((a) => a.id === id)?.name;
+
+  const shortlist = (targets, note) => run(async () => {
+    const result = await client.moveToShortlist(targets.map((r) => r.id), note);
+    mergeApplications(result.applications);
+    report(result.applications.length, result.failed, 'moved to the Shortlist Pool', nameOf);
+  });
+
+  const saveScreening = (targets, values) => run(async () => {
+    const result = await client.setScreening(targets.map((r) => r.id), values.result, values);
+    mergeApplications(result.applications);
+    report(result.applications.length, result.failed, values.reject ? 'marked as Rejected' : `marked ${SCREENING_RESULTS[values.result]}`, nameOf);
+  });
+
+  const remove = (targets, reason) => run(async () => {
+    const result = await client.removeFromPool(targets.map((r) => r.id), reason);
+    const gone = new Set(result.removed);
+    setApplications((cur) => cur.filter((a) => !gone.has(a.id)));
+    report(result.removed.length, result.failed, 'removed from the pool', nameOf);
+  });
+
+  const moveBack = (target, reason) => run(async () => {
+    const updated = await client.moveBack(target.id, reason);
+    mergeApplications([updated]);
+    showToast('success', 'Moved back to the Interest Pool', `${target.name}'s invite no longer works.`);
+  });
+
+  const addToBatch = (targets, batch) => run(async () => {
+    const result = await client.addToBatch(targets.map((r) => r.id), batch.id);
+    mergeApplications(result.applications);
+    setBatches((cur) => cur.map((b) => (b.id === batch.id && result.batch?.mappedCount !== undefined ? { ...b, ...result.batch } : b)));
+    showToast('success', `${plural(result.applications.length, 'student')} added to ${batch.name}`, 'They are now Admitted.');
+  });
+
+  // The email drawer sends by itself and hands back what the server said.
+  function onEmailSent(result, template) {
+    mergeApplications(result.applications);
+    report(result.applications.length, result.failed, `emailed (${template.label})`, nameOf);
+    setPanel(null);
+    setSelected(new Set());
   }
 
-  async function inviteAllPending() {
-    const count = invitable.length;
-    const confirmed = await confirmDialog({
-      title: 'Send invites',
-      icon: 'ti-email',
-      message: `Email the interview or screening test invite to ${count} student${count === 1 ? '' : 's'} who ${count === 1 ? 'has' : 'have'} not been invited yet${search.trim() ? ' and match your search' : ''}?`,
-      confirmLabel: `Send ${count} Invite${count === 1 ? '' : 's'}`,
-    });
-    if (confirmed) await sendInvites(invitable);
+  function onSetupSaved() {
+    reload();
   }
 
-  async function sendLetter(row) {
-    await runAction([row.id], async () => {
-      const updated = await client.sendSelectionLetter(row.id);
-      mergeApplications([updated]);
-      showToast('success', 'Selection letter sent', `Sent to ${row.name}.`);
-    });
-  }
-
-  async function moveForward(row) {
-    const toSelection = row.stage === 'shortlist';
-    const message = toSelection
-      ? `Move ${row.name} to the Selection Pool?${row.selectionLetterSentAt ? '' : ' No selection letter has been sent to this student yet.'} This cannot be undone.`
-      : `Move ${row.name} to the Shortlist Pool? This cannot be undone.`;
-    const confirmed = await confirmDialog({
-      title: toSelection ? 'Confirm Selection' : 'Move to Shortlist',
-      icon: toSelection ? 'ti-medall' : 'ti-star',
-      message,
-      confirmLabel: toSelection ? 'Confirm Selection' : 'Move to Shortlist',
-    });
-    if (!confirmed) return;
-    await runAction([row.id], async () => {
-      const updated = await (toSelection ? client.confirmSelection(row.id) : client.moveToShortlist(row.id));
-      mergeApplications([updated]);
-      showToast('success', toSelection ? 'Selection confirmed' : 'Moved to Shortlist', `${row.name} is now in the ${toSelection ? 'Selection' : 'Shortlist'} Pool.`);
-    });
-  }
-
-  async function mapToBatch(row, batch) {
-    const done = await runAction([row.id], async () => {
-      const updated = await client.mapToBatch(row.id, batch.id);
-      mergeApplications([updated]);
-      setBatches((cur) => cur.map((b) => (b.id === batch.id ? { ...b, mappedCount: b.mappedCount + 1 } : b)));
-      showToast('success', 'Mapped to batch', `${row.name} is now in ${batch.name}.`);
-    });
-    if (done) setMapTarget(null);
-  }
-
-  function handleDrop(event, stage) {
-    event.preventDefault();
-    const row = dragging;
-    setDragging(null);
-    setDropStage(null);
-    if (row && NEXT_STAGE[row.stage] === stage.id) moveForward(row);
-  }
-
-  const course = courses.find((c) => c.id === courseId);
+  const open = (kind, targetRows, extra = {}) => { setOpenMenu(null); setPanel({ kind, rows: targetRows, ...extra }); };
+  const bulkRows = selectedRows;
+  const columnCount = { interest: 10, shortlist: 9, selection: 10 }[pool];
 
   return (
-    <div className="container-fluid admission-page">
+    <section className="admission-page data-table-page">
       <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
-      <div className="adm-header">
+      <div className="page-header-section">
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="ti ti-direction-alt" /></span>
           <div>
             <h2>Admission Workflow</h2>
-            <p>Move students from Interest to Shortlist to Selection, then map them to a batch.</p>
+            <p>Take a course&apos;s students from Leads through the Interest, Shortlist and Selection pools into a batch.</p>
           </div>
         </div>
+        {canManage ? (
+          <button type="button" className="page-action-button" onClick={() => open('setup', [])}><Icon className="ti ti-settings" /> Course Setup</button>
+        ) : null}
       </div>
 
-      <div className="adm-toolbar">
+      {courses.length > 0 && (
+        <div className="adm-tabs" role="tablist" aria-label="Pools">
+          {POOLS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="tab"
+              aria-selected={pool === p.id}
+              className={`adm-tab is-${p.id} ${pool === p.id ? 'active' : ''}`}
+              onClick={() => setParams({ pool: p.id })}
+            >
+              <Icon className={`ti ${POOL_ICONS[p.id]}`} />
+              <span className="adm-tab-label">{p.title}</span>
+              <span className="adm-tab-count">{isLoading && applications.length === 0 ? '…' : totals[p.id] || 0}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="filter-bar adm-filter-bar">
         <div className="adm-course-select">
-          <span className="adm-field-label">Course</span>
           <SelectDropdown
+            buttonClassName="filter-dropdown-btn"
             value={courseId ?? ''}
-            onChange={(value) => {
-              setSearch('');
-              setSearchParams({ courseId: String(value) }, { replace: true });
-            }}
+            onChange={(value) => { setSearch(''); setParams({ courseId: value }); }}
             options={courses.map((c) => ({
               value: c.id,
               label: `${c.code} - ${c.title}`,
-              meta: `${c.applicationCount ?? 0} student${c.applicationCount === 1 ? '' : 's'}`,
+              meta: `${plural(c.applicationCount ?? 0, 'student')} · ${SCREENING_LABEL[c.screeningType] || 'No'} screening`,
             }))}
             placeholder={isLoadingCourses ? 'Loading courses…' : 'Select a course'}
             ariaLabel="Course"
             disabled={isLoadingCourses || courses.length === 0}
           />
         </div>
-        <div className="adm-search">
-          <Icon className="ti ti-search" />
+        <div className="search-wrapper">
+          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
           <input
-            type="search"
+            type="text"
+            className="search-input"
+            placeholder="Search by name, email or mobile..."
             value={search}
+            maxLength={80}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email or mobile"
             aria-label="Search students"
           />
         </div>
       </div>
 
+      {course && (
+        <div className="adm-course-facts">
+          <span className="status-pill status-warning"><Icon className="ti ti-lock" /> Join upon invite only</span>
+          <span className="status-pill status-info">Screening: {SCREENING_LABEL[course.screeningType]}</span>
+          <span className="status-pill status-info">Invite valid {plural(course.inviteValidDays, 'day')}</span>
+          {bulkRows.length === 0 && (
+            <span className="adm-pool-hint">
+              {POOL_HINTS[pool]}
+              {pool === 'selection' && totals.selection > 0 && ` ${awaitingBatch} of ${totals.selection} still need a batch.`}
+            </span>
+          )}
+        </div>
+      )}
+
+      {bulkRows.length > 0 && (
+        <div className="adm-bulk" role="toolbar" aria-label="Actions for the selected students">
+          <strong>{plural(bulkRows.length, 'student')} selected</strong>
+          {canEdit && pool === 'interest' && (
+            <>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => open('email', bulkRows)}><Icon className="ti ti-email" /> Send Email</button>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => open('screening', bulkRows)}><Icon className="ti ti-check-box" /> Screening Result</button>
+              <button type="button" className="legacy-btn legacy-btn-primary" onClick={() => open('shortlist', bulkRows)}><Icon className="ti ti-arrow-right" /> Move to Shortlist</button>
+              <button type="button" className="legacy-btn legacy-btn-danger" onClick={() => open('remove', bulkRows)}><Icon className="ti ti-trash" /> Remove</button>
+            </>
+          )}
+          {canEdit && pool === 'shortlist' && (
+            <>
+              <button type="button" className="legacy-btn legacy-btn-primary" onClick={() => open('email', bulkRows)}><Icon className="ti ti-email" /> Send Invite Email</button>
+              <button type="button" className="legacy-btn legacy-btn-danger" onClick={() => open('remove', bulkRows)}><Icon className="ti ti-trash" /> Remove</button>
+            </>
+          )}
+          {canEdit && pool === 'selection' && (
+            <>
+              <button type="button" className="legacy-btn legacy-btn-primary" disabled={bulkRows.every((r) => r.batch)} onClick={() => open('batch', bulkRows.filter((r) => !r.batch))}><Icon className="ti ti-layout-grid2" /> Add to Batch</button>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => open('email', bulkRows)}><Icon className="ti ti-email" /> Send Welcome Email</button>
+            </>
+          )}
+          <button type="button" className="adm-link-btn" onClick={() => setSelected(new Set())}>Clear selection</button>
+        </div>
+      )}
+
       {loadError ? (
-        <div className="adm-state adm-state-error" role="alert">
+        <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
+          <h4>Could Not Load Admissions</h4>
           <p>{loadError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}>
-            <Icon className="ti ti-reload" /> Retry
-          </button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : !isLoadingCourses && courses.length === 0 ? (
-        <div className="adm-state">
-          <Icon className="ti ti-layers" />
-          <p>No courses have admissions open yet.</p>
+        <div className="empty-state">
+          <Icon className="ti ti-direction-alt" />
+          <h4>No Course Uses the Admission Workflow Yet</h4>
+          <p>{canManage ? 'Switch Admission Flow on for a course to give it the three pools.' : 'An admin can switch it on for a course.'}</p>
+          {canManage && <button type="button" className="legacy-btn legacy-btn-primary" onClick={() => open('setup', [])}><Icon className="ti ti-settings" /> Set Up a Course</button>}
+        </div>
+      ) : !isLoading && rows.length === 0 ? (
+        <div className="empty-state">
+          <Icon className={`ti ${POOL_ICONS[pool]}`} />
+          <h4>{search.trim() ? 'No Students Found' : `No Students in the ${POOLS.find((p) => p.id === pool).title}`}</h4>
+          {search.trim() ? (
+            <p>No students match your search. <button type="button" onClick={() => setSearch('')}>Clear the search</button> to see everyone in this pool.</p>
+          ) : pool === 'interest' ? (
+            <p>Add them from <Link to="/leads-management">Leads</Link> with Move to Interest Pool.</p>
+          ) : pool === 'shortlist' ? (
+            <p>Move students here from the Interest Pool once they pass screening.</p>
+          ) : (
+            <p>A shortlisted student arrives here on paying through the invite.</p>
+          )}
         </div>
       ) : (
-        <div className={`adm-board${dragging ? ' adm-board-dragging' : ''}`} aria-busy={isLoadingBoard || isLoadingCourses}>
-          {STAGES.map((stage, index) => {
-            const rows = visible.filter((a) => a.stage === stage.id);
-            const canDrop = dragging && NEXT_STAGE[dragging.stage] === stage.id;
-            const isSource = dragging?.stage === stage.id;
-            const mapped = stage.id === 'selection' ? applications.filter((a) => a.stage === 'selection' && a.batch).length : 0;
-            return (
-              <section
-                key={stage.id}
-                aria-label={stage.title}
-                className={[
-                  'adm-column',
-                  canDrop ? 'adm-column-target' : '',
-                  dropStage === stage.id ? 'adm-column-over' : '',
-                  dragging && !canDrop && !isSource ? 'adm-column-locked' : '',
-                ].filter(Boolean).join(' ')}
-                onDragOver={(e) => {
-                  // Without preventDefault the browser refuses the drop, which
-                  // is what keeps backward and two-step moves impossible.
-                  if (!canDrop) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  setDropStage(stage.id);
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget)) setDropStage(null);
-                }}
-                onDrop={(e) => handleDrop(e, stage)}
-              >
-                <header className="adm-column-head">
-                  <div className="adm-column-title">
-                    <span className="adm-column-icon"><Icon className={`ti ${stage.icon}`} /></span>
-                    <h3>{stage.title}</h3>
-                    <span className="adm-count">{totals[stage.id] || 0}</span>
-                    {index < STAGES.length - 1 && <Icon className="ti ti-arrow-right adm-column-arrow" />}
-                  </div>
-                  <p>{stage.hint}</p>
-                  {stage.id === 'interest' && canEdit && invitable.length > 0 && (
-                    <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small adm-bulk-btn" onClick={inviteAllPending}>
-                      <Icon className="ti ti-email" /> Invite {invitable.length} not yet invited
-                    </button>
-                  )}
-                  {stage.id === 'selection' && totals.selection > 0 && (
-                    <p className="adm-column-progress">{mapped} of {totals.selection} mapped to a batch</p>
-                  )}
-                </header>
+        <div className="students-table-container">
+          <table className={`students-table adm-table ${isLoading && rows.length === 0 ? 'thead-loading' : ''} ${isLoading && rows.length > 0 ? 'adm-table-refreshing' : ''}`}>
+            <thead>
+              <tr>
+                <th className="adm-check">
+                  <input type="checkbox" aria-label="Select all on this page" checked={allSelected} disabled={pageRows.length === 0 || !canEdit} onChange={(e) => togglePage(e.target.checked)} />
+                </th>
+                <th>Student Name</th>
+                <th>Mobile</th>
+                <th>Email</th>
+                {pool === 'interest' && (<><th>Lead Source</th><th>Interest Level</th><th>Screening</th><th>Added On</th><th>Added By</th></>)}
+                {pool === 'shortlist' && (<><th>Screening Type</th><th>Screening Result</th><th>Invite</th><th>Moved On</th></>)}
+                {pool === 'selection' && (<><th>Order ID</th><th>Payment Status</th><th className="adm-num">Paid Amount</th><th>Paid On</th><th>Batch Assigned?</th></>)}
+                <th className="actions-column center-align">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading && rows.length === 0 && Array.from({ length: 6 }, (_, i) => (
+                <tr key={`sk-${i}`}>
+                  {Array.from({ length: columnCount }, (_, j) => <td key={j}><div className="table-skeleton medium" /></td>)}
+                </tr>
+              ))}
+              {pageRows.map((row) => (
+                <tr key={row.id} className={`${selected.has(row.id) ? 'adm-row-selected' : ''}${openMenu === row.id ? ' row-active-menu' : ''}`}>
+                  <td className="adm-check">
+                    <input type="checkbox" aria-label={`Select ${row.name}`} checked={selected.has(row.id)} disabled={!canEdit} onChange={() => toggle(row.id)} />
+                  </td>
+                  <td>
+                    <button type="button" className="name-link" onClick={() => open('timeline', [row])} title={`View timeline: ${row.name}`}>{row.name}</button>
+                    {row.status === 'rejected' && <span className="status-pill status-danger adm-inline-pill" title={row.rejectReason || undefined}>Rejected</span>}
+                  </td>
+                  <td>{row.mobile || '-'}</td>
+                  <td className={row.email ? undefined : 'adm-missing'}>{row.email || 'No email'}</td>
 
-                <div className="adm-column-body">
-                  {rows.map((row) => (
-                    <ApplicationCard
-                      key={row.id}
-                      row={row}
-                      canEdit={canEdit}
-                      pending={pendingIds.has(row.id)}
-                      isDragging={dragging?.id === row.id}
-                      onDragStart={() => setDragging(row)}
-                      onDragEnd={() => { setDragging(null); setDropStage(null); }}
-                      onInvite={() => sendInvites([row])}
-                      onMove={() => moveForward(row)}
-                      onSendLetter={() => sendLetter(row)}
-                      onMap={() => setMapTarget(row)}
-                    />
-                  ))}
-                  {rows.length === 0 && !isLoadingBoard && !isLoadingCourses && (
-                    <div className="adm-column-empty">
-                      {search.trim() ? 'No students match your search.' : `No students in the ${stage.title}.`}
-                    </div>
+                  {pool === 'interest' && (
+                    <>
+                      <td>{row.leadSource || '-'}</td>
+                      <td>{row.interestLevel || '-'}</td>
+                      <td>
+                        <span className={`status-pill ${RESULT_TONE[row.screeningResult]}`}>{SCREENING_RESULTS[row.screeningResult]}</span>
+                        {row.screeningEmailAt && <span className="adm-sub adm-nowrap">Emailed {formatDate(row.screeningEmailAt)}</span>}
+                      </td>
+                      <td className="adm-nowrap">{formatDate(row.addedAt)}</td>
+                      <td>{row.addedBy || '-'}</td>
+                    </>
                   )}
-                  {canDrop && <div className="adm-drop-hint"><Icon className="ti ti-arrow-right" /> {stage.dropLabel}</div>}
-                </div>
-              </section>
-            );
-          })}
+                  {pool === 'shortlist' && (
+                    <>
+                      <td>{SCREENING_LABEL[row.screeningType] || '-'}</td>
+                      <td><span className={`status-pill ${RESULT_TONE[row.screeningResult]}`}>{SCREENING_RESULTS[row.screeningResult]}</span></td>
+                      <td>
+                        <span className={`status-pill ${INVITE_TONE[row.inviteStatus]}`}>{INVITE_LABEL[row.inviteStatus]}</span>
+                        {row.inviteStatus === 'active' && <span className="adm-sub">Valid till {formatDate(row.inviteExpiresAt)}</span>}
+                        {row.inviteStatus === 'expired' && <span className="adm-sub">Since {formatDate(row.inviteExpiresAt)}</span>}
+                      </td>
+                      <td className="adm-nowrap">{formatDate(row.stageEnteredAt)}</td>
+                    </>
+                  )}
+                  {pool === 'selection' && (
+                    <>
+                      <td>{row.order ? <Link className="name-link" to={`/payments?order=${row.order.id}`}>#{row.order.id}</Link> : '-'}</td>
+                      <td><span className="status-pill status-success">Paid</span></td>
+                      <td className="adm-num adm-nowrap">{row.order ? formatMoney(row.order.paidAmount) : '-'}</td>
+                      <td className="adm-nowrap">{formatDate(row.order?.paidAt)}</td>
+                      <td>
+                        {row.batch
+                          ? <span className="status-pill status-success">{row.batch.name}</span>
+                          : <span className="status-pill status-pending">Not yet</span>}
+                      </td>
+                    </>
+                  )}
+
+                  <td className="actions-column center-align">
+                    <div className="kebab-menu-container">
+                      <button type="button" className="kebab-button" aria-label={`Actions for ${row.name}`} onClick={(e) => { e.stopPropagation(); setOpenMenu(openMenu === row.id ? null : row.id); }}>
+                        <Icon className="ti ti-more-alt" />
+                      </button>
+                      <div className={`kebab-dropdown ${openMenu === row.id ? 'active' : ''}`} onClick={(e) => e.stopPropagation()}>
+                        <Link className="kebab-dropdown-item" to={`/leads-management?lead=${row.leadId}`}><Icon className="ti ti-eye" /> View Lead</Link>
+                        <button type="button" className="kebab-dropdown-item" onClick={() => open('timeline', [row])}><Icon className="ti ti-time" /> Timeline</button>
+                        {pool === 'selection' && row.order && (
+                          <Link className="kebab-dropdown-item" to={`/payments?order=${row.order.id}`}><Icon className="ti ti-receipt" /> View Order</Link>
+                        )}
+                        {canEdit && pool === 'interest' && (
+                          <>
+                            <button type="button" className="kebab-dropdown-item" disabled={!row.email || row.status === 'rejected'} onClick={() => open('email', [row])}><Icon className="ti ti-email" /> Send Email</button>
+                            <button type="button" className="kebab-dropdown-item" onClick={() => open('screening', [row])}><Icon className="ti ti-check-box" /> Screening Result</button>
+                            <button type="button" className="kebab-dropdown-item enable-action" disabled={row.status === 'rejected' || row.screeningResult === 'fail'} onClick={() => open('shortlist', [row])}><Icon className="ti ti-arrow-right" /> Move to Shortlist</button>
+                            <button type="button" className="kebab-dropdown-item delete-action" onClick={() => open('remove', [row])}><Icon className="ti ti-trash" /> Remove from Pool</button>
+                          </>
+                        )}
+                        {pool === 'shortlist' && (
+                          <>
+                            {canEdit && <button type="button" className="kebab-dropdown-item enable-action" disabled={!row.email} onClick={() => open('email', [row])}><Icon className="ti ti-email" /> {row.inviteStatus === 'none' ? 'Send Invite Email' : 'Resend Invite Email'}</button>}
+                            {canManage && <button type="button" className="kebab-dropdown-item" onClick={() => open('moveBack', [row])}><Icon className="ti ti-arrow-left" /> Move Back to Interest</button>}
+                            {canEdit && <button type="button" className="kebab-dropdown-item delete-action" onClick={() => open('remove', [row])}><Icon className="ti ti-trash" /> Remove from Pool</button>}
+                          </>
+                        )}
+                        {canEdit && pool === 'selection' && (
+                          <>
+                            {!row.batch && <button type="button" className="kebab-dropdown-item enable-action" onClick={() => open('batch', [row])}><Icon className="ti ti-layout-grid2" /> Add to Batch</button>}
+                            <button type="button" className="kebab-dropdown-item" disabled={!row.email} onClick={() => open('email', [row])}><Icon className="ti ti-email" /> {row.welcomeEmailAt ? 'Resend Welcome Email' : 'Send Welcome Email'}</button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {rows.length > 0 && (
+            <div className="pagination-container">
+              <div className="pagination-info">
+                <span>Showing {startIndex + 1} to {Math.min(startIndex + pageRows.length, rows.length)} of {rows.length} entries</span>
+                <Select className="page-size-select" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Rows per page">
+                  {PAGE_SIZES.map((size) => <option key={size} value={size}>Show {size}</option>)}
+                </Select>
+              </div>
+              <div className="pagination-controls">
+                <button type="button" className="pagination-btn" disabled={page === 1} onClick={() => setCurrentPage(page - 1)}><Icon className="ti ti-angle-left" /> Previous</button>
+                {getPageNumbers(page, totalPages).map((n) => <button key={n} type="button" className={`pagination-btn ${page === n ? 'active' : ''}`} onClick={() => setCurrentPage(n)}>{n}</button>)}
+                <button type="button" className="pagination-btn" disabled={page >= totalPages} onClick={() => setCurrentPage(page + 1)}>Next <Icon className="ti ti-angle-right" /></button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {mapTarget && (
-        <MapToBatchModal
-          row={mapTarget}
+      {panel?.kind === 'email' && (
+        <AdmissionEmailDrawer
+          rows={panel.rows}
+          pool={pool}
           course={course}
-          batches={batches}
-          pending={pendingIds.has(mapTarget.id)}
-          onClose={() => setMapTarget(null)}
-          onConfirm={(batch) => mapToBatch(mapTarget, batch)}
+          onClose={() => setPanel(null)}
+          onSent={onEmailSent}
+          onError={(message) => showToast('error', 'Email not sent', message)}
         />
       )}
-    </div>
-  );
-}
-
-function ApplicationCard({
-  row, canEdit, pending, isDragging, onDragStart, onDragEnd, onInvite, onMove, onSendLetter, onMap,
-}) {
-  const movable = canEdit && !pending && Boolean(NEXT_STAGE[row.stage]);
-  const noEmail = !row.email;
-  return (
-    <article
-      className={`adm-card${movable ? ' adm-card-movable' : ''}${isDragging ? ' adm-card-dragging' : ''}${pending ? ' adm-card-pending' : ''}`}
-      draggable={movable}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', String(row.id));
-        onDragStart();
-      }}
-      onDragEnd={onDragEnd}
-    >
-      <div className="adm-card-top">
-        <Avatar name={row.name} className="adm-avatar" />
-        <div className="adm-card-identity">
-          <strong>{row.name}</strong>
-          <span className={noEmail ? 'adm-missing' : undefined}>{row.email || 'No email on file'}</span>
-          {row.mobile && <span>{row.mobile}</span>}
-        </div>
-        {movable && <Icon className="ti ti-hand-drag adm-grip" aria-hidden="true" />}
-      </div>
-
-      <div className="adm-chips">
-        {row.stage === 'interest' && row.invitedAt && (
-          <span className="adm-chip adm-chip-done"><Icon className="ti ti-check" /> Invited {formatDate(row.invitedAt)}</span>
-        )}
-        {row.stage === 'shortlist' && (
-          row.selectionLetterSentAt
-            ? <span className="adm-chip adm-chip-done"><Icon className="ti ti-check" /> Letter sent {formatDate(row.selectionLetterSentAt)}</span>
-            : <span className="adm-chip">Letter not sent</span>
-        )}
-        {row.stage === 'selection' && (
-          row.batch
-            ? <span className="adm-chip adm-chip-done"><Icon className="ti ti-check" /> {row.batch.name}</span>
-            : <span className="adm-chip adm-chip-waiting">Needs a batch</span>
-        )}
-      </div>
-
-      {canEdit && (
-        <div className="adm-card-actions">
-          {row.stage === 'interest' && (
-            <>
-              <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" disabled={pending || noEmail} onClick={onInvite}>
-                <Icon className="ti ti-email" /> {row.invitedAt ? 'Resend Invite' : 'Send Invite'}
-              </button>
-              <button type="button" className="legacy-btn legacy-btn-primary legacy-btn-small" disabled={pending} onClick={onMove}>
-                Move to Shortlist
-              </button>
-            </>
-          )}
-          {row.stage === 'shortlist' && (
-            <>
-              <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" disabled={pending || noEmail} onClick={onSendLetter}>
-                <Icon className="ti ti-email" /> {row.selectionLetterSentAt ? 'Resend Letter' : 'Send Selection Letter'}
-              </button>
-              <button type="button" className="legacy-btn legacy-btn-primary legacy-btn-small" disabled={pending} onClick={onMove}>
-                Confirm Selection
-              </button>
-            </>
-          )}
-          {row.stage === 'selection' && !row.batch && (
-            <button type="button" className="legacy-btn legacy-btn-primary legacy-btn-small" disabled={pending} onClick={onMap}>
-              <Icon className="ti ti-layout-grid2" /> Map to Batch
-            </button>
-          )}
-        </div>
+      {panel?.kind === 'shortlist' && (
+        <NoteModal
+          title="Move to Shortlist"
+          icon="ti-arrow-right"
+          lead={<>Move <strong>{panel.rows.length === 1 ? panel.rows[0].name : plural(panel.rows.length, 'student')}</strong> to the Shortlist Pool? This records the screening result as <strong>Pass</strong>.</>}
+          label="Note (optional)"
+          confirmLabel="Move to Shortlist"
+          busy={busy}
+          onClose={() => setPanel(null)}
+          onConfirm={(note) => shortlist(panel.rows, note)}
+        />
       )}
-    </article>
-  );
-}
-
-function MapToBatchModal({ row, course, batches, pending, onClose, onConfirm }) {
-  const [batchId, setBatchId] = useState(null);
-  const selected = batches.find((b) => b.id === batchId);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !pending) onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pending, onClose]);
-
-  return (
-    <div className="crispr-modal-backdrop active" onClick={() => { if (!pending) onClose(); }}>
-      <div
-        className="crispr-modal-dialog adm-map-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="adm-map-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="crispr-modal-header">
-          <h3 id="adm-map-title"><Icon className="ti ti-layout-grid2" /> Map to Batch</h3>
-          <button type="button" className="crispr-modal-close" aria-label="Close" disabled={pending} onClick={onClose}>
-            <Icon className="ti ti-close" />
-          </button>
-        </div>
-        <div className="crispr-modal-body">
-          <p className="adm-map-lead">
-            Choose an open batch for <strong>{row.name}</strong>{course ? ` in ${course.code} - ${course.title}` : ''}.
-          </p>
-          {batches.length === 0 ? (
-            <div className="adm-column-empty">
-              No open batches for this course. Create or unfreeze one in <Link to="/batch">Batch Management</Link>.
-            </div>
-          ) : (
-            <div className="adm-batch-list" role="radiogroup" aria-label="Open batches">
-              {batches.map((batch) => {
-                const full = isFull(batch);
-                return (
-                  <label key={batch.id} className={`adm-batch${batchId === batch.id ? ' adm-batch-selected' : ''}${full ? ' adm-batch-full' : ''}`}>
-                    <input
-                      type="radio"
-                      name="adm-batch"
-                      checked={batchId === batch.id}
-                      disabled={full || pending}
-                      onChange={() => setBatchId(batch.id)}
-                    />
-                    <span className="adm-batch-info">
-                      <strong>{batch.name}</strong>
-                      <span>{[formatDate(batch.dateStart), formatDate(batch.dateEnd)].filter(Boolean).join(' to ')}</span>
-                    </span>
-                    <span className="adm-batch-seats">
-                      {full
-                        ? 'Full'
-                        : batch.capacity === null || batch.capacity === undefined
-                          ? `${batch.mappedCount} mapped`
-                          : `${batch.mappedCount} of ${batch.capacity} seats`}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </div>
-        <div className="crispr-modal-footer">
-          <button type="button" className="btn btn-default" disabled={pending} onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={!selected || pending} onClick={() => onConfirm(selected)}>
-            {pending ? 'Mapping…' : 'Map to Batch'}
-          </button>
-        </div>
-      </div>
-    </div>
+      {panel?.kind === 'remove' && (
+        <NoteModal
+          title="Remove from Pool"
+          icon="ti-trash"
+          danger
+          lead={<>Remove <strong>{panel.rows.length === 1 ? panel.rows[0].name : plural(panel.rows.length, 'student')}</strong> from the {POOLS.find((p) => p.id === pool).title}? The lead stays in Leads and can be added again later.{pool === 'shortlist' ? ' Any invite already sent stops working.' : ''}</>}
+          label="Reason (optional)"
+          confirmLabel="Remove"
+          busy={busy}
+          onClose={() => setPanel(null)}
+          onConfirm={(reason) => remove(panel.rows, reason)}
+        />
+      )}
+      {panel?.kind === 'moveBack' && (
+        <NoteModal
+          title="Move Back to Interest"
+          icon="ti-arrow-left"
+          lead={<>Move <strong>{panel.rows[0].name}</strong> back to the Interest Pool? The screening result is reset to Pending and any invite already sent stops working.</>}
+          label="Reason"
+          required
+          confirmLabel="Move Back"
+          busy={busy}
+          onClose={() => setPanel(null)}
+          onConfirm={(reason) => moveBack(panel.rows[0], reason)}
+        />
+      )}
+      {panel?.kind === 'screening' && (
+        <ScreeningModal rows={panel.rows} course={course} busy={busy} onClose={() => setPanel(null)} onConfirm={(values) => saveScreening(panel.rows, values)} />
+      )}
+      {panel?.kind === 'batch' && (
+        <AddToBatchModal rows={panel.rows} course={course} batches={batches} busy={busy} onClose={() => setPanel(null)} onConfirm={(batch) => addToBatch(panel.rows, batch)} />
+      )}
+      {panel?.kind === 'timeline' && (
+        <AdmissionTimelineDrawer row={panel.rows[0]} course={course} onClose={() => setPanel(null)} />
+      )}
+      {panel?.kind === 'setup' && (
+        <AdmissionSetupDrawer onClose={() => setPanel(null)} onSaved={onSetupSaved} onToast={showToast} />
+      )}
+    </section>
   );
 }

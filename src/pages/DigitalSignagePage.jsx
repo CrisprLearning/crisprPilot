@@ -5,11 +5,13 @@ import {
   CONTENT_TYPES, CONTENT_TYPE_MAP, ORIENTATIONS, RESOLUTIONS, TIMEZONES,
   TRANSITIONS, SEVERITIES, WEEKDAYS, SCOPE_STYLES,
   useAlerts, useBranches, useSchedules, useScreens, useTimelines, useDashboard, useBrandingKits,
+  useLoadErrors, retryFailedLoads, refresh,
+  unpairScreen, restartScreen, resetScreenPairingCode, reorderTimelines,
   createAlert, createSchedule, createScreen, createTimeline, createBrandingKit,
   updateAlert, updateScreen, updateTimeline, updateSchedule, updateBrandingKit,
   deleteAlert, deleteSchedule, deleteScreen, deleteTimeline, deleteBrandingKit,
   duplicateTimeline, broadcastAlert, dismissAlert, assignTimelineToScreens,
-  ensureLoopDetail, commitLoopDraft, getScreenDetail, regenerateScreenPairingCode,
+  ensureLoopDetail, commitLoopDraft, getScreenDetail,
   fmtBytes, fmtRelTime, fmtDuration,
 } from '../lib/digitalSignageStore';
 import { listLocations } from '../lib/locationsApi';
@@ -18,10 +20,9 @@ import { BrandingScreen } from '../features/branding';
 import Icon from '../components/Icon';
 import { alertDialog, confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import { usePermission } from '../lib/userStore';
+import { PERMS } from '../lib/permissions';
 
-// Content types currently shippable in the loop editor. Everything else
-// renders disabled with a "Coming soon" badge.
-const ENABLED_CONTENT_TYPES = new Set(['BRANDING', 'SIMPLE_TEXT', 'VIDEO', 'POSTER']);
 
 // ─── Animated Branding catalog ────────────────────────────────────────
 // Six brand colour themes and six named animation presets. The player
@@ -59,12 +60,14 @@ function clearLoopDraft(id) { try { localStorage.removeItem(loopDraftKey(id)); }
 // ─── Tabs ─────────────────────────────────────────────────────────────
 const TABS = [
   { id: 'overview',  label: 'Overview',  icon: 'ti-layout-grid2' },
-  { id: 'schedules', label: 'Schedules', icon: 'ti-calendar' },
   { id: 'timelines', label: 'Loops',     icon: 'ti-layers' },
   { id: 'screens',   label: 'Screens',   icon: 'ti-desktop' },
   { id: 'branding',  label: 'Branding Kit', icon: 'ti-stamp' },
-  { id: 'alerts',    label: 'Alert',     icon: 'ti-alert' },
+  { id: 'alerts',    label: 'Alerts',    icon: 'ti-alert' },
   { id: 'media',     label: 'Media',     icon: 'ti-image' },
+  // Weekday schedules made before loops had their own schedule. The tab only
+  // shows while some exist, so they can be seen and removed.
+  { id: 'schedules', label: 'Old schedules', icon: 'ti-calendar', legacy: true },
 ];
 
 const VALID_TABS = TABS.map((t) => t.id);
@@ -76,6 +79,9 @@ export default function DigitalSignagePage() {
   const tab = VALID_TABS.includes(tabParam) ? tabParam : 'overview';
 
   const [toasts, setToasts] = useState([]);
+  const oldSchedules = useSchedules();
+  const loadErrors = useLoadErrors();
+  const tabs = TABS.filter((t) => !t.legacy || oldSchedules.length > 0 || tab === t.id);
 
   // The selected branch lives in the URL (?branch=<id>) so a refresh keeps it.
   const branches = useBranches();
@@ -157,8 +163,16 @@ export default function DigitalSignagePage() {
       <ToastRegion toasts={toasts} onDismiss={removeToast} />
       <PageHeader />
 
+      {loadErrors.length > 0 && (
+        <div role="alert" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
+          <Icon className="ti ti-alert" />
+          <span style={{ flex: 1 }}>Some of this page could not be loaded ({loadErrors.map((e) => e.slice === 'timelines' ? 'loops' : e.slice).join(', ')}): {loadErrors[0].message}. What you see may be incomplete.</span>
+          <button type="button" style={btnGhost} onClick={() => retryFailedLoads()}><Icon className="ti ti-reload" /> Try again</button>
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: 16, marginTop: 16, alignItems: 'flex-start' }}>
-        <TabBar tab={tab} setTab={setTab} />
+        <TabBar tabs={tabs} tab={tab} setTab={setTab} />
 
         <div style={{ flex: 1, minWidth: 0 }}>
           {tab === 'overview'  && <OverviewTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} onJump={setTab} />}
@@ -182,14 +196,14 @@ function PageHeader() {
         <span className="page-header-icon-box"><Icon className="fa fa-tv" /></span>
         <div>
           <h2>Digital Signage</h2>
-          <p>Manage TV kiosks, build loops, broadcast alerts across all branches.</p>
+          <p>Control what plays on the TVs at every branch: screens, loops, alerts and media.</p>
         </div>
       </div>
     </div>
   );
 }
 
-function TabBar({ tab, setTab }) {
+function TabBar({ tabs, tab, setTab }) {
   return (
     <div
       style={{
@@ -198,7 +212,7 @@ function TabBar({ tab, setTab }) {
         width: 196, flexShrink: 0, position: 'sticky', top: 16,
       }}
     >
-      {TABS.map((t) => {
+      {tabs.map((t) => {
         const sel = t.id === tab;
         return (
           <button key={t.id} type="button" onClick={() => setTab(t.id)}
@@ -221,7 +235,6 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
   const timelines = useTimelines();
   const alerts    = useAlerts();
   const branches  = useBranches();
-  const schedules = useSchedules();
   const dash      = useDashboard();
 
   // Loose comparison so int <-> string location ids both match.
@@ -232,9 +245,10 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
     [screens, branchFilter]
   );
 
-  const activeAlerts = alerts.filter((a) => a.is_active);
+  // Only alerts on screens right now: a scheduled one is not showing yet.
+  const activeAlerts = alerts.filter((a) => alertState(a) === 'live');
+  const publishedLoops = timelines.filter((t) => t.is_active).length;
   const onlineCount  = filteredScreens.filter((s) => s.device_status === 'online').length;
-  const activeScheds = schedules.filter((s) => s.is_active).length;
 
   // Prefer the server-authoritative dashboard.now_playing when available;
   // fall back to the locally-cached screens otherwise.
@@ -268,7 +282,7 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
             <Icon className="ti ti-alert" />
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700, color: '#7f1d1d', fontSize: 14 }}>{activeAlerts.length} active alert broadcast{activeAlerts.length === 1 ? '' : 's'}</div>
+            <div style={{ fontWeight: 700, color: '#7f1d1d', fontSize: 14 }}>{activeAlerts.length} alert{activeAlerts.length === 1 ? '' : 's'} on screens now</div>
             <div style={{ fontSize: 12, color: '#991b1b', marginTop: 2 }}>{activeAlerts.map((a) => a.title).join(' · ')}</div>
           </div>
           <button type="button" style={btnGhost} onClick={() => onJump('alerts')}>
@@ -282,7 +296,7 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
         <StatTile icon="ti-desktop"        label="Screens"     value={filteredScreens.length} accent="#0ea5e9" onClick={() => onJump('screens')} />
         <StatTile icon="ti-signal"         label="Online"      value={onlineCount} accent="#10b981" onClick={() => onJump('screens')} />
         <StatTile icon="ti-control-play"   label="Now playing" value={nowPlaying.length} accent="#8b5cf6" onClick={() => onJump('screens')} />
-        <StatTile icon="ti-calendar"       label="Schedules"   value={activeScheds} accent="#ec4899" onClick={() => onJump('schedules')} />
+        <StatTile icon="ti-layers"         label="Published loops" value={publishedLoops} sub={`${timelines.length - publishedLoops} draft`} accent="#ec4899" onClick={() => onJump('timelines')} />
       </div>
 
       {/* Branches (left) + Now playing (right) */}
@@ -463,26 +477,77 @@ function NowPlayingTile({ np, timelines }) {
 }
 
 // ───────────────────────── Screens ────────────────────────────────────
+// Screen and pairing codes: letters and digits, upper case.
+const cleanCode = (value, max) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, max);
+const SCREEN_CODE_RE = /^[A-Z0-9]{6,8}$/;
+const PAIRING_CODE_RE = /^[A-Z0-9]{4,8}$/;
+// No look-alikes (0/O, 1/I): the code is read off this page and typed on a TV.
+function randomCode(length, alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789') {
+  const picks = new Uint32Array(length);
+  crypto.getRandomValues(picks);
+  return Array.from(picks, (n) => alphabet[n % alphabet.length]).join('');
+}
+// The address of the TV player: the same site in development, its own domain in production.
+const PLAYER_URL = (import.meta.env.VITE_PLAYER_URL || `${window.location.origin}/player`).replace(/\/$/, '');
+
+// Every failed field of a validation error, or the plain message.
+function errorText(e) {
+  if (e?.fields && typeof e.fields === 'object') {
+    const parts = Object.entries(e.fields).map(([field, messages]) => `${field.replace(/^payload\./, '').replace(/_/g, ' ')}: ${[].concat(messages).join(', ')}`);
+    if (parts.length) return parts.join(' · ');
+  }
+  return e?.message || 'Something went wrong';
+}
+
 function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast }) {
   const screens   = useScreens();
   const branches  = useBranches();
   const timelines = useTimelines();
+  const dashboard = useDashboard();
+  const { can } = usePermission();
+  const canManage = can(PERMS.SIGNAGE_SCREENS_MANAGE);
+  const canAssign = can(PERMS.SIGNAGE_SCREENS_ASSIGN_LOOP);
   const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(null);
   const [bulkAssign, setBulkAssign] = useState(false);
   const [selected, setSelected] = useState(new Set());
   const [viewCode, setViewCode] = useState(null);
 
+  // Online/offline and "now playing" come from the TVs' heartbeats: keep them fresh.
+  useEffect(() => {
+    const timer = setInterval(() => { refresh('screens'); refresh('dashboard'); }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const nowPlaying = useMemo(() => Object.fromEntries((dashboard?.now_playing || []).map((row) => [row.screen?.id, row])), [dashboard]);
+
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return screens
       .filter((s) => !branchFilter || String(s.branch_id) === String(branchFilter))
-      .filter((s) => !statusFilter || s.device_status === statusFilter);
-  }, [screens, branchFilter, statusFilter]);
+      .filter((s) => !statusFilter || s.device_status === statusFilter)
+      .filter((s) => !q || [s.name, s.screen_code, s.placement].some((v) => String(v || '').toLowerCase().includes(q)));
+  }, [screens, branchFilter, statusFilter, search]);
 
   function toggleSel(id) { setSelected((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
   function toggleAll() { setSelected(selected.size === filtered.length ? new Set() : new Set(filtered.map((s) => s.id))); }
+
+  async function unpair(s) {
+    if (!(await confirmDialog({ title: 'Unpair TV', message: `Sign the TV out of "${s.name}"? It goes back to the pairing screen. The screen code and pairing code stay the same, so it can be paired again.`, confirmLabel: 'Unpair', danger: true }))) return;
+    try { await unpairScreen(s.id); showToast('success', 'TV unpaired', s.name); }
+    catch (e) { showToast('error', 'Could not unpair', errorText(e)); }
+  }
+  async function restart(s) {
+    try { await restartScreen(s.id); showToast('success', 'Restart requested', `${s.name} reloads within a minute`); }
+    catch (e) { showToast('error', 'Could not restart', errorText(e)); }
+  }
+  async function remove(s) {
+    if (!(await confirmDialog({ title: 'Remove Screen', message: `Remove "${s.name}"? Its TV is signed out and stops showing content. The screen code ${s.screen_code} can be used again for a new screen.`, confirmLabel: 'Remove', danger: true }))) return;
+    try { await deleteScreen(s.id); showToast('success', 'Screen removed', s.name); }
+    catch (e) { showToast('error', 'Could not remove', errorText(e)); }
+  }
 
   return (
     <div style={{ display: 'grid', gap: 12 }}>
@@ -499,17 +564,19 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
           <option value="">All statuses</option>
           <option value="online">Online</option>
           <option value="offline">Offline</option>
-          <option value="warning">Warning</option>
         </Select>
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code or location" style={{ ...inputStyle, width: 240 }} />
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          {selected.size > 0 && (
+          {canAssign && selected.size > 0 && (
             <button type="button" style={btnGhost} onClick={() => setBulkAssign(true)}>
-              <Icon className="ti ti-layers" /> Assign loop ({selected.size})
+              <Icon className="ti ti-layers" /> Set default loop ({selected.size})
             </button>
           )}
-          <button type="button" style={btnPrimary} onClick={() => setCreating(true)}>
-            <Icon className="ti ti-plus" /> Register screen
-          </button>
+          {canManage && (
+            <button type="button" style={btnPrimary} onClick={() => setCreating(true)}>
+              <Icon className="ti ti-plus" /> Register screen
+            </button>
+          )}
         </div>
       </div>
 
@@ -518,52 +585,70 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
           <thead>
             <tr>
               <th style={{ ...thStyle, width: 36 }}>
-                <input type="checkbox" checked={selected.size > 0 && selected.size === filtered.length} onChange={toggleAll} />
+                <input type="checkbox" aria-label="Select all screens" checked={selected.size > 0 && selected.size === filtered.length} onChange={toggleAll} />
               </th>
               <th style={thStyle}>Screen</th>
-              <th style={thStyle}>Branch</th>
+              <th style={thStyle}>Branch · Location</th>
               <th style={thStyle}>Status</th>
               <th style={thStyle}>Now playing</th>
               <th style={thStyle}>Last seen</th>
-              <th style={thStyle}>Resolution</th>
-              <th style={{ ...thStyle, textAlign: 'right', width: 200 }}>Actions</th>
+              <th style={thStyle}>Display</th>
+              <th style={{ ...thStyle, textAlign: 'right', width: 70 }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((s) => {
               const branch = branches.find((b) => b.id === s.branch_id);
-              const tl = timelines.find((t) => t.id === s.assigned_timeline_id);
+              const playing = s.device_status === 'online' ? nowPlaying[s.id] : null;
+              const fallback = timelines.find((t) => t.id === s.assigned_timeline_id);
               return (
                 <tr key={s.id} style={{ borderTop: '1px solid var(--line)' }}>
                   <td style={tdStyle}>
-                    <input type="checkbox" checked={selected.has(s.id)} onChange={() => toggleSel(s.id)} />
+                    <input type="checkbox" aria-label={`Select ${s.name}`} checked={selected.has(s.id)} onChange={() => toggleSel(s.id)} />
                   </td>
                   <td style={tdStyle}>
                     <div style={{ fontWeight: 700 }}>{s.name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
-                      <span style={{ fontFamily: 'monospace', background: '#f1f5f9', padding: '2px 6px', borderRadius: 4 }}>{s.screen_code}</span>
-                      <span style={{ marginLeft: 8 }}>{s.orientation}</span>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontFamily: 'monospace', background: '#f1f5f9', padding: '2px 6px', borderRadius: 4, letterSpacing: '.06em' }}>{s.screen_code}</span>
+                      {s.is_paired
+                        ? <span style={{ color: '#047857', fontWeight: 600 }}><Icon className="ti ti-link" /> TV paired</span>
+                        : <span><Icon className="ti ti-unlink" /> No TV paired</span>}
                     </div>
                   </td>
-                  <td style={tdStyle}>{branch?.name || <em style={{ color: 'var(--muted)' }}>Unassigned</em>}</td>
+                  <td style={tdStyle}>
+                    <div>{branch?.name || s.location_name || <em style={{ color: 'var(--muted)' }}>Unknown branch</em>}</div>
+                    {s.placement && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{s.placement}</div>}
+                  </td>
                   <td style={tdStyle}><StatusBadge status={s.device_status} /></td>
                   <td style={tdStyle}>
-                    {tl ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        {s.playback_status === 'playing' && <span style={{ width: 8, height: 8, borderRadius: 999, background: '#10b981' }} />}
-                        <span style={{ fontSize: 13 }}>{tl.name}</span>
+                    {playing?.loop ? (
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ width: 8, height: 8, borderRadius: 999, background: '#10b981' }} />
+                          <span style={{ fontSize: 13 }}>{playing.loop.name}</span>
+                        </div>
+                        {playing.current_item && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2, marginLeft: 14 }}>{playing.current_item.title}</div>}
                       </div>
-                    ) : <em style={{ color: 'var(--muted)' }}>No loop</em>}
+                    ) : fallback
+                      ? <span style={{ fontSize: 12, color: 'var(--muted)' }}>Default: {fallback.name}</span>
+                      : <em style={{ color: 'var(--muted)' }}>—</em>}
                   </td>
                   <td style={tdStyle}><span style={{ color: 'var(--muted)', fontSize: 12 }}>{fmtRelTime(s.last_seen_at)}</span></td>
-                  <td style={tdStyle}><span style={{ fontSize: 12, color: 'var(--muted)' }}>{s.resolution}</span></td>
+                  <td style={tdStyle}>
+                    <div style={{ fontSize: 12 }}>{s.resolution}</div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'capitalize' }}>{s.orientation} · {s.timezone}</div>
+                  </td>
                   <td style={{ ...tdStyle, textAlign: 'right' }}>
                     <div style={{ display: 'inline-flex', justifyContent: 'flex-end' }}>
                       <KebabMenu items={[
-                        { label: 'View Pairing Code', icon: 'ti-eye', onClick: () => setViewCode(s) },
-                        { label: 'Open Player', icon: 'ti-new-window', onClick: () => window.open(`/player/${s.screen_code}`, '_blank', 'noopener,noreferrer') },
-                        { label: 'Edit', icon: 'ti-pencil', onClick: () => setEditing(s) },
-                        { label: 'Delete', icon: 'ti-trash', danger: true, onClick: () => setConfirmDelete(s) },
+                        { label: 'Pairing code', icon: 'ti-key', onClick: () => setViewCode(s) },
+                        { label: 'Open player', icon: 'ti-new-window', onClick: () => window.open(`${PLAYER_URL}/${s.screen_code}`, '_blank', 'noopener,noreferrer') },
+                        ...(canManage ? [
+                          { label: 'Edit', icon: 'ti-pencil', onClick: () => setEditing(s) },
+                          { label: 'Restart player', icon: 'ti-reload', onClick: () => restart(s) },
+                          ...(s.is_paired ? [{ label: 'Unpair TV', icon: 'ti-unlink', danger: true, onClick: () => unpair(s) }] : []),
+                          { label: 'Remove', icon: 'ti-trash', danger: true, onClick: () => remove(s) },
+                        ] : []),
                       ]} />
                     </div>
                   </td>
@@ -571,7 +656,9 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
               );
             })}
             {filtered.length === 0 && (
-              <tr><td colSpan={8} style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>No screens match your filters.</td></tr>
+              <tr><td colSpan={8} style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
+                {screens.length === 0 ? 'No screens yet. Register each TV as a screen before it can show anything.' : 'No screens match your filters.'}
+              </td></tr>
             )}
           </tbody>
         </table>
@@ -584,29 +671,22 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
           onSave={async (payload) => {
             try {
               if (editing) {
-                await updateScreen(editing.id, payload);
-                showToast('success', 'Screen updated', payload.name);
+                const sc = await updateScreen(editing.id, payload);
+                showToast('success', 'Screen updated', sc.name);
+                setEditing(null);
               } else {
                 const sc = await createScreen(payload);
-                const pairing = sc.pairing_code ? ` · pairing code ${sc.pairing_code}` : '';
-                showToast('success', 'Screen registered', `${sc.name} · ${sc.screen_code}${pairing}`);
+                showToast('success', 'Screen registered', `${sc.name} · ${sc.screen_code}`);
+                setCreating(false);
+                setViewCode(sc);        // show both codes, ready to type on the TV
               }
-              setCreating(false); setEditing(null);
+              return null;
             } catch (e) {
-              showToast('error', e.code || 'Save failed', e.message);
+              showToast('error', 'Could not save', errorText(e));
+              return e;
             }
           }}
         />
-      )}
-      {confirmDelete && (
-        <ConfirmModal title="Remove this screen?" message={<>The kiosk <strong>{confirmDelete.name}</strong> will stop receiving content. Re-registering uses the same screen code.</>}
-          confirmLabel="Remove" confirmStyle={btnDanger}
-          onCancel={() => setConfirmDelete(null)}
-          onConfirm={async () => {
-            try { await deleteScreen(confirmDelete.id); showToast('success', 'Screen removed', confirmDelete.name); }
-            catch (e) { showToast('error', e.code || 'Delete failed', e.message); }
-            setConfirmDelete(null);
-          }} />
       )}
       {bulkAssign && (
         <BulkAssignModal
@@ -616,36 +696,37 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
             try {
               await assignTimelineToScreens(tlId, Array.from(selected));
               const tl = timelines.find((t) => t.id === tlId);
-              showToast('success', 'Loop assigned', `${tl?.name || ''} → ${selected.size} screen(s)`);
+              showToast('success', 'Default loop set', `${tl?.name || ''} → ${selected.size} screen(s)`);
               setBulkAssign(false); setSelected(new Set());
-            } catch (e) { showToast('error', e.code || 'Assign failed', e.message); }
+            } catch (e) { showToast('error', 'Could not assign', errorText(e)); }
           }}
         />
       )}
       {viewCode && (
-        <PairingCodeModal screen={viewCode} onClose={() => setViewCode(null)} showToast={showToast} />
+        <PairingCodeModal screen={viewCode} canManage={canManage} onClose={() => setViewCode(null)} showToast={showToast} />
       )}
     </div>
   );
 }
 
-// Shows a screen's pairing code (fetched fresh from the API, since the list
-// endpoint omits it). Offers copy + regenerate. Paired screens have no active
-// code until regenerated.
-function PairingCodeModal({ screen, onClose, showToast }) {
+// The two codes a TV is paired with. The pairing code is the admin's secret:
+// it stays the same until it is reset here, and resetting it (or unpairing)
+// signs the paired TV out.
+function PairingCodeModal({ screen, canManage, onClose, showToast }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState(null);
-  const [expiresAt, setExpiresAt] = useState(null);
+  const [detail, setDetail] = useState(screen);
+  const [newCode, setNewCode] = useState('');
+  const code = detail?.pairing_code || null;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const full = await getScreenDetail(screen.id);
-        if (!cancelled) { setCode(full.pairing_code || null); setExpiresAt(full.pairing_expires_at || null); }
+        if (!cancelled) setDetail(full);
       } catch (e) {
-        if (!cancelled) showToast('error', e.code || 'Could not load code', e.message);
+        if (!cancelled) showToast('error', 'Could not load the code', errorText(e));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -653,63 +734,83 @@ function PairingCodeModal({ screen, onClose, showToast }) {
     return () => { cancelled = true; };
   }, [screen.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function regenerate() {
+  async function reset(custom) {
+    if (custom && !PAIRING_CODE_RE.test(custom)) { showToast('error', 'Pairing code', 'Use 4 to 8 letters or digits.'); return; }
+    if (detail?.is_paired && !(await confirmDialog({ title: 'Reset Pairing Code', message: 'The TV paired with this screen is signed out and has to be paired again with the new code.', confirmLabel: 'Reset code', danger: true }))) return;
     setBusy(true);
     try {
-      const res = await regenerateScreenPairingCode(screen.id);
-      setCode(res.pairing_code); setExpiresAt(res.pairing_expires_at);
-      showToast('success', 'Pairing code regenerated', screen.name);
+      const res = await resetScreenPairingCode(screen.id, custom || undefined);
+      setDetail((d) => ({ ...d, pairing_code: res.pairing_code, is_paired: false }));
+      setNewCode('');
+      showToast('success', 'Pairing code reset', screen.name);
     } catch (e) {
-      showToast('error', e.code || 'Regenerate failed', e.message);
+      showToast('error', 'Could not reset', errorText(e));
     } finally { setBusy(false); }
   }
-
-  function copyCode() {
-    if (!code) return;
-    navigator.clipboard?.writeText(code).then(
-      () => showToast('success', 'Copied', 'Pairing code copied to clipboard'),
-      () => {},
-    );
+  async function unpair() {
+    if (!(await confirmDialog({ title: 'Unpair TV', message: 'Sign the TV out of this screen? Both codes stay the same.', confirmLabel: 'Unpair', danger: true }))) return;
+    setBusy(true);
+    try { setDetail(await unpairScreen(screen.id)); showToast('success', 'TV unpaired', screen.name); }
+    catch (e) { showToast('error', 'Could not unpair', errorText(e)); }
+    finally { setBusy(false); }
+  }
+  function copy(text, what) {
+    navigator.clipboard?.writeText(text).then(() => showToast('success', 'Copied', `${what} copied`), () => {});
   }
 
+  const codeBox = { background: '#0f172a', borderRadius: 12, padding: '16px 12px', textAlign: 'center', cursor: 'pointer', border: 'none', width: '100%' };
+  const codeLabel = { fontSize: 11, letterSpacing: '.14em', textTransform: 'uppercase', color: '#94a3b8', marginBottom: 6 };
+  const codeValue = { fontSize: 28, fontWeight: 800, letterSpacing: '.18em', color: '#fff', fontFamily: 'monospace' };
+
   return (
-    <Modal title="Pairing code" onClose={onClose} maxWidth={420} icon="ti-key">
+    <Modal title="Pair a TV" onClose={onClose} maxWidth={480} icon="ti-key">
       <div style={{ display: 'grid', gap: 14 }}>
-        <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-          Screen: <strong style={{ color: 'var(--ink)' }}>{screen.name}</strong>
-          <span style={{ fontFamily: 'monospace', background: '#f1f5f9', padding: '2px 6px', borderRadius: 4, marginLeft: 8 }}>{screen.screen_code}</span>
+        <div style={{ fontSize: 13, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <strong style={{ color: 'var(--ink)' }}>{screen.name}</strong>
+          {detail?.is_paired
+            ? <Pill color="#065f46" bg="#d1fae5">TV paired</Pill>
+            : <Pill color="#475569" bg="#e2e8f0">No TV paired</Pill>}
         </div>
 
         {loading ? (
           <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
             <Icon className="ti ti-reload" style={{ marginRight: 6 }} /> Loading…
           </div>
-        ) : code ? (
-          <>
-            <div style={{ background: '#0f172a', borderRadius: 12, padding: '22px 16px', textAlign: 'center' }}>
-              <div style={{ fontSize: 11, letterSpacing: '.14em', textTransform: 'uppercase', color: '#94a3b8', marginBottom: 8 }}>Enter on the kiosk</div>
-              <div style={{ fontSize: 40, fontWeight: 800, letterSpacing: '.32em', color: '#fff', fontFamily: 'monospace' }}>{code}</div>
-              {expiresAt && <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 10 }}>Expires {fmtRelTime(expiresAt)}</div>}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
-              Open <code style={{ fontFamily: 'monospace' }}>/player/{screen.screen_code}</code> on the kiosk and enter this code to pair.
-            </div>
-            <ModalFooter style={{ margin: '10px -24px -24px' }}>
-              <button type="button" className="btn btn-default" onClick={copyCode}><Icon className="ti ti-clipboard" /> Copy</button>
-              <button type="button" className="btn btn-success" disabled={busy} onClick={regenerate}><Icon className="ti ti-reload" /> {busy ? 'Regenerating…' : 'Regenerate'}</button>
-            </ModalFooter>
-          </>
         ) : (
           <>
-            <div style={{ background: '#f8fafc', border: '1px dashed var(--line)', borderRadius: 12, padding: 22, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
-              <Icon className="ti ti-check" style={{ fontSize: 22, display: 'block', marginBottom: 8, color: '#059669' }} />
-              This screen is already paired — no active pairing code.
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <button type="button" style={codeBox} title="Copy screen code" onClick={() => copy(screen.screen_code, 'Screen code')}>
+                <div style={codeLabel}>Screen code</div>
+                <div style={codeValue}>{detail?.screen_code || screen.screen_code}</div>
+              </button>
+              <button type="button" style={{ ...codeBox, cursor: code ? 'pointer' : 'default' }} title="Copy pairing code" onClick={() => code && copy(code, 'Pairing code')}>
+                <div style={codeLabel}>Pairing code</div>
+                <div style={codeValue}>{code || '••••••'}</div>
+              </button>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
-              Regenerating issues a new code and <strong>unpairs</strong> the current player.
+            {!code && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Only admins who manage screens can see the pairing code.</div>}
+            <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.6 }}>
+              On the TV, open <code style={{ fontFamily: 'monospace', color: 'var(--ink)' }}>{PLAYER_URL.replace(/^https?:\/\//, '')}</code> and
+              enter both codes. The TV stays paired until it is unpaired or the pairing code is reset.
             </div>
+
+            {canManage && (
+              <div style={{ borderTop: '1px solid var(--line)', paddingTop: 14, display: 'grid', gap: 8 }}>
+                <span style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 600 }}>Reset pairing code</span>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input value={newCode} onChange={(e) => setNewCode(cleanCode(e.target.value, 8))} placeholder="New code"
+                    style={{ ...inputStyle, flex: 1, fontFamily: 'monospace', letterSpacing: '.1em' }} aria-label="New pairing code" />
+                  <button type="button" style={btnGhost} disabled={busy || !newCode} onClick={() => reset(newCode)}>Set code</button>
+                  <button type="button" style={btnGhost} disabled={busy} onClick={() => reset('')} title="Reset to a random 6-digit code"><Icon className="ti ti-reload" /> Random</button>
+                </div>
+                <span style={{ fontSize: 11, color: 'var(--muted)' }}>Resetting signs the paired TV out. Use it if the code has leaked.</span>
+              </div>
+            )}
             <ModalFooter style={{ margin: '10px -24px -24px' }}>
-              <button type="button" className="btn btn-success" disabled={busy} onClick={regenerate}><Icon className="ti ti-reload" /> {busy ? 'Regenerating…' : 'Regenerate code'}</button>
+              {canManage && detail?.is_paired && (
+                <button type="button" className="btn btn-danger" disabled={busy} onClick={unpair} style={{ marginRight: 'auto' }}><Icon className="ti ti-unlink" /> Unpair TV</button>
+              )}
+              <button type="button" className="btn btn-default" onClick={onClose}>Done</button>
             </ModalFooter>
           </>
         )}
@@ -722,8 +823,7 @@ function StatusBadge({ status }) {
   const map = {
     online:  { bg: '#d1fae5', color: '#065f46', dot: '#10b981', label: 'Online' },
     offline: { bg: '#fee2e2', color: '#7f1d1d', dot: '#dc2626', label: 'Offline' },
-    warning: { bg: '#fef3c7', color: '#78350f', dot: '#f59e0b', label: 'Warning' },
-  }[status] || { bg: '#e2e8f0', color: '#334155', dot: '#64748b', label: status };
+  }[status] || { bg: '#e2e8f0', color: '#334155', dot: '#64748b', label: status || 'Unknown' };
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: map.bg, color: map.color, padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
       <span style={{ width: 6, height: 6, borderRadius: 999, background: map.dot }} />
@@ -732,85 +832,148 @@ function StatusBadge({ status }) {
   );
 }
 
+const PLACEMENT_HINTS = ['Reception', 'Classroom', 'Walkway', 'Lobby', 'Library', 'Cafeteria'];
+
 function ScreenModal({ screen, onClose, onSave }) {
   const branches  = useBranches();
   const timelines = useTimelines();
   const [name, setName] = useState(screen?.name || '');
   const [branchId, setBranchId] = useState(screen?.branch_id || '');
-  const initialBranchLabel = branches.find((b) => b.id === screen?.branch_id)?.name || '';
+  const initialBranchLabel = branches.find((b) => b.id === screen?.branch_id)?.name || screen?.location_name || '';
+  const [placement, setPlacement] = useState(screen?.placement || '');
   const [code, setCode] = useState(screen?.screen_code || '');
+  const [pairingCode, setPairingCode] = useState('');
   const [resolution, setResolution] = useState(screen?.resolution || '1920x1080');
   const [orientation, setOrientation] = useState(screen?.orientation || 'landscape');
   const [timezone, setTimezone] = useState(screen?.timezone || 'Asia/Kolkata');
   const [assigned, setAssigned] = useState(screen?.assigned_timeline_id || '');
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
 
-  function submit(e) {
+  // A screen registered before codes were 6–8 characters keeps its code until it is changed.
+  const codeChanged = !screen || code !== screen.screen_code;
+
+  async function submit(e) {
     e.preventDefault();
-    if (!name.trim()) return;
-    onSave({
-      name, branch_id: branchId || null, screen_code: code, resolution, orientation, timezone,
+    const found = {};
+    if (!name.trim()) found.name = 'Give the screen a name.';
+    if (!branchId) found.location_id = 'Pick the branch where the TV sits.';
+    if (codeChanged && code && !SCREEN_CODE_RE.test(code)) found.screen_code = '6 to 8 letters or digits.';
+    if (pairingCode && !PAIRING_CODE_RE.test(pairingCode)) found.pairing_code = '4 to 8 letters or digits.';
+    setErrors(found);
+    if (Object.keys(found).length) return;
+
+    const payload = {
+      name: name.trim(), branch_id: branchId, placement: placement.trim(), resolution, orientation, timezone,
       assigned_timeline_id: assigned || null,
-    });
+    };
+    if (codeChanged && (code || !screen)) payload.screen_code = code;
+    if (pairingCode) payload.pairing_code = pairingCode;
+
+    setSaving(true);
+    const failed = await onSave(payload);
+    setSaving(false);
+    if (failed?.code === 'screen_code_taken') setErrors({ screen_code: 'Another screen already has this code.' });
+    else if (failed?.fields) setErrors(Object.fromEntries(Object.entries(failed.fields).map(([field, messages]) => [field, [].concat(messages).join(', ')])));
   }
 
   const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: '#64748b' };
+  const resolutions = RESOLUTIONS.some((r) => r.id === resolution) ? RESOLUTIONS : [{ id: resolution, label: resolution }, ...RESOLUTIONS];
+  const willSignOut = screen?.is_paired && ((codeChanged && code) || pairingCode);
 
   return (
     <div
-      className="legacy-modal-backdrop active"
+      className="legacy-modal-backdrop is-drawer active"
       role="presentation"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="legacy-modal-dialog" style={{ maxWidth: 600 }} role="dialog" aria-modal="true">
+      <div className="legacy-modal-dialog" role="dialog" aria-modal="true">
         <div className="legacy-modal-header">
           <h3><Icon className="ti ti-desktop" /> {screen ? 'Edit screen' : 'Register screen'}</h3>
-          <button type="button" className="legacy-modal-close" onClick={onClose}><Icon className="ti ti-close" /></button>
+          <button type="button" className="legacy-modal-close" onClick={onClose} aria-label="Close"><Icon className="ti ti-close" /></button>
         </div>
-        <form className="batch-modal-form form-modal" onSubmit={submit}>
+        <form className="batch-modal-form form-modal" onSubmit={submit} noValidate>
           <div className="legacy-modal-body">
             <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-desktop" /> Screen Details</div>
+              <div className="asset-form-section-title"><Icon className="ti ti-desktop" /> Screen</div>
               <div className="asset-form-grid">
                 <label className="field-cell full-span">
                   <div className="float-field">
-                    <input autoFocus className="float-control" placeholder=" " value={name} onChange={(e) => setName(e.target.value)} />
-                    <span className="float-label">Display Name <span className="req">*</span></span>
+                    <input autoFocus className="float-control" placeholder=" " maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+                    <span className="float-label">Display name <span className="req">*</span></span>
                   </div>
+                  {errors.name ? <span className="field-error">{errors.name}</span> : <span className="field-hint">Internal name, for example "Reception TV".</span>}
                 </label>
                 <div className="field-cell">
-                  <span style={captionStyle}>Branch</span>
+                  <span style={captionStyle}>Branch / centre <span className="req">*</span></span>
                   <LocationPicker
                     value={branchId || null}
                     initialLabel={initialBranchLabel}
-                    placeholder="— Unassigned —"
+                    placeholder="Select branch…"
+                    allowClear={false}
                     onChange={(picked) => setBranchId(picked ? picked.id : '')}
                   />
+                  {errors.location_id ? <span className="field-error">{errors.location_id}</span> : <span className="field-hint">Live slides show this branch's classes and attendance.</span>}
                 </div>
                 <label className="field-cell">
                   <div className="float-field">
-                    <input className="float-control" placeholder=" " style={{ fontFamily: 'monospace' }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
-                    <span className="float-label">Screen Code</span>
+                    <input className="float-control" placeholder=" " maxLength={80} list="signage-placements" value={placement} onChange={(e) => setPlacement(e.target.value)} />
+                    <span className="float-label">Location in the branch</span>
                   </div>
-                  <span className="field-hint">Used for /player/&#123;code&#125; — leave blank to auto-generate.</span>
+                  <datalist id="signage-placements">{PLACEMENT_HINTS.map((p) => <option key={p} value={p} />)}</datalist>
+                  {errors.placement ? <span className="field-error">{errors.placement}</span> : <span className="field-hint">Reception, classroom, walkway…</span>}
                 </label>
               </div>
             </div>
 
             <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-settings" /> Display Settings</div>
+              <div className="asset-form-section-title"><Icon className="ti ti-key" /> Codes for pairing a TV</div>
+              <div className="asset-form-grid">
+                <div className="field-cell">
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                    <div className="float-field" style={{ flex: 1 }}>
+                      <input className="float-control" placeholder=" " style={{ fontFamily: 'monospace', letterSpacing: '.08em' }} value={code} onChange={(e) => setCode(cleanCode(e.target.value, 8))} />
+                      <span className="float-label">Screen code</span>
+                    </div>
+                    <button type="button" style={{ ...btnGhost, height: 44 }} title="Make up a code" onClick={() => setCode(randomCode(6))}><Icon className="ti ti-reload" /></button>
+                  </div>
+                  {errors.screen_code ? <span className="field-error">{errors.screen_code}</span> : <span className="field-hint">6 to 8 letters or digits, unique.{screen ? '' : ' Leave blank to have one made up.'}</span>}
+                </div>
+                <div className="field-cell">
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                    <div className="float-field" style={{ flex: 1 }}>
+                      <input className="float-control" placeholder=" " style={{ fontFamily: 'monospace', letterSpacing: '.08em' }} value={pairingCode} onChange={(e) => setPairingCode(cleanCode(e.target.value, 8))} autoComplete="off" />
+                      <span className="float-label">{screen ? 'New pairing code' : 'Pairing code'}</span>
+                    </div>
+                    <button type="button" style={{ ...btnGhost, height: 44 }} title="Make up a code" onClick={() => setPairingCode(randomCode(6, '0123456789'))}><Icon className="ti ti-reload" /></button>
+                  </div>
+                  {errors.pairing_code ? <span className="field-error">{errors.pairing_code}</span>
+                    : <span className="field-hint">{screen ? 'Leave blank to keep the current one.' : 'A secret of 4 to 8 letters or digits. Leave blank to have one made up.'}</span>}
+                </div>
+              </div>
+              {willSignOut && (
+                <div style={{ marginTop: 10, fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
+                  <Icon className="ti ti-alert" /> Saving a new code signs the paired TV out. It has to be paired again.
+                </div>
+              )}
+            </div>
+
+            <div className="asset-form-section">
+              <div className="asset-form-section-title"><Icon className="ti ti-settings" /> Display</div>
               <div className="asset-form-grid config-grid">
                 <label className="field-cell">
                   <div className="float-field float-always">
                     <Select className="float-control" value={resolution} onChange={(e) => setResolution(e.target.value)}>
-                      {RESOLUTIONS.map((r) => <option key={r}>{r}</option>)}
+                      {resolutions.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
                     </Select>
                     <span className="float-label">Resolution</span>
                   </div>
+                  {errors.resolution && <span className="field-error">{errors.resolution}</span>}
                 </label>
                 <label className="field-cell">
                   <div className="float-field float-always">
                     <Select className="float-control" value={orientation} onChange={(e) => setOrientation(e.target.value)}>
-                      {ORIENTATIONS.map((o) => <option key={o}>{o}</option>)}
+                      {ORIENTATIONS.map((o) => <option key={o} value={o}>{o === 'portrait' ? 'Portrait (turned on its side)' : 'Landscape'}</option>)}
                     </Select>
                     <span className="float-label">Orientation</span>
                   </div>
@@ -818,27 +981,29 @@ function ScreenModal({ screen, onClose, onSave }) {
                 <label className="field-cell">
                   <div className="float-field float-always">
                     <Select className="float-control" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
-                      {TIMEZONES.map((t) => <option key={t}>{t}</option>)}
+                      {TIMEZONES.map((t) => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
                     </Select>
-                    <span className="float-label">Timezone</span>
+                    <span className="float-label">Time zone</span>
                   </div>
+                  {errors.timezone ? <span className="field-error">{errors.timezone}</span> : <span className="field-hint">Loop schedules run in this time.</span>}
                 </label>
                 <label className="field-cell full-span">
                   <div className="float-field float-always">
                     <Select className="float-control" value={assigned} onChange={(e) => setAssigned(e.target.value)}>
                       <option value="">— None —</option>
-                      {timelines.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      {timelines.map((t) => <option key={t.id} value={t.id}>{t.name}{t.is_active ? '' : ' (draft)'}</option>)}
                     </Select>
-                    <span className="float-label">Assigned Loop</span>
+                    <span className="float-label">Default loop</span>
                   </div>
+                  <span className="field-hint">Plays when no published loop is scheduled for this screen. A draft does not play.</span>
                 </label>
               </div>
             </div>
           </div>
           <div className="legacy-modal-footer">
             <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Cancel</button>
-            <button type="submit" className="legacy-btn legacy-btn-success">
-              <Icon className={`ti ${screen ? 'ti-check' : 'ti-plus'}`} /> {screen ? 'Save' : 'Register'}
+            <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+              <Icon className={`ti ${screen ? 'ti-check' : 'ti-plus'}`} /> {saving ? 'Saving…' : screen ? 'Save' : 'Register'}
             </button>
           </div>
         </form>
@@ -850,8 +1015,9 @@ function ScreenModal({ screen, onClose, onSave }) {
 function BulkAssignModal({ timelines, onClose, onAssign }) {
   const [id, setId] = useState('');
   return (
-    <Modal title="Assign loop" onClose={onClose} maxWidth={460} icon="ti-layers">
-      <Field label="Pick a loop">
+    <Modal title="Set default loop" onClose={onClose} maxWidth={460} icon="ti-layers">
+      <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--muted)' }}>The default loop plays on a screen when no published loop is scheduled for it.</p>
+      <Field label="Loop">
         <Select value={id} onChange={(e) => setId(e.target.value)} style={selStyle}>
           <option value="">— Select —</option>
           {timelines.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -866,16 +1032,85 @@ function BulkAssignModal({ timelines, onClose, onAssign }) {
 }
 
 // ───────────────────────── Timelines ──────────────────────────────────
+// "9:00 AM" from "09:00".
+function fmtTimeOfDay(hhmm) {
+  const m = /^(\d{2}):(\d{2})/.exec(hhmm || '');
+  if (!m) return '';
+  const h = Number(m[1]);
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}
+function fmtDay(ymd) {
+  const d = ymd ? new Date(`${ymd}T00:00:00`) : null;
+  return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+}
+// When a loop plays, in words: "Every day · 6:00 AM – 2:00 PM".
+function loopScheduleText(t) {
+  const days = t.start_date && t.end_date ? `${fmtDay(t.start_date)} – ${fmtDay(t.end_date)}`
+    : t.start_date ? `From ${fmtDay(t.start_date)}`
+    : t.end_date ? `Until ${fmtDay(t.end_date)}` : 'Every day';
+  const hours = t.start_time && t.end_time
+    ? `${fmtTimeOfDay(t.start_time)} – ${fmtTimeOfDay(t.end_time)}${t.end_time < t.start_time ? ' (next day)' : ''}`
+    : 'All day';
+  return `${days} · ${hours}`;
+}
+// Where a loop plays, in words.
+function loopTargetText(t, branches, screens) {
+  const branchIds = t.branch_ids || [];
+  const screenIds = t.screen_ids || [];
+  if (branchIds.length === 0 && screenIds.length === 0) return 'All branches';
+  const names = branchIds.map((id) => branches.find((b) => b.id === id)?.name || `Branch #${id}`);
+  const parts = [];
+  if (names.length) parts.push(names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '));
+  if (screenIds.length) {
+    const picked = screenIds.map((id) => screens.find((s) => s.id === id)?.name).filter(Boolean);
+    parts.push(picked.length === 1 ? `only ${picked[0]}` : `${screenIds.length} screens only`);
+  }
+  return parts.join(' · ');
+}
+
 function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editingId, setEditingId, showToast }) {
   const timelines = useTimelines();
   const branches  = useBranches();
+  const screens   = useScreens();
+  const { can } = usePermission();
+  const canManage = can(PERMS.SIGNAGE_LOOPS_MANAGE);
   const [creating, setCreating] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [settingsFor, setSettingsFor] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('');
   const [previewLoopId, setPreviewLoopId] = useState(null);
 
-  const filtered = useMemo(() => branchFilter ? timelines.filter((t) => !t.branch_id || String(t.branch_id) === String(branchFilter)) : timelines, [timelines, branchFilter]);
+  const filtered = useMemo(() => timelines
+    .filter((t) => {
+      if (!branchFilter) return true;
+      const branchIds = (t.branch_ids || []).map(String);
+      const screenBranches = (t.screen_ids || []).map((id) => String(screens.find((s) => s.id === id)?.branch_id || ''));
+      return (branchIds.length === 0 && screenBranches.length === 0) || branchIds.includes(String(branchFilter)) || screenBranches.includes(String(branchFilter));
+    })
+    .filter((t) => !statusFilter || (statusFilter === 'published') === !!t.is_active),
+  [timelines, branchFilter, statusFilter, screens]);
   const previewLoop = previewLoopId ? timelines.find((t) => String(t.id) === String(previewLoopId)) : null;
   const editing = editingId ? timelines.find((t) => String(t.id) === String(editingId)) : null;
+
+  async function setPublished(t, published) {
+    try {
+      await updateTimeline(t.id, { is_active: published });
+      showToast('success', published ? 'Loop published' : 'Loop moved to draft', published ? `${t.name} now plays on its screens` : `${t.name} no longer plays`);
+    } catch (e) { showToast('error', 'Could not update', errorText(e)); }
+  }
+  async function move(t, by) {
+    const ids = timelines.map((x) => x.id);
+    const from = ids.indexOf(t.id);
+    const to = from + by;
+    if (to < 0 || to >= ids.length) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    try { await reorderTimelines(ids); }
+    catch (e) { showToast('error', 'Could not reorder', errorText(e)); }
+  }
+  async function remove(t) {
+    if (!(await confirmDialog({ title: 'Delete Loop', message: `Delete "${t.name}" and all its slides? Screens that use it as their default loop are left with none.`, confirmLabel: 'Delete', danger: true }))) return;
+    try { await deleteTimeline(t.id); showToast('success', 'Loop deleted', t.name); }
+    catch (e) { showToast('error', 'Could not delete', errorText(e)); }
+  }
 
   if (editing) {
     return <TimelineEditor key={editing.id} timeline={editing} onBack={() => setEditingId(null)} showToast={showToast} />;
@@ -894,7 +1129,7 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
 
   return (
     <div style={{ display: 'grid', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 220 }}>
           <LocationPicker
             value={branchFilter || null}
@@ -903,83 +1138,101 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
             onChange={(picked) => setBranchFilter(picked ? picked.id : '')}
           />
         </div>
-        <button type="button" style={{ ...btnPrimary, marginLeft: 'auto' }} onClick={() => setCreating(true)}>
-          <Icon className="ti ti-plus" /> New loop
-        </button>
+        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={selStyle}>
+          <option value="">Draft and published</option>
+          <option value="published">Published</option>
+          <option value="draft">Draft</option>
+        </Select>
+        <span style={{ fontSize: 12, color: 'var(--muted)' }}>A screen plays its published loops top to bottom, then starts again.</span>
+        {canManage && (
+          <button type="button" style={{ ...btnPrimary, marginLeft: 'auto' }} onClick={() => setCreating(true)}>
+            <Icon className="ti ti-plus" /> New loop
+          </button>
+        )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gap: 10 }}>
         {filtered.map((t) => {
-          const branch = branches.find((b) => b.id === t.branch_id);
-          const totalSecs = t.items.reduce((a, it) => a + it.duration_seconds, 0);
+          const count = t._detailed ? t.items.length : (t.item_count ?? t.items.length);
+          const position = timelines.findIndex((x) => x.id === t.id);
           return (
-            <div key={t.id} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <div style={{ width: 36, height: 36, borderRadius: 8, background: 'var(--brand)15', color: 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon className="ti ti-layers" />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <strong style={{ fontSize: 15, color: 'var(--ink)' }}>{t.name}</strong>
-                    {t.is_active ? <Pill color="#059669" bg="#d1fae5">Published</Pill> : <Pill color="#475569" bg="#e2e8f0">Draft</Pill>}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
-                    {branch?.name || 'All branches'} · {t.items.length} item{t.items.length === 1 ? '' : 's'} · {fmtDuration(totalSecs)}
-                  </div>
-                  {t.description && <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>{t.description}</p>}
-                </div>
-                <KebabMenu items={[
-                  { label: 'Open editor', icon: 'ti-pencil', onClick: () => setEditingId(t.id) },
-                  { label: 'Preview', icon: 'ti-control-play', onClick: async () => {
-                    try { await ensureLoopDetail(t.id); setPreviewLoopId(t.id); }
-                    catch (e) { showToast('error', e.code || 'Preview failed', e.message); }
-                  } },
-                  { label: 'Duplicate', icon: 'ti-files', onClick: async () => {
-                    try { const c = await duplicateTimeline(t.id); showToast('success', 'Loop duplicated', c?.name); }
-                    catch (e) { showToast('error', e.code || 'Duplicate failed', e.message); }
-                  } },
-                  { label: t.is_active ? 'Unpublish' : 'Publish', icon: t.is_active ? 'ti-control-pause' : 'ti-control-play',
-                    onClick: () => updateTimeline(t.id, { is_active: !t.is_active }) },
-                  { label: 'Delete', icon: 'ti-trash', danger: true, onClick: () => setConfirmDelete(t) },
-                ]} />
+            <div key={t.id} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 8, background: '#eaf3f5', color: 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 13, flex: '0 0 auto' }} title="Playing order">
+                {position + 1}
               </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" onClick={() => setEditingId(t.id)} style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: 15, fontWeight: 700, color: 'var(--ink)', textAlign: 'left' }}>{t.name}</button>
+                  {t.is_active ? <Pill color="#059669" bg="#d1fae5">Published</Pill> : <Pill color="#475569" bg="#e2e8f0">Draft</Pill>}
+                  {!t.emergency_override_enabled && <Pill color="#92400e" bg="#fef3c7">Alerts do not interrupt</Pill>}
+                  {t.is_active && count === 0 && <Pill color="#b91c1c" bg="#fee2e2">No slides</Pill>}
+                </div>
+                <div style={{ marginTop: 6, fontSize: 12, color: 'var(--muted)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                  <span><Icon className="ti ti-map-pin" /> {loopTargetText(t, branches, screens)}</span>
+                  <span><Icon className="ti ti-clock" /> {loopScheduleText(t)}</span>
+                  <span><Icon className="ti ti-layers" /> {count} slide{count === 1 ? '' : 's'}</span>
+                </div>
+                {t.description && <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>{t.description}</p>}
+              </div>
+              {canManage && (
+                <button type="button" style={t.is_active ? btnGhost : btnPrimary} onClick={() => setPublished(t, !t.is_active)}>
+                  <Icon className={`ti ${t.is_active ? 'ti-control-pause' : 'ti-control-play'}`} /> {t.is_active ? 'Unpublish' : 'Publish'}
+                </button>
+              )}
+              <KebabMenu items={[
+                { label: canManage ? 'Edit slides' : 'View slides', icon: 'ti-pencil', onClick: () => setEditingId(t.id) },
+                { label: 'Preview', icon: 'ti-control-play', onClick: async () => {
+                  try { await ensureLoopDetail(t.id); setPreviewLoopId(t.id); }
+                  catch (e) { showToast('error', 'Could not preview', errorText(e)); }
+                } },
+                ...(canManage ? [
+                  { label: 'Targets & schedule', icon: 'ti-settings', onClick: () => setSettingsFor(t) },
+                  ...(position > 0 ? [{ label: 'Play earlier', icon: 'ti-arrow-up', onClick: () => move(t, -1) }] : []),
+                  ...(position < timelines.length - 1 ? [{ label: 'Play later', icon: 'ti-arrow-down', onClick: () => move(t, 1) }] : []),
+                  { label: 'Duplicate', icon: 'ti-files', onClick: async () => {
+                    try { const c = await duplicateTimeline(t.id); showToast('success', 'Loop duplicated', `${c?.name} is a draft`); }
+                    catch (e) { showToast('error', 'Could not duplicate', errorText(e)); }
+                  } },
+                  { label: 'Delete', icon: 'ti-trash', danger: true, onClick: () => remove(t) },
+                ] : []),
+              ]} />
             </div>
           );
         })}
         {filtered.length === 0 && (
-          <div style={{ background: '#fff', border: '1px dashed var(--line)', borderRadius: 14, padding: 40, textAlign: 'center', color: 'var(--muted)', gridColumn: '1 / -1' }}>
+          <div style={{ background: '#fff', border: '1px dashed var(--line)', borderRadius: 14, padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
             <Icon className="ti ti-layers" style={{ fontSize: 24, display: 'block', marginBottom: 8 }} />
-            <div style={{ fontWeight: 600, color: 'var(--ink)' }}>No loops yet</div>
-            <div style={{ fontSize: 13, marginTop: 4 }}>Build your first loop of branding, attendance, and toppers.</div>
-            <div style={{ marginTop: 14 }}>
-              <button type="button" style={btnPrimary} onClick={() => setCreating(true)}><Icon className="ti ti-plus" /> New loop</button>
-            </div>
+            <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{timelines.length === 0 ? 'No loops yet' : 'No loops match your filters'}</div>
+            {timelines.length === 0 && <div style={{ fontSize: 13, marginTop: 4 }}>A loop is a set of slides that plays on the screens you choose.</div>}
+            {canManage && timelines.length === 0 && (
+              <div style={{ marginTop: 14 }}>
+                <button type="button" style={btnPrimary} onClick={() => setCreating(true)}><Icon className="ti ti-plus" /> New loop</button>
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {creating && (
-        <TimelineModal
-          onClose={() => setCreating(false)}
+      {(creating || settingsFor) && (
+        <LoopSettingsDrawer
+          timeline={settingsFor}
+          onClose={() => { setCreating(false); setSettingsFor(null); }}
           onSave={async (payload) => {
             try {
-              const tl = await createTimeline(payload);
-              showToast('success', 'Loop created', tl.name);
-              setCreating(false);
-              setEditingId(tl.id);
-            } catch (e) { showToast('error', e.code || 'Create failed', e.message); }
+              if (settingsFor) {
+                const tl = await updateTimeline(settingsFor.id, payload);
+                showToast('success', 'Loop saved', tl.name);
+                setSettingsFor(null);
+              } else {
+                const tl = await createTimeline(payload);
+                showToast('success', 'Loop created', `${tl.name} · add its slides`);
+                setCreating(false);
+                setEditingId(tl.id);
+              }
+              return null;
+            } catch (e) { showToast('error', 'Could not save', errorText(e)); return e; }
           }}
         />
-      )}
-      {confirmDelete && (
-        <ConfirmModal title="Delete this loop?" message={<>"<strong>{confirmDelete.name}</strong>" and all its items will be removed. Screens using it become unassigned.</>}
-          confirmLabel="Delete" confirmStyle={btnDanger}
-          onCancel={() => setConfirmDelete(null)}
-          onConfirm={async () => {
-            try { await deleteTimeline(confirmDelete.id); showToast('success', 'Loop deleted', confirmDelete.name); }
-            catch (e) { showToast('error', e.code || 'Delete failed', e.message); }
-            setConfirmDelete(null);
-          }} />
       )}
       {previewLoop && (
         <PreviewModal
@@ -991,48 +1244,208 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
   );
 }
 
-function TimelineModal({ timeline, onClose, onSave }) {
+// A loop's name, where it plays (branches, and optionally single screens in
+// them), when (date range and daily time window), and whether it is published.
+function LoopSettingsDrawer({ timeline, onClose, onSave }) {
   const branches = useBranches();
+  const screens  = useScreens();
   const [name, setName] = useState(timeline?.name || '');
   const [description, setDescription] = useState(timeline?.description || '');
-  const [branchId, setBranchId] = useState(timeline?.branch_id || '');
-  const initialBranchLabel = branches.find((b) => b.id === timeline?.branch_id)?.name || '';
-  const [active, setActive] = useState(timeline?.is_active ?? false);
-  const [loop, setLoop] = useState(timeline?.loop_enabled ?? true);
-  const [emergency, setEmergency] = useState(timeline?.emergency_override_enabled ?? true);
+  const [branchIds, setBranchIds] = useState(timeline?.branch_ids || []);
+  const [branchLabels, setBranchLabels] = useState(() => Object.fromEntries((timeline?.branch_ids || []).map((id) => [id, branches.find((b) => b.id === id)?.name || `Branch #${id}`])));
+  const [screenIds, setScreenIds] = useState(timeline?.screen_ids || []);
+  const [published, setPublished] = useState(timeline?.is_active ?? false);
+  const [override, setOverride] = useState(timeline?.emergency_override_enabled ?? true);
+  const [startDate, setStartDate] = useState(timeline?.start_date || '');
+  const [endDate, setEndDate] = useState(timeline?.end_date || '');
+  const [allDay, setAllDay] = useState(!(timeline?.start_time && timeline?.end_time));
+  const [startTime, setStartTime] = useState(timeline?.start_time || '09:00');
+  const [endTime, setEndTime] = useState(timeline?.end_time || '18:00');
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
 
-  function submit(e) {
+  // Screens that can be singled out: those of the chosen branches (of every branch when none is chosen).
+  const eligible = useMemo(() => screens.filter((s) => branchIds.length === 0 || branchIds.some((id) => String(id) === String(s.branch_id))), [screens, branchIds]);
+  const byBranch = useMemo(() => {
+    const groups = new Map();
+    eligible.forEach((s) => {
+      const key = String(s.branch_id);
+      if (!groups.has(key)) groups.set(key, { name: branches.find((b) => String(b.id) === key)?.name || s.location_name || 'Branch', screens: [] });
+      groups.get(key).screens.push(s);
+    });
+    return Array.from(groups.values());
+  }, [eligible, branches]);
+  // Dropping a branch drops its screens from the selection.
+  useEffect(() => {
+    setScreenIds((cur) => cur.filter((id) => eligible.some((s) => s.id === id)));
+  }, [eligible]);
+
+  function toggleScreen(id) { setScreenIds((cur) => cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]); }
+
+  async function submit(e) {
     e.preventDefault();
-    if (!name.trim()) return;
-    onSave({ name, description, branch_id: branchId || null, is_active: active, loop_enabled: loop, emergency_override_enabled: emergency });
+    const found = {};
+    if (!name.trim()) found.name = 'Give the loop a name.';
+    if (startDate && endDate && endDate < startDate) found.end_date = 'The end date is before the start date.';
+    if (!allDay && (!startTime || !endTime)) found.end_time = 'Set both a start and an end time.';
+    if (!allDay && startTime && startTime === endTime) found.end_time = 'The end time has to differ from the start time.';
+    setErrors(found);
+    if (Object.keys(found).length) return;
+
+    setSaving(true);
+    const failed = await onSave({
+      name: name.trim(), description: description.trim(),
+      branch_ids: branchIds, screen_ids: screenIds,
+      is_active: published, emergency_override_enabled: override,
+      start_date: startDate || null, end_date: endDate || null,
+      start_time: allDay ? null : startTime, end_time: allDay ? null : endTime,
+    });
+    setSaving(false);
+    if (failed?.fields) setErrors(Object.fromEntries(Object.entries(failed.fields).map(([field, messages]) => [field, [].concat(messages).join(', ')])));
   }
+
+  const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: '#64748b', marginBottom: 6 };
+  const overnight = !allDay && startTime && endTime && endTime < startTime;
+  // Branches chosen with none of their screens ticked play on all their screens.
+  const wholeBranches = branchIds.filter((id) => !screenIds.some((sid) => String(screens.find((x) => x.id === sid)?.branch_id) === String(id))).length;
+  const targetSummary = branchIds.length === 0 && screenIds.length === 0 ? 'Now: every screen at every branch.'
+    : screenIds.length ? `Now: the ${screenIds.length} ticked screen${screenIds.length === 1 ? '' : 's'}${wholeBranches ? `, and every screen of the other ${wholeBranches === 1 ? 'branch' : `${wholeBranches} branches`}` : ' only'}.`
+    : `Now: every screen at the ${branchIds.length} chosen branch${branchIds.length === 1 ? '' : 'es'}.`;
+
   return (
-    <Modal title={timeline ? 'Edit loop' : 'New loop'} onClose={onClose} maxWidth={520} icon="ti-layers">
-      <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
-        <Field label="Name"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} placeholder="e.g. Morning Branding Loop" /></Field>
-        <Field label="Description (optional)"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} /></Field>
-        <Field label="Branch (optional)">
-          <LocationPicker
-            value={branchId || null}
-            initialLabel={initialBranchLabel}
-            placeholder="All branches"
-            onChange={(picked) => setBranchId(picked ? picked.id : '')}
-          />
-        </Field>
-        <div style={{ display: 'grid', gap: 8 }}>
-          <Toggle label="Published" hint="Eligible to play on assigned screens" checked={active} onChange={setActive} />
-          <Toggle label="Auto-replay" hint="Restart from item 1 when reaching end" checked={loop} onChange={setLoop} />
-          <Toggle label="Allow alert override" hint="Pause this loop when an alert broadcast fires" checked={emergency} onChange={setEmergency} />
+    <div className="legacy-modal-backdrop is-drawer active" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="legacy-modal-dialog" role="dialog" aria-modal="true">
+        <div className="legacy-modal-header">
+          <h3><Icon className="ti ti-layers" /> {timeline ? 'Loop targets & schedule' : 'New loop'}</h3>
+          <button type="button" className="legacy-modal-close" onClick={onClose} aria-label="Close"><Icon className="ti ti-close" /></button>
         </div>
-        <FormActions onCancel={onClose} submitLabel={timeline ? 'Save' : 'Create loop'} />
-      </form>
-    </Modal>
+        <form className="batch-modal-form form-modal" onSubmit={submit} noValidate>
+          <div className="legacy-modal-body">
+            <div className="asset-form-section">
+              <div className="asset-form-section-title"><Icon className="ti ti-layers" /> Loop</div>
+              <div className="asset-form-grid">
+                <label className="field-cell full-span">
+                  <div className="float-field">
+                    <input autoFocus className="float-control" placeholder=" " maxLength={160} value={name} onChange={(e) => setName(e.target.value)} />
+                    <span className="float-label">Name <span className="req">*</span></span>
+                  </div>
+                  {errors.name && <span className="field-error">{errors.name}</span>}
+                </label>
+                <label className="field-cell full-span">
+                  <div className="float-field float-textarea">
+                    <textarea className="float-control" rows={2} placeholder=" " maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+                    <span className="float-label">Description</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <div className="asset-form-section">
+              <div className="asset-form-section-title"><Icon className="ti ti-map-pin" /> Where it plays</div>
+              <div style={captionStyle}>Branches</div>
+              <LocationMultiPicker
+                valueIds={branchIds}
+                initialLabels={branchLabels}
+                placeholder="Add branches…"
+                onChange={(ids, labels) => { setBranchIds(ids); setBranchLabels(labels); }}
+              />
+              <span className="field-hint">Leave empty to play at every branch.</span>
+              {errors.location_ids && <span className="field-error">{errors.location_ids}</span>}
+
+              <div style={{ ...captionStyle, marginTop: 14 }}>Only these screens (optional)</div>
+              {byBranch.length === 0 ? (
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>No screens are registered{branchIds.length ? ' at the chosen branches' : ''} yet.</div>
+              ) : (
+                <div style={{ display: 'grid', gap: 10, maxHeight: 220, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
+                  {byBranch.map((group) => (
+                    <div key={group.name}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 4 }}>{group.name}</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 4 }}>
+                        {group.screens.map((s) => (
+                          <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '4px 6px', borderRadius: 6, cursor: 'pointer', background: screenIds.includes(s.id) ? '#eaf3f5' : 'transparent' }}>
+                            <input type="checkbox" checked={screenIds.includes(s.id)} onChange={() => toggleScreen(s.id)} />
+                            <span>{s.name}{s.placement ? <span style={{ color: 'var(--muted)' }}> · {s.placement}</span> : null}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <span className="field-hint">Ticking a screen narrows its branch down to the ticked screens. {targetSummary}</span>
+              {errors.screen_ids && <span className="field-error">{errors.screen_ids}</span>}
+            </div>
+
+            <div className="asset-form-section">
+              <div className="asset-form-section-title"><Icon className="ti ti-calendar" /> When it plays</div>
+              <div className="asset-form-grid">
+                <label className="field-cell">
+                  <div className="float-field float-always">
+                    <input type="date" className="float-control" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                    <span className="float-label">Start date</span>
+                  </div>
+                  {errors.start_date ? <span className="field-error">{errors.start_date}</span> : <span className="field-hint">Blank: from now.</span>}
+                </label>
+                <label className="field-cell">
+                  <div className="float-field float-always">
+                    <input type="date" className="float-control" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
+                    <span className="float-label">End date</span>
+                  </div>
+                  {errors.end_date ? <span className="field-error">{errors.end_date}</span> : <span className="field-hint">Blank: no end.</span>}
+                </label>
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <Toggle label="All day" hint="Off: plays only inside a daily time window" checked={allDay} onChange={setAllDay} />
+              </div>
+              {!allDay && (
+                <div className="asset-form-grid" style={{ marginTop: 12 }}>
+                  <label className="field-cell">
+                    <div className="float-field float-always">
+                      <input type="time" className="float-control" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                      <span className="float-label">Starts at</span>
+                    </div>
+                    {errors.start_time && <span className="field-error">{errors.start_time}</span>}
+                  </label>
+                  <label className="field-cell">
+                    <div className="float-field float-always">
+                      <input type="time" className="float-control" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+                      <span className="float-label">Ends at</span>
+                    </div>
+                    {errors.end_time ? <span className="field-error">{errors.end_time}</span>
+                      : <span className="field-hint">{overnight ? 'Runs past midnight, into the next day.' : "In each screen's own time zone."}</span>}
+                  </label>
+                </div>
+              )}
+            </div>
+
+            <div className="asset-form-section">
+              <div className="asset-form-section-title"><Icon className="ti ti-settings" /> Status</div>
+              <div style={{ display: 'grid', gap: 8 }}>
+                <Toggle label="Published" hint="Off: a draft, saved but not playing anywhere" checked={published} onChange={setPublished} />
+                <Toggle label="Override by alerts" hint="On: an alert takes over the screen while this loop plays" checked={override} onChange={setOverride} />
+              </div>
+            </div>
+          </div>
+          <div className="legacy-modal-footer">
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Cancel</button>
+            <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+              <Icon className={`ti ${timeline ? 'ti-check' : 'ti-plus'}`} /> {saving ? 'Saving…' : timeline ? 'Save' : 'Create loop'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
 // ───────────────────────── Timeline Editor (visual) ─────────────────
 function TimelineEditor({ timeline, onBack, showToast }) {
-  const [addOpen, setAddOpen] = useState(false);
+  const { can } = usePermission();
+  const canManage = can(PERMS.SIGNAGE_LOOPS_MANAGE);
+  const branches = useBranches();
+  const screens = useScreens();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [addType, setAddType] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
   const [preview, setPreview] = useState({ playing: false, idx: 0, elapsed: 0 });
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
@@ -1084,10 +1497,8 @@ function TimelineEditor({ timeline, onBack, showToast }) {
       title: payload.title || CONTENT_TYPE_MAP[ctId]?.label || 'Untitled',
       duration_seconds: payload.duration_seconds ?? 15,
       transition_type: payload.transition_type || 'fade',
-      content_reference_id: payload.content_reference_id ?? null,
-      overlay_enabled: payload.overlay_enabled !== false,
-      background_audio_enabled: !!payload.background_audio_enabled,
-      payload: payload.payload ?? (ctId === 'SIMPLE_TEXT' ? { body: '' } : null),
+      media_url: payload.media_url || '',
+      payload: payload.payload ?? {},
     };
   }
   function addDraftItem(payload) { setDraft((d) => [...d, makeNewItem(payload)]); setDirty(true); }
@@ -1113,8 +1524,14 @@ function TimelineEditor({ timeline, onBack, showToast }) {
       setDirty(false);                          // sync effect will pull fresh items
       showToast('success', 'Changes saved', timeline.name);
     } catch (e) {
-      showToast('error', e.code || 'Save failed', e.message);
+      showToast('error', 'Could not save the slides', errorText(e));
     } finally { setSaving(false); }
+  }
+  async function setPublished(published) {
+    try {
+      await updateTimeline(timeline.id, { is_active: published });
+      showToast('success', published ? 'Loop published' : 'Loop moved to draft', published ? 'It now plays on its screens' : 'It no longer plays');
+    } catch (e) { showToast('error', 'Could not update', errorText(e)); }
   }
   function discardChanges() {
     setDraft(Array.isArray(timeline.items) ? timeline.items : []);
@@ -1172,8 +1589,21 @@ function TimelineEditor({ timeline, onBack, showToast }) {
           {timeline.is_active ? <Pill color="#059669" bg="#d1fae5">Published</Pill> : <Pill color="#475569" bg="#e2e8f0">Draft</Pill>}
           {dirty && <Pill color="#b45309" bg="#fef3c7">Unsaved</Pill>}
         </div>
-        <div style={{ color: 'var(--muted)', fontSize: 13 }}>{items.length} items · {fmtDuration(totalSecs)}</div>
+        <div style={{ color: 'var(--muted)', fontSize: 13 }}>{items.length} slide{items.length === 1 ? '' : 's'} · {fmtDuration(totalSecs)}</div>
+        <div style={{ flexBasis: '100%', order: 5, fontSize: 12, color: 'var(--muted)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+          <span><Icon className="ti ti-map-pin" /> {loopTargetText(timeline, branches, screens)}</span>
+          <span><Icon className="ti ti-clock" /> {loopScheduleText(timeline)}</span>
+          <span><Icon className="ti ti-alert" /> {timeline.emergency_override_enabled ? 'Alerts take over this loop' : 'Alerts do not interrupt this loop'}</span>
+        </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+          {canManage && (
+            <>
+              <button type="button" style={btnGhost} onClick={() => setSettingsOpen(true)}><Icon className="ti ti-settings" /> Targets &amp; schedule</button>
+              <button type="button" style={btnGhost} disabled={dirty || saving} title={dirty ? 'Save the slides first' : undefined} onClick={() => setPublished(!timeline.is_active)}>
+                <Icon className={`ti ${timeline.is_active ? 'ti-control-pause' : 'ti-control-play'}`} /> {timeline.is_active ? 'Unpublish' : 'Publish'}
+              </button>
+            </>
+          )}
           <button type="button" style={btnGhost} disabled={items.length === 0}
             onClick={() => setPreviewModalOpen(true)}>
             <Icon className="ti ti-control-play" /> Preview In Action
@@ -1211,40 +1641,38 @@ function TimelineEditor({ timeline, onBack, showToast }) {
         onSetFixedDuration={() => setBulkOpen(true)}
       />
 
-      {/* Content types catalog */}
-      <Card title="Add Content to Loop Timeline" icon="ti-sparkles">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
-          {CONTENT_TYPES.filter((ct) => ENABLED_CONTENT_TYPES.has(ct.id)).map((ct) => (
-            <ContentTypeCard key={ct.id} ct={ct} enabled
-              onAdd={() => { addDraftItem({ content_type: ct.id }); showToast('info', `${ct.label} added to draft`); }} />
-          ))}
-        </div>
+      {/* Content blocks */}
+      {canManage && (
+        <Card title="Add a slide" icon="ti-sparkles">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+            {CONTENT_TYPES.map((ct) => (
+              <ContentTypeCard key={ct.id} ct={ct} enabled
+                onAdd={() => {
+                  // A live block needs no setup; the others open their form first.
+                  if (ct.live) { addDraftItem({ content_type: ct.id }); showToast('info', `${ct.label} added`, 'Save changes to keep it'); }
+                  else setAddType(ct.id);
+                }} />
+            ))}
+          </div>
+        </Card>
+      )}
 
-        {CONTENT_TYPES.some((ct) => !ENABLED_CONTENT_TYPES.has(ct.id)) && (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '20px 0 12px' }}>
-              <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>Coming soon</span>
-              <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
-              {CONTENT_TYPES.filter((ct) => !ENABLED_CONTENT_TYPES.has(ct.id)).map((ct) => (
-                <ContentTypeCard key={ct.id} ct={ct} enabled={false} />
-              ))}
-            </div>
-          </>
-        )}
-      </Card>
-
-      {addOpen && (
-        <ItemModal onClose={() => setAddOpen(false)} onSave={(payload) => {
+      {addType && (
+        <ItemModal initialType={addType} onClose={() => setAddType(null)} onSave={(payload) => {
           addDraftItem(payload);
-          setAddOpen(false);
+          setAddType(null);
         }} />
       )}
       {editingItem && (
         <ItemModal item={editingItem} onClose={() => setEditingItem(null)} onSave={(payload) => {
           updateDraftItem(editingItem.id, payload);
           setEditingItem(null);
+        }} />
+      )}
+      {settingsOpen && (
+        <LoopSettingsDrawer timeline={timeline} onClose={() => setSettingsOpen(false)} onSave={async (payload) => {
+          try { await updateTimeline(timeline.id, payload); showToast('success', 'Loop saved', payload.name); setSettingsOpen(false); return null; }
+          catch (e) { showToast('error', 'Could not save', errorText(e)); return e; }
         }} />
       )}
       {bulkOpen && (
@@ -1539,7 +1967,7 @@ function TimelineTrack({
 
       {items.length === 0 ? (
         <div style={{ padding: 36, textAlign: 'center', color: '#64748b' }}>
-          No clips yet. Pick from <strong style={{ color: '#cbd5e1' }}>Add Content to Loop Timeline</strong> below to start.
+          No clips yet. Pick from <strong style={{ color: '#cbd5e1' }}>Add a slide</strong> below to start.
         </div>
       ) : (
         <div style={{ display: 'flex' }}>
@@ -1665,9 +2093,9 @@ function PreviewSurface({ items, preview }) {
   if (!cur) {
     return <div style={{ color: '#94a3b8', fontSize: 14 }}>No content to preview.</div>;
   }
-  const ct = CONTENT_TYPE_MAP[cur.content_type];
+  const ct = CONTENT_TYPE_MAP[cur.content_type] || { label: cur.content_type, icon: 'ti-layers', color: '#64748b' };
   const body = cur.payload?.body;
-  const mediaUrl = cur.payload?.media_url;
+  const mediaUrl = cur.media_url || cur.payload?.media_url;
   const isVideoUrl = /\.(mp4|webm|mov|m4v|mkv)(\?|$)/i.test(mediaUrl || '');
   const isBranding = cur.content_type === 'BRANDING';
   return (
@@ -1704,123 +2132,291 @@ function BrandingPreview({ item }) {
   return <BrandingScreen item={item} />;
 }
 
-function ItemModal({ item, onClose, onSave }) {
-  const [contentType, setContentType] = useState(item?.content_type || 'BRANDING');
-  const [title, setTitle] = useState(item?.title || CONTENT_TYPE_MAP[contentType]?.label || '');
+// What each block that needs setting up starts with.
+function blankPayload(type) {
+  if (type === 'SIMPLE_TEXT') return { body: '' };
+  if (type === 'COUNTDOWN') return { title: '', subtitle: '', target: '' };
+  if (type === 'TESTIMONIALS') return { entries: [{ name: '', course: '', rating: 5, quote: '' }], review_url: '' };
+  if (type === 'TOPPERS') return { entries: [{ name: '', rank: '', exam: '', college: '' }] };
+  return {};
+}
+
+// Rows of a testimonial or topper list: one line of small inputs each.
+function EntryRows({ rows, onChange, columns, addLabel, max = 30 }) {
+  function set(index, key, value) { onChange(rows.map((row, i) => i === index ? { ...row, [key]: value } : row)); }
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      {rows.map((row, index) => (
+        <div key={index} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 10, display: 'grid', gap: 8, background: '#fbfcfd' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns.filter((c) => !c.wide).length}, 1fr) auto`, gap: 8, alignItems: 'center' }}>
+            {columns.filter((c) => !c.wide).map((c) => c.options ? (
+              <Select key={c.key} value={row[c.key] ?? ''} onChange={(e) => set(index, c.key, c.number ? Number(e.target.value) : e.target.value)} style={selStyle} aria-label={c.label}>
+                {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+            ) : (
+              <input key={c.key} value={row[c.key] ?? ''} onChange={(e) => set(index, c.key, e.target.value)} placeholder={c.label + (c.required ? ' *' : '')} maxLength={c.max || 80} style={inputStyle} aria-label={c.label} />
+            ))}
+            <button type="button" style={btnDanger} title="Remove" aria-label="Remove" onClick={() => onChange(rows.filter((_, i) => i !== index))}><Icon className="ti ti-trash" /></button>
+          </div>
+          {columns.filter((c) => c.wide).map((c) => (
+            <textarea key={c.key} value={row[c.key] ?? ''} onChange={(e) => set(index, c.key, e.target.value)} placeholder={c.label} rows={2} maxLength={c.max || 280}
+              style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }} aria-label={c.label} />
+          ))}
+        </div>
+      ))}
+      {rows.length < max && (
+        <button type="button" style={{ ...btnGhost, justifySelf: 'start' }} onClick={() => onChange([...rows, Object.fromEntries(columns.map((c) => [c.key, c.initial ?? '']))])}>
+          <Icon className="ti ti-plus" /> {addLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Pick one file from the media library (Bunny.net). Nothing can be uploaded or
+// pasted here: files are added in the Media tab.
+function MediaLibraryPicker({ kind, value, onChange }) {
+  const [files, setFiles] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    listBunnyMedia(SIGNAGE_FOLDER)
+      .then((rows) => { if (!cancelled) setFiles(rows.filter((m) => m.type === kind)); })
+      .catch((e) => { if (!cancelled) setError(bunnyErrorMessage(e)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [kind]);
+
+  const shown = files.filter((m) => !query.trim() || String(m.displayName || m.name).toLowerCase().includes(query.trim().toLowerCase()));
+  const current = files.find((m) => m.url === value);
+
+  if (loading) return <div style={{ padding: 16, color: 'var(--muted)', fontSize: 13 }}><Icon className="ti ti-reload" /> Loading the media library…</div>;
+  if (error) return <div style={{ padding: 12, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: 13 }}>Could not load the media library: {error}</div>;
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      {value && !current && (
+        <div style={{ fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
+          The file this slide uses is no longer in the library. Pick another one.
+        </div>
+      )}
+      {files.length === 0 ? (
+        <div style={{ padding: 16, border: '1px dashed var(--line)', borderRadius: 8, color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}>
+          No {kind}s in the media library yet. Upload one in the Media tab, then come back.
+        </div>
+      ) : (
+        <>
+          {files.length > 8 && <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${kind}s`} style={inputStyle} />}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8, maxHeight: 280, overflowY: 'auto', padding: 2 }}>
+            {shown.map((m) => {
+              const sel = m.url === value;
+              return (
+                <button key={m.id || m.name} type="button" onClick={() => onChange(m.url)} aria-pressed={sel} title={m.displayName || m.name}
+                  style={{ border: `2px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, borderRadius: 10, padding: 4, background: sel ? '#eaf3f5' : '#fff', cursor: 'pointer', display: 'grid', gap: 4 }}>
+                  <span style={{ display: 'block', aspectRatio: '16 / 9', borderRadius: 6, overflow: 'hidden', background: '#0f172a' }}>
+                    {kind === 'video'
+                      ? <video src={m.url} muted preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      : <img src={m.url} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.displayName || m.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ItemModal({ item, initialType, onClose, onSave }) {
+  const contentType = item?.content_type || initialType || 'SIMPLE_TEXT';
+  const ct = CONTENT_TYPE_MAP[contentType] || { label: contentType };
+  const saved = item?.payload && typeof item.payload === 'object' ? item.payload : {};
+  const start = { ...blankPayload(contentType), ...saved };
+
+  const [title, setTitle] = useState(item?.title || ct.label || '');
   const [duration, setDuration] = useState(item?.duration_seconds ?? 15);
   const [transition, setTransition] = useState(item?.transition_type || 'fade');
-  const [mediaId, setMediaId] = useState(item?.content_reference_id || '');
-  const [overlay, setOverlay] = useState(item?.overlay_enabled !== false);
-  const [audio, setAudio] = useState(!!item?.background_audio_enabled);
-  const [body, setBody] = useState(item?.payload?.body || '');
-  const [brandingKitId, setBrandingKitId] = useState(item?.payload?.branding_kit_id || '');
-  const [brandingThemeId, setBrandingThemeId] = useState(item?.payload?.branding_theme?.id || BRANDING_THEMES[0].id);
-  const [brandingAnimationId, setBrandingAnimationId] = useState(item?.payload?.branding_animation?.id || item?.payload?.animation_preset || BRANDING_ANIMATIONS[0].id);
+  const [mediaUrl, setMediaUrl] = useState(item?.media_url || saved.media_url || '');
+  const [body, setBody] = useState(start.body || '');
+  const [eventName, setEventName] = useState(start.title || '');
+  const [subtitle, setSubtitle] = useState(start.subtitle || '');
+  const [target, setTarget] = useState(toLocalInputValue(start.target));
+  const [entries, setEntries] = useState(Array.isArray(start.entries) ? start.entries : []);
+  const [reviewUrl, setReviewUrl] = useState(start.review_url || '');
+  const [brandingKitId, setBrandingKitId] = useState(saved.branding_kit_id || '');
+  const [brandingThemeId, setBrandingThemeId] = useState(saved.branding_theme?.id || BRANDING_THEMES[0].id);
+  const [brandingAnimationId, setBrandingAnimationId] = useState(saved.branding_animation?.id || saved.animation_preset || BRANDING_ANIMATIONS[0].id);
+  const [errors, setErrors] = useState({});
 
   // Branding kits feed the "Animated Branding" content type.
   const brandingKits = useBrandingKits();
   const activeKits = useMemo(() => brandingKits.filter((k) => k.is_active), [brandingKits]);
 
-  // Linked media is sourced from the Bunny.net /digital-signage folder.
-  const [bunnyMedia, setBunnyMedia] = useState([]);
-  const [mediaLoading, setMediaLoading] = useState(true);
-  useEffect(() => {
-    let cancelled = false;
-    setMediaLoading(true);
-    listBunnyMedia(SIGNAGE_FOLDER)
-      .then((rows) => { if (!cancelled) setBunnyMedia(rows); })
-      .catch(() => { if (!cancelled) setBunnyMedia([]); })
-      .finally(() => { if (!cancelled) setMediaLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => { if (!item) setTitle(CONTENT_TYPE_MAP[contentType]?.label || ''); }, [contentType, item]);
-
-  const isText = contentType === 'SIMPLE_TEXT';
   const isBranding = contentType === 'BRANDING';
-  const mediaPickable = ['VIDEO','POSTER','BRANDING','TESTIMONIALS','TOPPERS'].includes(contentType);
+  const mediaKind = contentType === 'POSTER' ? 'image' : contentType === 'VIDEO' ? 'video' : null;
 
   function submit(e) {
     e.preventDefault();
-    let payload;
-    if (isText) {
-      payload = { ...(item?.payload || {}), body };
-    } else if (mediaPickable) {
-      // Carry the chosen Bunny file's CDN url so the player can render it.
-      const sel = bunnyMedia.find((m) => m.name === mediaId);
-      const base = { ...(item?.payload || {}) };
-      if (sel?.url) base.media_url = sel.url; else delete base.media_url;
-      // Animated Branding pulls assets from a branding kit. Store the id plus a
-      // denormalised snapshot so the player renders without a second fetch.
-      if (isBranding) {
-        const kit = activeKits.find((k) => String(k.id) === String(brandingKitId));
-        if (kit) {
-          base.branding_kit_id = kit.id;
-          base.branding = { display_name: kit.display_name, logo_url: kit.logo_url, taglines: kit.taglines, keywords: kit.keywords };
-        } else {
-          delete base.branding_kit_id;
-          delete base.branding;
-        }
-        const theme = BRANDING_THEMES.find((t) => t.id === brandingThemeId) || BRANDING_THEMES[0];
-        const anim = BRANDING_ANIMATIONS.find((a) => a.id === brandingAnimationId) || BRANDING_ANIMATIONS[0];
-        base.branding_theme = { id: theme.id, name: theme.name, from: theme.from, to: theme.to, accent: theme.accent };
-        base.branding_animation = { id: anim.id, name: anim.name };
-        // Stay compatible with the player payload contract (§4 BRANDING).
-        base.background_style = anim.background;
-        base.animation_preset = anim.id;
+    const found = {};
+    const seconds = Number(duration);
+    if (!Number.isFinite(seconds) || seconds < 2 || seconds > 600) found.duration = 'Between 2 and 600 seconds.';
+    let payload = { ...saved };
+    delete payload.media_url;
+
+    if (contentType === 'SIMPLE_TEXT') {
+      if (!body.trim()) found.body = 'Write the text to show.';
+      payload = { ...payload, body };
+    } else if (mediaKind) {
+      if (!mediaUrl) found.media = `Pick ${mediaKind === 'image' ? 'an image' : 'a video'} from the media library.`;
+    } else if (contentType === 'COUNTDOWN') {
+      if (!eventName.trim()) found.eventName = 'Name what the countdown is to.';
+      if (!target) found.target = 'Pick the target date and time.';
+      payload = { ...payload, title: eventName.trim(), subtitle: subtitle.trim(), target: fromLocalInputValue(target) };
+    } else if (contentType === 'TESTIMONIALS') {
+      const rows = entries.map((r) => ({ name: String(r.name || '').trim(), course: String(r.course || '').trim(), rating: Number(r.rating) || 5, quote: String(r.quote || '').trim() })).filter((r) => r.name || r.quote);
+      if (rows.length === 0) found.entries = 'Add at least one review.';
+      else if (rows.some((r) => !r.name)) found.entries = 'Every review needs the name of who said it.';
+      else if (rows.some((r) => !r.quote)) found.entries = 'Every review needs its words.';
+      if (reviewUrl.trim() && !/^https?:\/\//i.test(reviewUrl.trim())) found.reviewUrl = 'Start the link with https://';
+      payload = { ...payload, entries: rows, review_url: reviewUrl.trim() };
+    } else if (contentType === 'TOPPERS') {
+      const rows = entries.map((r) => ({ name: String(r.name || '').trim(), rank: String(r.rank || '').trim(), exam: String(r.exam || '').trim(), college: String(r.college || '').trim() })).filter((r) => r.name || r.rank);
+      if (rows.length === 0) found.entries = 'Add at least one rank holder.';
+      else if (rows.some((r) => !r.name)) found.entries = 'Every rank holder needs a name.';
+      payload = { ...payload, entries: rows };
+    } else if (isBranding) {
+      // Store the kit id plus a copy of the kit, so the slide still renders if
+      // the kit is later deleted. A live kit is read again each time it plays.
+      const kit = activeKits.find((k) => String(k.id) === String(brandingKitId));
+      if (kit) {
+        payload.branding_kit_id = kit.id;
+        payload.branding = { display_name: kit.display_name, logo_url: kit.logo_url, taglines: kit.taglines, keywords: kit.keywords };
+      } else if (!brandingKitId) {
+        found.kit = 'Pick a branding kit.';
       }
-      payload = Object.keys(base).length ? base : null;
-    } else {
-      payload = item?.payload ?? null;
+      const theme = BRANDING_THEMES.find((t) => t.id === brandingThemeId) || BRANDING_THEMES[0];
+      const anim = BRANDING_ANIMATIONS.find((a) => a.id === brandingAnimationId) || BRANDING_ANIMATIONS[0];
+      payload.branding_theme = { id: theme.id, name: theme.name, from: theme.from, to: theme.to, accent: theme.accent };
+      payload.branding_animation = { id: anim.id, name: anim.name };
+      payload.background_style = anim.background;
+      payload.animation_preset = anim.id;
     }
+
+    setErrors(found);
+    if (Object.keys(found).length) return;
     onSave({
-      content_type: contentType, title: title.trim() || CONTENT_TYPE_MAP[contentType]?.label,
-      duration_seconds: Math.max(1, Number(duration) || 15), transition_type: transition,
-      content_reference_id: isText ? null : (mediaId || null), overlay_enabled: overlay, background_audio_enabled: audio,
+      content_type: contentType,
+      title: title.trim() || (contentType === 'COUNTDOWN' ? eventName.trim() : ct.label),
+      duration_seconds: seconds, transition_type: transition,
+      media_url: mediaKind ? mediaUrl : (item?.media_url || ''),
       payload,
     });
   }
 
-  return (
-    <Modal drawer title={item ? 'Edit loop item' : 'Add loop item'} onClose={onClose} maxWidth={600} icon="ti-plus">
-      <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
-        <Field label="Content type">
-          <Select value={contentType} onChange={(e) => setContentType(e.target.value)} style={selStyle}>
-            {CONTENT_TYPES.map((c) => {
-              const enabled = ENABLED_CONTENT_TYPES.has(c.id);
-              return <option key={c.id} value={c.id} disabled={!enabled}>{c.label}{enabled ? '' : ' (Coming soon)'}</option>;
-            })}
-          </Select>
-        </Field>
-        <Field label="Title"><input value={title} onChange={(e) => setTitle(e.target.value)} style={inputStyle} /></Field>
+  const err = (key) => errors[key] ? <span style={{ fontSize: 12, color: '#b91c1c' }}>{errors[key]}</span> : null;
 
-        {isText && (
-          <Field label="Content">
-            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5}
+  return (
+    <Modal drawer title={item ? `Edit slide · ${ct.label}` : `Add slide · ${ct.label}`} onClose={onClose} maxWidth={640} icon={ct.icon || 'ti-plus'}>
+      <form onSubmit={submit} style={{ display: 'grid', gap: 14 }} noValidate>
+        {ct.legacy && (
+          <div style={{ fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
+            This block is no longer offered. {contentType === 'FACULTY_SCHEDULE' ? 'It plays as the Class Schedule.' : 'TVs skip it; remove it from the loop.'}
+          </div>
+        )}
+        {ct.live && (
+          <div style={{ fontSize: 13, color: '#0f766e', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 8, padding: '10px 12px', lineHeight: 1.5 }}>
+            <Icon className="ti ti-reload" /> <strong>Live block.</strong> {ct.desc} Each TV shows its own branch, read from {ct.live} every time it refreshes. Nothing to set up here.
+          </div>
+        )}
+
+        <Field label={contentType === 'COUNTDOWN' ? 'Slide name (shown in the editor)' : 'Title'}>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} style={inputStyle} />
+        </Field>
+
+        {contentType === 'SIMPLE_TEXT' && (
+          <Field label="Text">
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} maxLength={1000}
               style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }}
-              placeholder="Text to display on screen…" />
+              placeholder="A few lines to show under the title…" />
+            {err('body')}
           </Field>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Field label="Duration (sec)"><input type="number" min={1} value={duration} onChange={(e) => setDuration(e.target.value)} style={inputStyle} /></Field>
-          <Field label="Transition">
-            <Select value={transition} onChange={(e) => setTransition(e.target.value)} style={selStyle}>
-              {TRANSITIONS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </Select>
-          </Field>
-        </div>
+        {mediaKind && (
+          <div style={{ display: 'grid', gap: 6 }}>
+            <span style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 600 }}>
+              {mediaKind === 'image' ? 'Image' : 'Video'} from the media library
+            </span>
+            <MediaLibraryPicker kind={mediaKind} value={mediaUrl} onChange={setMediaUrl} />
+            {mediaKind === 'video' && <span style={{ fontSize: 11, color: 'var(--muted)' }}>Plays on repeat with no sound for as long as the slide is on screen.</span>}
+            {err('media')}
+          </div>
+        )}
+
+        {contentType === 'COUNTDOWN' && (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <Field label="Counting down to">
+                <input value={eventName} onChange={(e) => setEventName(e.target.value)} maxLength={80} style={inputStyle} placeholder="IAT 2027" />
+                {err('eventName')}
+              </Field>
+              <Field label="Target date and time">
+                <input type="datetime-local" value={target} onChange={(e) => setTarget(e.target.value)} style={inputStyle} />
+                {err('target')}
+              </Field>
+            </div>
+            <Field label="Line under the name (optional)">
+              <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={120} style={inputStyle} placeholder="IISER Aptitude Test" />
+            </Field>
+          </>
+        )}
+
+        {contentType === 'TESTIMONIALS' && (
+          <>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <span style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 600 }}>Reviews</span>
+              <EntryRows rows={entries} onChange={setEntries} addLabel="Add review" columns={[
+                { key: 'name', label: 'Name', required: true },
+                { key: 'course', label: 'Course or batch' },
+                { key: 'rating', label: 'Rating', number: true, initial: 5, options: [5, 4, 3, 2, 1].map((n) => ({ value: n, label: `${n} star${n === 1 ? '' : 's'}` })) },
+                { key: 'quote', label: 'What they said', wide: true },
+              ]} />
+              {err('entries')}
+            </div>
+            <Field label="Review link for the QR code (optional)" hint="TVs show a QR code that opens this page, for example your Google review link.">
+              <input value={reviewUrl} onChange={(e) => setReviewUrl(e.target.value)} maxLength={500} style={inputStyle} placeholder="https://g.page/r/…/review" inputMode="url" />
+              {err('reviewUrl')}
+            </Field>
+          </>
+        )}
+
+        {contentType === 'TOPPERS' && (
+          <div style={{ display: 'grid', gap: 6 }}>
+            <span style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 600 }}>Rank holders</span>
+            <EntryRows rows={entries} onChange={setEntries} addLabel="Add rank holder" columns={[
+              { key: 'name', label: 'Name', required: true },
+              { key: 'rank', label: 'Rank (AIR 14)', max: 30 },
+              { key: 'exam', label: 'Exam (IAT 2026)', max: 40 },
+              { key: 'college', label: 'College' },
+            ]} />
+            {err('entries')}
+          </div>
+        )}
 
         {isBranding && (
           <>
-            <Field label="Branding kit" hint={activeKits.length ? 'Pulls logo, name, taglines and keywords from the selected kit.' : 'No active kits yet — create one in the Branding Kit tab.'}>
+            <Field label="Branding kit" hint={activeKits.length ? 'The logo, name, key messages and keywords come from the kit.' : 'No active kits yet. Create one in the Branding Kit tab.'}>
               <Select value={brandingKitId} onChange={(e) => setBrandingKitId(e.target.value)} style={selStyle}>
-                <option value="">— None —</option>
+                <option value="">— Select a kit —</option>
                 {brandingKitId && !activeKits.some((k) => String(k.id) === String(brandingKitId)) && (
-                  <option value={brandingKitId}>{item?.payload?.branding?.display_name || 'Current kit'}</option>
+                  <option value={brandingKitId}>{saved.branding?.display_name || 'Current kit'}</option>
                 )}
                 {activeKits.map((k) => <option key={k.id} value={k.id}>{k.display_name || 'Untitled kit'}</option>)}
               </Select>
+              {err('kit')}
             </Field>
 
             <div>
@@ -1829,7 +2425,7 @@ function ItemModal({ item, onClose, onSave }) {
                 {BRANDING_THEMES.map((t) => {
                   const sel = brandingThemeId === t.id;
                   return (
-                    <button key={t.id} type="button" onClick={() => setBrandingThemeId(t.id)} title={t.name}
+                    <button key={t.id} type="button" onClick={() => setBrandingThemeId(t.id)} title={t.name} aria-pressed={sel}
                       style={{ display: 'grid', gap: 6, padding: 6, borderRadius: 10, border: `2px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: '#fff', cursor: 'pointer' }}>
                       <span style={{ display: 'block', height: 36, borderRadius: 6, background: `linear-gradient(135deg, ${t.from}, ${t.to})`, boxShadow: sel ? `0 0 0 2px ${t.accent} inset` : 'none' }} />
                       <span style={{ fontSize: 11, fontWeight: 700, textAlign: 'center', color: sel ? 'var(--brand)' : 'var(--ink)' }}>{t.name}</span>
@@ -1845,7 +2441,7 @@ function ItemModal({ item, onClose, onSave }) {
                 {BRANDING_ANIMATIONS.map((a) => {
                   const sel = brandingAnimationId === a.id;
                   return (
-                    <button key={a.id} type="button" onClick={() => setBrandingAnimationId(a.id)}
+                    <button key={a.id} type="button" onClick={() => setBrandingAnimationId(a.id)} aria-pressed={sel}
                       style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '10px 12px', borderRadius: 10, border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: sel ? '#eaf3f5' : '#fff', cursor: 'pointer' }}>
                       <span style={{ width: 32, height: 32, borderRadius: 8, background: sel ? 'var(--brand)' : '#f1f5f9', color: sel ? '#fff' : 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flex: '0 0 auto' }}>
                         <Icon className={`ti ${a.icon}`} />
@@ -1862,25 +2458,19 @@ function ItemModal({ item, onClose, onSave }) {
           </>
         )}
 
-        {mediaPickable && (
-          <Field label="Linked media (optional)" hint={`From Bunny.net / ${SIGNAGE_FOLDER}`}>
-            <Select value={mediaId} onChange={(e) => setMediaId(e.target.value)} style={selStyle} disabled={mediaLoading}>
-              <option value="">{mediaLoading ? 'Loading media…' : '— None —'}</option>
-              {/* keep the current value selectable even if it's no longer in the folder */}
-              {!mediaLoading && mediaId && !bunnyMedia.some((m) => m.name === mediaId) && (
-                <option value={mediaId}>{mediaId}</option>
-              )}
-              {bunnyMedia.map((m) => <option key={m.id} value={m.name}>{m.displayName} · {m.type}</option>)}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <Field label="Time on screen (seconds)">
+            <input type="number" min={2} max={600} value={duration} onChange={(e) => setDuration(e.target.value)} style={inputStyle} />
+            {err('duration')}
+          </Field>
+          <Field label="Transition">
+            <Select value={transition} onChange={(e) => setTransition(e.target.value)} style={selStyle}>
+              {TRANSITIONS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </Select>
           </Field>
-        )}
-
-        <div style={{ display: 'grid', gap: 8 }}>
-          <Toggle label="Show overlay (attendance check-ins, etc.)" checked={overlay} onChange={setOverlay} />
-          <Toggle label="Enable background audio" checked={audio} onChange={setAudio} />
         </div>
 
-        <FormActions onCancel={onClose} submitLabel={item ? 'Save' : 'Add item'} />
+        <FormActions onCancel={onClose} submitLabel={item ? 'Save slide' : 'Add slide'} />
       </form>
     </Modal>
   );
@@ -1945,7 +2535,6 @@ function MediaTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast 
           <option value="lottie">Lottie</option>
         </Select>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          <button type="button" style={btnGhost} onClick={reload} disabled={loading}><Icon className="ti ti-reload" /> Refresh</button>
           <button type="button" style={btnPrimary} onClick={() => setUploadOpen(true)}><Icon className="ti ti-upload" /> Upload</button>
         </div>
       </div>
@@ -2529,16 +3118,48 @@ function ScheduleModal({ schedule, timelines, screens, onClose, onSave }) {
 }
 
 // ───────────────────────── Alerts ─────────────────────────────────────
+// Where an alert stands right now.
+function alertState(a, now = Date.now()) {
+  if (!a.is_active) return a.dismissed_at ? 'stopped' : 'draft';
+  const start = a.start_time ? new Date(a.start_time).getTime() : 0;
+  const end = a.end_time ? new Date(a.end_time).getTime() : null;
+  if (start > now) return 'scheduled';
+  if (end !== null && end < now) return 'ended';
+  return 'live';
+}
+
 function AlertsTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast }) {
   const alerts   = useAlerts();
   const branches = useBranches();
-  const screens  = useScreens();
+  const { can } = usePermission();
+  const canBroadcast = can(PERMS.SIGNAGE_ALERTS_BROADCAST);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  // Re-read the clock so a scheduled alert turns live (and a timed one ends) on screen.
+  const [, setTick] = useState(0);
+  useEffect(() => { const timer = setInterval(() => setTick((n) => n + 1), 15000); return () => clearInterval(timer); }, []);
 
-  const filtered = useMemo(() => branchFilter ? alerts.filter((a) => a.branch_ids.length === 0 || a.branch_ids.includes(branchFilter)) : alerts, [alerts, branchFilter]);
-  const active = filtered.filter((a) => a.is_active);
+  const filtered = useMemo(() => branchFilter ? alerts.filter((a) => a.branch_ids.length === 0 || a.branch_ids.some((id) => String(id) === String(branchFilter))) : alerts, [alerts, branchFilter]);
+  const live = filtered.filter((a) => alertState(a) === 'live');
+  const rest = filtered.filter((a) => alertState(a) !== 'live');
+
+  async function act(a, fn, done, detail) {
+    setBusyId(a.id);
+    try { await fn(a.id); showToast('success', done, detail || a.title); }
+    catch (e) { showToast('error', 'Could not update the alert', errorText(e)); }
+    finally { setBusyId(null); }
+  }
+  async function remove(a) {
+    if (!(await confirmDialog({ title: 'Delete Alert', message: `Delete "${a.title}"?${alertState(a) === 'live' ? ' It is showing on screens now and will be taken down.' : ''}`, confirmLabel: 'Delete', danger: true }))) return;
+    act(a, deleteAlert, 'Alert deleted');
+  }
+  const card = (a) => (
+    <AlertCard key={a.id} alert={a} branches={branches} canBroadcast={canBroadcast} busy={busyId === a.id}
+      onBroadcast={() => act(a, broadcastAlert, 'Alert sent', `${a.title} is on screens within 30 seconds`)}
+      onDismiss={() => act(a, dismissAlert, 'Alert stopped', 'Screens go back to their loops')}
+      onEdit={() => setEditing(a)} onDelete={() => remove(a)} />
+  );
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
@@ -2551,50 +3172,40 @@ function AlertsTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast
             onChange={(picked) => setBranchFilter(picked ? picked.id : '')}
           />
         </div>
-        <button type="button" style={{ ...btnDanger, background: '#dc2626', color: '#fff', borderColor: '#dc2626', marginLeft: 'auto' }} onClick={() => setCreating(true)}>
-          <Icon className="ti ti-alert" /> New alert
-        </button>
+        {canBroadcast && (
+          <button type="button" style={{ ...btnDanger, background: '#dc2626', color: '#fff', borderColor: '#dc2626', marginLeft: 'auto' }} onClick={() => setCreating(true)}>
+            <Icon className="ti ti-alert" /> New alert
+          </button>
+        )}
       </div>
 
-      {active.length > 0 && (
-        <Card title={`Active broadcasts (${active.length})`} icon="ti-radio">
-          <div style={{ display: 'grid', gap: 10 }}>
-            {active.map((a) => <AlertCard key={a.id} alert={a} branches={branches} screens={screens}
-              onDismiss={() => { dismissAlert(a.id); showToast('success', 'Broadcast stopped'); }}
-              onEdit={() => setEditing(a)} onDelete={() => setConfirmDelete(a)} />)}
-          </div>
+      {live.length > 0 && (
+        <Card title={`On screens now (${live.length})`} icon="ti-radio">
+          <div style={{ display: 'grid', gap: 10 }}>{live.map(card)}</div>
         </Card>
       )}
 
-      <Card title="All broadcasts" icon="ti-list">
+      <Card title="Other alerts" icon="ti-list">
         <div style={{ display: 'grid', gap: 10 }}>
-          {filtered.map((a) => <AlertCard key={a.id} alert={a} branches={branches} screens={screens}
-            onBroadcast={() => { broadcastAlert(a.id); showToast('success', 'Broadcasting now', a.title); }}
-            onDismiss={() => { dismissAlert(a.id); showToast('success', 'Broadcast stopped'); }}
-            onEdit={() => setEditing(a)} onDelete={() => setConfirmDelete(a)} />)}
-          {filtered.length === 0 && <div style={{ padding: 30, textAlign: 'center', color: 'var(--muted)' }}>No alerts yet.</div>}
+          {rest.map(card)}
+          {rest.length === 0 && <div style={{ padding: 30, textAlign: 'center', color: 'var(--muted)' }}>{filtered.length === 0 ? 'No alerts yet. An alert takes over the screens of the branches you choose.' : 'Nothing else.'}</div>}
         </div>
       </Card>
 
       {(creating || editing) && (
-        <AlertModal alert={editing} branches={branches} screens={screens}
+        <AlertModal alert={editing} branches={branches}
           onClose={() => { setCreating(false); setEditing(null); }}
           onSave={async (payload) => {
             try {
               if (editing) { await updateAlert(editing.id, payload); showToast('success', 'Alert updated', payload.title); }
-              else         { const al = await createAlert(payload); showToast(al.is_active ? 'error' : 'success', al.is_active ? 'Broadcasting' : 'Alert saved', al.title); }
-            } catch (e) { showToast('error', e.code || 'Save failed', e.message); return; }
-            setCreating(false); setEditing(null);
-          }} />
-      )}
-      {confirmDelete && (
-        <ConfirmModal title="Delete this alert?" message={<><strong>{confirmDelete.title}</strong> will be removed permanently.</>}
-          confirmLabel="Delete" confirmStyle={btnDanger}
-          onCancel={() => setConfirmDelete(null)}
-          onConfirm={async () => {
-            try { await deleteAlert(confirmDelete.id); showToast('success', 'Alert deleted'); }
-            catch (e) { showToast('error', e.code || 'Delete failed', e.message); }
-            setConfirmDelete(null);
+              else {
+                const al = await createAlert(payload);
+                const state = alertState(al);
+                showToast('success', state === 'live' ? 'Alert sent' : state === 'scheduled' ? 'Alert scheduled' : 'Alert saved', state === 'live' ? `${al.title} is on screens within 30 seconds` : al.title);
+              }
+              setCreating(false); setEditing(null);
+              return null;
+            } catch (e) { showToast('error', 'Could not save', errorText(e)); return e; }
           }} />
       )}
     </div>
@@ -2604,6 +3215,7 @@ function AlertsTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast
 // Human-readable alert window. Collapses the date when start/end share a day:
 //   "28 May 2026, 9:24 AM → 9:24 AM"  (same day)
 //   "28 May 2026, 9:24 AM → 29 May 2026, 6:00 PM"  (spanning days)
+//   "From 28 May 2026, 9:24 AM, until stopped"  (no end)
 function fmtAlertWindow(start, end) {
   const s = start ? new Date(start) : null;
   const e = end ? new Date(end) : null;
@@ -2612,7 +3224,7 @@ function fmtAlertWindow(start, end) {
   const timeOpts = { hour: 'numeric', minute: '2-digit' };
   const sDate = s.toLocaleDateString(undefined, dateOpts);
   const sTime = s.toLocaleTimeString(undefined, timeOpts);
-  if (!e || isNaN(e)) return `${sDate}, ${sTime}`;
+  if (!e || isNaN(e)) return `From ${sDate}, ${sTime}, until stopped`;
   const eDate = e.toLocaleDateString(undefined, dateOpts);
   const eTime = e.toLocaleTimeString(undefined, timeOpts);
   return sDate === eDate
@@ -2639,22 +3251,32 @@ function fromLocalInputValue(value) {
   return isNaN(d) ? value : d.toISOString(); // ISO-8601 (UTC) for the API
 }
 
-function AlertCard({ alert: a, branches, screens, onBroadcast, onDismiss, onEdit, onDelete }) {
+const ALERT_STATE_PILLS = {
+  live:      { label: '● On screens', color: '#fff', bg: '#dc2626' },
+  scheduled: { label: 'Scheduled', color: '#1d4ed8', bg: '#dbeafe' },
+  ended:     { label: 'Ended', color: '#475569', bg: '#e2e8f0' },
+  stopped:   { label: 'Stopped', color: '#475569', bg: '#e2e8f0' },
+  draft:     { label: 'Not sent', color: '#475569', bg: '#e2e8f0' },
+};
+
+function AlertCard({ alert: a, branches, canBroadcast, busy, onBroadcast, onDismiss, onEdit, onDelete }) {
   const sev = SEVERITIES.find((s) => s.id === a.severity) || SEVERITIES[1];
-  const branchNames = a.branch_ids.length === 0 ? 'All branches' : a.branch_ids.map((id) => branches.find((b) => b.id === id)?.name).filter(Boolean).join(', ');
+  const state = alertState(a);
+  const pill = ALERT_STATE_PILLS[state];
+  const branchNames = a.branch_ids.length === 0 ? 'All branches' : a.branch_ids.map((id) => branches.find((b) => b.id === id)?.name || `Branch #${id}`).join(', ');
   return (
-    <div style={{ border: `1px solid ${a.is_active ? '#fca5a5' : 'var(--line)'}`, borderRadius: 10, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, background: a.is_active ? '#fef2f2' : '#fff' }}>
-      <div style={{ width: 38, height: 38, borderRadius: 8, background: sev.bg, color: sev.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
+    <div style={{ border: `1px solid ${state === 'live' ? '#fca5a5' : 'var(--line)'}`, borderRadius: 10, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, background: state === 'live' ? '#fef2f2' : '#fff' }}>
+      <div style={{ width: 38, height: 38, borderRadius: 8, background: sev.bg, color: sev.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flex: '0 0 auto' }}>
         <Icon className="ti ti-alert" />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <strong style={{ fontSize: 14, color: 'var(--ink)' }}>{a.title}</strong>
           <Pill color={sev.color} bg={sev.bg}>{sev.label}</Pill>
-          {a.is_active && <Pill color="#fff" bg="#dc2626">● LIVE</Pill>}
-          {a.audio_enabled && <Pill color="#7c2d12" bg="#fef3c7"><Icon className="ti ti-volume" /> Audio</Pill>}
+          <Pill color={pill.color} bg={pill.bg}>{pill.label}</Pill>
+          {a.audio_enabled && <Pill color="#7c2d12" bg="#fef3c7"><Icon className="ti ti-volume" /> Siren</Pill>}
         </div>
-        <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--ink)', lineHeight: 1.5 }}>{a.message}</p>
+        {a.message && <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--ink)', lineHeight: 1.5 }}>{a.message}</p>}
         <div style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <Icon className="ti ti-map-pin" /> {branchNames}
@@ -2664,19 +3286,20 @@ function AlertCard({ alert: a, branches, screens, onBroadcast, onDismiss, onEdit
           </span>
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 6 }}>
-        {a.is_active
-          ? <button type="button" style={btnGhost} onClick={onDismiss}><Icon className="ti ti-control-stop" /> Stop</button>
-          : (onBroadcast && <button type="button" style={{ ...btnPrimary, background: '#dc2626' }} onClick={onBroadcast}><Icon className="ti ti-radio" /> Broadcast</button>)
-        }
-        <button type="button" style={btnGhost} onClick={onEdit}><Icon className="ti ti-pencil" /></button>
-        <button type="button" style={btnDanger} onClick={onDelete}><Icon className="ti ti-trash" /></button>
-      </div>
+      {canBroadcast && (
+        <div style={{ display: 'flex', gap: 6 }}>
+          {state === 'live' || state === 'scheduled'
+            ? <button type="button" style={btnGhost} disabled={busy} onClick={onDismiss}><Icon className="ti ti-control-stop" /> {state === 'live' ? 'Stop' : 'Cancel'}</button>
+            : <button type="button" style={{ ...btnPrimary, background: '#dc2626' }} disabled={busy} onClick={onBroadcast}><Icon className="ti ti-radio" /> Send now</button>}
+          <button type="button" style={btnGhost} onClick={onEdit} title="Edit" aria-label="Edit alert"><Icon className="ti ti-pencil" /></button>
+          <button type="button" style={btnDanger} onClick={onDelete} title="Delete" aria-label="Delete alert"><Icon className="ti ti-trash" /></button>
+        </div>
+      )}
     </div>
   );
 }
 
-function AlertModal({ alert, branches, screens, onClose, onSave }) {
+function AlertModal({ alert, branches, onClose, onSave }) {
   const [title, setTitle] = useState(alert?.title || '');
   const [message, setMessage] = useState(alert?.message || '');
   const [severity, setSeverity] = useState(alert?.severity || 'warning');
@@ -2691,50 +3314,67 @@ function AlertModal({ alert, branches, screens, onClose, onSave }) {
   }, [alert, branches]);
   const [branchLabels, setBranchLabels] = useState(initialBranchLabels);
   const [audio, setAudio] = useState(!!alert?.audio_enabled);
-  const [startTime, setStartTime] = useState(toLocalInputValue(alert?.start_time) || toLocalInputValue(new Date()));
-  const [endTime, setEndTime] = useState(toLocalInputValue(alert?.end_time));
-  const [active, setActive] = useState(alert?.is_active ?? true);
+  // Instant: on screens as soon as it is sent, until it is stopped.
+  // Scheduled: between a start time and an end time.
+  const [timing, setTiming] = useState(alert?.end_time ? 'scheduled' : 'instant');
+  const soon = () => { const d = new Date(); d.setMinutes(d.getMinutes() + 5, 0, 0); return d; };
+  const [startTime, setStartTime] = useState(toLocalInputValue(alert?.end_time ? alert.start_time : soon()));
+  const [endTime, setEndTime] = useState(toLocalInputValue(alert?.end_time) || toLocalInputValue(new Date(soon().getTime() + 3600000)));
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
 
-  function submit(e) {
-    e.preventDefault();
-    if (!title.trim()) return;
-    if (endTime && startTime && new Date(endTime) <= new Date(startTime)) {
-      alertDialog({ title: 'Invalid Time Range', message: 'End time must be after the start time.' });
-      return;
+  async function submit(send) {
+    const found = {};
+    if (!title.trim()) found.title = 'Write what the alert says.';
+    if (timing === 'scheduled') {
+      if (!startTime) found.start_time = 'Pick when it starts.';
+      if (!endTime) found.end_time = 'Pick when it ends.';
+      else if (startTime && new Date(endTime) <= new Date(startTime)) found.end_time = 'The end has to be after the start.';
+      else if (new Date(endTime) <= new Date()) found.end_time = 'The end time has already passed.';
     }
-    onSave({
-      title, message, severity, audio_enabled: audio,
+    setErrors(found);
+    if (Object.keys(found).length) return;
+
+    setSaving(true);
+    const failed = await onSave({
+      title: title.trim(), message: message.trim(), severity, audio_enabled: audio,
       branch_ids: branchIds, screen_ids: [],
-      start_time: fromLocalInputValue(startTime), end_time: fromLocalInputValue(endTime), is_active: active,
+      start_time: timing === 'scheduled' ? fromLocalInputValue(startTime) : null,
+      end_time: timing === 'scheduled' ? fromLocalInputValue(endTime) : null,
+      is_active: send,
     });
+    setSaving(false);
+    if (failed?.fields) setErrors(Object.fromEntries(Object.entries(failed.fields).map(([field, messages]) => [field, [].concat(messages).join(', ')])));
   }
   const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: '#64748b' };
+  const choice = (sel) => ({ flex: 1, padding: '10px 12px', borderRadius: 8, border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: sel ? '#eaf3f5' : '#fff', color: 'var(--ink)', cursor: 'pointer', textAlign: 'left' });
 
   return (
     <div
-      className="legacy-modal-backdrop active"
+      className="legacy-modal-backdrop is-drawer active"
       role="presentation"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="legacy-modal-dialog" style={{ maxWidth: 600 }} role="dialog" aria-modal="true">
+      <div className="legacy-modal-dialog" role="dialog" aria-modal="true">
         <div className="legacy-modal-header">
-          <h3><Icon className="ti ti-alert" /> {alert ? 'Edit alert' : 'New alert broadcast'}</h3>
-          <button type="button" className="legacy-modal-close" onClick={onClose}><Icon className="ti ti-close" /></button>
+          <h3><Icon className="ti ti-alert" /> {alert ? 'Edit alert' : 'New alert'}</h3>
+          <button type="button" className="legacy-modal-close" onClick={onClose} aria-label="Close"><Icon className="ti ti-close" /></button>
         </div>
-        <form className="batch-modal-form form-modal" onSubmit={submit}>
+        <form className="batch-modal-form form-modal" onSubmit={(e) => { e.preventDefault(); submit(true); }} noValidate>
           <div className="legacy-modal-body">
             <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-alert" /> Alert Details</div>
+              <div className="asset-form-section-title"><Icon className="ti ti-alert" /> Message</div>
               <div className="asset-form-grid">
                 <label className="field-cell full-span">
                   <div className="float-field">
-                    <input autoFocus className="float-control" placeholder=" " value={title} onChange={(e) => setTitle(e.target.value)} />
+                    <input autoFocus className="float-control" placeholder=" " maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
                     <span className="float-label">Title <span className="req">*</span></span>
                   </div>
+                  {errors.title && <span className="field-error">{errors.title}</span>}
                 </label>
                 <label className="field-cell full-span">
                   <div className="float-field float-textarea">
-                    <textarea className="float-control" rows={3} placeholder=" " value={message} onChange={(e) => setMessage(e.target.value)} />
+                    <textarea className="float-control" rows={3} placeholder=" " maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)} />
                     <span className="float-label">Message</span>
                   </div>
                 </label>
@@ -2744,7 +3384,7 @@ function AlertModal({ alert, branches, screens, onClose, onSave }) {
                     {SEVERITIES.map((s) => {
                       const sel = severity === s.id;
                       return (
-                        <button key={s.id} type="button" onClick={() => setSeverity(s.id)}
+                        <button key={s.id} type="button" onClick={() => setSeverity(s.id)} aria-pressed={sel}
                           style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: `1px solid ${sel ? s.color : 'var(--line)'}`, background: sel ? s.bg : '#fff', color: sel ? s.color : 'var(--ink)', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
                           {s.label}
                         </button>
@@ -2756,45 +3396,62 @@ function AlertModal({ alert, branches, screens, onClose, onSave }) {
             </div>
 
             <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-map-pin" /> Targeting &amp; Schedule</div>
-              <div className="asset-form-grid">
-                <div className="field-cell full-span">
-                  <span style={captionStyle}>Target branches</span>
-                  <LocationMultiPicker
-                    valueIds={branchIds}
-                    initialLabels={branchLabels}
-                    placeholder="Add branches…"
-                    onChange={(ids, labels) => { setBranchIds(ids); setBranchLabels(labels); }}
-                  />
-                  <span className="field-hint">Leave empty to broadcast to all branches.</span>
-                </div>
-                <label className="field-cell">
-                  <div className="float-field float-always">
-                    <input type="datetime-local" className="float-control" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-                    <span className="float-label">Start</span>
-                  </div>
-                </label>
-                <label className="field-cell">
-                  <div className="float-field float-always">
-                    <input type="datetime-local" className="float-control" value={endTime} min={startTime || undefined} onChange={(e) => setEndTime(e.target.value)} />
-                    <span className="float-label">End</span>
-                  </div>
-                </label>
-              </div>
+              <div className="asset-form-section-title"><Icon className="ti ti-map-pin" /> Branches</div>
+              <LocationMultiPicker
+                valueIds={branchIds}
+                initialLabels={branchLabels}
+                placeholder="Add branches…"
+                onChange={(ids, labels) => { setBranchIds(ids); setBranchLabels(labels); }}
+              />
+              <span className="field-hint">Leave empty to show it at every branch.</span>
+              {errors.location_ids && <span className="field-error">{errors.location_ids}</span>}
             </div>
 
             <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-settings" /> Options</div>
-              <div style={{ display: 'grid', gap: 8 }}>
-                <Toggle label="Play siren audio" hint="Loud audio cue accompanies the visual" checked={audio} onChange={setAudio} />
-                <Toggle label="Broadcast immediately" hint="Overrides all assigned loops right now" checked={active} onChange={setActive} />
+              <div className="asset-form-section-title"><Icon className="ti ti-clock" /> Timing</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" style={choice(timing === 'instant')} aria-pressed={timing === 'instant'} onClick={() => setTiming('instant')}>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>Instant</div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>On screens right away, until you stop it.</div>
+                </button>
+                <button type="button" style={choice(timing === 'scheduled')} aria-pressed={timing === 'scheduled'} onClick={() => setTiming('scheduled')}>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>Start and end time</div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>Shows between two times, then ends by itself.</div>
+                </button>
+              </div>
+              {timing === 'scheduled' && (
+                <div className="asset-form-grid" style={{ marginTop: 12 }}>
+                  <label className="field-cell">
+                    <div className="float-field float-always">
+                      <input type="datetime-local" className="float-control" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                      <span className="float-label">Start</span>
+                    </div>
+                    {errors.start_time && <span className="field-error">{errors.start_time}</span>}
+                  </label>
+                  <label className="field-cell">
+                    <div className="float-field float-always">
+                      <input type="datetime-local" className="float-control" value={endTime} min={startTime || undefined} onChange={(e) => setEndTime(e.target.value)} />
+                      <span className="float-label">End</span>
+                    </div>
+                    {errors.end_time && <span className="field-error">{errors.end_time}</span>}
+                  </label>
+                </div>
+              )}
+            </div>
+
+            <div className="asset-form-section">
+              <div className="asset-form-section-title"><Icon className="ti ti-volume" /> Sound</div>
+              <Toggle label="Play a siren" hint="A loud siren sounds on the TV while the alert shows" checked={audio} onChange={setAudio} />
+              <div style={{ marginTop: 10, fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+                The alert replaces whatever is playing. A loop with "Override by alerts" switched off keeps playing until it finishes.
               </div>
             </div>
           </div>
           <div className="legacy-modal-footer">
             <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Cancel</button>
-            <button type="submit" className={`legacy-btn ${active ? 'legacy-btn-danger' : 'legacy-btn-success'}`}>
-              <Icon className={`ti ${active ? 'ti-alert' : 'ti-check'}`} /> {active ? 'Broadcast' : 'Save'}
+            {!alert?.is_active && <button type="button" className="legacy-btn legacy-btn-default" disabled={saving} onClick={() => submit(false)}>Save without sending</button>}
+            <button type="submit" className="legacy-btn legacy-btn-danger" disabled={saving}>
+              <Icon className="ti ti-alert" /> {saving ? 'Saving…' : alert ? (alert.is_active ? 'Save' : 'Save and send') : timing === 'instant' ? 'Send now' : 'Schedule'}
             </button>
           </div>
         </form>

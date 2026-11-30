@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import ToastRegion from '../components/ToastRegion';
-import { Can } from '../lib/userStore';
+import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import {
   listDefaultLocations, createDefaultLocation, updateDefaultLocation, deleteDefaultLocation,
@@ -12,6 +12,7 @@ import { listLocations } from '../lib/locationsApi';
 import { searchInstructors } from '../lib/instructorsApi';
 import { listUsers } from '../lib/userAccountsApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
+import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
@@ -86,6 +87,7 @@ async function searchPeople(audienceKey, query) {
 
 export default function DefaultAttendanceLocationPage() {
   const navigate = useNavigate();
+  const canEditMapping = usePermission().can(PERMS.ATTENDANCE_MAPPING_EDIT);
 
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebouncedValue(searchQuery);
@@ -283,16 +285,12 @@ export default function DefaultAttendanceLocationPage() {
             <p>Set the default location used to mark each batch or person present, since they may swipe at multiple locations.</p>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="page-back-button" onClick={() => navigate('/offline-attendance')}>
-            <Icon className="ti ti-angle-left" /> Back to Attendance
-          </button>
-          <Can permission={PERMS.ATTENDANCE_MAPPING_EDIT}>
-            <button type="button" className="page-action-button" onClick={() => setShowAddModal(true)}>
-              <Icon className="ti ti-plus" /> Add Mapping
-            </button>
-          </Can>
-        </div>
+        <HeaderActions
+          actions={[
+            canEditMapping && { key: 'add', icon: 'ti-plus', label: 'Add Mapping', onSelect: () => setShowAddModal(true) },
+            { key: 'back', icon: 'ti-angle-left', label: 'Back to Attendance', onSelect: () => navigate('/offline-attendance') },
+          ]}
+        />
       </div>
 
       {/* ── Filter bar ── */}
@@ -614,7 +612,7 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
   function submit() {
     onSubmit({
       subjectType: audience.subjectType,
-      subjectId: subject.id,
+      subjectId: String(subject.id),
       userType: audience.userType,
       anyLocation,
       locationIds: anyLocation ? undefined : selectedLocs.map((l) => Number(l.id)),

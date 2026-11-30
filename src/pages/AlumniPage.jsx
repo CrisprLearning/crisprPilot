@@ -451,7 +451,7 @@ export default function AlumniPage() {
                       />
                       <div>
                         {canOpenStudent ? (
-                          <Link className="student-name name-link" to={`/student-360?id=${encodeURIComponent(key)}`}>
+                          <Link className="student-name name-link" to={`/student-360?id=${encodeURIComponent(student.id ?? key)}`}>
                             {student.name || 'Unknown'}
                           </Link>
                         ) : (

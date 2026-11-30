@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import {
   LOCATION_TYPES,
@@ -11,7 +11,7 @@ import {
   disablePublicAccess,
   openLocation,
   closeLocation,
-  listLocationVenues,
+  listVenues,
   addVenue,
   updateVenue,
   enableVenue,
@@ -22,36 +22,37 @@ import {
 } from '../lib/locationsApi';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import MultiSelectDropdown from '../components/MultiSelectDropdown';
+import { confirmDialog } from '../components/DialogHost';
+import { batchesApi } from '../lib/batchesApi';
+import './LocationsPage.css';
 
-function KebabMenu({ children }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
+const PAGE_SIZE = 100; // the API's cap per page
 
-  useEffect(() => {
-    function handler(event) {
-      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
+const LOCATION_ICONS = { 1: 'ti-video-camera', 2: 'ti-building' };
+const VENUE_ICONS = { 1: 'ti-blackboard', 2: 'ti-video-camera', 3: 'ti-desktop', 4: 'ti-users' };
+const AMENITIES = [
+  { key: 'AC', label: 'Air conditioned', note: 'The room has air conditioning.' },
+  { key: 'Studio', label: 'Studio set-up', note: 'Equipped to record or broadcast classes.' },
+  { key: 'Premium', label: 'Premium', note: 'A premium room, shown with a Premium tag.' },
+];
+const STATUS_FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'open', label: 'Open' },
+  { key: 'closed', label: 'Closed' },
+];
+const DEVICE_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
+const LAT_LNG_PAIR = /^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
 
-  return (
-    <div className="kebab-menu-container" ref={ref}>
-      <button
-        type="button"
-        className="kebab-button"
-        onClick={(event) => { event.stopPropagation(); setOpen((v) => !v); }}
-      >
-        <Icon className="ti ti-more-alt" />
-      </button>
-      {open && (
-        <div className="kebab-dropdown active">
-          {children({ close: () => setOpen(false) })}
-        </div>
-      )}
-    </div>
-  );
-}
+const EMPTY_LOC_FORM = {
+  name: '', type: 2, address: '', latitude: '', longitude: '', contact: '', isPublicAccessible: true,
+  centerName: '', deviceId: '', batchIds: [], batchIdsTouched: false,
+};
+
+const EMPTY_VENUE_FORM = {
+  locationId: null, type: 1, name: '', capacity: '',
+  amenities: { AC: false, Studio: false, Premium: false },
+};
 
 function locationTypeLabel(type) {
   return LOCATION_TYPES.find((t) => t.value === type)?.label || '—';
@@ -61,38 +62,489 @@ function venueTypeLabel(type) {
   return VENUE_TYPES.find((t) => t.value === type)?.label || '—';
 }
 
-const EMPTY_LOC_FORM = {
-  name: '', type: 2, address: '', latitude: '', longitude: '', contact: '', isPublicAccessible: true,
-};
+// The batches whose attendance is captured at a location, as [{ id, name }].
+function locationBatches(loc) {
+  return Array.isArray(loc?.batches) ? loc.batches : [];
+}
 
-const EMPTY_VENUE_FORM = {
-  locationId: null, type: 1, name: '', capacity: '',
-  amenities: { AC: false, Studio: false, Premium: false },
-};
+// 0,0 is what a location saved without a map pin carries.
+function hasCoordinates(loc) {
+  const lat = Number(loc?.latitude);
+  const lng = Number(loc?.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+}
 
+function mapsUrl(loc) {
+  if (hasCoordinates(loc)) return `https://www.google.com/maps?q=${loc.latitude},${loc.longitude}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${loc.name}, ${loc.address}`)}`;
+}
+
+function plural(n, one, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+// Every page of a paginated list endpoint, as one array.
+async function fetchAll(fn, params = {}) {
+  const rows = [];
+  for (let page = 1; page <= 50; page += 1) {
+    const resp = await fn({ ...params, page, size: PAGE_SIZE });
+    rows.push(...(resp?.data || []));
+    const last = resp?.pagination?.lastPage || 1;
+    if (page >= last) break;
+  }
+  return rows;
+}
+
+function KebabMenu({ children, label = 'More actions' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function onDown(event) {
+      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
+    }
+    function onKey(event) { if (event.key === 'Escape') setOpen(false); }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="kebab-menu-container" ref={ref}>
+      <button
+        type="button"
+        className="kebab-button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(event) => { event.stopPropagation(); setOpen((v) => !v); }}
+      >
+        <Icon className="ti ti-more-alt" />
+      </button>
+      {open && (
+        <div className="kebab-dropdown active" role="menu">
+          {children({ close: () => setOpen(false) })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Switch({ on, onChange, label, disabled }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={!!on}
+      aria-label={label}
+      disabled={disabled}
+      className={`loc-switch ${on ? 'on' : ''}`}
+      onClick={() => onChange(!on)}
+    />
+  );
+}
+
+// A side drawer on the shared modal chrome (styles/drawer.css). Escape and a
+// click on the scrim close it unless a save is in flight.
+function Drawer({ icon, title, onClose, busy, onSubmit, footer, children }) {
+  const close = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
+
+  useEffect(() => {
+    function onKey(event) { if (event.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [close]);
+
+  return (
+    <div
+      className="legacy-modal-backdrop is-drawer active"
+      role="presentation"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}
+    >
+      <div className="legacy-modal-dialog" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="legacy-modal-header">
+          <h3><Icon className={`ti ${icon}`} /> {title}</h3>
+          <button type="button" className="legacy-modal-close" onClick={close} disabled={busy} aria-label="Close">
+            <Icon className="ti ti-close" />
+          </button>
+        </div>
+        <form className="form-modal" noValidate onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+          <div className="legacy-modal-body">{children}</div>
+          <div className="legacy-modal-footer">
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={close} disabled={busy}>Cancel</button>
+            {footer}
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function TextField({ label, required, error, hint, full, always, children }) {
+  return (
+    <label className={`field-cell${full ? ' full-span' : ''}`}>
+      <div className={`float-field ${always ? 'float-always' : ''} ${error ? 'has-error' : ''}`}>
+        {children}
+        <span className="float-label">{label}{required ? <span className="req"> *</span> : null}</span>
+      </div>
+      {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  );
+}
+
+// ── Add / Edit Location ────────────────────────────────────────────────────
+function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSaved }) {
+  const isEditing = Boolean(location);
+  const [form, setForm] = useState(() => (location ? {
+    id: location.id,
+    name: location.name || '',
+    type: location.type,
+    address: location.address || '',
+    latitude: location.latitude,
+    longitude: location.longitude,
+    contact: location.contact || '',
+    isPublicAccessible: location.isPublicAccessible,
+    centerName: location.centerName || '',
+    deviceId: location.deviceId || '',
+    batchIds: locationBatches(location).map((b) => b.id),
+    batchIdsTouched: false,
+  } : EMPTY_LOC_FORM));
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+    setErrors((cur) => {
+      if (!cur[field]) return cur;
+      const next = { ...cur };
+      delete next[field];
+      return next;
+    });
+  }
+
+  // "11.2588, 75.7804" copied from a map goes into both boxes at once.
+  function pasteCoordinates(event) {
+    const match = LAT_LNG_PAIR.exec(event.clipboardData?.getData('text') || '');
+    if (!match) return;
+    event.preventDefault();
+    setForm((f) => ({ ...f, latitude: match[1], longitude: match[2] }));
+    setErrors((cur) => { const next = { ...cur }; delete next.latitude; delete next.longitude; return next; });
+  }
+
+  // Option ids for the batch picker: offline batches, then any batch already
+  // linked that the list did not return (e.g. archived), then online ones.
+  const batchNames = useMemo(() => {
+    const names = {};
+    allBatches.forEach((b) => { names[b.id] = b.type === 'OFFLINE' ? b.batchName : `${b.batchName} (Online)`; });
+    locationBatches(location).forEach((b) => { if (!names[b.id]) names[b.id] = b.name; });
+    return names;
+  }, [allBatches, location]);
+
+  const batchOptionIds = useMemo(() => {
+    const offline = allBatches.filter((b) => b.type === 'OFFLINE').map((b) => b.id);
+    const online = allBatches.filter((b) => b.type !== 'OFFLINE').map((b) => b.id);
+    const known = new Set([...offline, ...online]);
+    const extra = (form.batchIds || []).filter((id) => !known.has(id));
+    return [...offline, ...extra, ...online];
+  }, [allBatches, form.batchIds]);
+
+  async function save() {
+    const found = { ...(validateLocation(form) || {}) };
+    const deviceId = (form.deviceId || '').trim();
+    const centerName = (form.centerName || '').trim();
+    if (deviceId && !DEVICE_ID_PATTERN.test(deviceId)) found.deviceId = 'Use letters, digits, dot, underscore or hyphen only.';
+    setErrors(found);
+    setFormError('');
+    if (Object.keys(found).length) return;
+    // Only send batchIds when the user changed them: the API replaces the set.
+    const batchPayload = form.batchIdsTouched ? { batchIds: (form.batchIds || []).map(Number) } : {};
+    setSaving(true);
+    try {
+      let savedId = form.id;
+      if (isEditing) {
+        await updateLocation(form.id, {
+          name: form.name.trim(),
+          address: form.address.trim(),
+          contact: form.contact.trim(),
+          centerName,
+          deviceId,
+          ...batchPayload,
+        });
+      } else {
+        const created = await addLocation({
+          name: form.name.trim(),
+          type: Number(form.type),
+          address: form.address.trim(),
+          latitude: Number(form.latitude),
+          longitude: Number(form.longitude),
+          contact: form.contact.trim(),
+          isPublicAccessible: !!form.isPublicAccessible,
+          ...(centerName ? { centerName } : {}),
+          ...(deviceId ? { deviceId } : {}),
+          ...batchPayload,
+        });
+        savedId = created?.data?.id ?? null;
+      }
+      onSaved(savedId, isEditing);
+    } catch (err) {
+      const info = extractApiError(err);
+      if (info.fields) setErrors(info.fields);
+      setFormError(info.fields ? 'Fix the highlighted fields to save.' : info.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Drawer
+      icon={isEditing ? 'ti-pencil' : 'ti-plus'}
+      title={isEditing ? 'Edit Location' : 'New Location'}
+      onClose={onClose}
+      busy={saving}
+      onSubmit={save}
+      footer={(
+        <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+          <Icon className="ti ti-check" /> {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Location'}
+        </button>
+      )}
+    >
+      {formError ? <div className="loc-form-error" role="alert"><Icon className="ti ti-alert" /><span>{formError}</span></div> : null}
+
+      <div className="asset-form-section">
+        <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Details</div>
+        <div className="asset-form-grid">
+          <TextField label="Name" required error={errors.name} full>
+            <input type="text" className="float-control" placeholder=" " maxLength={80} autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} />
+          </TextField>
+          {!isEditing && (
+            <TextField label="Type" required always error={errors.type} hint="Cannot be changed later.">
+              <Select className="float-control" value={form.type} onChange={(e) => set('type', Number(e.target.value))}>
+                {LOCATION_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </Select>
+            </TextField>
+          )}
+          <TextField label="Contact number" required error={errors.contact} full={isEditing}>
+            <input type="tel" className="float-control" placeholder=" " maxLength={15} value={form.contact} onChange={(e) => set('contact', e.target.value)} />
+          </TextField>
+          <label className="field-cell full-span">
+            <div className={`float-field float-textarea ${errors.address ? 'has-error' : ''}`}>
+              <textarea className="float-control" placeholder=" " maxLength={240} value={form.address} onChange={(e) => set('address', e.target.value)} />
+              <span className="float-label">Address <span className="req">*</span></span>
+            </div>
+            {errors.address ? <span className="field-error">{errors.address}</span> : null}
+          </label>
+        </div>
+      </div>
+
+      <div className="asset-form-section">
+        <div className="asset-form-section-title"><Icon className="ti ti-location-pin" /> Map position</div>
+        {isEditing ? (
+          <>
+            <div className="loc-readonly">
+              <div><b>Type</b>{locationTypeLabel(form.type)}</div>
+              <div><b>Latitude</b>{form.latitude}</div>
+              <div><b>Longitude</b>{form.longitude}</div>
+            </div>
+            <p className="loc-form-lead" style={{ margin: '8px 0 0' }}>Type and coordinates are fixed once a location is created.</p>
+          </>
+        ) : (
+          <div className="asset-form-grid">
+            <TextField label="Latitude" required error={errors.latitude}>
+              <input type="number" step="any" className="float-control" placeholder=" " value={form.latitude} onChange={(e) => set('latitude', e.target.value)} onPaste={pasteCoordinates} />
+            </TextField>
+            <TextField label="Longitude" required error={errors.longitude}>
+              <input type="number" step="any" className="float-control" placeholder=" " value={form.longitude} onChange={(e) => set('longitude', e.target.value)} onPaste={pasteCoordinates} />
+            </TextField>
+            <div className="field-cell full-span">
+              <span className="field-hint">Tip: copy the coordinates from Google Maps (for example 11.2588, 75.7804) and paste them into either box. They cannot be changed later.</span>
+            </div>
+            <div className="field-cell field-cell-inline full-span">
+              <span className="static-field-label">Publicly accessible</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!form.isPublicAccessible}
+                className={`mas-switch ${form.isPublicAccessible ? 'on' : ''}`}
+                onClick={() => set('isPublicAccessible', !form.isPublicAccessible)}
+              >
+                <span className="mas-switch-label">{form.isPublicAccessible ? 'Yes' : 'No'}</span>
+                <span className="mas-switch-track" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="asset-form-section">
+        <div className="asset-form-section-title"><Icon className="ti ti-id-badge" /> Offline attendance <span style={{ fontWeight: 400, opacity: 0.7 }}>(optional)</span></div>
+        <div className="asset-form-grid">
+          <TextField label="Center name" error={errors.centerName}>
+            <input type="text" className="float-control" placeholder=" " maxLength={120} value={form.centerName} onChange={(e) => set('centerName', e.target.value)} />
+          </TextField>
+          <TextField label="Biometric device ID" always error={errors.deviceId} hint="Letters, digits, dot, underscore or hyphen. Unique across locations.">
+            <input type="text" className="float-control" placeholder="e.g. BIO-CAL-01" maxLength={64} value={form.deviceId} onChange={(e) => set('deviceId', e.target.value)} />
+          </TextField>
+          <div className="field-cell full-span">
+            <span className="field-static-label">Batches running here</span>
+            <MultiSelectDropdown
+              buttonClassName="filter-dropdown-btn"
+              value={form.batchIds || []}
+              onChange={(ids) => setForm((f) => ({ ...f, batchIds: ids, batchIdsTouched: true }))}
+              options={batchOptionIds}
+              getLabel={(id) => batchNames[id] || `Batch ${id}`}
+              allLabel="No batches"
+              plural="batches"
+              searchPlaceholder="Search batches…"
+              panelZIndex={10050}
+            />
+            {errors.batchIds
+              ? <span className="field-error">{errors.batchIds}</span>
+              : batchesLoadError
+                ? <span className="field-error">Could not load batches: {batchesLoadError}</span>
+                : <span className="field-hint">Batches whose biometric attendance is captured at this location. Offline batches are listed first.</span>}
+          </div>
+        </div>
+      </div>
+    </Drawer>
+  );
+}
+
+// ── Add / Edit Venue ───────────────────────────────────────────────────────
+function VenueDrawer({ venue, location, onClose, onSaved }) {
+  const isEditing = Boolean(venue);
+  const [form, setForm] = useState(() => (venue ? {
+    id: venue.id,
+    locationId: venue.locationId,
+    type: venue.type,
+    name: venue.name || '',
+    capacity: venue.capacity ?? '',
+    amenities: { AC: !!venue.amenities?.AC, Studio: !!venue.amenities?.Studio, Premium: !!venue.amenities?.Premium },
+  } : { ...EMPTY_VENUE_FORM, locationId: location.id }));
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+    setErrors((cur) => {
+      if (!cur[field]) return cur;
+      const next = { ...cur };
+      delete next[field];
+      return next;
+    });
+  }
+
+  async function save() {
+    const found = validateVenue(form) || {};
+    setErrors(found);
+    setFormError('');
+    if (Object.keys(found).length) return;
+    setSaving(true);
+    try {
+      const payload = {
+        locationId: Number(form.locationId),
+        type: Number(form.type),
+        name: form.name.trim(),
+        capacity: form.capacity === '' ? null : Number(form.capacity),
+        amenities: { AC: !!form.amenities.AC, Studio: !!form.amenities.Studio, Premium: !!form.amenities.Premium },
+      };
+      if (isEditing) await updateVenue(form.id, payload);
+      else await addVenue(payload);
+      onSaved(isEditing);
+    } catch (err) {
+      const info = extractApiError(err);
+      if (info.fields) setErrors(info.fields);
+      setFormError(info.fields ? 'Fix the highlighted fields to save.' : info.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Drawer
+      icon={isEditing ? 'ti-pencil' : 'ti-plus'}
+      title={isEditing ? 'Edit Venue' : 'New Venue'}
+      onClose={onClose}
+      busy={saving}
+      onSubmit={save}
+      footer={(
+        <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+          <Icon className="ti ti-check" /> {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Venue'}
+        </button>
+      )}
+    >
+      <p className="loc-form-lead">At <strong>{location.name}</strong></p>
+      {formError ? <div className="loc-form-error" role="alert"><Icon className="ti ti-alert" /><span>{formError}</span></div> : null}
+
+      <div className="asset-form-section">
+        <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Details</div>
+        <div className="asset-form-grid">
+          <TextField label="Name" required error={errors.name} full>
+            <input type="text" className="float-control" placeholder=" " maxLength={80} autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} />
+          </TextField>
+          <TextField label="Type" required always error={errors.type}>
+            <Select className="float-control" value={form.type} onChange={(e) => set('type', Number(e.target.value))}>
+              {VENUE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </Select>
+          </TextField>
+          <TextField label="Seats" error={errors.capacity} hint="Up to 255. Leave blank if not fixed.">
+            <input type="number" min={0} max={255} className="float-control" placeholder=" " value={form.capacity} onChange={(e) => set('capacity', e.target.value)} />
+          </TextField>
+        </div>
+      </div>
+
+      <div className="asset-form-section">
+        <div className="asset-form-section-title"><Icon className="ti ti-sparkles" /> Amenities</div>
+        <div className="loc-amenity-list">
+          {AMENITIES.map((a) => {
+            const on = !!form.amenities[a.key];
+            return (
+              <div
+                key={a.key}
+                className={`loc-amenity ${on ? 'on' : ''}`}
+                onClick={() => setForm((f) => ({ ...f, amenities: { ...f.amenities, [a.key]: !on } }))}
+              >
+                <div><strong>{a.label}</strong><small>{a.note}</small></div>
+                <span onClick={(e) => e.stopPropagation()}>
+                  <Switch on={on} label={a.label} onChange={(v) => setForm((f) => ({ ...f, amenities: { ...f.amenities, [a.key]: v } }))} />
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </Drawer>
+  );
+}
+
+// ── Page ───────────────────────────────────────────────────────────────────
 export default function LocationsPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedId = Number(searchParams.get('id')) || null;
 
   const [locations, setLocations] = useState([]);
-  const [locFilter] = useState('all');
-  const [loadingLocations, setLoadingLocations] = useState(false);
-  const [selectedId, setSelectedId] = useState(null);
+  const [loadingLocations, setLoadingLocations] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   const [venues, setVenues] = useState([]);
-  const [venueFilter] = useState('all');
-  const [loadingVenues, setLoadingVenues] = useState(false);
+  const [loadingVenues, setLoadingVenues] = useState(true);
 
-  const [locModalOpen, setLocModalOpen] = useState(false);
-  const [locEditMode, setLocEditMode] = useState(false);
-  const [locForm, setLocForm] = useState(EMPTY_LOC_FORM);
-  const [locFormErrors, setLocFormErrors] = useState({});
-  const [savingLoc, setSavingLoc] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
 
-  const [venueModalOpen, setVenueModalOpen] = useState(false);
-  const [venueEditMode, setVenueEditMode] = useState(false);
-  const [venueForm, setVenueForm] = useState(EMPTY_VENUE_FORM);
-  const [venueFormErrors, setVenueFormErrors] = useState({});
-  const [savingVenue, setSavingVenue] = useState(false);
+  const [locDrawer, setLocDrawer] = useState(null); // 'new' | location
+  const [venueDrawer, setVenueDrawer] = useState(null); // 'new' | venue
+  const [busy, setBusy] = useState(''); // key of the toggle in flight
+
+  // Batches for "Batches running here" (offline batches first)
+  const [allBatches, setAllBatches] = useState([]);
+  const [batchesLoadError, setBatchesLoadError] = useState('');
 
   const [toasts, setToasts] = useState([]);
   const toastIdRef = useRef(0);
@@ -102,201 +554,194 @@ export default function LocationsPage() {
     window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
   }, []);
 
+  const select = useCallback((id, replace = false) => {
+    setSearchParams(id ? { id: String(id) } : {}, { replace });
+  }, [setSearchParams]);
+
+  const loadLocations = useCallback(async () => {
+    setLoadingLocations(true);
+    try {
+      const rows = await fetchAll(listLocations, { filterBy: 'all' });
+      setLocations(rows);
+      setLoadError('');
+    } catch (err) {
+      const info = extractApiError(err);
+      if (info.status === 401) { navigate('/login', { replace: true }); return; }
+      setLoadError(info.message);
+      setLocations([]);
+    } finally {
+      setLoadingLocations(false);
+    }
+  }, [navigate]);
+
+  const loadVenues = useCallback(async () => {
+    try {
+      setVenues(await fetchAll(listVenues));
+    } catch (err) {
+      const info = extractApiError(err);
+      if (info.status === 401) { navigate('/login', { replace: true }); return; }
+      showToast('error', 'Could not load venues', info.message);
+    } finally {
+      setLoadingVenues(false);
+    }
+  }, [navigate, showToast]);
+
+  useEffect(() => { loadLocations(); }, [loadLocations]);
+  useEffect(() => { loadVenues(); }, [loadVenues]);
+
+  useEffect(() => {
+    let cancelled = false;
+    batchesApi.listAllBatches()
+      .then((rows) => { if (!cancelled) setAllBatches(rows); })
+      .catch((err) => { if (!cancelled) setBatchesLoadError(extractApiError(err).message); });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Venue count and seats per location, for the list and the summary strip.
+  const venueStats = useMemo(() => {
+    const byLocation = new Map();
+    venues.forEach((v) => {
+      const cur = byLocation.get(v.locationId) || { count: 0, active: 0, seats: 0 };
+      cur.count += 1;
+      if (v.active) { cur.active += 1; cur.seats += Number(v.capacity) || 0; }
+      byLocation.set(v.locationId, cur);
+    });
+    return byLocation;
+  }, [venues]);
+
+  const counts = useMemo(() => {
+    const open = locations.filter((l) => l.open).length;
+    return { all: locations.length, open, closed: locations.length - open };
+  }, [locations]);
+
+  const totals = useMemo(() => {
+    const openIds = new Set(locations.filter((l) => l.open).map((l) => l.id));
+    let activeVenues = 0;
+    let seats = 0;
+    venues.forEach((v) => {
+      if (!v.active || !openIds.has(v.locationId)) return;
+      activeVenues += 1;
+      seats += Number(v.capacity) || 0;
+    });
+    const batchIds = new Set();
+    locations.forEach((l) => locationBatches(l).forEach((b) => batchIds.add(b.id)));
+    return { activeVenues, seats, batches: batchIds.size };
+  }, [locations, venues]);
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return locations.filter((l) => {
+      if (statusFilter === 'open' && !l.open) return false;
+      if (statusFilter === 'closed' && l.open) return false;
+      if (!q) return true;
+      return [l.name, l.address, l.centerName, l.deviceId, l.contact, locationTypeLabel(l.type)]
+        .some((value) => String(value || '').toLowerCase().includes(q));
+    });
+  }, [locations, search, statusFilter]);
+
   const selected = useMemo(
     () => locations.find((l) => l.id === selectedId) || null,
     [locations, selectedId]
   );
 
-  const loadLocations = useCallback(async () => {
-    setLoadingLocations(true);
-    try {
-      const resp = await listLocations({ page: 1, size: 100, filterBy: locFilter });
-      const rows = resp?.data || [];
-      setLocations(rows);
-      setSelectedId((cur) => {
-        if (cur && rows.some((r) => r.id === cur)) return cur;
-        return rows[0]?.id ?? null;
-      });
-    } catch (err) {
-      const info = extractApiError(err);
-      if (info.status === 401) { navigate('/login', { replace: true }); return; }
-      showToast('error', 'Could not load locations', info.message);
-      setLocations([]);
-      setSelectedId(null);
-    } finally {
-      setLoadingLocations(false);
-    }
-  }, [locFilter, navigate, showToast]);
+  // Keep something chosen: the first row in view when the link names none
+  // (or names one that no longer exists).
+  useEffect(() => {
+    if (loadingLocations || selected) return;
+    const first = visible[0] || locations[0];
+    if (first) select(first.id, true);
+    else if (selectedId) select(null, true);
+  }, [loadingLocations, selected, visible, locations, selectedId, select]);
 
-  useEffect(() => { loadLocations(); }, [loadLocations]);
+  // Bring the chosen row into view (a new location can land below the fold).
+  const listRef = useRef(null);
+  useEffect(() => {
+    listRef.current?.querySelector('.loc-item.active')?.scrollIntoView({ block: 'nearest' });
+  }, [selectedId, loadingLocations]);
 
-  const loadVenues = useCallback(async (locationId) => {
-    if (!locationId) { setVenues([]); return; }
-    setLoadingVenues(true);
-    try {
-      const resp = await listLocationVenues(locationId, { filterBy: venueFilter });
-      setVenues(resp?.data || []);
-    } catch (err) {
-      const info = extractApiError(err);
-      if (info.status === 401) { navigate('/login', { replace: true }); return; }
-      showToast('error', 'Could not load venues', info.message);
-      setVenues([]);
-    } finally {
-      setLoadingVenues(false);
-    }
-  }, [venueFilter, navigate, showToast]);
+  const selectedVenues = useMemo(
+    () => (selected ? venues.filter((v) => v.locationId === selected.id) : []),
+    [venues, selected]
+  );
+  const selectedStats = (selected && venueStats.get(selected.id)) || { count: 0, active: 0, seats: 0 };
 
-  useEffect(() => { loadVenues(selectedId); }, [selectedId, loadVenues]);
-
-  // ── Location modal ─────────────────────────────────────────────────
-  function openAddLocation() {
-    setLocEditMode(false);
-    setLocForm(EMPTY_LOC_FORM);
-    setLocFormErrors({});
-    setLocModalOpen(true);
-  }
-
-  function openEditLocation(loc) {
-    setLocEditMode(true);
-    setLocForm({
-      id: loc.id,
-      name: loc.name,
-      type: loc.type,
-      address: loc.address,
-      latitude: loc.latitude,
-      longitude: loc.longitude,
-      contact: loc.contact,
-      isPublicAccessible: loc.isPublicAccessible,
-    });
-    setLocFormErrors({});
-    setLocModalOpen(true);
-  }
-
-  async function saveLocation() {
-    const errors = validateLocation(locForm);
-    if (errors) { setLocFormErrors(errors); return; }
-    setSavingLoc(true);
-    try {
-      if (locEditMode) {
-        await updateLocation(locForm.id, {
-          name: locForm.name,
-          address: locForm.address,
-          contact: locForm.contact,
-        });
-        showToast('success', 'Updated', 'Location updated.');
-      } else {
-        const created = await addLocation({
-          name: locForm.name.trim(),
-          type: Number(locForm.type),
-          address: locForm.address.trim(),
-          latitude: Number(locForm.latitude),
-          longitude: Number(locForm.longitude),
-          contact: locForm.contact.trim(),
-          isPublicAccessible: !!locForm.isPublicAccessible,
-        });
-        if (created?.data?.id) setSelectedId(created.data.id);
-        showToast('success', 'Created', 'Location added.');
-      }
-      setLocModalOpen(false);
-      loadLocations();
-    } catch (err) {
-      const info = extractApiError(err);
-      if (info.fields) setLocFormErrors(info.fields);
-      else showToast('error', 'Save failed', info.message);
-    } finally {
-      setSavingLoc(false);
-    }
-  }
-
+  // ── Actions ────────────────────────────────────────────────────────
   async function toggleLocationOpen(loc) {
+    if (loc.open) {
+      const ok = await confirmDialog({
+        title: 'Close this location?',
+        message: `${loc.name} will be marked permanently closed. Its venues are kept, and you can re-open it later from this page.`,
+        confirmLabel: 'Close Location',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setBusy(`loc-open-${loc.id}`);
     try {
       if (loc.open) await closeLocation(loc.id);
       else await openLocation(loc.id);
-      showToast('success', loc.open ? 'Closed' : 'Opened', `${loc.name} is now ${loc.open ? 'closed' : 'open'}.`);
-      loadLocations();
+      showToast('success', loc.open ? 'Location closed' : 'Location re-opened', `${loc.name} is now ${loc.open ? 'closed' : 'open'}.`);
+      await loadLocations();
     } catch (err) {
       showToast('error', 'Update failed', extractApiError(err).message);
+    } finally {
+      setBusy('');
     }
   }
 
   async function togglePublicAccess(loc) {
+    setBusy(`loc-public-${loc.id}`);
     try {
       if (loc.isPublicAccessible) await disablePublicAccess(loc.id);
       else await enablePublicAccess(loc.id);
-      showToast('success', 'Updated', `Public access ${loc.isPublicAccessible ? 'disabled' : 'enabled'}.`);
-      loadLocations();
+      showToast('success', 'Updated', `${loc.name} is now ${loc.isPublicAccessible ? 'private' : 'public'}.`);
+      await loadLocations();
     } catch (err) {
       showToast('error', 'Update failed', extractApiError(err).message);
-    }
-  }
-
-  // ── Venue modal ────────────────────────────────────────────────────
-  function openAddVenue() {
-    if (!selectedId) return;
-    setVenueEditMode(false);
-    setVenueForm({ ...EMPTY_VENUE_FORM, locationId: selectedId });
-    setVenueFormErrors({});
-    setVenueModalOpen(true);
-  }
-
-  function openEditVenue(v) {
-    setVenueEditMode(true);
-    setVenueForm({
-      id: v.id,
-      locationId: v.locationId,
-      type: v.type,
-      name: v.name,
-      capacity: v.capacity ?? '',
-      amenities: { AC: !!v.amenities?.AC, Studio: !!v.amenities?.Studio, Premium: !!v.amenities?.Premium },
-    });
-    setVenueFormErrors({});
-    setVenueModalOpen(true);
-  }
-
-  async function saveVenue() {
-    const errors = validateVenue(venueForm);
-    if (errors) { setVenueFormErrors(errors); return; }
-    setSavingVenue(true);
-    try {
-      const payload = {
-        locationId: Number(venueForm.locationId),
-        type: Number(venueForm.type),
-        name: venueForm.name.trim(),
-        capacity: venueForm.capacity === '' ? null : Number(venueForm.capacity),
-        amenities: {
-          AC: !!venueForm.amenities.AC,
-          Studio: !!venueForm.amenities.Studio,
-          Premium: !!venueForm.amenities.Premium,
-        },
-      };
-      if (venueEditMode) {
-        await updateVenue(venueForm.id, payload);
-        showToast('success', 'Updated', 'Venue updated.');
-      } else {
-        await addVenue(payload);
-        showToast('success', 'Created', 'Venue added.');
-      }
-      setVenueModalOpen(false);
-      loadVenues(selectedId);
-    } catch (err) {
-      const info = extractApiError(err);
-      if (info.fields) setVenueFormErrors(info.fields);
-      else showToast('error', 'Save failed', info.message);
     } finally {
-      setSavingVenue(false);
+      setBusy('');
     }
   }
 
   async function toggleVenueActive(v) {
+    setBusy(`venue-${v.id}`);
     try {
       if (v.active) await disableVenue(v.id);
       else await enableVenue(v.id);
-      showToast('success', 'Updated', `Venue ${v.active ? 'disabled' : 'enabled'}.`);
-      loadVenues(selectedId);
+      showToast('success', v.active ? 'Venue disabled' : 'Venue enabled', `${v.name} is now ${v.active ? 'disabled' : 'enabled'}.`);
+      await loadVenues();
     } catch (err) {
       showToast('error', 'Update failed', extractApiError(err).message);
+    } finally {
+      setBusy('');
     }
   }
+
+  async function copyAddress(loc) {
+    try {
+      await navigator.clipboard.writeText(loc.address || '');
+      showToast('success', 'Copied', 'Address copied to the clipboard.');
+    } catch (_) {
+      showToast('error', 'Could not copy', 'Copy the address from the page instead.');
+    }
+  }
+
+  function onLocationSaved(id, wasEdit) {
+    setLocDrawer(null);
+    showToast('success', wasEdit ? 'Location updated' : 'Location added', wasEdit ? 'Your changes are saved.' : 'Add its venues next.');
+    if (!wasEdit) { setSearch(''); setStatusFilter('all'); }
+    if (id) select(id);
+    loadLocations();
+  }
+
+  function onVenueSaved(wasEdit) {
+    setVenueDrawer(null);
+    showToast('success', wasEdit ? 'Venue updated' : 'Venue added', wasEdit ? 'Your changes are saved.' : 'The venue is ready to use.');
+    loadVenues();
+  }
+
+  const firstLoad = loadingLocations && locations.length === 0;
+  const stat = (value) => (firstLoad || loadingVenues ? '—' : value);
 
   return (
     <section className="locations-page mentor-profiles-page data-table-page">
@@ -307,536 +752,356 @@ export default function LocationsPage() {
           <span className="page-header-icon-box"><Icon className="fa fa-map-marker" /></span>
           <div>
             <h2>Locations</h2>
-            <p>Manage operational locations and the venues at each location.</p>
+            <p>Your centres and studios, and the rooms inside each one.</p>
           </div>
         </div>
-        <button type="button" className="create-mentor-button" onClick={openAddLocation}>
+        <button type="button" className="create-mentor-button" onClick={() => setLocDrawer('new')}>
           <Icon className="ti ti-plus" /> New Location
         </button>
       </div>
 
+      <div className="loc-stats" aria-live="polite">
+        <div className="loc-stat">
+          <div className="loc-stat-icon"><Icon className="ti ti-location-pin" /></div>
+          <div>
+            <p className="loc-stat-value">{firstLoad ? '—' : counts.open} {!firstLoad && counts.closed ? <small>of {counts.all}</small> : null}</p>
+            <p className="loc-stat-label">Open locations</p>
+          </div>
+        </div>
+        <div className="loc-stat">
+          <div className="loc-stat-icon green"><Icon className="ti ti-blackboard" /></div>
+          <div>
+            <p className="loc-stat-value">{stat(totals.activeVenues)}</p>
+            <p className="loc-stat-label">Venues in use</p>
+          </div>
+        </div>
+        <div className="loc-stat">
+          <div className="loc-stat-icon amber"><Icon className="ti ti-users" /></div>
+          <div>
+            <p className="loc-stat-value">{stat(totals.seats.toLocaleString('en-IN'))}</p>
+            <p className="loc-stat-label">Seats across venues in use</p>
+          </div>
+        </div>
+        <div className="loc-stat">
+          <div className="loc-stat-icon indigo"><Icon className="ti ti-layers" /></div>
+          <div>
+            <p className="loc-stat-value">{firstLoad ? '—' : totals.batches}</p>
+            <p className="loc-stat-label">Batches mapped to a location</p>
+          </div>
+        </div>
+      </div>
+
       <div className="loc-split">
         {/* ── Master: locations list ───────────────────────── */}
-        <aside className="loc-master">
-          <div className="loc-list">
-            {loadingLocations && locations.length === 0 ? (
-              <div className="loc-empty">Loading…</div>
+        <aside className="loc-master" aria-label="Locations">
+          <div className="loc-master-head">
+            <div className="loc-search">
+              <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
+              <input
+                type="text"
+                placeholder="Search name, address, centre or device…"
+                value={search}
+                maxLength={80}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search locations"
+              />
+            </div>
+            <div className="loc-seg" role="tablist" aria-label="Filter by status">
+              {STATUS_FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === f.key}
+                  className={statusFilter === f.key ? 'active' : ''}
+                  onClick={() => setStatusFilter(f.key)}
+                >
+                  {f.label}<span>{firstLoad ? '' : counts[f.key]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="loc-list" ref={listRef}>
+            {firstLoad ? (
+              Array.from({ length: 6 }, (_, i) => <div key={i} className="loc-skel" />)
+            ) : loadError ? (
+              <div className="loc-list-empty" role="alert">
+                <Icon className="ti ti-alert" />
+                <p>Could not load locations. {loadError}</p>
+                <button type="button" className="loc-btn" onClick={loadLocations}><Icon className="ti ti-reload" /> Retry</button>
+              </div>
             ) : locations.length === 0 ? (
-              <div className="loc-empty">
+              <div className="loc-list-empty">
                 <Icon className="ti ti-map-2" />
                 <p>No locations yet.</p>
+                <button type="button" className="loc-btn primary" onClick={() => setLocDrawer('new')}><Icon className="ti ti-plus" /> New Location</button>
+              </div>
+            ) : visible.length === 0 ? (
+              <div className="loc-list-empty">
+                <Icon className="ti ti-search" />
+                <p>No locations match.</p>
+                <button type="button" className="loc-btn" onClick={() => { setSearch(''); setStatusFilter('all'); }}>Clear filters</button>
               </div>
             ) : (
-              locations.map((loc) => (
-                <button
-                  key={loc.id}
-                  type="button"
-                  className={`loc-item ${selectedId === loc.id ? 'active' : ''}`}
-                  onClick={() => setSelectedId(loc.id)}
-                >
-                  <div className="loc-item-row">
-                    <span className="loc-item-name">{loc.name}</span>
-                    <span
-                      className="loc-status-dot"
-                      title={loc.open ? 'Open' : 'Permanently Closed Location'}
-                      aria-label={loc.open ? 'Open' : 'Permanently Closed Location'}
-                      style={{ background: loc.open ? '#16a34a' : '#dc2626' }}
-                    />
-                  </div>
-                  <div className="loc-item-addr">{loc.address}</div>
-                  <div className="loc-item-meta">
-                    <span className="loc-item-type">{locationTypeLabel(loc.type)}</span>
-                  </div>
-                </button>
-              ))
+              visible.map((loc) => {
+                const vs = venueStats.get(loc.id);
+                const batchCount = locationBatches(loc).length;
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    className={`loc-item ${selectedId === loc.id ? 'active' : ''} ${loc.open ? '' : 'is-closed'}`}
+                    aria-current={selectedId === loc.id ? 'true' : undefined}
+                    onClick={() => select(loc.id)}
+                  >
+                    <span className={`loc-tile ${loc.open ? (loc.type === 1 ? 'studio' : '') : 'closed'}`}>
+                      <Icon className={`ti ${LOCATION_ICONS[loc.type] || 'ti-location-pin'}`} />
+                    </span>
+                    <span>
+                      <span className="loc-item-top">
+                        <span className="loc-item-name">{loc.name}</span>
+                        {!loc.open && <span className="loc-pill off sm plain">Closed</span>}
+                      </span>
+                      <span className="loc-item-addr" style={{ display: 'block' }}>{loc.address}</span>
+                      <span className="loc-item-meta">
+                        <span>{locationTypeLabel(loc.type)}</span>
+                        <span>{loadingVenues ? '…' : plural(vs?.count || 0, 'venue')}</span>
+                        {vs?.seats ? <span><Icon className="ti ti-users" /> {vs.seats}</span> : null}
+                        {batchCount ? <span title={locationBatches(loc).map((b) => b.name).join(', ')}><Icon className="ti ti-layers" /> {plural(batchCount, 'batch', 'batches')}</span> : null}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })
             )}
           </div>
         </aside>
 
-        {/* ── Detail: location info + venues ───────────────── */}
+        {/* ── Detail ───────────────────────────────────────── */}
         <div className="loc-detail">
-          {!selected ? (
-            <div className="loc-detail-empty">
+          {firstLoad ? (
+            <div className="loc-card"><div className="loc-skel" style={{ height: 180 }} /></div>
+          ) : !selected ? (
+            <div className="loc-card loc-detail-empty">
               <Icon className="ti ti-map-2" />
-              <h3>Select a location</h3>
-              <p>Choose one from the list, or add a new location to get started.</p>
+              <h3>{locations.length ? 'Select a location' : 'Add your first location'}</h3>
+              <p>{locations.length ? 'Choose one from the list to see its details and venues.' : 'A location is a centre or studio. Its classrooms and halls are added as venues.'}</p>
+              {!locations.length && !loadError ? (
+                <button type="button" className="loc-btn primary" onClick={() => setLocDrawer('new')}><Icon className="ti ti-plus" /> New Location</button>
+              ) : null}
             </div>
           ) : (
             <>
-              <header className="loc-detail-head">
-                <div>
-                  <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span
-                      className="loc-status-dot"
-                      title={selected.open ? 'Open' : 'Permanently Closed Location'}
-                      aria-label={selected.open ? 'Open' : 'Permanently Closed Location'}
-                      style={{ background: selected.open ? '#16a34a' : '#dc2626' }}
-                    />
-                    {selected.name}
-                  </h3>
-                  <div className="loc-detail-sub">
-                    <span className="subject-badge">{locationTypeLabel(selected.type)}</span>
-                    {selected.isPublicAccessible && <span className="loc-mini-pill">Public access</span>}
+              <div className="loc-card">
+                <header className="loc-hero">
+                  <span className={`loc-tile lg ${selected.open ? (selected.type === 1 ? 'studio' : '') : 'closed'}`}>
+                    <Icon className={`ti ${LOCATION_ICONS[selected.type] || 'ti-location-pin'}`} />
+                  </span>
+                  <div className="loc-hero-main">
+                    <h3>{selected.name}</h3>
+                    <div className="loc-hero-pills">
+                      <span className={`loc-pill ${selected.open ? 'ok' : 'off'}`}>{selected.open ? 'Open' : 'Permanently closed'}</span>
+                      <span className="loc-pill plain">{locationTypeLabel(selected.type)}</span>
+                      <span className="loc-pill plain">
+                        <Icon className={`ti ${selected.isPublicAccessible ? 'ti-world' : 'ti-lock'}`} /> {selected.isPublicAccessible ? 'Public' : 'Private'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="loc-hero-actions">
+                    <button type="button" className="loc-btn" onClick={() => setLocDrawer(selected)}>
+                      <Icon className="ti ti-pencil" /> Edit
+                    </button>
+                    <KebabMenu label="More location actions">
+                      {({ close }) => (
+                        <>
+                          <button type="button" role="menuitem" className="kebab-dropdown-item" disabled={!!busy} onClick={() => { close(); togglePublicAccess(selected); }}>
+                            <Icon className={`ti ${selected.isPublicAccessible ? 'ti-lock' : 'ti-world'}`} /><span>{selected.isPublicAccessible ? 'Make private' : 'Make public'}</span>
+                          </button>
+                          <button type="button" role="menuitem" className={`kebab-dropdown-item ${selected.open ? 'danger' : ''}`} disabled={!!busy} onClick={() => { close(); toggleLocationOpen(selected); }}>
+                            <Icon className={`ti ${selected.open ? 'ti-na' : 'ti-check'}`} /><span>{selected.open ? 'Close permanently' : 'Re-open location'}</span>
+                          </button>
+                        </>
+                      )}
+                    </KebabMenu>
+                  </div>
+                </header>
+
+                {!selected.open && (
+                  <div className="loc-banner" role="status">
+                    <Icon className="ti ti-na" />
+                    <span>This location is marked permanently closed. Its details and venues are kept.</span>
+                    <button type="button" className="loc-btn" disabled={!!busy} onClick={() => toggleLocationOpen(selected)}>Re-open</button>
+                  </div>
+                )}
+
+                <div className="loc-facts">
+                  <div className="loc-fact">
+                    <div className="loc-fact-label"><Icon className="ti ti-location-pin" /> Address</div>
+                    <div className="loc-fact-row">
+                      <div className="loc-fact-value">{selected.address || <span className="loc-none">Not set</span>}</div>
+                      {selected.address ? (
+                        <button type="button" className="loc-icon-btn" title="Copy address" aria-label="Copy address" onClick={() => copyAddress(selected)}>
+                          <Icon className="ti ti-copy" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="loc-fact">
+                    <div className="loc-fact-label"><Icon className="fa fa-phone" /> Contact</div>
+                    <div className="loc-fact-value mono">
+                      {selected.contact ? <a href={`tel:${selected.contact}`}>{selected.contact}</a> : <span className="loc-none">Not set</span>}
+                    </div>
+                  </div>
+                  <div className="loc-fact">
+                    <div className="loc-fact-label"><Icon className="ti ti-map-2" /> Map position</div>
+                    <div className="loc-fact-value mono">
+                      {hasCoordinates(selected)
+                        ? <>{Number(selected.latitude).toFixed(5)}, {Number(selected.longitude).toFixed(5)}</>
+                        : <span className="loc-none">No coordinates saved</span>}
+                    </div>
+                    <div className="loc-fact-value" style={{ marginTop: 2, fontSize: 13.5 }}>
+                      <a href={mapsUrl(selected)} target="_blank" rel="noopener noreferrer">
+                        {hasCoordinates(selected) ? 'Open in Google Maps' : 'Search the address in Google Maps'} <Icon className="ti ti-new-window" />
+                      </a>
+                    </div>
                   </div>
                 </div>
-                <div className="loc-detail-actions">
-                  <KebabMenu>
-                    {({ close }) => (
-                      <>
-                        <button type="button" className="kebab-dropdown-item" onClick={() => { close(); openEditLocation(selected); }}>
-                          <Icon className="ti ti-pencil" /><span>Edit</span>
-                        </button>
-                        <button type="button" className="kebab-dropdown-item" onClick={() => { close(); togglePublicAccess(selected); }}>
-                          <Icon className="ti ti-eye" /><span>{selected.isPublicAccessible ? 'Make Private' : 'Make Public'}</span>
-                        </button>
-                        <button type="button" className="kebab-dropdown-item" onClick={() => { close(); toggleLocationOpen(selected); }}>
-                          <Icon className={`ti ${selected.open ? 'ti-na' : 'ti-check'}`} /><span>{selected.open ? 'Close Permanently' : 'Re-open Location'}</span>
-                        </button>
-                      </>
-                    )}
-                  </KebabMenu>
-                </div>
-              </header>
-
-              <div className="loc-info-grid">
-                <div><label>Address</label><div>{selected.address}</div></div>
-                <div><label>Contact</label><div>{selected.contact || '—'}</div></div>
-                <div><label>Latitude</label><div>{selected.latitude}</div></div>
-                <div><label>Longitude</label><div>{selected.longitude}</div></div>
               </div>
 
-              <section className="loc-venues">
-                <div className="loc-venues-head">
+              <div className="loc-card">
+                <div className="loc-card-head">
                   <div>
-                    <h4>Venues at this Location</h4>
+                    <h4>Venues</h4>
+                    <p>
+                      {loadingVenues
+                        ? 'Loading…'
+                        : selectedStats.count
+                          ? `${plural(selectedStats.count, 'venue')}, ${selectedStats.active} in use · ${plural(selectedStats.seats, 'seat')}`
+                          : 'Classrooms, studios, cabins and halls at this location.'}
+                    </p>
                   </div>
-                  <div className="loc-venues-head-actions">
-                    <button type="button" className="loc-add-venue-btn" onClick={openAddVenue}>
+                  {selectedVenues.length > 0 && (
+                    <button type="button" className="loc-btn primary" onClick={() => setVenueDrawer('new')}>
+                      <Icon className="ti ti-plus" /> Add Venue
+                    </button>
+                  )}
+                </div>
+
+                {loadingVenues ? (
+                  <div className="loc-venue-grid">
+                    {Array.from({ length: 3 }, (_, i) => <div key={i} className="loc-skel" style={{ height: 150 }} />)}
+                  </div>
+                ) : selectedVenues.length === 0 ? (
+                  <div className="loc-venues-empty">
+                    <Icon className="ti ti-blackboard" />
+                    <p>No venues here yet. Add the rooms classes are held in.</p>
+                    <button type="button" className="loc-btn primary" onClick={() => setVenueDrawer('new')}>
                       <Icon className="ti ti-plus" /> Add Venue
                     </button>
                   </div>
-                </div>
-
-                {!loadingVenues && venues.length === 0 ? (
-                  <div className="loc-empty-row">No venues here yet.</div>
                 ) : (
-                <div className="students-table-container">
-                  <table className={`students-table ${loadingVenues ? 'thead-loading' : ''}`}>
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>Type</th>
-                        <th>Capacity</th>
-                        <th>Amenities</th>
-                        <th className="actions-column" />
-                      </tr>
-                    </thead>
-                    {loadingVenues ? (
-                    <tbody>
-                      {Array.from({ length: 8 }, (_, i) => (
-                        <tr key={`sk-${i}`}>
-                          {Array.from({ length: 5 }, (_, j) => (
-                            <td key={j}><div className="table-skeleton medium" /></td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                    ) : (
-                    <tbody>
-                      {venues.map((v) => (
-                          <tr key={v.id}>
-                            <td>
-                              <div className="profile-name" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <span
-                                  className="loc-status-dot"
-                                  title={v.active ? 'Enabled' : 'Disabled'}
-                                  aria-label={v.active ? 'Enabled' : 'Disabled'}
-                                  style={{ background: v.active ? '#16a34a' : '#dc2626' }}
-                                />
-                                {v.name}
-                              </div>
-                            </td>
-                            <td><span className="subject-badge">{venueTypeLabel(v.type)}</span></td>
-                            <td>{v.capacity ?? '—'}</td>
-                            <td>
-                              <div className="loc-amen-row">
-                                {v.amenities?.AC && <span className="loc-mini-pill">AC</span>}
-                                {v.amenities?.Studio && <span className="loc-mini-pill">Studio</span>}
-                                {v.amenities?.Premium && <span className="loc-mini-pill premium">Premium</span>}
-                                {!v.amenities?.AC && !v.amenities?.Studio && !v.amenities?.Premium && (
-                                  <span style={{ color: '#9ca3af' }}>—</span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="mentor-actions-cell">
-                              <KebabMenu>
-                                {({ close }) => (
-                                  <>
-                                    <button type="button" className="kebab-dropdown-item" onClick={() => { close(); toggleVenueActive(v); }}>
-                                      <Icon className={`ti ${v.active ? 'ti-na' : 'ti-check'}`} /><span>{v.active ? 'Disable Venue' : 'Enable Venue'}</span>
-                                    </button>
-                                    <button type="button" className="kebab-dropdown-item" onClick={() => { close(); openEditVenue(v); }}>
-                                      <Icon className="ti ti-pencil" /><span>Edit</span>
-                                    </button>
-                                  </>
-                                )}
-                              </KebabMenu>
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                    )}
-                  </table>
-                </div>
+                  <div className="loc-venue-grid">
+                    {selectedVenues.map((v) => {
+                      const amenities = AMENITIES.filter((a) => v.amenities?.[a.key]);
+                      return (
+                        <article key={v.id} className={`loc-venue ${v.active ? '' : 'is-off'}`}>
+                          <div className="loc-venue-top">
+                            <span className={`loc-tile ${v.active ? '' : 'closed'}`}><Icon className={`ti ${VENUE_ICONS[v.type] || 'ti-home'}`} /></span>
+                            <div style={{ minWidth: 0 }}>
+                              <div className="loc-venue-name" title={v.name}>{v.name}</div>
+                              <div className="loc-venue-type">{venueTypeLabel(v.type)}</div>
+                            </div>
+                            <button type="button" className="loc-icon-btn" title="Edit venue" aria-label={`Edit ${v.name}`} onClick={() => setVenueDrawer(v)}>
+                              <Icon className="ti ti-pencil" />
+                            </button>
+                          </div>
+                          <div className="loc-venue-cap">
+                            {v.capacity != null ? <><strong>{v.capacity}</strong> {v.capacity === 1 ? 'seat' : 'seats'}</> : <span className="loc-none">Seats not set</span>}
+                          </div>
+                          {amenities.length > 0 && (
+                            <div className="loc-chips">
+                              {amenities.map((a) => (
+                                <span key={a.key} className={`loc-chip ${a.key === 'Premium' ? 'premium' : ''}`}>{a.key === 'AC' ? 'AC' : a.key}</span>
+                              ))}
+                            </div>
+                          )}
+                          <div className="loc-venue-foot">
+                            <label>
+                              <Switch
+                                on={v.active}
+                                disabled={busy === `venue-${v.id}`}
+                                label={`${v.name} enabled`}
+                                onChange={() => toggleVenueActive(v)}
+                              />
+                              {v.active ? 'Enabled' : 'Disabled'}
+                            </label>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
                 )}
-              </section>
+              </div>
+
+              <div className="loc-card">
+                <div className="loc-card-head">
+                  <div>
+                    <h4>Offline attendance</h4>
+                    <p>The biometric device here and the batches it marks attendance for.</p>
+                  </div>
+                </div>
+                {!selected.centerName && !selected.deviceId && locationBatches(selected).length === 0 ? (
+                  <div className="loc-setup">
+                    <span>Not set up. Add a device ID and batches to capture biometric attendance here.</span>
+                    <button type="button" className="loc-btn" onClick={() => setLocDrawer(selected)}>Set up</button>
+                  </div>
+                ) : (
+                  <div className="loc-attendance">
+                    <div className="loc-fact">
+                      <div className="loc-fact-label">Center name</div>
+                      <div className="loc-fact-value">{selected.centerName || <span className="loc-none">Not set</span>}</div>
+                    </div>
+                    <div className="loc-fact">
+                      <div className="loc-fact-label">Biometric device ID</div>
+                      <div className="loc-fact-value">{selected.deviceId ? <span className="loc-code">{selected.deviceId}</span> : <span className="loc-none">Not set</span>}</div>
+                    </div>
+                    <div className="loc-fact wide">
+                      <div className="loc-fact-label">Batches running here</div>
+                      <div className="loc-chips">
+                        {locationBatches(selected).length
+                          ? locationBatches(selected).map((b) => <span key={b.id} className="loc-chip">{b.name}</span>)
+                          : <span className="loc-none">None</span>}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
       </div>
 
-      {/* ── Location modal ─────────────────────────────── */}
-      <div className={`legacy-modal-backdrop ${locModalOpen ? 'active' : ''}`} onClick={() => setLocModalOpen(false)}>
-        <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-          <div className="legacy-modal-header">
-            <h3><Icon className="ti ti-map-2" /> {locEditMode ? 'Edit Location' : 'New Location'}</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setLocModalOpen(false)}>
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <form className="form-modal" onSubmit={(e) => { e.preventDefault(); saveLocation(); }}>
-          <div className="legacy-modal-body">
-            <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Details</div>
-              <div className="asset-form-grid">
-                <label className="field-cell full-span">
-                  <div className={`float-field ${locFormErrors.name ? 'has-error' : ''}`}>
-                    <input
-                      type="text"
-                      className="float-control"
-                      placeholder=" "
-                      maxLength={80}
-                      value={locForm.name}
-                      onChange={(e) => setLocForm((f) => ({ ...f, name: e.target.value }))}
-                    />
-                    <span className="float-label">Name <span className="req">*</span></span>
-                  </div>
-                  {locFormErrors.name && <span className="field-error">{locFormErrors.name}</span>}
-                </label>
-                <label className="field-cell">
-                  <div className={`float-field float-always ${locFormErrors.type ? 'has-error' : ''}`}>
-                    <Select
-                      className="float-control"
-                      value={locForm.type}
-                      disabled={locEditMode}
-                      onChange={(e) => setLocForm((f) => ({ ...f, type: Number(e.target.value) }))}
-                    >
-                      {LOCATION_TYPES.map((t) => (
-                        <option key={t.value} value={t.value}>{t.label}</option>
-                      ))}
-                    </Select>
-                    <span className="float-label">Type <span className="req">*</span></span>
-                  </div>
-                  {locFormErrors.type
-                    ? <span className="field-error">{locFormErrors.type}</span>
-                    : locEditMode && <span className="field-hint">Type cannot be changed after creation.</span>}
-                </label>
-                <label className="field-cell">
-                  <div className={`float-field ${locFormErrors.contact ? 'has-error' : ''}`}>
-                    <input
-                      type="tel"
-                      className="float-control"
-                      placeholder=" "
-                      maxLength={15}
-                      value={locForm.contact}
-                      onChange={(e) => setLocForm((f) => ({ ...f, contact: e.target.value }))}
-                    />
-                    <span className="float-label">Contact <span className="req">*</span></span>
-                  </div>
-                  {locFormErrors.contact && <span className="field-error">{locFormErrors.contact}</span>}
-                </label>
-                <label className="field-cell full-span">
-                  <div className={`float-field float-textarea ${locFormErrors.address ? 'has-error' : ''}`}>
-                    <textarea
-                      className="float-control"
-                      placeholder=" "
-                      maxLength={240}
-                      value={locForm.address}
-                      onChange={(e) => setLocForm((f) => ({ ...f, address: e.target.value }))}
-                    />
-                    <span className="float-label">Address <span className="req">*</span></span>
-                  </div>
-                  {locFormErrors.address && <span className="field-error">{locFormErrors.address}</span>}
-                </label>
-                <label className="field-cell">
-                  <div className={`float-field ${locFormErrors.latitude ? 'has-error' : ''}`}>
-                    <input
-                      type="number"
-                      step="any"
-                      className="float-control"
-                      placeholder=" "
-                      value={locForm.latitude}
-                      disabled={locEditMode}
-                      onChange={(e) => setLocForm((f) => ({ ...f, latitude: e.target.value }))}
-                    />
-                    <span className="float-label">Latitude <span className="req">*</span></span>
-                  </div>
-                  {locFormErrors.latitude && <span className="field-error">{locFormErrors.latitude}</span>}
-                </label>
-                <label className="field-cell">
-                  <div className={`float-field ${locFormErrors.longitude ? 'has-error' : ''}`}>
-                    <input
-                      type="number"
-                      step="any"
-                      className="float-control"
-                      placeholder=" "
-                      value={locForm.longitude}
-                      disabled={locEditMode}
-                      onChange={(e) => setLocForm((f) => ({ ...f, longitude: e.target.value }))}
-                    />
-                    <span className="float-label">Longitude <span className="req">*</span></span>
-                  </div>
-                  {locFormErrors.longitude && <span className="field-error">{locFormErrors.longitude}</span>}
-                </label>
-                {!locEditMode && (
-                  <div className="field-cell field-cell-inline full-span">
-                    <span className="static-field-label">Publicly accessible</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={!!locForm.isPublicAccessible}
-                      className={`mas-switch ${locForm.isPublicAccessible ? 'on' : ''}`}
-                      onClick={() => setLocForm((f) => ({ ...f, isPublicAccessible: !f.isPublicAccessible }))}
-                    >
-                      <span className="mas-switch-label">{locForm.isPublicAccessible ? 'Yes' : 'No'}</span>
-                      <span className="mas-switch-track" />
-                    </button>
-                  </div>
-                )}
-                {locEditMode && (
-                  <div className="field-cell full-span">
-                    <span className="field-hint">Coordinates, type, and public access are managed separately after creation.</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setLocModalOpen(false)} disabled={savingLoc}>
-              Cancel
-            </button>
-            <button type="submit" className="legacy-btn legacy-btn-success" disabled={savingLoc}>
-              <Icon className="ti ti-check" /> {savingLoc ? 'Saving…' : (locEditMode ? 'Update' : 'Create')} Location
-            </button>
-          </div>
-          </form>
-        </div>
-      </div>
+      {locDrawer ? (
+        <LocationDrawer
+          key={locDrawer === 'new' ? 'new' : locDrawer.id}
+          location={locDrawer === 'new' ? null : locDrawer}
+          allBatches={allBatches}
+          batchesLoadError={batchesLoadError}
+          onClose={() => setLocDrawer(null)}
+          onSaved={onLocationSaved}
+        />
+      ) : null}
 
-      {/* ── Venue modal ────────────────────────────────── */}
-      <div className={`legacy-modal-backdrop ${venueModalOpen ? 'active' : ''}`} onClick={() => setVenueModalOpen(false)}>
-        <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-          <div className="legacy-modal-header">
-            <h3><Icon className="ti ti-home" /> {venueEditMode ? 'Edit Venue' : 'New Venue'}</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setVenueModalOpen(false)}>
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <form className="form-modal" onSubmit={(e) => { e.preventDefault(); saveVenue(); }}>
-          <div className="legacy-modal-body">
-            <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Details</div>
-              <div className="asset-form-grid">
-                <label className="field-cell full-span">
-                  <div className={`float-field ${venueFormErrors.name ? 'has-error' : ''}`}>
-                    <input
-                      type="text"
-                      className="float-control"
-                      placeholder=" "
-                      maxLength={80}
-                      value={venueForm.name}
-                      onChange={(e) => setVenueForm((f) => ({ ...f, name: e.target.value }))}
-                    />
-                    <span className="float-label">Name <span className="req">*</span></span>
-                  </div>
-                  {venueFormErrors.name && <span className="field-error">{venueFormErrors.name}</span>}
-                </label>
-                <label className="field-cell">
-                  <div className={`float-field float-always ${venueFormErrors.type ? 'has-error' : ''}`}>
-                    <Select
-                      className="float-control"
-                      value={venueForm.type}
-                      onChange={(e) => setVenueForm((f) => ({ ...f, type: Number(e.target.value) }))}
-                    >
-                      {VENUE_TYPES.map((t) => (
-                        <option key={t.value} value={t.value}>{t.label}</option>
-                      ))}
-                    </Select>
-                    <span className="float-label">Type <span className="req">*</span></span>
-                  </div>
-                  {venueFormErrors.type && <span className="field-error">{venueFormErrors.type}</span>}
-                </label>
-                <label className="field-cell">
-                  <div className={`float-field ${venueFormErrors.capacity ? 'has-error' : ''}`}>
-                    <input
-                      type="number"
-                      min={0}
-                      max={255}
-                      className="float-control"
-                      placeholder=" "
-                      value={venueForm.capacity}
-                      onChange={(e) => setVenueForm((f) => ({ ...f, capacity: e.target.value }))}
-                    />
-                    <span className="float-label">Capacity</span>
-                  </div>
-                  {venueFormErrors.capacity && <span className="field-error">{venueFormErrors.capacity}</span>}
-                </label>
-              </div>
-            </div>
-            <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-sparkles" /> Amenities</div>
-              <div className="asset-form-grid config-grid">
-                {['AC', 'Studio', 'Premium'].map((k) => (
-                  <div key={k} className="field-cell field-cell-inline">
-                    <span className="static-field-label">{k}</span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={!!venueForm.amenities[k]}
-                      className={`mas-switch ${venueForm.amenities[k] ? 'on' : ''}`}
-                      onClick={() => setVenueForm((f) => ({ ...f, amenities: { ...f.amenities, [k]: !f.amenities[k] } }))}
-                    >
-                      <span className="mas-switch-label">{venueForm.amenities[k] ? 'Yes' : 'No'}</span>
-                      <span className="mas-switch-track" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setVenueModalOpen(false)} disabled={savingVenue}>
-              Cancel
-            </button>
-            <button type="submit" className="legacy-btn legacy-btn-success" disabled={savingVenue}>
-              <Icon className="ti ti-check" /> {savingVenue ? 'Saving…' : (venueEditMode ? 'Update' : 'Create')} Venue
-            </button>
-          </div>
-          </form>
-        </div>
-      </div>
-
-      <style>{`
-        .loc-split {
-          display: grid;
-          grid-template-columns: 340px 1fr;
-          gap: 16px;
-          align-items: start;
-        }
-        @media (max-width: 960px) { .loc-split { grid-template-columns: 1fr; } }
-
-        .loc-master {
-          background: #fff;
-          border: 1px solid #e5e7eb;
-          border-radius: 12px;
-          overflow: hidden;
-          display: flex;
-          flex-direction: column;
-          max-height: calc(100vh - 220px);
-        }
-        .loc-master-head { padding: 12px; border-bottom: 1px solid #f1f5f9; }
-        .loc-tabs { display: inline-flex; background: #f1f5f9; border-radius: 8px; padding: 3px; gap: 2px; }
-        .loc-tab {
-          border: 0; background: transparent;
-          padding: 6px 10px; border-radius: 6px;
-          font-size: 12px; color: #475569; cursor: pointer;
-        }
-        .loc-tab.active { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-
-        .loc-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
-        .loc-item {
-          text-align: left; background: #fff; border: 1px solid transparent;
-          border-radius: 8px; padding: 10px 12px; cursor: pointer;
-          display: flex; flex-direction: column; gap: 6px;
-        }
-        .loc-item:hover { background: #f8fafc; }
-        .loc-item.active { background: #eff6ff; border-color: #bfdbfe; }
-        .loc-item-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-        .loc-item-name { font-weight: 600; color: #0f172a; }
-        .loc-status-dot { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; cursor: default; }
-        .loc-item-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-        .loc-item-addr { color: #64748b; font-size: 12px; line-height: 1.4; }
-        .loc-item-type {
-          font-size: 10px; font-weight: 600; letter-spacing: .03em;
-          text-transform: uppercase; color: #94a3b8;
-        }
-
-        .loc-pill {
-          font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-        }
-        .loc-pill.ok { background: #dcfce7; color: #166534; }
-        .loc-pill.off { background: #fee2e2; color: #991b1b; }
-        .loc-mini-pill {
-          font-size: 11px; padding: 2px 8px; border-radius: 999px;
-          background: #e0e7ff; color: #3730a3;
-        }
-        .loc-mini-pill.premium { background: #fef3c7; color: #92400e; }
-
-        .loc-detail {
-          background: #fff;
-          border: 1px solid #e5e7eb;
-          border-radius: 12px;
-          padding: 20px;
-          min-height: 400px;
-        }
-        .loc-detail-empty {
-          padding: 60px 20px;
-          text-align: center; color: #64748b;
-        }
-        .loc-detail-empty i { font-size: 36px; color: #94a3b8; margin-bottom: 8px; display: block; }
-        .loc-detail-head {
-          display: flex; justify-content: space-between; gap: 16px; align-items: flex-start;
-          margin-bottom: 16px;
-        }
-        .loc-detail-head h3 { margin: 0 0 6px; }
-        .loc-detail-sub { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-        .loc-detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-
-        .loc-info-grid {
-          display: grid; grid-template-columns: repeat(2, 1fr);
-          gap: 12px 24px; padding: 12px 0 20px;
-          border-bottom: 1px solid #f1f5f9; margin-bottom: 20px;
-        }
-        .loc-info-grid label {
-          display: block; text-transform: uppercase; font-size: 11px;
-          font-weight: 600; color: #64748b; letter-spacing: .04em; margin-bottom: 2px;
-        }
-        .loc-info-grid > div > div { color: #0f172a; }
-
-        .loc-venues-head {
-          display: flex; justify-content: space-between; gap: 12px;
-          margin-bottom: 12px; flex-wrap: wrap;
-        }
-        .loc-venues-head h4 { margin: 0 0 2px; }
-        .loc-venues-head p { margin: 0; color: #64748b; font-size: 13px; }
-        .loc-venues-head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-        .loc-add-venue-btn {
-          display: inline-flex; align-items: center; gap: 6px;
-          background: transparent; color: #006073;
-          border: 1px solid #cbd5e1; border-radius: 6px;
-          padding: 6px 12px; font-size: 13px; font-weight: 500;
-          cursor: pointer; transition: background .15s ease, border-color .15s ease;
-        }
-        .loc-add-venue-btn:hover { background: #f1f5f9; border-color: #94a3b8; }
-
-        .loc-amen-row { display: flex; gap: 4px; flex-wrap: wrap; }
-
-        .loc-empty {
-          padding: 40px 12px; text-align: center; color: #64748b;
-        }
-        .loc-empty i { font-size: 32px; color: #94a3b8; display: block; margin-bottom: 6px; }
-        .loc-empty-row { padding: 24px; text-align: center; color: #64748b; }
-      `}</style>
+      {venueDrawer && selected ? (
+        <VenueDrawer
+          key={venueDrawer === 'new' ? 'new' : venueDrawer.id}
+          venue={venueDrawer === 'new' ? null : venueDrawer}
+          location={selected}
+          onClose={() => setVenueDrawer(null)}
+          onSaved={onVenueSaved}
+        />
+      ) : null}
     </section>
   );
 }

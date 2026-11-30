@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { EASING, DURATION } from '../themes/tokens';
 
 // Logo — the brand's visual anchor. Composes:
@@ -15,12 +15,16 @@ export default function Logo({
   const entrance = `bs-settle ${DURATION.settle}ms ${EASING.out} both`;
   const composed = animation ? `${entrance}, ${animation}` : entrance;
 
-  const inner = src
+  // A logo that fails to load falls back to the initials tile.
+  const [broken, setBroken] = useState(false);
+
+  const inner = src && !broken
     ? (
       <img
         src={src}
         alt={name}
         draggable={false}
+        onError={() => setBroken(true)}
         style={{
           width: size, height: size, objectFit: 'contain', userSelect: 'none',
           filter: 'drop-shadow(0 14px 36px rgba(0,0,0,0.32))',

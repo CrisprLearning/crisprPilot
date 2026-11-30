@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
+import HeaderActions from '../components/HeaderActions';
 import ToastRegion from '../components/ToastRegion';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -198,7 +199,15 @@ function openInNewTab(html) {
   return true;
 }
 
-const SAMPLE_PROFILE_ID = 1;
+// The placeholder mapping is built from one student's profile fields. Any
+// real student will do, so take the first one the list returns.
+async function loadSampleProfile() {
+  const list = await listCandidates({ page: 1, size: 1 });
+  const first = (list?.data || [])[0];
+  const id = first?.id ?? first?.candidateId;
+  if (!id) return null;
+  return getCandidateProfile(id);
+}
 
 export default function IcardGeneratorPage() {
   const { can } = usePermission();
@@ -218,7 +227,7 @@ export default function IcardGeneratorPage() {
   const [studentFields, setStudentFields] = useState([]);
   const [profileError, setProfileError] = useState(null);
 
-  // Audit log (shown in the history modal)
+  // Audit log (shown in the history drawer)
   const [historyOpen, setHistoryOpen] = useState(false);
   const [audit, setAudit] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -277,8 +286,8 @@ export default function IcardGeneratorPage() {
         setTemplatesError(err.message || 'Could not list templates');
         return [];
       }),
-      getCandidateProfile(SAMPLE_PROFILE_ID).catch((err) => {
-        setProfileError(err?.response?.data?.message || err.message || 'Could not load sample candidate');
+      loadSampleProfile().catch((err) => {
+        setProfileError(err?.response?.data?.message || err.message || 'Could not load a student profile');
         return null;
       }),
     ]).then(([tpls, profileResp]) => {
@@ -345,7 +354,7 @@ export default function IcardGeneratorPage() {
 
   // The 2s-debounced search value (debouncedAuditSearch) already keeps us from
   // hammering the API on every keystroke; reload whenever it (or paging) changes
-  // while the history modal is open.
+  // while the history drawer is open.
   useEffect(() => { if (historyOpen) loadAudit(); }, [historyOpen, loadAudit]);
 
   useEffect(() => { setPage(1); }, [debouncedAuditSearch]);
@@ -742,37 +751,13 @@ export default function IcardGeneratorPage() {
             <p>Generate and print student ID cards from your saved templates.</p>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid rgba(255,255,255,0.6)', borderRadius: 6, padding: '10px 18px', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
-          >
-            <Icon className="ti ti-history" />
-            History
-          </button>
-          <Can permission={PERMS.ICARD_EDIT}>
-            <button
-              type="button"
-              onClick={openStudentsModal}
-              disabled={!template}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid rgba(255,255,255,0.6)', borderRadius: 6, padding: '10px 18px', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: 14, fontWeight: 600, cursor: template ? 'pointer' : 'not-allowed', opacity: template ? 1 : 0.6, whiteSpace: 'nowrap' }}
-            >
-              <Icon className="fa fa-user" />
-              Generate for Individual
-            </button>
-            <button
-              type="button"
-              className="page-action-button"
-              onClick={openModal}
-              disabled={!template}
-              style={{ opacity: template ? 1 : 0.6, cursor: template ? 'pointer' : 'not-allowed' }}
-            >
-              <Icon className="fa fa-id-card-o" />
-              Generate for Batches
-            </button>
-          </Can>
-        </div>
+        <HeaderActions
+          actions={[
+            can(PERMS.ICARD_EDIT) && { key: 'batches', icon: 'fa-id-card-o', label: 'Generate for Batches', disabled: !template, onSelect: openModal },
+            can(PERMS.ICARD_EDIT) && { key: 'individual', icon: 'fa-user', label: 'Generate for Individual', disabled: !template, onSelect: openStudentsModal },
+            { key: 'history', icon: 'ti-history', label: 'History', onSelect: () => setHistoryOpen(true) },
+          ]}
+        />
       </div>
 
       {!template && (
@@ -920,9 +905,9 @@ export default function IcardGeneratorPage() {
         </Can>
       )}
 
-      {/* ── Generation history modal ──────────────────────────────────── */}
+      {/* ── Generation history drawer (slides in from the right) ──────── */}
       {historyOpen && (
-        <div className="legacy-modal-backdrop active" onClick={() => setHistoryOpen(false)}>
+        <div className="legacy-modal-backdrop is-drawer drawer-wide active" onClick={() => setHistoryOpen(false)}>
           <div className="legacy-modal-dialog legacy-xl" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="legacy-modal-header">
               <h3><Icon className="ti ti-history" /> ID Card Generation History</h3>

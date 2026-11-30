@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
-import { listAllCatalog, paiseToRupees } from '../lib/catalogApi';
+import { listAllCatalog } from '../lib/catalogApi';
 import {
   listLeads,
   getLeadStats,
@@ -16,8 +17,13 @@ import {
   extractApiError,
 } from '../lib/leadsApi';
 import Icon from '../components/Icon';
-import { escapeHtml } from '../lib/html';
+import { downloadCsv } from '../lib/reportExport';
 import Select from '../components/Select';
+import MultiSelectDropdown from '../components/MultiSelectDropdown';
+import MoveToInterestModal from '../components/admission/MoveToInterestModal';
+import { PERMS } from '../lib/permissions';
+import { usePermission } from '../lib/userStore';
+import './LeadsManagementPage.css';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -35,16 +41,21 @@ function getPageNumbers(currentPage, totalPages) {
   return pages;
 }
 
-/* ── Source Origin Config ── */
-const sourceIcons = {
-  'Phone': 'ti-mobile',
-  'Email': 'ti-email',
-  'WhatsApp': 'ti-comment-alt',
-  'Form': 'ti-clipboard',
-  'Website': 'ti-world',
-  'Social Media': 'ti-heart',
+/* ── Lead sources: the value the API stores, and the name the console shows ── */
+const sourceConfig = {
+  WhatsApp: { label: 'WhatsApp Bot', icon: 'ti-comment-alt' },
+  Website: { label: 'Website Form', icon: 'ti-world' },
+  Phone: { label: 'Call', icon: 'ti-mobile' },
+  Email: { label: 'Email', icon: 'ti-email' },
+  'Walk-in': { label: 'Walk-in', icon: 'ti-user' },
+  Form: { label: 'Form', icon: 'ti-clipboard' },
+  'Social Media': { label: 'Social Media', icon: 'ti-heart' },
 };
-const sourceOptions = Object.keys(sourceIcons);
+const sourceOptions = Object.keys(sourceConfig);
+// The sources an associate enters by hand; the others arrive on their own.
+const manualSources = ['Phone', 'Email', 'Walk-in'];
+const sourceLabel = (source) => sourceConfig[source]?.label || source || '-';
+const sourceIcon = (source) => sourceConfig[source]?.icon || 'ti-info-alt';
 
 /* ── Preferred Time Slots ── */
 const timeSlotOptions = ['Morning (9–12)', 'Afternoon (12–3)', 'Evening (3–6)', 'Night (6–9)', 'Any Time'];
@@ -73,23 +84,74 @@ const statusConfig = {
   Lost:          { color: '#dc2626', bg: '#fee2e2' },
 };
 const statusOptions = Object.keys(statusConfig);
+// Status moves forward only; a Lost lead can be re-opened. The API sends the
+// same list per lead as `nextStatuses` and enforces it.
+const statusTransitions = {
+  Received: ['In Progress'],
+  'In Progress': ['Converted', 'Lost'],
+  Lost: ['In Progress'],
+  Converted: [],
+};
+const nextStatusesOf = (lead) => (Array.isArray(lead?.nextStatuses) ? lead.nextStatuses : statusTransitions[lead?.status] || []);
+const interestRank = { Low: 0, Neutral: 1, High: 2 };
 
-/* ── Auto-calculate next follow-up ── */
+// 'In Progress' → 'in-progress': the data-tone the table pills colour by.
+const toneOf = (value) => String(value || '').toLowerCase().replace(/\s+/g, '-');
+
+/* ── Date helpers (the viewer's own calendar day, not UTC) ── */
+function localDate(d = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function todayStr() { return localDate(); }
+
+/* ── Suggested next follow-up: High tomorrow, Neutral in 3 days, Low in a week ── */
 function nextFollowUpDate(interest) {
   const days = interest === 'High' ? 1 : interest === 'Neutral' ? 3 : 7;
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
+  return localDate(d);
 }
 
-/* ── Date helpers ── */
-function todayStr() { return new Date().toISOString().split('T')[0]; }
-function tomorrowStr() { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().split('T')[0]; }
-function daysBetween(dateStr) {
-  if (!dateStr) return 0;
-  const created = new Date(dateStr);
-  const now = new Date();
-  return Math.max(0, Math.floor((now - created) / (1000 * 60 * 60 * 24)));
+function dateFromToday(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return localDate(d);
+}
+
+/* ── How far off a follow-up date is, in words ── */
+function followUpInfo(date, today) {
+  if (!date) return { label: 'No date set', tone: 'none' };
+  const diff = Math.round((new Date(`${date}T00:00:00`) - new Date(`${today}T00:00:00`)) / 86400000);
+  if (diff < 0) return { label: `Overdue by ${-diff} day${diff === -1 ? '' : 's'}`, tone: 'overdue' };
+  if (diff === 0) return { label: 'Due today', tone: 'today' };
+  if (diff === 1) return { label: 'Due tomorrow', tone: 'soon' };
+  return { label: `In ${diff} days`, tone: 'later' };
+}
+
+/* ── Age of a lead: hours for the first two days, days after that ── */
+function leadAge(createdAt) {
+  const ms = createdAt ? Math.max(0, Date.now() - new Date(createdAt).getTime()) : 0;
+  const hours = Math.floor(ms / 3600000);
+  const days = Math.floor(hours / 24);
+  if (hours < 1) return { days, short: '<1h', long: 'less than an hour ago' };
+  if (hours < 48) return { days, short: `${hours}h`, long: `${hours} hour${hours === 1 ? '' : 's'} ago` };
+  return { days, short: `${days}d`, long: `${days} days ago` };
+}
+
+/* ── Admission workflow: Interest Pool > Shortlist Pool > Selection Pool ── */
+const admissionStage = (pool) => ({ interest: 1, shortlist: 2, selection: 3 }[pool] || 1);
+// The colour of an application's current status, from the fields the API sends.
+function admissionTone(admission) {
+  if (admission.status === 'rejected') return 'rejected';
+  if (admission.pool === 'selection') return 'done';
+  if (admission.pool === 'shortlist') return /invite/i.test(admission.statusLabel || '') ? 'waiting' : 'progress';
+  return 'new';
+}
+
+function isActiveCatalogItem(item) {
+  const status = item?.status;
+  return status === 1 || status === '1' || status === true || String(status).toLowerCase() === 'active';
 }
 
 /* ── Map server lead → UI lead shape (preserve original UI fields) ── */
@@ -112,19 +174,30 @@ function adaptLead(srv) {
 }
 
 export default function LeadsManagementPage() {
+  const { can } = usePermission();
+  // Moving leads into a course's Interest Pool is admissions work.
+  const canAdmit = can(PERMS.ADMISSIONS_EDIT);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [leads, setLeads] = useState([]);
+  // Leads ticked for a bulk action, by id; they stay ticked across pages.
+  const [picked, setPicked] = useState(() => new Map());
+  const [admitLeads, setAdmitLeads] = useState(null);   // leads being moved to an Interest Pool
   const [associates, setAssociates] = useState([]);
   const [toasts, setToasts] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [interestFilter, setInterestFilter] = useState('all');
   const [associateFilter, setAssociateFilter] = useState('all');
-  const [dateFilter, setDateFilter] = useState('');      // '' = no filter, 'today', 'tomorrow', or 'YYYY-MM-DD'
-  const [customDatePick, setCustomDatePick] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('');      // '' = no filter, 'today', 'tomorrow', 'overdue' or 'range'
+  const [rangeFrom, setRangeFrom] = useState('');
+  const [rangeTo, setRangeTo] = useState('');
   const [followUpMenuOpen, setFollowUpMenuOpen] = useState(false);
-  const [pickingDate, setPickingDate] = useState(false);
   const followUpRef = useRef(null);
-  const followUpDateRef = useRef(null);
+
+  // Sorting — server-side. Age sorts by when the lead was created.
+  const [sortBy, setSortBy] = useState('createdAt');
+  const [sortDir, setSortDir] = useState('desc');
 
   // Pagination — server-side
   const [currentPage, setCurrentPage] = useState(1);
@@ -136,6 +209,7 @@ export default function LeadsManagementPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Stats (from server)
   const [stats, setStats] = useState({ total: 0, received: 0, inProgress: 0, converted: 0, lost: 0 });
@@ -144,17 +218,20 @@ export default function LeadsManagementPage() {
   const [selectedLead, setSelectedLead] = useState(null);
   const [editingLead, setEditingLead] = useState(null);
   const [reassignLead, setReassignLead] = useState(null);
+  // Marking a lead Converted (needs the course bought) or Lost (optional reason)
+  const [statusDialog, setStatusDialog] = useState(null);   // { lead, status, course, note, error }
+  // Interest raised: offer the sooner follow-up date that goes with it
+  const [interestPrompt, setInterestPrompt] = useState(null); // { lead, interest, date }
 
   // Follow-up form state
   const [followUpText, setFollowUpText] = useState('');
   const [followUpInterest, setFollowUpInterest] = useState('Neutral');
   const [followUpNextDate, setFollowUpNextDate] = useState('');
+  const [noteError, setNoteError] = useState('');
+  const [timelineFilter, setTimelineFilter] = useState('all'); // 'all' | 'notes'
 
   // Dropdown
   const [activeDropdown, setActiveDropdown] = useState(null);
-
-  // Course selection in detail modal
-  const [courseSelectOpen, setCourseSelectOpen] = useState(false);
 
   // Catalog items a lead can be mapped to (GET /admin/catalog/list)
   const [catalogItems, setCatalogItems] = useState([]);
@@ -168,7 +245,7 @@ export default function LeadsManagementPage() {
   }, []);
 
   useEffect(() => {
-    if (!followUpMenuOpen) { setPickingDate(false); return undefined; }
+    if (!followUpMenuOpen) return undefined;
     const handleClick = (event) => {
       if (followUpRef.current && !followUpRef.current.contains(event.target)) setFollowUpMenuOpen(false);
     };
@@ -176,11 +253,17 @@ export default function LeadsManagementPage() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, [followUpMenuOpen]);
 
+  // Escape closes the lead drawer, unless a dialog is open on top of it.
+  const closeLeadRef = useRef(() => {});
+  const drawerIsTop = Boolean(selectedLead) && !editingLead && !reassignLead && !statusDialog && !interestPrompt;
   useEffect(() => {
-    if (pickingDate && followUpDateRef.current?.showPicker) {
-      try { followUpDateRef.current.showPicker(); } catch { /* ignore */ }
-    }
-  }, [pickingDate]);
+    if (!drawerIsTop) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape' && !document.querySelector('.ui-select-menu, .msd-panel')) closeLeadRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [drawerIsTop]);
 
   const showToast = useCallback((type, title, message) => {
     const id = Date.now() + Math.random();
@@ -188,26 +271,22 @@ export default function LeadsManagementPage() {
     setTimeout(() => setToasts(c => c.filter(t => t.id !== id)), 4000);
   }, []);
 
-  // resolve date filter to YYYY-MM-DD
-  const resolvedDateFilter = useMemo(() => {
-    if (dateFilter === 'today') return todayStr();
-    if (dateFilter === 'tomorrow') return tomorrowStr();
-    if (dateFilter && dateFilter !== 'custom') return dateFilter;
-    if (dateFilter === 'custom' && customDatePick) return customDatePick;
-    return '';
-  }, [dateFilter, customDatePick]);
-
   const followUpLabel = useMemo(() => {
-    if (dateFilter === 'today') return 'Today';
-    if (dateFilter === 'tomorrow') return 'Tomorrow';
-    if (dateFilter === 'custom') {
-      if (!customDatePick) return 'Select a Date';
-      const d = new Date(`${customDatePick}T00:00:00`);
-      if (Number.isNaN(d.getTime())) return 'Select a Date';
-      return `${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}, ${d.getFullYear()}`;
+    const short = (value) => {
+      const d = new Date(`${value}T00:00:00`);
+      return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}`;
+    };
+    if (dateFilter === 'today') return 'Follow-up: Today';
+    if (dateFilter === 'tomorrow') return 'Follow-up: Tomorrow';
+    if (dateFilter === 'overdue') return 'Follow-up: Overdue';
+    if (dateFilter === 'range') {
+      if (rangeFrom && rangeTo) return `${short(rangeFrom)} – ${short(rangeTo)}`;
+      if (rangeFrom) return `From ${short(rangeFrom)}`;
+      if (rangeTo) return `Until ${short(rangeTo)}`;
+      return 'Date range';
     }
-    return 'All';
-  }, [dateFilter, customDatePick]);
+    return 'Any follow-up date';
+  }, [dateFilter, rangeFrom, rangeTo]);
 
   // ── Resolve associate filter (selected by name in UI) → associateId for the API
   const associateIdFilter = useMemo(() => {
@@ -223,28 +302,33 @@ export default function LeadsManagementPage() {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
+  // ── Everything that decides which leads are listed, and in what order.
+  // The export sends the same, so it downloads what the table shows.
+  const listParams = useMemo(() => ({
+    q: debouncedSearch,
+    status: statusFilter !== 'all' ? statusFilter : '',
+    interest: interestFilter !== 'all' ? interestFilter : '',
+    associateId: associateIdFilter,
+    source: sourceFilter !== 'all' ? sourceFilter : '',
+    ...(dateFilter === 'range' ? { followUpFrom: rangeFrom, followUpTo: rangeTo } : {}),
+    ...(dateFilter && dateFilter !== 'range' ? { followUp: dateFilter, today: todayStr() } : {}),
+    sortBy,
+    sortDir,
+  }), [debouncedSearch, statusFilter, interestFilter, associateIdFilter, sourceFilter, dateFilter, rangeFrom, rangeTo, sortBy, sortDir]);
+
   // ── Server-side list fetch
-  const reloadLeads = useCallback(async (signal = { cancelled: false }) => {
-    setIsLoading(true);
+  // `quiet` refreshes the rows in place, without the loading skeleton.
+  const reloadLeads = useCallback(async (signal = { cancelled: false }, { quiet = false } = {}) => {
+    if (!quiet) setIsLoading(true);
     setLoadError(null);
     try {
-      const { items, meta } = await listLeads({
-        page: currentPage,
-        size: rowsPerPage,
-        q: debouncedSearch,
-        status: statusFilter !== 'all' ? statusFilter : '',
-        interest: interestFilter !== 'all' ? interestFilter : '',
-        associateId: associateIdFilter,
-        followUpDate: resolvedDateFilter,
-        sortBy: 'createdAt',
-        sortDir: 'desc',
-      });
+      const { items, meta } = await listLeads({ page: currentPage, size: rowsPerPage, ...listParams });
       if (signal.cancelled) return;
       setLeads(items.map(adaptLead));
       setTotalItems(Number(meta.total ?? items.length));
       setTotalPages(Number(meta.totalPages ?? Math.max(1, Math.ceil((meta.total ?? items.length) / rowsPerPage))));
     } catch (err) {
-      if (signal.cancelled) return;
+      if (signal.cancelled || quiet) return;
       const msg = extractApiError(err, 'Failed to load leads.');
       setLoadError(msg);
       setLeads([]);
@@ -254,7 +338,16 @@ export default function LeadsManagementPage() {
     } finally {
       if (!signal.cancelled) setIsLoading(false);
     }
-  }, [currentPage, rowsPerPage, debouncedSearch, statusFilter, interestFilter, associateIdFilter, resolvedDateFilter, showToast]);
+  }, [currentPage, rowsPerPage, listParams, showToast]);
+
+  // Admission stages change on another screen (and for other people), so the
+  // rows are read again whenever this tab is looked at again.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') reloadLeads({ cancelled: false }, { quiet: true }); };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => { document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh); };
+  }, [reloadLeads]);
 
   const reloadStats = useCallback(async () => {
     try {
@@ -276,7 +369,7 @@ export default function LeadsManagementPage() {
   // Reset to page 1 whenever filters/search change
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearch, statusFilter, interestFilter, associateIdFilter, resolvedDateFilter]);
+  }, [listParams]);
 
   // Fetch leads when filters/page change
   useEffect(() => {
@@ -324,6 +417,7 @@ export default function LeadsManagementPage() {
 
   // The list is already server-paginated — render `leads` directly
   const paginated = leads;
+  const today = todayStr();
 
   // ── Mutation helpers ──
   const applyLeadUpdate = useCallback((updated) => {
@@ -336,6 +430,7 @@ export default function LeadsManagementPage() {
   // ── Handlers ──
   const handleSaveLead = async (e) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!editingLead.name || !editingLead.phone) {
       showToast('error', 'Error', 'Name and phone are required.');
       return;
@@ -361,6 +456,7 @@ export default function LeadsManagementPage() {
           status: editingLead.status,
           associateId,
           description: editingLead.description || '',
+          catalogItems: editingLead.catalogItems || [],
         };
         await createLead(payload);
         showToast('success', 'Created', 'Lead created successfully.');
@@ -374,6 +470,7 @@ export default function LeadsManagementPage() {
           status: editingLead.status,
           ...(associateId ? { associateId } : {}),
           description: editingLead.description || '',
+          catalogItems: editingLead.catalogItems || [],
         };
         const updated = await updateLead(editingLead.id, payload);
         applyLeadUpdate(updated);
@@ -390,38 +487,92 @@ export default function LeadsManagementPage() {
   };
 
   const handleAddFollowUp = async () => {
-    if (!followUpText.trim()) { showToast('error', 'Error', 'Follow-up note cannot be empty.'); return; }
     if (!selectedLead) return;
+    if (!followUpText.trim()) { setNoteError('Write the note before saving.'); return; }
+    if (!followUpNextDate) { setNoteError('Next follow-up date is required with every note.'); return; }
+    setNoteError('');
     setIsSaving(true);
     try {
-      const payload = {
+      const updated = await addFollowUp(selectedLead.id, {
         text: followUpText.trim(),
         interest: followUpInterest,
-        ...(followUpNextDate ? { nextFollowUp: followUpNextDate } : {}),
-      };
-      const updated = await addFollowUp(selectedLead.id, payload);
+        nextFollowUp: followUpNextDate,
+      });
       applyLeadUpdate(updated);
       setFollowUpText('');
-      setFollowUpInterest('Neutral');
-      setFollowUpNextDate('');
-      showToast('success', 'Follow-up Added', 'Follow-up note has been saved.');
+      setFollowUpNextDate(nextFollowUpDate(followUpInterest));
+      showToast('success', 'Note Added', 'The note and next follow-up date are saved.');
       reloadStats();
     } catch (err) {
-      showToast('error', 'Save Failed', extractApiError(err, 'Failed to add follow-up.'));
+      const message = extractApiError(err, 'Failed to add the note.');
+      setNoteError(message);
+      showToast('error', 'Save Failed', message);
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleStatusChange = async (leadId, newStatus) => {
+  // Resolves true when the status was changed.
+  const handleStatusChange = async (leadId, newStatus, extra = {}) => {
     try {
-      const updated = await changeLeadStatus(leadId, newStatus);
+      const updated = await changeLeadStatus(leadId, newStatus, extra);
       applyLeadUpdate(updated);
       showToast('success', 'Status Updated', `Lead marked as ${newStatus}.`);
       reloadStats();
+      return true;
     } catch (err) {
       showToast('error', 'Update Failed', extractApiError(err, 'Failed to change status.'));
+      return false;
     }
+  };
+
+  // Converted needs the course bought and Lost takes a reason, so both ask
+  // first; the other moves happen at once.
+  const requestStatusChange = (lead, newStatus) => {
+    if (!lead || !newStatus || newStatus === lead.status) return;
+    if (newStatus === 'Converted' || newStatus === 'Lost') {
+      setStatusDialog({ lead, status: newStatus, course: '', note: '', error: '' });
+      return;
+    }
+    handleStatusChange(lead.id, newStatus);
+  };
+
+  const confirmStatusDialog = async () => {
+    if (!statusDialog) return;
+    const { lead, status, course, note } = statusDialog;
+    if (status === 'Converted' && !course) {
+      setStatusDialog({ ...statusDialog, error: 'Select the course or program the lead bought.' });
+      return;
+    }
+    setIsSaving(true);
+    const done = await handleStatusChange(lead.id, status, { convertedCourse: status === 'Converted' ? course : '', note: note.trim() });
+    setIsSaving(false);
+    if (done) setStatusDialog(null);
+  };
+
+  // Show the new interest at once, undo on failure. `nextFollowUp` moves the
+  // follow-up date along with it.
+  const saveInterest = async (lead, interest, nextFollowUp) => {
+    applyLeadUpdate({ ...lead, interest, ...(nextFollowUp ? { nextFollowUp } : {}) });
+    try {
+      const updated = await updateLead(lead.id, { interest, ...(nextFollowUp ? { nextFollowUp } : {}) });
+      applyLeadUpdate(updated);
+      showToast('success', 'Interest Updated', `${lead.name} marked as ${interest} interest.`);
+    } catch (err) {
+      applyLeadUpdate(lead);
+      showToast('error', 'Update Failed', extractApiError(err, 'Failed to change interest.'));
+    }
+  };
+
+  // A raised interest calls for a sooner follow-up: suggest the date, and let
+  // the associate keep the one already set.
+  const handleInterestChange = (lead, interest) => {
+    if (!interest || interest === lead.interest) return;
+    if (interestRank[interest] > interestRank[lead.interest]) {
+      setInterestPrompt({ lead, interest, date: nextFollowUpDate(interest) });
+      return;
+    }
+    saveInterest(lead, interest);
   };
 
   const handleReassign = async (assocName) => {
@@ -441,21 +592,55 @@ export default function LeadsManagementPage() {
     }
   };
 
-  const toggleCatalogItem = async (code) => {
-    if (!selectedLead) return;
-    const items = selectedLead.catalogItems || [];
-    const next = items.includes(code) ? items.filter(c => c !== code) : [...items, code];
-    // Optimistic UI
-    const prevSelected = selectedLead;
-    setSelectedLead({ ...selectedLead, catalogItems: next });
+  // Move the next follow-up date on its own, from the drawer.
+  const handleFollowUpDateChange = async (date) => {
+    if (!selectedLead || !date || date === selectedLead.nextFollowUp) return;
+    const previous = selectedLead;
+    applyLeadUpdate({ ...previous, nextFollowUp: date });
     try {
-      const updated = await setLeadCatalogItems(selectedLead.id, next);
-      applyLeadUpdate(updated);
+      applyLeadUpdate(await updateLead(previous.id, { nextFollowUp: date }));
+      showToast('success', 'Follow-up Date Updated', `Next follow-up is ${formatDate(date)}.`);
     } catch (err) {
-      setSelectedLead(prevSelected); // rollback
-      showToast('error', 'Update Failed', extractApiError(err, 'Failed to update catalog items.'));
+      applyLeadUpdate(previous);
+      showToast('error', 'Update Failed', extractApiError(err, 'Failed to change the follow-up date.'));
     }
   };
+
+  // A lead is mapped to any number of active courses and test series. The
+  // picker shows each tick at once; the save waits for a pause, so ticking
+  // three courses in a row is one change (and one timeline entry), not three.
+  const courseSave = useRef({ timer: null, leadId: null, codes: null, before: null });
+  const flushCourseSave = useCallback(async () => {
+    const { timer, leadId, codes, before } = courseSave.current;
+    if (timer) clearTimeout(timer);
+    courseSave.current = { timer: null, leadId: null, codes: null, before: null };
+    if (leadId === null) return;
+    try {
+      applyLeadUpdate(await setLeadCatalogItems(leadId, codes));
+      showToast('success', 'Courses Updated', codes.length ? `Mapped to ${codes.length} course${codes.length === 1 ? '' : 's'}.` : 'The lead is no longer mapped to a course.');
+    } catch (err) {
+      applyLeadUpdate(before);
+      showToast('error', 'Update Failed', extractApiError(err, 'Failed to map the courses.'));
+    }
+  }, [applyLeadUpdate, showToast]);
+
+  const handleMapCourses = (codes) => {
+    if (!selectedLead) return;
+    const pending = courseSave.current;
+    if (pending.timer) clearTimeout(pending.timer);
+    // `before` is the lead as last saved: what a failed save goes back to.
+    const before = pending.leadId === selectedLead.id ? pending.before : selectedLead;
+    setSelectedLead({ ...selectedLead, catalogItems: codes });
+    courseSave.current = { leadId: selectedLead.id, codes, before, timer: setTimeout(flushCourseSave, 900) };
+  };
+
+  // Closing the drawer saves a pending course change straight away.
+  const closeLeadDetail = () => {
+    if (courseSave.current.leadId !== null) flushCourseSave();
+    setSelectedLead(null);
+  };
+
+  closeLeadRef.current = closeLeadDetail;
 
   // Debounce timer for inline preference edits
   const fieldSaveTimers = useRef({});
@@ -480,9 +665,10 @@ export default function LeadsManagementPage() {
     // Open immediately with what we already have, then fetch the full lead (with timeline) in background
     setSelectedLead({ ...lead, timeline: lead.timeline || [] });
     setFollowUpText('');
-    setFollowUpInterest('Neutral');
-    setFollowUpNextDate('');
-    setCourseSelectOpen(false);
+    setFollowUpInterest(lead.interest || 'Neutral');
+    setFollowUpNextDate(nextFollowUpDate(lead.interest || 'Neutral'));
+    setNoteError('');
+    setTimelineFilter('all');
     setActiveDropdown(null);
     try {
       const full = await getLead(lead.id);
@@ -492,6 +678,49 @@ export default function LeadsManagementPage() {
     }
   };
 
+  const togglePick = (lead) => setPicked((cur) => {
+    const next = new Map(cur);
+    if (next.has(lead.id)) next.delete(lead.id); else next.set(lead.id, lead);
+    return next;
+  });
+
+  const togglePage = (checked) => setPicked((cur) => {
+    const next = new Map(cur);
+    leads.forEach((lead) => { if (checked) next.set(lead.id, lead); else next.delete(lead.id); });
+    return next;
+  });
+
+  // What the server did with a Move to Interest Pool: who went in, who was skipped and why.
+  const onAdmitted = ({ course, added, failed }) => {
+    setAdmitLeads(null);
+    setPicked(new Map());
+    if (added.length > 0) {
+      showToast('success', `${added.length} lead${added.length === 1 ? '' : 's'} moved to the Interest Pool`, course.title);
+    }
+    failed.slice(0, 3).forEach((f) => showToast('error', 'Not moved', f.message));
+    if (failed.length > 3) showToast('error', 'Not moved', `${failed.length - 3} more were skipped.`);
+    reloadLeads();
+    if (selectedLead && added.some((a) => a.leadId === selectedLead.id)) openLeadDetail(selectedLead);
+  };
+
+  // /leads-management?lead=<id> opens that lead's work sheet (the Admission Workflow links here).
+  const leadParam = Number(searchParams.get('lead')) || null;
+  useEffect(() => {
+    if (!leadParam) return;
+    let cancelled = false;
+    getLead(leadParam)
+      .then((full) => { if (!cancelled && full) openLeadDetail(adaptLead(full)); })
+      .catch((err) => { if (!cancelled) showToast('error', 'Load Error', extractApiError(err, 'That lead could not be opened.')); })
+      .finally(() => {
+        if (cancelled) return;
+        const next = new URLSearchParams(searchParams);
+        next.delete('lead');
+        setSearchParams(next, { replace: true });
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leadParam]);
+
   const openNewLead = () => {
     const first = associates[0];
     setEditingLead({
@@ -500,73 +729,67 @@ export default function LeadsManagementPage() {
       associate: first?.name || '',
       associateId: first?.id || '',
       description: '',
+      catalogItems: [],
       nextFollowUp: nextFollowUpDate('Neutral'),
       preferredTimeSlot: '', preferredComm: '',
     });
   };
 
-  // ── PDF Export ──
-  // Fetch all leads matching the current filters (capped at backend max page size) and render print HTML.
-  const handleExportPDF = async () => {
-    try {
-      const { items } = await listLeads({
-        page: 1,
-        size: 100,
-        q: debouncedSearch,
-        status: statusFilter !== 'all' ? statusFilter : '',
-        interest: interestFilter !== 'all' ? interestFilter : '',
-        associateId: associateIdFilter,
-        followUpDate: resolvedDateFilter,
-        sortBy: 'createdAt',
-        sortDir: 'desc',
-      });
-      const exportRows = items.map(adaptLead);
-      const fmtDate = (d) => { if (!d) return '-'; try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
-      // Every value below comes from the API (and originally from public lead
-      // forms), so it is escaped before being written into the print window.
-      const esc = escapeHtml;
-      const rows = exportRows.map(lead => {
-        const lastFu = lead.lastFollowUpAt;
-        return `<tr>
-          <td>${esc(lead.name || '')}</td>
-          <td>${esc(lead.phone || '')}</td>
-          <td>${esc(lead.source || '')}</td>
-          <td>${esc(lead.associate || '')}</td>
-          <td>${esc(lead.interest || '')}</td>
-          <td>${esc(lead.status || '')}</td>
-          <td>${esc(lastFu ? fmtDate(lastFu) : '-')}</td>
-          <td>${esc(lead.nextFollowUp ? fmtDate(lead.nextFollowUp) : '-')}</td>
-          <td>${daysBetween(lead.createdAt)}d</td>
-          <td>${esc(lead.preferredTimeSlot || '-')}</td>
-          <td>${esc(lead.preferredComm || '-')}</td>
-        </tr>`;
-      }).join('');
-      const html = `<!DOCTYPE html><html><head><title>Leads Report</title>
-<style>
-  body { font-family: 'Source Sans Pro', 'Segoe UI', 'Droid Sans', Tahoma, Arial, sans-serif; padding: 30px; color: #1e293b; }
-  h1 { font-size: 22px; color: #006073; margin-bottom: 4px; }
-  .meta { font-size: 13px; color: #6b7280; margin-bottom: 20px; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th { background: #006073; color: white; padding: 8px 10px; text-align: left; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
-  td { padding: 7px 10px; border-bottom: 1px solid #e5e7eb; }
-  tr:nth-child(even) { background: #f8fafc; }
-  .footer { margin-top: 20px; font-size: 11px; color: #9ca3af; text-align: center; }
-  @media print { body { padding: 10px; } }
-</style></head><body>
-  <h1>Leads Management Report</h1>
-  <div class="meta">Generated on ${esc(new Date().toLocaleString('en-IN'))} · ${exportRows.length} lead(s) · Filters: Status=${esc(statusFilter)}, Interest=${esc(interestFilter)}, Associate=${esc(associateFilter)}</div>
-  <table><thead><tr><th>Name</th><th>Phone</th><th>Source</th><th>Associate</th><th>Interest</th><th>Status</th><th>Last F/U</th><th>Next F/U</th><th>Age</th><th>Pref. Time</th><th>Pref. Comm</th></tr></thead>
-  <tbody>${rows}</tbody></table>
-  <div class="footer">Crispr Pilot · Leads Management</div>
-</body></html>`;
+  // Sort by a column: a second click on the same one flips the direction.
+  const toggleSort = (column, firstDir) => {
+    if (sortBy === column) setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'));
+    else { setSortBy(column); setSortDir(firstDir); }
+  };
+  const sortIcon = (column) => (sortBy !== column ? 'ti-exchange-vertical' : sortDir === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down');
 
-      const printWindow = window.open('', '_blank', 'width=1100,height=700');
-      printWindow.document.write(html);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => { printWindow.print(); }, 400);
+  const hasFilters = Boolean(searchQuery || dateFilter) || [statusFilter, interestFilter, associateFilter, sourceFilter].some((f) => f !== 'all');
+  const clearFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setInterestFilter('all');
+    setAssociateFilter('all');
+    setSourceFilter('all');
+    setDateFilter('');
+    setRangeFrom('');
+    setRangeTo('');
+  };
+
+  // ── CSV export: every lead the current filters match, in the table's order
+  // and with the table's columns, plus the number of notes on each.
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      const all = [];
+      let page = 1;
+      let pages = 1;
+      do {
+        const { items, meta } = await listLeads({ page, size: 100, ...listParams });
+        all.push(...items.map(adaptLead));
+        pages = Number(meta.totalPages) || 1;
+        page += 1;
+      } while (page <= pages);
+
+      if (all.length === 0) { showToast('info', 'Nothing to Export', 'No leads match the current filters.'); return; }
+      downloadCsv(`leads-${todayStr()}.csv`, {
+        columns: ['Lead Name', 'Mobile', 'Source', 'Status', 'Interest', 'Associate', 'Mapped Course', 'Age of Lead', 'Next Follow-up Date', 'Notes Count'].map((label) => ({ label })),
+        rows: all.map((lead) => [
+          lead.name || '',
+          lead.phone || '',
+          sourceLabel(lead.source),
+          lead.status || '',
+          lead.interest || '',
+          lead.associate || '',
+          (lead.mappedCourses || []).map((course) => course.title).join('; '),
+          leadAge(lead.createdAt).short,
+          lead.nextFollowUp || '',
+          Number(lead.notesCount) || 0,
+        ]),
+      });
+      showToast('success', 'Exported', `${all.length} lead${all.length === 1 ? '' : 's'} exported.`);
     } catch (err) {
       showToast('error', 'Export Failed', extractApiError(err, 'Failed to export leads.'));
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -579,9 +802,22 @@ export default function LeadsManagementPage() {
     return m;
   }, [catalogItems]);
 
+  // Only active catalog items can be mapped to a lead.
+  const activeCatalog = useMemo(() => catalogItems.filter(isActiveCatalogItem), [catalogItems]);
+  // The code is part of the label: several catalog items share a title.
+  const catalogOptionLabel = (ci) => [ci.title || ci.code, ci.typeText, ci.title ? ci.code : null].filter(Boolean).join(' · ');
+
   return (
     <div className="container-fluid data-table-page">
       <ToastRegion toasts={toasts} onDismiss={(id) => setToasts(c => c.filter(t => t.id !== id))} />
+      {admitLeads && (
+        <MoveToInterestModal
+          leads={admitLeads}
+          onClose={() => setAdmitLeads(null)}
+          onDone={onAdmitted}
+          onError={(message) => showToast('error', 'Not moved', message)}
+        />
+      )}
 
       {/* Page Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
@@ -595,8 +831,8 @@ export default function LeadsManagementPage() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button onClick={handleExportPDF} style={{ background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Icon className="ti ti-export" /> Export List
+          <button onClick={handleExport} disabled={isExporting} title="Download the leads the current filters match, as CSV (opens in Excel)" style={{ background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: isExporting ? 'wait' : 'pointer', opacity: isExporting ? 0.7 : 1, fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Icon className="ti ti-export" /> {isExporting ? 'Exporting…' : 'Export Leads'}
           </button>
           <button onClick={openNewLead} style={{ background: '#ffb706', color: '#006073', border: 'none', padding: '10px 22px', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Icon className="ti ti-plus" /> Add New Lead
@@ -646,83 +882,121 @@ export default function LeadsManagementPage() {
               <option value="all">All Associates</option>
               {uniqueAssociates.map(a => <option key={a} value={a}>{a}</option>)}
             </Select>
+            <Select style={selStyle} aria-label="Filter by source" value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setCurrentPage(1); }}>
+              <option value="all">All Sources</option>
+              {sourceOptions.map(src => <option key={src} value={src}>{sourceLabel(src)}</option>)}
+            </Select>
             <div ref={followUpRef} style={{ position: 'relative' }}>
             <button
               type="button"
+              aria-haspopup="true"
+              aria-expanded={followUpMenuOpen}
               onClick={() => setFollowUpMenuOpen(o => !o)}
-              style={{ ...selStyle, display: 'flex', alignItems: 'center', gap: '8px', minWidth: '160px', justifyContent: 'space-between', cursor: 'pointer', borderColor: dateFilter ? '#006073' : '#d1d5db' }}
+              style={{ ...selStyle, display: 'flex', alignItems: 'center', gap: '8px', minWidth: '190px', justifyContent: 'space-between', cursor: 'pointer', borderColor: dateFilter ? '#006073' : '#d1d5db' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Icon className="ti ti-calendar" style={{ fontSize: '13px', color: '#6b7280' }} />{followUpLabel}</span>
               <Icon className={`ti ti-angle-${followUpMenuOpen ? 'up' : 'down'}`} style={{ fontSize: '12px' }} />
             </button>
             {followUpMenuOpen && (
-              <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 30, minWidth: '180px', background: 'white', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 8px 20px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
+              <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, zIndex: 30, minWidth: '230px', background: 'white', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 8px 20px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
                 {[
-                  { key: '', label: 'All' },
+                  { key: '', label: 'Any follow-up date' },
                   { key: 'today', label: 'Today' },
                   { key: 'tomorrow', label: 'Tomorrow' },
+                  { key: 'overdue', label: 'Overdue' },
+                  { key: 'range', label: 'Date range' },
                 ].map(f => (
                   <button
                     key={f.key || 'all'}
                     type="button"
-                    onClick={() => { setDateFilter(f.key); setCustomDatePick(''); setCurrentPage(1); setFollowUpMenuOpen(false); }}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '9px 14px', border: 'none', background: (dateFilter === f.key && f.key !== 'custom') ? '#e0f2f1' : 'white', color: '#374151', fontSize: '13px', textAlign: 'left', cursor: 'pointer', fontWeight: dateFilter === f.key ? 600 : 400 }}
+                    onClick={() => { setDateFilter(f.key); setCurrentPage(1); if (f.key !== 'range') setFollowUpMenuOpen(false); }}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '9px 14px', border: 'none', borderTop: f.key === 'range' ? '1px solid #f1f5f9' : 'none', background: dateFilter === f.key ? '#e0f2f1' : 'white', color: '#374151', fontSize: '13px', textAlign: 'left', cursor: 'pointer', fontWeight: dateFilter === f.key ? 600 : 400 }}
                   >
                     {f.label}
                     {dateFilter === f.key && <Icon className="ti ti-check" style={{ color: '#006073', fontSize: '12px' }} />}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => setPickingDate(true)}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '9px 14px', border: 'none', borderTop: '1px solid #f1f5f9', background: dateFilter === 'custom' ? '#e0f2f1' : 'white', color: '#374151', fontSize: '13px', textAlign: 'left', cursor: 'pointer', fontWeight: dateFilter === 'custom' ? 600 : 400 }}
-                >
-                  Select a Date
-                  {dateFilter === 'custom' && <Icon className="ti ti-check" style={{ color: '#006073', fontSize: '12px' }} />}
-                </button>
-                {(pickingDate || dateFilter === 'custom') && (
-                  <div style={{ padding: '10px 14px', borderTop: '1px solid #f1f5f9' }}>
-                    <input
-                      ref={followUpDateRef}
-                      type="date"
-                      value={dateFilter === 'custom' ? customDatePick : ''}
-                      onChange={e => { setDateFilter('custom'); setCustomDatePick(e.target.value); setCurrentPage(1); setPickingDate(false); setFollowUpMenuOpen(false); }}
-                      style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', color: '#4b5563', cursor: 'pointer' }}
-                    />
+                {dateFilter === 'range' && (
+                  <div style={{ display: 'grid', gap: '8px', padding: '10px 14px', borderTop: '1px solid #f1f5f9' }}>
+                    <label style={rangeLabelStyle}>From
+                      <input type="date" value={rangeFrom} max={rangeTo || undefined} onChange={e => { setRangeFrom(e.target.value); setCurrentPage(1); }} style={rangeInputStyle} />
+                    </label>
+                    <label style={rangeLabelStyle}>To
+                      <input type="date" value={rangeTo} min={rangeFrom || undefined} onChange={e => { setRangeTo(e.target.value); setCurrentPage(1); }} style={rangeInputStyle} />
+                    </label>
                   </div>
                 )}
               </div>
             )}
           </div>
-          {dateFilter && (
-            <button onClick={() => { setDateFilter(''); setCustomDatePick(''); setCurrentPage(1); }} style={{ padding: '3px 10px', borderRadius: '20px', border: '1px solid #fecaca', background: '#fee2e2', color: '#dc2626', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}>
-              <Icon className="ti ti-close" style={{ fontSize: '10px' }} /> Clear
+          {hasFilters && (
+            <button type="button" onClick={() => { clearFilters(); setCurrentPage(1); }} style={{ padding: '3px 10px', borderRadius: '20px', border: '1px solid #fecaca', background: '#fee2e2', color: '#dc2626', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}>
+              <Icon className="ti ti-close" style={{ fontSize: '10px' }} /> Clear filters
             </button>
           )}
           </div>
         </div>
 
+        {picked.size > 0 && (
+          <div className="lm-bulk" role="toolbar" aria-label="Actions for the selected leads">
+            <strong>{picked.size} lead{picked.size === 1 ? '' : 's'} selected</strong>
+            <button type="button" className="legacy-btn legacy-btn-primary" onClick={() => setAdmitLeads([...picked.values()])}>
+              <Icon className="ti ti-direction-alt" /> Move to Interest Pool
+            </button>
+            <button type="button" className="lm-bulk-clear" onClick={() => setPicked(new Map())}>Clear selection</button>
+          </div>
+        )}
+
         {/* Table */}
-        <div className="students-table-container">
-          <table className={`students-table ${isLoading ? 'thead-loading' : ''}`}>
+        <div className="students-table-container lm-table-wrap">
+          <table className={`students-table lm-table ${isLoading ? 'thead-loading' : ''}`}>
+            {/* Fixed column shares: the table always fits its container, and
+                long values wrap or shorten inside their own column. */}
+            <colgroup>
+              {canAdmit && <col style={{ width: '38px' }} />}
+              <col style={{ width: '18%' }} />
+              <col style={{ width: '9.5%' }} />
+              <col style={{ width: '9.5%' }} />
+              <col style={{ width: '11.5%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '5.5%' }} />
+              <col style={{ width: '9.5%' }} />
+              <col style={{ width: '48px' }} />
+            </colgroup>
             <thead>
               <tr>
-                <th>Lead</th>
-                <th>Origin</th>
-                <th>Associate</th>
-                <th style={{ textAlign: 'center' }}>Interest</th>
+                {canAdmit && (
+                  <th style={{ textAlign: 'center' }}>
+                    <input type="checkbox" aria-label="Select all leads on this page" checked={paginated.length > 0 && paginated.every((lead) => picked.has(lead.id))} disabled={paginated.length === 0} onChange={(e) => togglePage(e.target.checked)} />
+                  </th>
+                )}
+                <th>Lead Name</th>
+                <th>Mobile</th>
+                <th>Source</th>
                 <th style={{ textAlign: 'center' }}>Status</th>
-                <th>Last Follow-up</th>
-                <th>Next Follow-up</th>
-                <th style={{ textAlign: 'center' }}>Age</th>
-                <th style={{ textAlign: 'center', width: '80px' }}>Actions</th>
+                <th style={{ textAlign: 'center' }}>Interest</th>
+                <th>Associate</th>
+                <th>Mapped Course</th>
+                <th style={{ textAlign: 'center' }} aria-sort={sortBy === 'createdAt' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="lm-sort" title={sortBy === 'createdAt' && sortDir === 'desc' ? 'Newest first. Click for oldest first' : 'Click for newest first'} onClick={() => toggleSort('createdAt', 'asc')}>
+                    Age <Icon className={`ti ${sortIcon('createdAt')}`} />
+                  </button>
+                </th>
+                <th aria-sort={sortBy === 'nextFollowUp' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="lm-sort" title="Sort by next follow-up date" onClick={() => toggleSort('nextFollowUp', 'asc')}>
+                    Next Follow‑up <Icon className={`ti ${sortIcon('nextFollowUp')}`} />
+                  </button>
+                </th>
+                <th style={{ textAlign: 'center' }}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             {isLoading ? (
             <tbody>
               {Array.from({ length: 8 }, (_, i) => (
                 <tr key={`sk-${i}`}>
-                  {Array.from({ length: 9 }, (_, j) => (
+                  {Array.from({ length: canAdmit ? 11 : 10 }, (_, j) => (
                     <td key={j}><div className="table-skeleton medium" /></td>
                   ))}
                 </tr>
@@ -731,76 +1005,114 @@ export default function LeadsManagementPage() {
             ) : (
             <tbody>
               {paginated.map((lead) => {
-                const lastFu = lead.lastFollowUpAt
-                  ? { at: lead.lastFollowUpAt }
-                  : (Array.isArray(lead.timeline) ? [...lead.timeline].reverse().find(t => t.type === 'followup') : null);
-                const sc = statusConfig[lead.status] || {};
-                const ic = interestConfig[lead.interest] || {};
-                const ageDays = daysBetween(lead.createdAt);
+                const age = leadAge(lead.createdAt);
+                const nextStatuses = nextStatusesOf(lead);
+                const isOpen = lead.status === 'Received' || lead.status === 'In Progress';
+                const overdue = isOpen && lead.nextFollowUp && lead.nextFollowUp < today;
                 return (
                   <tr key={lead.id} style={{ borderBottom: '1px solid #e9ecef', transition: 'background 0.15s' }} className="lm-tr-hover">
+                    {canAdmit && (
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>
+                        <input type="checkbox" aria-label={`Select ${lead.name}`} checked={picked.has(lead.id)} onChange={() => togglePick(lead)} />
+                      </td>
+                    )}
                     <td style={tdStyle}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: '#e0f2f1', color: '#006073', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '15px', flexShrink: 0 }}>
-                          {lead.name.charAt(0)}
-                        </div>
-                        <div>
-                          <button
-                            type="button"
-                            className="name-link"
-                            title="View lead"
-                            style={{ display: 'block', fontSize: '14px' }}
-                            onClick={(e) => { e.stopPropagation(); openLeadDetail(lead); }}
-                          >
-                            {lead.name}
-                          </button>
-                          <span style={{ fontSize: '12px', color: '#6b7280' }}>{lead.phone}{lead.email ? ` · ${lead.email}` : ''}</span>
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        className="name-link lm-name"
+                        title={`View details: ${lead.name}`}
+                        onClick={(e) => { e.stopPropagation(); openLeadDetail(lead); }}
+                      >
+                        {lead.name}
+                      </button>
+                      {lead.email && <span className="lm-sub" title={lead.email}>{lead.email}</span>}
+                      {(lead.admissions || []).map((a) => (
+                        <Link
+                          key={a.applicationId}
+                          className="lm-admission"
+                          to={`/admission-workflow?courseId=${a.courseId}&pool=${a.pool}`}
+                          title={`Admission for ${a.courseTitle}: ${a.poolLabel} (stage ${admissionStage(a.pool)} of 3), ${a.statusLabel}. Open in Admission Workflow`}
+                        >
+                          <span className="lm-admission-stage">
+                            <Icon className="ti ti-direction-alt" /> {a.poolLabel}
+                            <span className="lm-admission-steps" aria-hidden="true">
+                              {[1, 2, 3].map((step) => <i key={step} className={step <= admissionStage(a.pool) ? 'is-on' : ''} />)}
+                            </span>
+                          </span>
+                          <span className={`lm-admission-status is-${admissionTone(a)}`}>{a.statusLabel}</span>
+                          <span className="lm-admission-course">{a.courseTitle}</span>
+                        </Link>
+                      ))}
                     </td>
+                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{lead.phone}</td>
                     <td style={tdStyle}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', background: '#f1f5f9', borderRadius: '6px', fontSize: '13px', fontWeight: 500, color: '#475569' }}>
-                        <Icon className={`ti ${sourceIcons[lead.source] || 'ti-info-alt'}`} />{lead.source}
-                      </span>
-                    </td>
-                    <td style={tdStyle}>
-                      <span style={{ cursor: 'pointer', color: '#006073', fontWeight: 600, fontSize: '13px', borderBottom: '1px dashed #006073' }} onClick={() => setReassignLead(lead)}>
-                        {lead.associate}
-                      </span>
+                      <span className="lm-source"><Icon className={`ti ${sourceIcon(lead.source)}`} />{sourceLabel(lead.source)}</span>
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '12px', fontSize: '12px', fontWeight: 600, background: ic.bg, color: ic.color }}>
-                        {ic.icon} {ic.label}
-                      </span>
+                      {nextStatuses.length > 0 ? (
+                        <Select
+                          className="lead-pill"
+                          tone={toneOf(lead.status)}
+                          aria-label={`Status for ${lead.name}`}
+                          title="Change status"
+                          value={lead.status}
+                          onChange={(e) => requestStatusChange(lead, e.target.value)}
+                        >
+                          {[lead.status, ...nextStatuses].map((st) => <option key={st} value={st}>{st}</option>)}
+                        </Select>
+                      ) : (
+                        <span className="ld-pill" title={lead.convertedCourse ? `Bought: ${lead.convertedCourse.title}` : 'Final status'} style={{ background: (statusConfig[lead.status] || {}).bg, color: (statusConfig[lead.status] || {}).color }}>{lead.status}</span>
+                      )}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
-                      <span style={{ display: 'inline-block', padding: '5px 12px', borderRadius: '4px', fontSize: '12px', fontWeight: 600, background: sc.bg, color: sc.color }}>
-                        {lead.status}
+                      <Select
+                        className="lead-pill"
+                        tone={toneOf(lead.interest)}
+                        aria-label={`Interest for ${lead.name}`}
+                        title="Change interest"
+                        value={lead.interest}
+                        onChange={(e) => handleInterestChange(lead, e.target.value)}
+                      >
+                        {Object.entries(interestConfig).map(([key, cfg]) => <option key={key} value={key}>{cfg.icon} {cfg.label}</option>)}
+                      </Select>
+                    </td>
+                    <td style={tdStyle}>
+                      <button type="button" className="ld-link lm-associate" title={`${lead.associate || 'Unassigned'}. Click to reassign`} onClick={() => setReassignLead(lead)}>
+                        {lead.associate || 'Unassigned'}
+                      </button>
+                    </td>
+                    <td style={tdStyle}>
+                      {(lead.mappedCourses || []).length > 0 ? (
+                        <span title={lead.mappedCourses.map((course) => course.title).join('\n')}>
+                          <span className="lm-course">{lead.mappedCourses[0].title}</span>
+                          {lead.mappedCourses.length > 1 && <span className="lm-more-count">+{lead.mappedCourses.length - 1} more</span>}
+                        </span>
+                      ) : <em style={{ fontSize: '13px', color: '#9ca3af' }}>Not mapped</em>}
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'center' }}>
+                      <span title={`Created ${age.long}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: 600, background: age.days > 14 ? '#fee2e2' : age.days > 7 ? '#fef9c3' : '#e0f2fe', color: age.days > 14 ? '#991b1b' : age.days > 7 ? '#854d0e' : '#0369a1' }}>
+                        {age.short}
                       </span>
                     </td>
                     <td style={tdStyle}>
-                      <span style={{ fontSize: '13px', color: '#475569' }}>{lastFu ? formatDateTime(lastFu.at) : <em style={{ color: '#9ca3af' }}>None</em>}</span>
-                    </td>
-                    <td style={tdStyle}>
-                      <span style={{ fontSize: '13px', color: '#475569' }}>{lead.nextFollowUp ? formatDate(lead.nextFollowUp) : '-'}</span>
-                    </td>
-                    <td style={{ ...tdStyle, textAlign: 'center' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '12px', fontSize: '12px', fontWeight: 600, background: ageDays > 14 ? '#fee2e2' : ageDays > 7 ? '#fef9c3' : '#e0f2fe', color: ageDays > 14 ? '#991b1b' : ageDays > 7 ? '#854d0e' : '#0369a1' }}>
-                        {ageDays}d
-                      </span>
+                      <span style={{ fontSize: '13px', color: overdue ? '#b91c1c' : '#475569', fontWeight: overdue ? 600 : 400 }}>{lead.nextFollowUp ? formatDate(lead.nextFollowUp) : '-'}</span>
+                      {overdue && <span style={{ display: 'table', marginTop: '3px', padding: '1px 7px', borderRadius: '10px', background: '#fee2e2', color: '#b91c1c', fontSize: '11px', fontWeight: 700 }}>Overdue</span>}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
                       <div className="kebab-menu-container">
-                        <button type="button" className="kebab-button" onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === lead.id ? null : lead.id); }}>
+                        <button type="button" className="kebab-button" aria-label={`Actions for ${lead.name}`} onClick={(e) => { e.stopPropagation(); setActiveDropdown(activeDropdown === lead.id ? null : lead.id); }}>
                           <Icon className="ti ti-more-alt" />
                         </button>
                         <div className={`kebab-dropdown ${activeDropdown === lead.id ? 'active' : ''}`} onClick={e => e.stopPropagation()}>
                           <button type="button" className="kebab-dropdown-item" onClick={() => openLeadDetail(lead)}><Icon className="ti ti-eye" /> View Details</button>
                           <button type="button" className="kebab-dropdown-item" onClick={() => { setEditingLead(lead); setActiveDropdown(null); }}><Icon className="ti ti-pencil" /> Edit Lead</button>
                           <button type="button" className="kebab-dropdown-item" onClick={() => { setReassignLead(lead); setActiveDropdown(null); }}><Icon className="ti ti-exchange-vertical" /> Reassign</button>
-                          {statusOptions.filter(s => s !== lead.status).map(s => (
-                            <button key={s} type="button" className="kebab-dropdown-item" style={{ color: statusConfig[s].color }} onClick={() => { handleStatusChange(lead.id, s); setActiveDropdown(null); }}>
-                              Mark as {s}
+                          {canAdmit && (
+                            <button type="button" className="kebab-dropdown-item" onClick={() => { setAdmitLeads([lead]); setActiveDropdown(null); }}><Icon className="ti ti-direction-alt" /> Move to Interest Pool</button>
+                          )}
+                          {nextStatuses.map(s => (
+                            <button key={s} type="button" className="kebab-dropdown-item" style={{ color: statusConfig[s].color }} onClick={() => { requestStatusChange(lead, s); setActiveDropdown(null); }}>
+                              {lead.status === 'Lost' ? 'Re-open lead' : `Mark as ${s}`}
                             </button>
                           ))}
                         </div>
@@ -810,7 +1122,7 @@ export default function LeadsManagementPage() {
                 );
               })}
               {paginated.length === 0 && (
-                <tr><td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>{loadError ? loadError : 'No leads found.'}</td></tr>
+                <tr><td colSpan={canAdmit ? 11 : 10} style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>{loadError ? loadError : 'No leads found.'}</td></tr>
               )}
             </tbody>
             )}
@@ -855,214 +1167,332 @@ export default function LeadsManagementPage() {
           </div>
         )}
 
-      {/* ══════ Lead Detail / Follow-up Modal ══════ */}
-      {selectedLead && (
-        <div className="crispr-modal-backdrop active is-drawer drawer-wide" onClick={() => setSelectedLead(null)}>
-          <div className="crispr-modal-dialog" style={{ maxWidth: '850px', width: '100%' }} onClick={e => e.stopPropagation()}>
-            <div className="crispr-modal-header">
-              <h3><Icon className="ti ti-user" /> {selectedLead.name}</h3>
-              <button className="crispr-modal-close" onClick={() => setSelectedLead(null)}><Icon className="ti ti-close" /></button>
+      {/* ══════ Lead detail: a work sheet in the right-side drawer ══════
+          Top to bottom it follows how an associate works a lead: who it is and
+          how to reach them, where the lead stands, what happens next, then the
+          note box and the history. Reference details sit at the end. */}
+      {selectedLead && (() => {
+        const lead = selectedLead;
+        const sc = statusConfig[lead.status] || {};
+        const age = leadAge(lead.createdAt);
+        const isOpen = lead.status === 'Received' || lead.status === 'In Progress';
+        const due = followUpInfo(lead.nextFollowUp, today);
+        const nextStatuses = nextStatusesOf(lead);
+        const mappedCodes = lead.catalogItems || [];
+        // Active courses, plus any the lead is already mapped to that have since been retired.
+        const activeCodes = activeCatalog.map(ci => ci.code);
+        const courseCodes = [...mappedCodes.filter(code => !activeCodes.includes(code)), ...activeCodes];
+        const courseTitle = (code) => catalogMap[code]?.title || (lead.mappedCourses || []).find(course => course.code === code)?.title || code;
+        const courseLabel = (code) => (catalogMap[code] ? catalogOptionLabel(catalogMap[code]) : courseTitle(code)) + (activeCodes.includes(code) || catalogLoading ? '' : ' (inactive)');
+        const lostEvent = lead.status === 'Lost' ? [...lead.timeline].reverse().find(e => e.type === 'status' && e.to === 'Lost') : null;
+        const events = lead.timeline.slice().reverse().filter(e => timelineFilter === 'all' || e.type === 'followup');
+        const prefs = [lead.preferredTimeSlot, lead.preferredComm].filter(Boolean).join(' · ');
+        const waNumber = String(lead.phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1');
+        const prefers = (mode) => lead.preferredComm === mode;
+        // Step 3 of the path is whichever way the lead ended, or both while it is open.
+        const steps = [
+          { label: 'Received', state: lead.status === 'Received' ? 'current' : 'done' },
+          { label: 'In Progress', state: lead.status === 'In Progress' ? 'current' : lead.status === 'Received' ? 'todo' : 'done' },
+          { label: isOpen ? 'Converted / Lost' : lead.status, state: isOpen ? 'todo' : lead.status === 'Converted' ? 'won' : 'lost' },
+        ];
+        return (
+        <div className="crispr-modal-backdrop active is-drawer" onClick={closeLeadDetail}>
+          <div className="crispr-modal-dialog ld-dialog" role="dialog" aria-modal="true" aria-label={`Lead: ${lead.name}`} onClick={e => e.stopPropagation()}>
+            <div className="crispr-modal-header ld-header">
+              <span className="ld-avatar" aria-hidden="true">{lead.name.charAt(0)}</span>
+              <div className="ld-header-text">
+                <h3>{lead.name}</h3>
+                <p><Icon className={`ti ${sourceIcon(lead.source)}`} /> {sourceLabel(lead.source)} <span aria-hidden="true">·</span> <span title={formatDateTime(lead.createdAt)}>Created {age.long}</span></p>
+              </div>
+              <span className="ld-pill ld-header-status" style={{ background: sc.bg, color: sc.color }}>{lead.status}</span>
+              <button type="button" className="crispr-modal-close" aria-label="Close" onClick={closeLeadDetail}><Icon className="ti ti-close" /></button>
             </div>
-            <div className="crispr-modal-body" style={{ padding: 0, background: '#f8fafc' }}>
-              {/* Lead Summary Bar */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', padding: '20px', borderBottom: '1px solid #e2e8f0', background: 'white' }}>
-                <div><div style={metaLabel}>Status</div>
-                  <span style={{ display: 'inline-block', padding: '4px 10px', borderRadius: '4px', fontSize: '12px', fontWeight: 600, background: (statusConfig[selectedLead.status] || {}).bg, color: (statusConfig[selectedLead.status] || {}).color, marginTop: '4px' }}>{selectedLead.status}</span>
-                </div>
-                <div><div style={metaLabel}>Interest</div>
-                  <span style={{ marginTop: '4px', display: 'block', fontWeight: 600, color: (interestConfig[selectedLead.interest] || {}).color }}>{(interestConfig[selectedLead.interest] || {}).icon} {selectedLead.interest}</span>
-                </div>
-                <div><div style={metaLabel}>Associate</div>
-                  <span style={{ cursor: 'pointer', color: '#006073', fontWeight: 600, fontSize: '14px', borderBottom: '1px dashed #006073', marginTop: '4px', display: 'inline-block' }} onClick={() => setReassignLead(selectedLead)}>{selectedLead.associate}</span>
-                </div>
-                <div><div style={metaLabel}>Age</div>
-                  <span style={{ marginTop: '4px', display: 'block', fontWeight: 700, fontSize: '18px', color: '#1e293b' }}>{daysBetween(selectedLead.createdAt)} days</span>
-                </div>
+
+            <div className="crispr-modal-body ld-body">
+              {/* Reach the lead */}
+              <div className="ld-actions">
+                {lead.phone && (
+                  <a className={`ld-action${prefers('Phone Call') ? ' is-preferred' : ''}`} href={`tel:${lead.phone}`}>
+                    <Icon className="ti ti-mobile" /><span><small>Call</small>{lead.phone}</span>
+                  </a>
+                )}
+                {waNumber && (
+                  <a className={`ld-action${prefers('WhatsApp') ? ' is-preferred' : ''}`} href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer">
+                    <Icon className="ti ti-comment-alt" /><span><small>WhatsApp</small>Open chat</span>
+                  </a>
+                )}
+                {lead.email && (
+                  <a className={`ld-action${prefers('Email') ? ' is-preferred' : ''}`} href={`mailto:${lead.email}`} title={lead.email}>
+                    <Icon className="ti ti-email" /><span><small>Email</small>{lead.email}</span>
+                  </a>
+                )}
+                <button type="button" className="ld-action is-plain" onClick={() => setEditingLead(lead)}>
+                  <Icon className="ti ti-pencil" /><span><small>Details</small>Edit lead</span>
+                </button>
               </div>
 
-              <div style={{ padding: '20px' }}>
-                {/* Description */}
-                <div style={{ background: 'white', borderRadius: '8px', padding: '15px', border: '1px solid #e2e8f0', marginBottom: '18px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                    <Icon className={`ti ${sourceIcons[selectedLead.source] || 'ti-info-alt'}`} style={{ color: '#006073' }} />
-                    <strong style={{ fontSize: '13px', color: '#475569' }}>Source: {selectedLead.source}</strong>
-                    <span style={{ marginLeft: 'auto', fontSize: '12px', color: '#9ca3af' }}>Created {formatDateTime(selectedLead.createdAt)}</span>
-                  </div>
-                  <p style={{ margin: 0, fontSize: '14px', color: '#334155' }}>{selectedLead.description || 'No description.'}</p>
+              {(lead.admissions || []).length > 0 && (
+                <div className="ld-admissions">
+                  {lead.admissions.map((a) => (
+                    <Link key={a.applicationId} className="ld-admission" to={`/admission-workflow?courseId=${a.courseId}&pool=${a.pool}`} title="Open in Admission Workflow">
+                      <Icon className="ti ti-direction-alt" />
+                      <span>In Admission: <strong>{a.courseTitle}</strong> - {a.poolLabel} <small>(stage {admissionStage(a.pool)} of 3)</small></span>
+                      <em className={`lm-admission-status is-${admissionTone(a)}`}>{a.statusLabel}</em>
+                    </Link>
+                  ))}
                 </div>
+              )}
+              {canAdmit && (
+                <button type="button" className="ld-link ld-admit-link" onClick={() => setAdmitLeads([lead])}>
+                  <Icon className="ti ti-direction-alt" /> Move to Interest Pool
+                </button>
+              )}
 
-                {/* Preferences */}
-                <div style={{ background: 'white', borderRadius: '8px', padding: '15px', border: '1px solid #e2e8f0', marginBottom: '18px' }}>
-                  <h5 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: 600, color: '#1e293b' }}><Icon className="ti ti-settings" style={{ marginRight: '5px', color: '#006073' }} />Contact Preferences</h5>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
-                    <div>
-                      <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '6px' }}><Icon className="ti ti-time" style={{ marginRight: '4px' }} />Preferred Time Slot</label>
-                      <Select value={selectedLead.preferredTimeSlot || ''} onChange={e => updateLeadField('preferredTimeSlot', e.target.value)} style={{ width: '100%', padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '13px', background: 'white' }}>
-                        <option value="">Not Set</option>
-                        {timeSlotOptions.map(ts => <option key={ts} value={ts}>{ts}</option>)}
-                      </Select>
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '6px' }}><Icon className="ti ti-comments" style={{ marginRight: '4px' }} />Preferred Communication</label>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        {commOptions.map(co => {
-                          const active = selectedLead.preferredComm === co.key;
-                          return (
-                            <button key={co.key} type="button" onClick={() => updateLeadField('preferredComm', active ? '' : co.key)} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid', borderColor: active ? '#006073' : '#e2e8f0', background: active ? '#e0f2f1' : 'white', color: active ? '#006073' : '#64748b', fontSize: '12px', fontWeight: active ? 600 : 400, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', transition: 'all 0.15s' }}>
-                              <Icon className={`ti ${co.icon}`} />{co.key}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Interested Courses */}
-                <div style={{ background: 'white', borderRadius: '8px', padding: '15px', border: '1px solid #e2e8f0', marginBottom: '18px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                    <h5 style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: '#1e293b' }}><Icon className="ti ti-book" style={{ marginRight: '5px', color: '#006073' }} />Interested Courses / Products</h5>
-                    <button onClick={() => setCourseSelectOpen(!courseSelectOpen)} style={{ padding: '4px 12px', borderRadius: '4px', border: '1px solid #006073', background: courseSelectOpen ? '#006073' : 'white', color: courseSelectOpen ? 'white' : '#006073', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
-                      {courseSelectOpen ? 'Done' : '+ Map Course'}
-                    </button>
-                  </div>
-                  {/* Selected course tags */}
-                  {(selectedLead.catalogItems || []).length > 0 ? (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: courseSelectOpen ? '12px' : 0 }}>
-                      {selectedLead.catalogItems.map(code => {
-                        const ci = catalogMap[code];
-                        return (
-                          <span key={code} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', background: '#e0f2f1', color: '#006073', borderRadius: '6px', fontSize: '13px', fontWeight: 500 }}>
-                            {ci?.title || code}
-                            <button type="button" onClick={() => toggleCatalogItem(code)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: '#dc2626', fontSize: '13px', lineHeight: 1 }}><Icon className="ti ti-close" /></button>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  ) : !courseSelectOpen && (
-                    <p style={{ margin: 0, fontSize: '13px', color: '#9ca3af', fontStyle: 'italic' }}>No courses mapped yet.</p>
-                  )}
-                  {/* Course picker */}
-                  {courseSelectOpen && (
-                    <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', maxHeight: '200px', overflowY: 'auto' }}>
-                      {catalogLoading && (
-                        <div style={{ padding: '14px 15px', fontSize: '13px', color: '#6b7280' }}>Loading catalog…</div>
-                      )}
-                      {!catalogLoading && catalogError && (
-                        <div style={{ padding: '14px 15px', fontSize: '13px', color: '#b91c1c', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-                          <span>{catalogError}</span>
-                          <button type="button" onClick={loadCatalog} style={{ padding: '4px 12px', borderRadius: '4px', border: '1px solid #b91c1c', background: 'white', color: '#b91c1c', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>Retry</button>
-                        </div>
-                      )}
-                      {!catalogLoading && !catalogError && catalogItems.length === 0 && (
-                        <div style={{ padding: '14px 15px', fontSize: '13px', color: '#9ca3af', fontStyle: 'italic' }}>No catalog items yet.</div>
-                      )}
-                      {!catalogLoading && !catalogError && catalogItems.map(ci => {
-                        const checked = (selectedLead.catalogItems || []).includes(ci.code);
-                        return (
-                          <label key={ci.code} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 15px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', background: checked ? '#f0fdfa' : 'white', margin: 0 }}>
-                            <input type="checkbox" checked={checked} onChange={() => toggleCatalogItem(ci.code)} style={{ width: '16px', height: '16px', cursor: 'pointer' }} />
-                            <div style={{ flex: 1 }}>
-                              <strong style={{ fontSize: '13px', color: '#1e293b' }}>{ci.title}</strong>
-                              <div style={{ fontSize: '11px', color: '#6b7280' }}>{[ci.code, ci.typeText, ci.sellingPrice != null ? `₹${paiseToRupees(ci.sellingPrice).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · ')}</div>
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Follow-up Timeline (Vertical) */}
-                <h4 style={{ margin: '0 0 15px 0', fontSize: '15px', fontWeight: 600, color: '#1e293b' }}>
-                  <Icon className="ti ti-comment-alt" style={{ marginRight: '6px', color: '#006073' }} />Timeline ({selectedLead.timeline.length})
-                </h4>
-                <div style={{ maxHeight: '300px', overflowY: 'auto', marginBottom: '20px', paddingLeft: '18px', position: 'relative' }}>
-                  {/* Vertical line */}
-                  {selectedLead.timeline.length > 0 && (
-                    <div style={{ position: 'absolute', left: '26px', top: '8px', bottom: '8px', width: '2px', background: '#e2e8f0' }}></div>
-                  )}
-                  {selectedLead.timeline.length > 0 ? selectedLead.timeline.slice().reverse().map((evt, i) => {
-                    if (evt.type === 'reassign') {
-                      return (
-                        <div key={i} style={{ display: 'flex', gap: '16px', marginBottom: '16px', position: 'relative' }}>
-                          <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: '#f59e0b', border: '3px solid #fef3c7', flexShrink: 0, zIndex: 1, marginTop: '3px' }}></div>
-                          <div style={{ flex: 1, padding: '10px 14px', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fde68a' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <span style={{ fontSize: '13px', fontWeight: 600, color: '#92400e' }}>
-                                <Icon className="ti ti-exchange-vertical" style={{ marginRight: '4px' }} />Reassigned
-                              </span>
-                              <span style={{ fontSize: '12px', color: '#b45309' }}>{formatDateTime(evt.at)}</span>
-                            </div>
-                            <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#78350f' }}>
-                              {evt.from} → <strong>{evt.to}</strong>
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    }
-                    // followup
-                    const fic = interestConfig[evt.interest] || {};
-                    return (
-                      <div key={i} style={{ display: 'flex', gap: '16px', marginBottom: '16px', position: 'relative' }}>
-                        <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: fic.color || '#94a3b8', border: `3px solid ${fic.bg || '#f1f5f9'}`, flexShrink: 0, zIndex: 1, marginTop: '3px' }}></div>
-                        <div style={{ flex: 1, padding: '12px 14px', borderRadius: '8px', background: 'white', border: '1px solid #e2e8f0' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                            <strong style={{ fontSize: '13px', color: '#334155' }}>{evt.addedBy}</strong>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '10px', background: fic.bg, color: fic.color, fontWeight: 600 }}>{fic.icon} {evt.interest}</span>
-                              <span style={{ fontSize: '12px', color: '#94a3b8' }}>{formatDateTime(evt.at)}</span>
-                            </div>
-                          </div>
-                          <p style={{ margin: 0, fontSize: '14px', color: '#475569', lineHeight: 1.5 }}>{evt.text}</p>
-                        </div>
-                      </div>
-                    );
-                  }) : (
-                    <div style={{ textAlign: 'center', padding: '30px', color: '#9ca3af', background: 'white', borderRadius: '8px', border: '1px dashed #e2e8f0', marginLeft: '-18px' }}>
-                      <Icon className="ti ti-comment" style={{ fontSize: '32px', display: 'block', marginBottom: '8px', opacity: 0.5 }} />
-                      No activity yet. Add a follow-up note below.
-                    </div>
-                  )}
-                </div>
-
-                {/* Add Follow-up Section */}
-                <div style={{ background: 'white', borderRadius: '8px', padding: '15px', border: '1px solid #e2e8f0' }}>
-                  <h5 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: 600, color: '#1e293b' }}><Icon className="ti ti-plus" style={{ marginRight: '5px', color: '#006073' }} />Add Follow-up Note</h5>
-                  <textarea value={followUpText} onChange={e => setFollowUpText(e.target.value)} placeholder="Type your follow-up note here..." style={{ width: '100%', padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '14px', minHeight: '70px', resize: 'vertical', fontFamily: 'inherit' }}></textarea>
-                  <div style={{ display: 'flex', gap: '12px', marginTop: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <div>
-                      <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px', display: 'block' }}>Interest Level</label>
-                      <Select value={followUpInterest} onChange={e => { setFollowUpInterest(e.target.value); setFollowUpNextDate(nextFollowUpDate(e.target.value)); }} style={{ padding: '6px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '13px' }}>
-                        <option value="High">🔥 High</option>
-                        <option value="Neutral">😐 Neutral</option>
-                        <option value="Low">❄️ Low</option>
-                      </Select>
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px', display: 'block' }}>Next Follow-up</label>
-                      <input type="date" value={followUpNextDate || nextFollowUpDate(followUpInterest)} onChange={e => setFollowUpNextDate(e.target.value)} style={{ padding: '6px 12px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '13px' }} />
-                    </div>
-                    <button onClick={handleAddFollowUp} style={{ background: '#006073', color: 'white', border: 'none', padding: '8px 18px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '13px', marginLeft: 'auto', alignSelf: 'flex-end' }}>
-                      <Icon className="ti ti-check" /> Save Note
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="crispr-modal-footer">
-              <div style={{ display: 'flex', gap: '8px', marginRight: 'auto' }}>
-                {statusOptions.map(s => (
-                  <button key={s} disabled={selectedLead.status === s} onClick={() => handleStatusChange(selectedLead.id, s)} style={{ padding: '6px 12px', borderRadius: '4px', border: '1px solid', borderColor: selectedLead.status === s ? (statusConfig[s]?.color || '#ccc') : '#e2e8f0', background: selectedLead.status === s ? (statusConfig[s]?.bg || '#eee') : 'white', color: statusConfig[s]?.color || '#333', fontWeight: 600, fontSize: '12px', cursor: selectedLead.status === s ? 'default' : 'pointer', opacity: selectedLead.status === s ? 1 : 0.8 }}>
-                    {s}
-                  </button>
+              {/* Where the lead stands */}
+              <ol className="ld-steps" aria-label={`Status: ${lead.status}`}>
+                {steps.map((step, index) => (
+                  <li key={step.label} className={`ld-step is-${step.state}`} aria-current={step.state === 'current' || (index === 2 && !isOpen) ? 'step' : undefined}>
+                    <span className="ld-step-dot">{step.state === 'done' || step.state === 'won' ? <Icon className="ti ti-check" /> : step.state === 'lost' ? <Icon className="ti ti-close" /> : index + 1}</span>
+                    <span className="ld-step-label">{step.label}</span>
+                  </li>
                 ))}
+              </ol>
+
+              {/* What happens next, and who owns it */}
+              {lead.status === 'Converted' && (
+                <div className="ld-next is-won">
+                  <Icon className="ti ti-check-box" />
+                  <div><small>Converted</small><strong>{lead.convertedCourse ? `Bought ${lead.convertedCourse.title}` : 'Enrolled'}</strong></div>
+                </div>
+              )}
+              {lead.status === 'Lost' && (
+                <div className="ld-next is-lost">
+                  <Icon className="ti ti-na" />
+                  <div><small>Lost</small><strong>{lostEvent?.note || 'No reason recorded'}</strong></div>
+                </div>
+              )}
+              {isOpen && (
+                <div className={`ld-next is-${due.tone}`}>
+                  <Icon className="ti ti-calendar" />
+                  <div>
+                    <small>Next follow-up</small>
+                    <strong>{lead.nextFollowUp ? formatDate(lead.nextFollowUp) : 'Not set'}</strong>
+                  </div>
+                  <span className="ld-next-badge">{due.label}</span>
+                  <label className="ld-next-change">
+                    <span>Change date</span>
+                    <input type="date" aria-label="Change next follow-up date" value={lead.nextFollowUp || ''} onChange={e => handleFollowUpDateChange(e.target.value)} />
+                  </label>
+                </div>
+              )}
+
+              <dl className="ld-facts">
+                <div>
+                  <dt>Interest</dt>
+                  <dd>
+                    <Select
+                      className="lead-pill"
+                      tone={toneOf(lead.interest)}
+                      aria-label="Interest"
+                      title="Change interest"
+                      value={lead.interest}
+                      onChange={(e) => handleInterestChange(lead, e.target.value)}
+                    >
+                      {Object.entries(interestConfig).map(([key, cfg]) => <option key={key} value={key}>{cfg.icon} {cfg.label}</option>)}
+                    </Select>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Associate</dt>
+                  <dd>
+                    <button type="button" className="ld-owner" title="Reassign" onClick={() => setReassignLead(lead)}>
+                      <span className="ld-owner-avatar" aria-hidden="true">{(lead.associate || '?').charAt(0)}</span>
+                      {lead.associate || 'Unassigned'}
+                      <Icon className="ti ti-exchange-vertical" />
+                    </button>
+                  </dd>
+                </div>
+                <div className="is-wide">
+                  <dt>Mapped courses / test series</dt>
+                  <dd>
+                    {catalogError ? (
+                      <div className="ld-picker-note is-error">
+                        <span>{catalogError}</span>
+                        <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={loadCatalog}>Retry</button>
+                      </div>
+                    ) : (
+                      <MultiSelectDropdown
+                        value={mappedCodes}
+                        onChange={handleMapCourses}
+                        options={courseCodes}
+                        getLabel={courseLabel}
+                        allLabel={catalogLoading ? 'Loading catalog…' : 'Not mapped. Select courses'}
+                        plural="courses selected"
+                        searchPlaceholder="Search courses and test series…"
+                        disabled={catalogLoading}
+                        buttonClassName="ld-course-trigger"
+                        panelZIndex={10050}
+                      />
+                    )}
+                    {mappedCodes.length > 0 && (
+                      <div className="ld-tags">
+                        {mappedCodes.map(code => (
+                          <span key={code} className="ld-tag">
+                            {courseTitle(code)}
+                            <button type="button" aria-label={`Remove ${courseTitle(code)}`} onClick={() => handleMapCourses(mappedCodes.filter(c => c !== code))}><Icon className="ti ti-close" /></button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              {lead.description && (
+                <blockquote className="ld-enquiry">
+                  <small>First message / enquiry</small>
+                  {lead.description}
+                </blockquote>
+              )}
+
+              {/* The note box: the thing an associate does most */}
+              <section className="ld-composer" aria-label="Add note">
+                <textarea
+                  className="ld-textarea"
+                  aria-label="Note"
+                  placeholder="What was said, and what happens next…"
+                  value={followUpText}
+                  onChange={e => { setFollowUpText(e.target.value); setNoteError(''); }}
+                  onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleAddFollowUp(); }}
+                />
+                <div className="ld-composer-row">
+                  <div className="ld-field">
+                    <span className="ld-label" id="ld-interest-label">Interest</span>
+                    <div className="ld-seg" role="radiogroup" aria-labelledby="ld-interest-label">
+                      {['Low', 'Neutral', 'High'].map(level => (
+                        <button
+                          key={level}
+                          type="button"
+                          role="radio"
+                          aria-checked={followUpInterest === level}
+                          className={`ld-seg-btn${followUpInterest === level ? ` is-active is-${level.toLowerCase()}` : ''}`}
+                          onClick={() => { setFollowUpInterest(level); setFollowUpNextDate(nextFollowUpDate(level)); setNoteError(''); }}
+                        >
+                          {interestConfig[level].icon} {level}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="ld-field">
+                    <label className="ld-label" htmlFor="ld-next-date">Next follow-up <span className="required">*</span></label>
+                    <input id="ld-next-date" type="date" required aria-invalid={Boolean(noteError) && !followUpNextDate} className={`ld-date${noteError && !followUpNextDate ? ' is-invalid' : ''}`} value={followUpNextDate} onChange={e => { setFollowUpNextDate(e.target.value); setNoteError(''); }} />
+                  </div>
+                </div>
+                <div className="ld-composer-foot">
+                  <div className="ld-quick" aria-label="Quick follow-up dates">
+                    {[['Tomorrow', 1], ['In 3 days', 3], ['In a week', 7]].map(([label, days]) => {
+                      const value = dateFromToday(days);
+                      return (
+                        <button key={label} type="button" className={`ld-quick-btn${followUpNextDate === value ? ' is-active' : ''}`} onClick={() => { setFollowUpNextDate(value); setNoteError(''); }}>{label}</button>
+                      );
+                    })}
+                  </div>
+                  <button type="button" className="legacy-btn legacy-btn-primary" disabled={isSaving} title="Save note (Ctrl / ⌘ + Enter)" onClick={handleAddFollowUp}>
+                    <Icon className="ti ti-check" /> Save Note
+                  </button>
+                </div>
+                {noteError && <p className="ld-error" role="alert">{noteError}</p>}
+              </section>
+
+              {/* History */}
+              <section aria-label="Timeline">
+                <div className="ld-section-head">
+                  <h4>Timeline</h4>
+                  <div className="ld-tabs" role="tablist" aria-label="Show">
+                    {[['all', `All (${lead.timeline.length})`], ['notes', `Notes (${lead.timeline.filter(e => e.type === 'followup').length})`]].map(([key, label]) => (
+                      <button key={key} type="button" role="tab" aria-selected={timelineFilter === key} className={`ld-tab${timelineFilter === key ? ' is-active' : ''}`} onClick={() => setTimelineFilter(key)}>{label}</button>
+                    ))}
+                  </div>
+                </div>
+                {lead.timeline.length === 0 && <p className="ld-text is-muted">Loading the timeline…</p>}
+                {lead.timeline.length > 0 && events.length === 0 && <p className="ld-text is-muted">No notes yet. Add the first one above.</p>}
+                {events.length > 0 && (
+                  <ol className="ld-feed">
+                    {events.map((evt) => {
+                      const view = describeEvent(evt);
+                      return (
+                        <li key={evt.id || `${evt.type}-${evt.at}`} className={`ld-ev${evt.type === 'followup' ? ' is-note' : ''}${view.tone ? ` is-${view.tone}` : ''}`} style={view.dot ? { '--ld-dot': view.dot } : undefined}>
+                          <span className="ld-ev-dot" aria-hidden="true"><Icon className={`ti ${view.icon}`} /></span>
+                          <div className="ld-ev-main">
+                            <div className="ld-ev-head">
+                              <strong>{view.title}</strong>
+                              {view.pill}
+                              <span className="ld-ev-meta">{evt.by || evt.addedBy || 'System'} <span aria-hidden="true">·</span> <time>{formatDateTime(evt.at)}</time></span>
+                            </div>
+                            {view.body && <div className="ld-ev-body">{view.body}</div>}
+                            {view.note && <div className="ld-ev-note">{view.note}</div>}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+
+              {/* Reference details, out of the way until needed */}
+              <details className="ld-more">
+                <summary>
+                  <Icon className="ti ti-settings" /> Contact preferences
+                  <span className="ld-more-value">{prefs || 'Not set'}</span>
+                  <Icon className="ti ti-angle-down ld-more-caret" />
+                </summary>
+                <div className="ld-more-body">
+                  <div className="ld-field">
+                    <span className="ld-label">Preferred time to contact</span>
+                    <Select aria-label="Preferred time slot" value={lead.preferredTimeSlot || ''} onChange={e => updateLeadField('preferredTimeSlot', e.target.value)}>
+                      <option value="">Not Set</option>
+                      {timeSlotOptions.map(ts => <option key={ts} value={ts}>{ts}</option>)}
+                    </Select>
+                  </div>
+                  <div className="ld-field">
+                    <span className="ld-label">Preferred mode</span>
+                    <div className="ld-chips">
+                      {commOptions.map(co => {
+                        const active = lead.preferredComm === co.key;
+                        return (
+                          <button key={co.key} type="button" className={`ld-chip${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => updateLeadField('preferredComm', active ? '' : co.key)}>
+                            <Icon className={`ti ${co.icon}`} /> {co.key}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            {/* The status moves open to this lead, the main one on the right */}
+            <div className="crispr-modal-footer ld-footer">
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={closeLeadDetail}>Close</button>
+              <div className="ld-footer-actions" role="group" aria-label="Change status">
+                {nextStatuses.length === 0 && <span className="ld-footer-note">Converted is the final status.</span>}
+                {nextStatuses.includes('Lost') && (
+                  <button type="button" className="legacy-btn ld-btn-lost" onClick={() => requestStatusChange(lead, 'Lost')}><Icon className="ti ti-na" /> Mark as Lost</button>
+                )}
+                {nextStatuses.includes('Converted') && (
+                  <button type="button" className="legacy-btn ld-btn-won" onClick={() => requestStatusChange(lead, 'Converted')}><Icon className="ti ti-check-box" /> Mark as Converted</button>
+                )}
+                {nextStatuses.includes('In Progress') && (
+                  <button type="button" className="legacy-btn legacy-btn-primary" onClick={() => requestStatusChange(lead, 'In Progress')}>
+                    <Icon className="ti ti-reload" /> {lead.status === 'Lost' ? 'Re-open Lead' : 'Move to In Progress'}
+                  </button>
+                )}
               </div>
-              <button className="btn btn-default" onClick={() => setSelectedLead(null)}>Close</button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ══════ Add/Edit Lead Modal ══════ */}
       {editingLead && (
@@ -1091,9 +1521,9 @@ export default function LeadsManagementPage() {
                       <input type="email" className="form-control" value={editingLead.email} onChange={e => setEditingLead({ ...editingLead, email: e.target.value })} placeholder="Email (optional)" />
                     </div>
                     <div className="form-group">
-                      <label>Source Origin</label>
+                      <label>Source</label>
                       <Select className="form-control" value={editingLead.source} onChange={e => setEditingLead({ ...editingLead, source: e.target.value })}>
-                        {sourceOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                        {(editingLead.id ? sourceOptions : manualSources).map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
                       </Select>
                     </div>
                   </div>
@@ -1118,15 +1548,59 @@ export default function LeadsManagementPage() {
                   </div>
                   <div className="form-row full">
                     <div className="form-group">
-                      <label>Description</label>
-                      <textarea className="form-textarea" value={editingLead.description} onChange={e => setEditingLead({ ...editingLead, description: e.target.value })} placeholder="Lead description / notes"></textarea>
+                      <label id="lm-form-courses">Courses / Test Series Enquired About</label>
+                      {catalogError ? (
+                        <div className="ld-picker-note is-error">
+                          <span>{catalogError}</span>
+                          <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={loadCatalog}>Retry</button>
+                        </div>
+                      ) : (() => {
+                        const picked = editingLead.catalogItems || [];
+                        const activeCodes = activeCatalog.map(ci => ci.code);
+                        // Active items, plus any this lead is already mapped to that have since been retired.
+                        const codes = [...picked.filter(code => !activeCodes.includes(code)), ...activeCodes];
+                        const title = (code) => catalogMap[code]?.title || (editingLead.mappedCourses || []).find(course => course.code === code)?.title || code;
+                        const setPicked = (next) => setEditingLead({ ...editingLead, catalogItems: next });
+                        return (
+                          <div className="lm-form-courses" role="group" aria-labelledby="lm-form-courses">
+                            <MultiSelectDropdown
+                              value={picked}
+                              onChange={setPicked}
+                              options={codes}
+                              getLabel={(code) => (catalogMap[code] ? catalogOptionLabel(catalogMap[code]) : title(code)) + (activeCodes.includes(code) || catalogLoading ? '' : ' (inactive)')}
+                              allLabel={catalogLoading ? 'Loading catalog…' : 'None yet. Select courses'}
+                              plural="courses selected"
+                              searchPlaceholder="Search courses and test series…"
+                              disabled={catalogLoading}
+                              buttonClassName="ld-course-trigger"
+                              panelZIndex={10050}
+                            />
+                            {picked.length > 0 && (
+                              <div className="ld-tags">
+                                {picked.map(code => (
+                                  <span key={code} className="ld-tag">
+                                    {title(code)}
+                                    <button type="button" aria-label={`Remove ${title(code)}`} onClick={() => setPicked(picked.filter(c => c !== code))}><Icon className="ti ti-close" /></button>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                  <div className="form-row full">
+                    <div className="form-group">
+                      <label>First Message / Enquiry</label>
+                      <textarea className="form-textarea" value={editingLead.description} onChange={e => setEditingLead({ ...editingLead, description: e.target.value })} placeholder="What the lead asked about"></textarea>
                     </div>
                   </div>
                 </div>
               </div>
               <div className="crispr-modal-footer">
                 <button type="button" className="btn btn-default" onClick={() => setEditingLead(null)}>Cancel</button>
-                <button type="submit" style={{ background: '#006073', color: 'white', border: 'none', padding: '8px 20px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}>Save Lead</button>
+                <button type="submit" disabled={isSaving} style={{ background: '#006073', color: 'white', border: 'none', padding: '8px 20px', borderRadius: '6px', fontWeight: 600, cursor: isSaving ? 'default' : 'pointer', opacity: isSaving ? 0.6 : 1 }}>{isSaving ? 'Saving…' : 'Save Lead'}</button>
               </div>
             </form>
           </div>
@@ -1167,6 +1641,74 @@ export default function LeadsManagementPage() {
         </div>
       )}
 
+      {/* ══════ Mark as Converted / Lost ══════ */}
+      {statusDialog && (
+        <div className="crispr-modal-backdrop active" onClick={() => !isSaving && setStatusDialog(null)}>
+          <div className="crispr-modal-dialog" style={{ maxWidth: '460px' }} role="dialog" aria-modal="true" aria-label={`Mark as ${statusDialog.status}`} onClick={e => e.stopPropagation()}>
+            <div className="crispr-modal-header">
+              <h3><Icon className={`ti ${statusDialog.status === 'Converted' ? 'ti-check-box' : 'ti-na'}`} /> Mark as {statusDialog.status}</h3>
+              <button type="button" className="crispr-modal-close" aria-label="Close" onClick={() => setStatusDialog(null)}><Icon className="ti ti-close" /></button>
+            </div>
+            <div className="crispr-modal-body">
+              <p style={{ margin: '0 0 14px 0', color: '#475569', fontSize: '14px' }}>
+                {statusDialog.status === 'Converted'
+                  ? <>Which course or program did <strong>{statusDialog.lead.name}</strong> buy? A converted lead cannot be moved again.</>
+                  : <><strong>{statusDialog.lead.name}</strong> did not convert. The lead can be re-opened later.</>}
+              </p>
+              {statusDialog.status === 'Converted' && (
+                <div className="ld-field" style={{ marginBottom: '14px' }}>
+                  <span className="ld-label">Converted course / program <span className="required">*</span></span>
+                  <Select aria-label="Converted course or program" disabled={catalogLoading} value={statusDialog.course} onChange={e => setStatusDialog({ ...statusDialog, course: e.target.value, error: '' })}>
+                    <option value="">{catalogLoading ? 'Loading catalog…' : 'Select what was bought'}</option>
+                    {catalogItems.map(ci => <option key={ci.code} value={ci.code}>{catalogOptionLabel(ci)}</option>)}
+                  </Select>
+                  {(statusDialog.lead.mappedCourses || []).length > 0 && (
+                    <span className="ld-hint">Enquired about: {statusDialog.lead.mappedCourses.map((course) => course.title).join(', ')}</span>
+                  )}
+                </div>
+              )}
+              <div className="ld-field">
+                <label className="ld-label" htmlFor="lm-status-note">{statusDialog.status === 'Lost' ? 'Reason (optional)' : 'Note (optional)'}</label>
+                <textarea id="lm-status-note" className="ld-textarea" style={{ minHeight: '64px' }} value={statusDialog.note} onChange={e => setStatusDialog({ ...statusDialog, note: e.target.value })} placeholder={statusDialog.status === 'Lost' ? 'Why the lead was lost' : 'Anything worth keeping on the timeline'} />
+              </div>
+              {statusDialog.error && <p className="ld-error" role="alert">{statusDialog.error}</p>}
+            </div>
+            <div className="crispr-modal-footer">
+              <button type="button" className="legacy-btn legacy-btn-default" disabled={isSaving} onClick={() => setStatusDialog(null)}>Cancel</button>
+              <button type="button" className="legacy-btn legacy-btn-primary" disabled={isSaving} onClick={confirmStatusDialog}>
+                {isSaving ? 'Saving…' : `Mark as ${statusDialog.status}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══════ Interest raised: suggest a sooner follow-up ══════ */}
+      {interestPrompt && (
+        <div className="crispr-modal-backdrop active" onClick={() => setInterestPrompt(null)}>
+          <div className="crispr-modal-dialog" style={{ maxWidth: '440px' }} role="dialog" aria-modal="true" aria-label="Update follow-up date" onClick={e => e.stopPropagation()}>
+            <div className="crispr-modal-header">
+              <h3><Icon className="ti ti-calendar" /> Update follow-up date?</h3>
+              <button type="button" className="crispr-modal-close" aria-label="Close" onClick={() => setInterestPrompt(null)}><Icon className="ti ti-close" /></button>
+            </div>
+            <div className="crispr-modal-body">
+              <p style={{ margin: '0 0 14px 0', color: '#475569', fontSize: '14px' }}>
+                Interest for <strong>{interestPrompt.lead.name}</strong> goes from {interestPrompt.lead.interest} to <strong>{interestPrompt.interest}</strong>, which calls for a sooner follow-up.
+                {' '}The current date is {interestPrompt.lead.nextFollowUp ? formatDate(interestPrompt.lead.nextFollowUp) : 'not set'}.
+              </p>
+              <div className="ld-field">
+                <label className="ld-label" htmlFor="lm-interest-date">Suggested next follow-up</label>
+                <input id="lm-interest-date" type="date" className="ld-date" value={interestPrompt.date} onChange={e => setInterestPrompt({ ...interestPrompt, date: e.target.value })} />
+              </div>
+            </div>
+            <div className="crispr-modal-footer">
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => { const { lead, interest } = interestPrompt; setInterestPrompt(null); saveInterest(lead, interest); }}>Keep current date</button>
+              <button type="button" className="legacy-btn legacy-btn-primary" disabled={!interestPrompt.date} onClick={() => { const { lead, interest, date } = interestPrompt; setInterestPrompt(null); saveInterest(lead, interest, date); }}>Update follow-up date</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <style>{`
         .lm-tr-hover:hover { background-color: #f8f9fa; }
         .lm-dp-hover:hover { background-color: #f3f4f6; }
@@ -1175,7 +1717,56 @@ export default function LeadsManagementPage() {
   );
 }
 
+/* ── One timeline event as the drawer shows it ── */
+function describeEvent(evt) {
+  const shortDate = (d) => { if (!d) return 'not set'; try { return new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
+  switch (evt.type) {
+    case 'created':
+      return { icon: 'ti-plus', title: 'Lead created', body: `Source: ${sourceLabel(evt.source)}`, dot: '#0284c7' };
+    case 'status': {
+      const final = evt.to === 'Converted' || evt.to === 'Lost';
+      return {
+        icon: evt.to === 'Converted' ? 'ti-check-box' : evt.to === 'Lost' ? 'ti-na' : 'ti-reload',
+        title: evt.to === 'Converted' ? 'Converted' : evt.to === 'Lost' ? 'Marked as lost' : evt.from === 'Lost' ? 'Re-opened' : 'Status changed',
+        body: evt.convertedCourse ? <>Bought <strong>{evt.convertedCourse.title}</strong></> : <>{evt.from} → <strong>{evt.to}</strong></>,
+        note: evt.note || null,
+        dot: (statusConfig[evt.to] || {}).color,
+        tone: final ? toneOf(evt.to) : '',
+      };
+    }
+    case 'interest': {
+      const cfg = interestConfig[evt.to] || {};
+      return { icon: 'ti-pulse', title: 'Interest changed', body: <>{evt.from} → <strong>{cfg.icon} {evt.to}</strong></>, dot: cfg.color };
+    }
+    case 'whatsapp_bot':
+      return { icon: 'ti-comment-alt', title: 'Messaged the WhatsApp Bot', body: null, note: String(evt.text || '').replace(/^WhatsApp Bot Message: /, ''), dot: '#16a34a' };
+    case 'followup_date':
+      return { icon: 'ti-calendar', title: evt.from ? 'Follow-up date changed' : 'Follow-up date set', body: evt.from ? <>{shortDate(evt.from)} → <strong>{shortDate(evt.to)}</strong></> : <strong>{shortDate(evt.to)}</strong>, dot: '#7c3aed' };
+    case 'course':
+      return {
+        icon: 'ti-book',
+        title: !evt.to ? 'Course mapping removed' : evt.from ? 'Mapped courses changed' : 'Course mapped',
+        body: evt.to ? <>{evt.from ? <>{evt.fromTitle || evt.from} → </> : null}<strong>{evt.toTitle || evt.to}</strong></> : (evt.fromTitle || evt.from),
+        dot: '#006073',
+      };
+    case 'reassign':
+      return { icon: 'ti-exchange-vertical', title: evt.from ? 'Associate changed' : 'Associate assigned', body: <>{evt.from ? `${evt.from} → ` : ''}<strong>{evt.to}</strong></>, tone: 'reassign' };
+    default: {
+      const cfg = interestConfig[evt.interest] || {};
+      return {
+        icon: 'ti-comment-alt',
+        title: 'Note added',
+        pill: evt.interest ? <span className="ld-pill" style={{ background: cfg.bg, color: cfg.color }}>{cfg.icon} {evt.interest}</span> : null,
+        body: evt.text,
+        note: evt.nextFollowUp ? `Next follow-up: ${shortDate(evt.nextFollowUp)}` : null,
+        dot: cfg.color || '#94a3b8',
+      };
+    }
+  }
+}
+
 /* ── Shared inline styles ── */
-const tdStyle = { padding: '14px 16px', verticalAlign: 'middle', color: '#4b5563', fontSize: '14px' };
+const rangeLabelStyle = { display: 'grid', gap: '4px', margin: 0, fontSize: '12px', fontWeight: 600, color: '#475569' };
+const rangeInputStyle = { width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', color: '#4b5563', fontWeight: 400 };
+const tdStyle = { padding: '12px 8px', verticalAlign: 'middle', color: '#4b5563', fontSize: '14px' };
 const selStyle = { padding: '8px 15px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', fontWeight: 500, background: 'white', color: '#4b5563' };
-const metaLabel = { fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' };

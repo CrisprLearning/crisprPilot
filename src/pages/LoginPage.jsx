@@ -4,6 +4,8 @@ import { api, apiError, apiErrorMessage } from '../lib/api';
 import { setToken } from '../lib/auth';
 import { fetchResetIdentity, requestAdminOtp, resetAdminPassword, verifyAdminOtp } from '../lib/adminAuthApi';
 import { defaultProtectedRoute } from '../lib/legacyScreens';
+import { brandName, useSettings } from '../lib/settingsStore';
+import { usePageTitle } from '../lib/pageTitle';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -48,6 +50,10 @@ export default function LoginPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
 
   const [state, setState] = useState({ loading: false, error: '', success: '' });
+
+  // Signed out, the brand is the one last read on this browser.
+  usePageTitle('Sign in');
+  const brand = brandName(useSettings());
 
   // Handle countdown for OTP
   useEffect(() => {
@@ -264,7 +270,7 @@ export default function LoginPage() {
       <div className="login-brand-logo-block">
         <img
           src="/assets/logo/crispr-logo-for-dark-bg.png"
-          alt="Crispr Logo"
+          alt={`${brand} Logo`}
           className="login-brand-logo-img"
           onError={(e) => { e.target.style.display = 'none'; }}
         />
@@ -284,7 +290,7 @@ export default function LoginPage() {
         <li><span className="dot" />Exams, quizzes & question banks</li>
       </ul>
 
-      <div className="login-brand-footer">© {new Date().getFullYear()} Crispr Pilot</div>
+      <div className="login-brand-footer">© {new Date().getFullYear()} {brand} Pilot</div>
     </div>
   );
 

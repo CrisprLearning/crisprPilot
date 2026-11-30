@@ -94,7 +94,8 @@ const CSP = [
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: https:",
-  "connect-src 'self' https://crisprtech.app http://127.0.0.1:3004 https://*.b-cdn.net blob: data:",
+  // video.bunnycdn.com: Bunny Admin uploads go from the browser straight to the video host.
+  "connect-src 'self' https://crisprtech.app http://127.0.0.1:3004 https://*.b-cdn.net https://video.bunnycdn.com blob: data:",
   "worker-src 'self' blob:",
   "frame-src 'self' blob:",
   "object-src 'none'",

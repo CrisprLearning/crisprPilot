@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, apiErrorMessage } from '../lib/api';
+import { api, apiError, apiErrorMessage } from '../lib/api';
 import { getStudent360, getStudentCourses, getStudentProfile } from '../lib/studentViewApi';
 import ToastRegion from '../components/ToastRegion';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import StudentParentLinks from '../components/StudentParentLinks';
 
 /**
  * Student 360 — a 360° performance view for a single student (?id=).
  *
  * Everything shown comes from the API: people/student-view/profile,
  * /student-360 and /courses. With no ?id the page asks for a student.
+ * ?id is the student's numeric id; a candidate key (older links carry one)
+ * is looked up and swapped for the id. An id or key that matches nobody
+ * says so, naming what was searched for.
  */
 
 // ── Small primitives ───────────────────────────────────────────────────────
@@ -290,6 +294,10 @@ export default function Student360Page() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawId = (searchParams.get('id') || '').trim();
   const selectedId = /^\d+$/.test(rawId) ? rawId : '';
+  // A ?id that is not a number is taken as a candidate key and looked up.
+  const lookupKey = selectedId ? '' : rawId;
+  const [lookupFailed, setLookupFailed] = useState(''); // why the key could not be looked up, '' while fine
+  const [missing, setMissing] = useState('');           // the id or key that matches no student
   const [toasts, setToasts] = useState([]);
 
   // { profile, s360, courses } for the student behind ?id.
@@ -312,12 +320,35 @@ export default function Student360Page() {
     }, { replace: false });
   }, [setSearchParams]);
 
+  // Turn a candidate key into the student's id, keeping the URL the page was opened with out of history.
+  useEffect(() => {
+    setLookupFailed('');
+    if (!lookupKey) return undefined;
+    let cancelled = false;
+    setMissing('');
+    api
+      .get('/admin/people/candidate/list', { params: { searchKey: lookupKey, page: 1, size: 20, sortBy: 'name' } })
+      .then((res) => {
+        if (cancelled) return;
+        const match = (res?.data?.data || []).find((c) => String(c.candidateKey || '').toLowerCase() === lookupKey.toLowerCase());
+        if (!match) { setMissing(lookupKey); return; }
+        setSearchParams((sp) => {
+          const next = new URLSearchParams(sp);
+          next.set('id', String(match.id));
+          return next;
+        }, { replace: true });
+      })
+      .catch((err) => { if (!cancelled) setLookupFailed(apiErrorMessage(err, 'Could not look up this student.')); });
+    return () => { cancelled = true; };
+  }, [lookupKey, attempt, setSearchParams]);
+
   useEffect(() => {
     setData(null);
     setError('');
     if (!selectedId) { setLoading(false); return undefined; }
     let cancelled = false;
     setLoading(true);
+    setMissing('');
     Promise.all([getStudentProfile(selectedId), getStudent360(selectedId), getStudentCourses(selectedId)])
       .then(([profile, s360, courses]) => {
         if (cancelled) return;
@@ -325,7 +356,9 @@ export default function Student360Page() {
       })
       .catch((err) => {
         if (cancelled) return;
-        const message = apiErrorMessage(err, 'Could not load this student.');
+        const { status, code, message } = apiError(err, 'Could not load this student.');
+        // Nobody has this id: say so on the page instead of offering a retry.
+        if (status === 404 || code === 'not_found') { setMissing(selectedId); return; }
         setError(message);
         showToast('error', 'Load Error', message);
       })
@@ -420,10 +453,39 @@ export default function Student360Page() {
         </div>
       </div>
 
-      {!selectedId && (
+      {!rawId && (
         <Card>
           <div className="s360-search-state" style={{ padding: '48px 16px', textAlign: 'center' }}>
             <Icon className="fa fa-search" /> Search for a student above to see their Student 360.
+          </div>
+        </Card>
+      )}
+
+      {rawId && missing === rawId && (
+        <Card>
+          <div className="s360-search-state" role="alert" style={{ padding: '48px 16px', textAlign: 'center' }}>
+            <p><Icon className="fa fa-user" /> <strong>Student not found.</strong></p>
+            <p>No student has the {selectedId ? 'ID' : 'ID or candidate key'} “{rawId}”. The link may be out of date, or the student may not be among those you can see.</p>
+            <p>Search by name, email or phone above to open a student.</p>
+          </div>
+        </Card>
+      )}
+
+      {lookupKey && !missing && !lookupFailed && (
+        <Card>
+          <div className="s360-search-state" style={{ padding: '48px 16px', textAlign: 'center' }}>
+            <Icon className="fa fa-spinner fa-spin" /> Looking up student “{lookupKey}”…
+          </div>
+        </Card>
+      )}
+
+      {lookupKey && lookupFailed && (
+        <Card>
+          <div className="s360-search-state" role="alert" style={{ padding: '48px 16px', textAlign: 'center' }}>
+            <p>{lookupFailed}</p>
+            <button type="button" className="s360-btn-ghost" onClick={() => setAttempt((n) => n + 1)}>
+              <Icon className="fa fa-refresh" /> Retry
+            </button>
           </div>
         </Card>
       )}
@@ -482,22 +544,12 @@ export default function Student360Page() {
                 )}
               </div>
 
-              {parents.length > 0 && (
-                <div className="s360-journey">
-                  <div className="s360-journey-head">
-                    <h4><Icon className="fa fa-users" /> Parents</h4>
-                    <span className="s360-journey-mentor">
-                      {parents.map((parent, i) => (
-                        <React.Fragment key={parent.id}>
-                          {i > 0 && <span className="s360-journey-sep">·</span>}
-                          {parent.photo && <img src={parent.photo} alt="" className="s360-journey-dp" />}
-                          {parent.relation ? `${parent.relation}: ` : ''}<strong>{parent.name}</strong>
-                        </React.Fragment>
-                      ))}
-                    </span>
-                  </div>
+              <div className="s360-journey">
+                <div className="s360-journey-head s360-parents-head">
+                  <h4><Icon className="fa fa-users" /> Parents</h4>
+                  <StudentParentLinks key={profile.id} candidateId={profile.id} studentName={name} parents={parents} notify={showToast} />
                 </div>
-              )}
+              </div>
             </Card>
 
             {/* Performance across the latest exams */}

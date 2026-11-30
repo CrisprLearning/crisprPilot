@@ -1,0 +1,32 @@
+/* Batch timings: the weekly timetable editor and its read-only view. */
+.bt-editor { display: flex; flex-direction: column; gap: 12px; }
+.bt-quick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: #667085; }
+.bt-quick button { border: 1px solid #d0d5dd; background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 12.5px; color: #344054; cursor: pointer; }
+.bt-quick button:hover { background: #f2f4f7; }
+.bt-quick button:disabled { opacity: .5; cursor: not-allowed; }
+.bt-grid { display: grid; grid-template-columns: minmax(130px, 1.2fr) 1fr 1fr; gap: 8px 12px; align-items: center; }
+.bt-grid-head { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #667085; }
+.bt-day { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: #101828; cursor: pointer; }
+.bt-day input { width: 16px; height: 16px; }
+.bt-time { width: 100%; border: 1px solid #d0d5dd; border-radius: 8px; padding: 7px 10px; font-size: 13.5px; color: #101828; background: #fff; }
+.bt-time:disabled { background: #f9fafb; color: #98a2b3; }
+.bt-time.has-error { border-color: #f04438; }
+.bt-row-error { grid-column: 1 / -1; color: #b42318; font-size: 12px; margin-top: -4px; }
+.bt-off { grid-column: span 2; font-size: 12.5px; color: #98a2b3; }
+.bt-cutoff { display: grid; grid-template-columns: minmax(130px, 1.2fr) 1fr 1fr; gap: 8px 12px; align-items: start; border-top: 1px solid #eaecf0; padding-top: 12px; }
+.bt-cutoff-label { font-size: 13.5px; font-weight: 600; color: #101828; padding-top: 7px; }
+.bt-cutoff-help { grid-column: 1 / -1; font-size: 12.5px; color: #667085; line-height: 1.5; }
+.bt-error { color: #b42318; font-size: 12.5px; }
+
+.bt-view { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.bt-view th { text-align: left; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #667085; padding: 8px 12px; border-bottom: 1px solid #eaecf0; }
+.bt-view td { padding: 9px 12px; border-bottom: 1px solid #f2f4f7; color: #101828; }
+.bt-view tr.is-off td { color: #98a2b3; }
+.bt-view-cutoff { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; padding: 12px; font-size: 13.5px; color: #344054; }
+.bt-view-cutoff strong { color: #101828; }
+.bt-view-note { font-size: 12.5px; color: #667085; padding: 0 12px 12px; line-height: 1.5; }
+@media (max-width: 560px) {
+  .bt-grid, .bt-cutoff { grid-template-columns: 1fr 1fr; }
+  .bt-grid-head:first-child, .bt-day, .bt-cutoff-label { grid-column: 1 / -1; }
+  .bt-off { grid-column: 1 / -1; }
+}

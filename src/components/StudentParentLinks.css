@@ -1,0 +1,128 @@
+/* Linked parent accounts of a student: the chips on the page, the parent
+   profile modal and the link-a-parent modal (StudentParentLinks.jsx). */
+
+.sp-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sp-none { font-size: 13px; color: var(--muted, #6c757d); }
+
+.sp-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 12px 4px 4px; border-radius: 999px;
+  border: 1px solid var(--line, #d7e5e8); background: var(--panel, #fff);
+  color: var(--ink, #16353c); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.sp-chip:hover, .sp-chip:focus-visible { border-color: var(--brand, #006073); box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12); outline: none; }
+.sp-chip-dp {
+  width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(0, 96, 115, 0.12); color: var(--brand, #006073); font-size: 11px; font-weight: 700;
+}
+.sp-chip-text { display: inline-flex; flex-direction: column; line-height: 1.2; }
+.sp-chip-text strong { font-weight: 700; }
+.sp-chip-text small { font-size: 11px; color: var(--muted, #6c757d); }
+
+.sp-link-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 999px;
+  border: 1px dashed var(--brand, #006073); background: transparent;
+  color: var(--brand, #006073); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.sp-link-btn:hover, .sp-link-btn:focus-visible { background: rgba(0, 96, 115, 0.08); outline: none; }
+
+.sp-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px; background: #eef4f5; color: #45626a;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.sp-tag-warn { background: #fdecea; color: #b42318; }
+.sp-tag-good { background: #e6f6ec; color: #1a7f43; }
+
+/* Modals: the dialog body is always white. */
+.sp-profile-head { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.sp-profile-dp {
+  width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: #e0eef0; color: #006073; font-size: 22px; font-weight: 700;
+}
+.sp-profile-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 18px; font-weight: 700; color: #16353c; }
+.sp-profile-sub { margin-top: 2px; font-size: 13px; color: #59757b; }
+
+.legacy-modal-body .sp-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; margin: 0; }
+.sp-fields dt { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #6c757d; }
+.sp-fields dd { margin: 4px 0 0; font-size: 14px; color: #16353c; overflow-wrap: anywhere; }
+.sp-fields a { color: #006073; }
+
+.sp-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
+.sp-note-warn { background: #fff7e6; color: #8a5a00; }
+.sp-note-error { background: #fdecea; color: #b42318; }
+.sp-fields + .sp-note { margin: 16px 0 0; }
+.legacy-modal-footer .sp-footer-left { margin-right: auto; }
+
+.sp-intro { margin: 0 0 16px; font-size: 13px; line-height: 1.5; color: #59757b; }
+.sp-intro strong { color: #16353c; }
+.sp-search { position: relative; margin-bottom: 16px; }
+.sp-search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); display: inline-flex; color: #59757b; font-size: 16px; pointer-events: none; }
+.sp-search input {
+  width: 100%; box-sizing: border-box; padding: 11px 14px 11px 40px;
+  border: 1px solid #d7e5e8; border-radius: 10px; background: #fff;
+  font: inherit; font-size: 14px; color: #16353c;
+}
+.sp-search input:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12); }
+
+.sp-empty { padding: 28px 16px; border: 1px dashed #d7e5e8; border-radius: 10px; text-align: center; font-size: 13px; color: #59757b; }
+.sp-empty small { display: block; margin-top: 6px; font-size: 12px; }
+.sp-empty-error { border-color: #f3c1bb; color: #b42318; }
+
+.sp-results { list-style: none; margin: 0; padding: 0; border: 1px solid #e3ecee; border-radius: 10px; }
+.sp-results li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.sp-results li + li { border-top: 1px solid #e3ecee; }
+.sp-result-dp {
+  width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: #e0eef0; color: #006073; font-size: 14px; font-weight: 700;
+}
+.sp-result-text { flex: 1; min-width: 0; }
+.sp-result-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 600; color: #16353c; }
+.sp-result-sub { font-size: 12px; color: #59757b; overflow-wrap: anywhere; }
+
+@media (max-width: 520px) {
+  .legacy-modal-body .sp-fields { grid-template-columns: 1fr; }
+}
+
+/* Primary contact: the one linked parent who gets the messages about the student. */
+.sp-tag-primary { background: #fff4de; color: #8a5a00; }
+.sp-chip-primary { border-color: #e9c877; }
+.sp-chip .sp-tag { margin-left: 2px; }
+.sp-hint { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted, #6c757d); }
+.sp-note-info { background: #eef6f8; color: #134e5a; }
+.legacy-modal-footer .sp-footer-left + .sp-footer-left { margin-right: 0; }
+.legacy-modal-footer .sp-footer-spacer { flex: 1; }
+
+/* Typeahead in the link modal: results follow the typing; arrow keys move, Enter links. */
+.sp-results li.sp-active { background: #f1f8f9; box-shadow: inset 3px 0 0 #006073; }
+.sp-results li[role="option"] { cursor: pointer; }
+.sp-results li[aria-disabled="true"] { cursor: default; }
+.sp-results-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12px; color: #59757b; }
+.sp-text-btn { border: 0; background: none; padding: 0; color: #006073; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sp-text-btn:hover, .sp-text-btn:focus-visible { text-decoration: underline; outline: none; }
+.sp-empty .legacy-btn { margin-top: 12px; }
+.sp-kbd { display: inline-block; padding: 0 5px; color: #45626a; border: 1px solid #d7e5e8; border-radius: 4px; background: #f8fbfc; font-size: 11px; font-family: inherit; }
+
+/* Add-a-parent form (ParentProfileForm.jsx). */
+.sp-form { display: flex; flex-direction: column; gap: 14px; }
+.sp-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #16353c; }
+.sp-field > span { font-size: 12px; font-weight: 600; color: #45626a; }
+.sp-field > span em { font-style: normal; font-weight: 400; color: #6c757d; }
+.sp-field input {
+  width: 100%; box-sizing: border-box; padding: 10px 12px;
+  border: 1px solid #d7e5e8; border-radius: 8px; background: #fff;
+  font: inherit; font-size: 14px; color: #16353c;
+}
+.sp-field input:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12); }
+.sp-field input[aria-invalid="true"] { border-color: #d92d20; }
+.sp-field small { font-size: 12px; color: #6c757d; }
+.sp-field .sp-field-error { color: #b42318; }
+.sp-mobile-row { display: flex; gap: 8px; align-items: stretch; }
+.sp-mobile-row input { flex: 1; min-width: 0; }
+.sp-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.sp-form .sp-note { margin-bottom: 0; }

@@ -626,7 +626,7 @@ export default function MentorSessionsPage() {
       )}
 
       {/* ── Create Modal ── */}
-      <div className={`legacy-modal-backdrop ${showCreateModal ? 'active' : ''}`} onClick={() => setShowCreateModal(false)}>
+      <div className={`legacy-modal-backdrop is-drawer ${showCreateModal ? 'active' : ''}`} onClick={() => setShowCreateModal(false)}>
         <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           <div className="legacy-modal-header">
             <h3><Icon className="ti ti-microphone" /> Schedule Audio Room</h3>

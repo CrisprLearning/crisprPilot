@@ -7,6 +7,7 @@ import { listAllCatalog } from '../lib/catalogApi';
 import { addVoucher, listAllVouchers, listVoucherUsers, revokeVoucher } from '../lib/vouchersApi';
 import { getAutoEnrollmentMappings, saveAutoEnrollmentMappings } from '../lib/autoEnrollmentApi';
 import Select from '../components/Select';
+import { formatMoney, rupeesToPaise } from '../lib/money';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -345,22 +346,22 @@ export default function WebContentManagerPage() {
   };
 
   // The checks the API makes (VoucherService::create): code, discountType,
-  // value, minOrderValue and maxDiscount are required, amounts are whole
-  // rupees, a percentage is 0–100, and a user-specific code lists its users.
+  // value, minOrderValue and maxDiscount are required, amounts are sent in
+  // paise (typed here in rupees, up to two decimals), a percentage is 0–100, and a user-specific code lists its users.
   const handleCreateDiscount = async (e) => {
     e.preventDefault();
     if (discountSaving) return;
     const code = newDiscount.code.trim().toUpperCase();
     const isPercentage = newDiscount.type === 'percentage';
-    const value = Number(newDiscount.value);
-    const minOrderValue = Number(newDiscount.minOrderValue);
-    const maxDiscount = isPercentage ? Number(newDiscount.maxDiscount) : value;
+    const value = isPercentage ? Number(newDiscount.value) : rupeesToPaise(newDiscount.value);
+    const minOrderValue = rupeesToPaise(newDiscount.minOrderValue);
+    const maxDiscount = isPercentage ? rupeesToPaise(newDiscount.maxDiscount) : value;
     if (!code || newDiscount.value === '' || newDiscount.minOrderValue === '' || (isPercentage && newDiscount.maxDiscount === '') || !newDiscount.validUntil) {
        showToast('error', 'Error', 'Please fill all required fields');
        return;
     }
     if (![value, minOrderValue, maxDiscount].every(n => Number.isInteger(n) && n >= 0)) {
-       showToast('error', 'Error', 'Amounts must be whole numbers, zero or more.');
+       showToast('error', 'Error', isPercentage && !Number.isInteger(value) ? 'A percentage must be a whole number.' : 'Amounts must be in rupees, zero or more, with at most two decimals.');
        return;
     }
     if (isPercentage && value > 100) {
@@ -566,7 +567,7 @@ export default function WebContentManagerPage() {
                             <tr key={v.id}>
                                 <td><strong>{v.code}</strong></td>
                                 <td>{v.amountType === 'percentage' ? 'Percentage' : 'Fixed Amount'}</td>
-                                <td>{v.amountType === 'percentage' ? `${v.amount}%` : `₹${v.amount}`}</td>
+                                <td>{v.amountType === 'percentage' ? `${v.amount}%` : formatMoney(v.amount)}</td>
                                 <td>{v.validUntil ? formatDateLabel(v.validUntil) : 'No expiry'}</td>
                                 <td>{v.limitedUsers ? `${v.userCount} Users` : 'Unlimited'}</td>
                                 <td style={{ textAlign: 'center' }}>
@@ -729,7 +730,7 @@ export default function WebContentManagerPage() {
                                             placeholder=" "
                                             min="0"
                                             max={newDiscount.type === 'percentage' ? '100' : undefined}
-                                            step="1"
+                                            step={newDiscount.type === 'percentage' ? '1' : '0.01'}
                                             value={newDiscount.value}
                                             onChange={e => setNewDiscount({...newDiscount, value: e.target.value})}
                                             required
@@ -744,7 +745,7 @@ export default function WebContentManagerPage() {
                                             className="float-control"
                                             placeholder=" "
                                             min="0"
-                                            step="1"
+                                            step="0.01"
                                             value={newDiscount.minOrderValue}
                                             onChange={e => setNewDiscount({...newDiscount, minOrderValue: e.target.value})}
                                             required
@@ -760,7 +761,7 @@ export default function WebContentManagerPage() {
                                             className="float-control"
                                             placeholder=" "
                                             min="0"
-                                            step="1"
+                                            step="0.01"
                                             value={newDiscount.maxDiscount}
                                             onChange={e => setNewDiscount({...newDiscount, maxDiscount: e.target.value})}
                                             required

@@ -1,338 +1,278 @@
-/* Leave Tracker: the look of the staff mobile app's Hostel tab. The tokens are
-   lib/core/theme/app_colors.dart from CrisprPilotApp. */
+/* Leave Tracker: the standard console list page (dataTable.css) plus a few
+   page pieces: count tabs like Delivery Orders, curfew pills, date filters,
+   the leave drawer and the Day by Day table. Colours follow the console's
+   teal (#006073) palette. */
 
 .leave-tracker-page {
-  --lv-navy: #17397a;
-  --lv-tint: #edf2fb;
-  --lv-ink: #1b2b4b;
-  --lv-ink-soft: #52627f;
-  --lv-muted: #8a94a6;
-  --lv-line: #e6ebf3;
-  --lv-field: #f3f5f9;
-  --lv-success: #1e7f49;
-  --lv-success-solid: #2fb36a;
-  --lv-success-bg: #e6f7ee;
-  --lv-warning: #a86a05;
-  --lv-warning-bg: #fff4de;
-  --lv-danger: #b8322a;
-  --lv-danger-solid: #e0483e;
-  --lv-danger-bg: #fdeceb;
-  --lv-shadow: 0 8px 24px rgba(23, 57, 122, 0.07);
+  --lt-teal: #006073;
+  --lt-ink: #16353c;
+  --lt-muted: #64748b;
+  --lt-line: #d7e5e8;
+  --lt-pending: #b7791f;
+  --lt-approved: #15803d;
+  --lt-rejected: #b42318;
+  --lt-cancelled: #6b7280;
 }
 
-.lv-refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
-  border: 1px solid var(--lv-line);
-  border-radius: 10px;
-  background: #fff;
-  color: var(--lv-navy);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
+.lt-header-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
-.lv-refresh:hover:not(:disabled) { background: var(--lv-tint); }
-.lv-refresh:disabled { opacity: 0.6; cursor: default; }
+/* ── Count tabs ─────────────────────────────────────────────────────── */
 
-/* ── KPI tiles ─────────────────────────────────────────────────────── */
-
-.lv-kpis {
+.lt-tabs {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
-.lv-kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px;
-  border: 1px solid var(--lv-line);
-  border-radius: 16px;
+.lt-tab {
+  --tone: var(--lt-teal);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--lt-line);
+  border-bottom: 3px solid transparent;
+  border-radius: 10px;
   background: #fff;
-  box-shadow: var(--lv-shadow);
-  color: var(--lv-ink);
+  color: #59757b;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.lv-kpi:hover { border-color: #c9d6ec; }
-.lv-kpi.selected { border-color: var(--lv-navy); box-shadow: inset 0 0 0 1px var(--lv-navy), var(--lv-shadow); }
-.lv-kpi:focus-visible { outline: 2px solid var(--lv-navy); outline-offset: 2px; }
+.lt-tab.is-pending { --tone: var(--lt-pending); }
+.lt-tab.is-approved, .lt-tab.is-present { --tone: var(--lt-approved); }
+.lt-tab.is-rejected { --tone: var(--lt-rejected); }
+.lt-tab.is-cancelled { --tone: var(--lt-cancelled); }
+.lt-tab.is-leave { --tone: var(--lt-pending); }
 
-.lv-kpi-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--lv-ink-soft);
-  font-size: 12.5px;
-  font-weight: 700;
-}
+.lt-tab i, .lt-tab svg { color: var(--tone); font-size: 16px; width: 16px; height: 16px; }
+.lt-tab-label { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-tab-count { grid-column: 1 / -1; color: var(--lt-ink); font-size: 24px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
-.lv-kpi-head svg, .lv-kpi-head i { color: var(--lv-navy); font-size: 16px; width: 16px; height: 16px; }
+.lt-tab:hover { border-color: var(--tone); }
+.lt-tab:focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
+.lt-tab.active { border-color: var(--tone); border-bottom-color: var(--tone); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); color: var(--lt-ink); }
+.lt-tab.active .lt-tab-count, .lt-tab.active-static .lt-tab-count { color: var(--tone); }
 
-.lv-kpi-value {
-  font-size: 22px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
+.lt-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lt-tiles .lt-tab { cursor: default; border-bottom-color: var(--tone); }
+.lt-tiles-title { margin: 0 0 8px; color: var(--lt-ink); font-size: 14px; font-weight: 700; }
 
-.lv-kpi-pending .lv-kpi-value { color: var(--lv-warning); }
-.lv-kpi-approved .lv-kpi-value { color: var(--lv-success); }
-.lv-kpi-rejected .lv-kpi-value { color: var(--lv-danger); }
+/* ── Filters ────────────────────────────────────────────────────────── */
 
-/* ── Request list ──────────────────────────────────────────────────── */
+.leave-tracker-page .lt-filter-bar { flex-wrap: wrap; align-items: center; }
+.leave-tracker-page .lt-filter-bar .search-wrapper { flex: 1 1 260px; width: auto; min-width: 0; }
 
-.lv-card {
-  border: 1px solid var(--lv-line);
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: var(--lv-shadow);
-  overflow: hidden;
-}
-
-.lv-row {
-  display: grid;
-  grid-template-columns: minmax(200px, 1.2fr) minmax(220px, 1.5fr) minmax(150px, 1fr) minmax(170px, auto);
-  align-items: center;
-  gap: 16px;
-  padding: 14px 16px;
-  color: var(--lv-ink);
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.lv-row + .lv-row { border-top: 1px solid var(--lv-line); }
-.lv-row:hover { background: #fafbfe; }
-.lv-row:focus-visible { outline: 2px solid var(--lv-navy); outline-offset: -2px; }
-.lv-row-skeleton { grid-template-columns: 1.2fr 1.5fr 1fr; cursor: default; }
-
-.lv-row-student { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.lv-row-text { min-width: 0; }
-.lv-row-title { color: var(--lv-ink); font-weight: 700; overflow-wrap: anywhere; }
-.lv-row-sub { color: var(--lv-muted); font-size: 12.5px; overflow-wrap: anywhere; }
-.lv-row-parent { color: var(--lv-ink-soft); }
-.lv-row-end { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-.lv-warn { color: var(--lv-warning); font-size: 12px; font-weight: 700; }
-
-.lv-warn-block {
-  margin-bottom: 8px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--lv-warning-bg);
-}
-
-.lv-avatar {
+.lt-date {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--lv-tint);
-  color: var(--lv-navy);
-  font-size: 13px;
-  font-weight: 800;
-  object-fit: cover;
-}
-
-.lv-chip {
-  display: inline-block;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--lv-field);
-  color: var(--lv-ink-soft);
-  font-size: 12px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.lv-chip-pending { background: var(--lv-warning-bg); color: var(--lv-warning); }
-.lv-chip-approved { background: var(--lv-success-bg); color: var(--lv-success); }
-.lv-chip-rejected { background: var(--lv-danger-bg); color: var(--lv-danger); }
-
-.lv-btn {
-  padding: 8px 14px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.lv-btn:disabled { opacity: 0.6; cursor: default; }
-.lv-btn-approve { background: var(--lv-navy); color: #fff; }
-.lv-btn-approve:hover:not(:disabled) { background: #102b5e; }
-.lv-btn-reject { background: var(--lv-danger-bg); color: var(--lv-danger); }
-.lv-btn-reject:hover:not(:disabled) { border-color: var(--lv-danger-solid); }
-.lv-btn-reject-solid { background: var(--lv-danger-solid); color: #fff; }
-.lv-btn-quiet { background: var(--lv-field); color: var(--lv-ink-soft); }
-
-/* ── Detail sheet: a side sheet on desktop, a bottom sheet on a phone ── */
-
-.lv-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10060; /* above .spotlight-fab, which would cover the sheet's buttons */
-  display: flex;
-  justify-content: flex-end;
-  background: rgba(16, 43, 94, 0.4);
-  animation: lv-fade 0.15s ease;
-}
-
-.lv-sheet {
-  display: flex;
-  flex-direction: column;
-  width: min(520px, 100%);
-  height: 100%;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #d7e1e7;
+  border-radius: 6px;
   background: #fff;
-  color: var(--lv-ink);
-  animation: lv-slide-in 0.2s ease;
+  color: var(--lt-muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.lv-sheet-handle { display: none; }
+.lt-date.has-error { border-color: #dc2626; }
+.lt-date input { border: 0; background: transparent; color: #334155; font: inherit; font-weight: 400; outline: none; }
+.lt-date:focus-within { border-color: var(--lt-teal); }
 
-.lv-sheet-head {
+.lt-presets { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.leave-tracker-page .lt-presets .filter-toggle-btn.active { border-color: var(--lt-teal); background: #e6f2f4; color: var(--lt-teal); }
+
+.lt-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #cfe3e7;
+  border-radius: 6px;
+  background: #f1f8f9;
+  color: #334155;
+  font-size: 13px;
+}
+
+.lt-note.is-error { border-color: #f5c2c0; background: #fdf0ef; color: var(--lt-rejected); }
+.lt-note.is-warning { border-color: #f3d08a; background: #fff8e6; color: #8a5a00; }
+
+/* ── Requests table ─────────────────────────────────────────────────── */
+
+.lt-table td { vertical-align: top; }
+.lt-row { cursor: pointer; }
+.lt-row:hover td { background: #f7fbfc; }
+.lt-nowrap { white-space: nowrap; }
+.lt-sub { margin-top: 2px; color: var(--lt-muted); font-size: 12.5px; }
+.lt-muted { color: #94a3b8; }
+.lt-warn { margin-top: 2px; color: var(--lt-pending); font-size: 12px; font-weight: 700; }
+
+.lt-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lt-teal);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lt-link:hover { text-decoration: underline; }
+
+.lt-curfew {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lt-curfew i, .lt-curfew svg { font-size: 12px; width: 12px; height: 12px; }
+.lt-curfew.is-overlap { background: #fff3cd; color: #856404; }
+.lt-curfew.is-clear { background: #d4edda; color: #155724; }
+
+
+.lt-empty { margin: 0; padding: 28px 16px; border: 0; box-shadow: none; }
+
+/* ── Drawer ─────────────────────────────────────────────────────────── */
+
+.lt-detail-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 20px 12px;
+  margin-bottom: 14px;
 }
 
-.lv-sheet-head h3 { margin: 0 0 2px; color: var(--lv-ink); font-size: 18px; font-weight: 800; }
+.lt-detail-name { color: var(--lt-ink); font-size: 18px; font-weight: 700; }
 
-.lv-sheet-close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--lv-field);
-  color: var(--lv-ink-soft);
-  cursor: pointer;
-}
-
-.lv-sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
-
-.lv-sheet-student {
+.lt-curfew-box {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--lv-tint);
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--lt-line);
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
 }
 
-.lv-sheet-student .lv-avatar { background: #fff; }
-.lv-sheet-student .lv-row-text { flex: 1; }
+.lt-curfew-box i, .lt-curfew-box svg { flex: none; margin-top: 2px; font-size: 16px; width: 16px; height: 16px; }
+.lt-curfew-box strong { display: block; font-size: 14px; }
+.lt-curfew-box.is-overlap { border-color: #f3d08a; background: #fff8e6; color: #8a5a00; }
+.lt-curfew-box.is-clear { border-color: #b7e0c3; background: #effaf2; color: #155724; }
 
-.lv-section { margin: 16px 0 2px; color: var(--lv-ink); font-size: 14px; font-weight: 800; }
+.lt-section {
+  margin: 18px 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #eef2f4;
+  color: var(--lt-teal);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 
-.lv-info-row {
-  display: grid;
-  grid-template-columns: 36px 104px minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  padding: 7px 0;
+.lt-drawer .rd-info-value a { color: var(--lt-teal); }
+
+.lt-decided {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #334155;
   font-size: 13.5px;
 }
 
-.lv-icon-tile {
+.lt-decided.is-approved { background: #d4edda; color: #155724; }
+.lt-decided.is-rejected { background: #f8d7da; color: #721c24; }
+
+.lt-decision { display: grid; gap: 10px; margin-top: 18px; }
+.lt-decision .field-error { color: #dc2626; font-size: 12px; font-weight: 500; }
+.lt-decision .req { color: #dc2626; }
+
+.lt-drawer-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 16px; }
+
+/* ── Day by Day ─────────────────────────────────────────────────────── */
+
+.lt-refreshing { opacity: 0.6; }
+.leave-tracker-page .lt-num { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+.lt-occ-day td.lt-num { font-weight: 700; }
+.lt-occ-day .is-leave { color: var(--lt-pending); }
+.lt-occ-day .is-present { color: var(--lt-approved); }
+.lt-occ-day .is-pending { color: var(--lt-teal); }
+.lt-occ-day.is-today td { background: #f1f8f9; }
+
+.lt-occ-toggle {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--lv-tint);
-  color: var(--lv-navy);
-}
-
-.lv-icon-tile svg, .lv-icon-tile i { width: 16px; height: 16px; font-size: 16px; }
-
-.lv-info-label { padding-top: 8px; color: var(--lv-muted); font-size: 13px; font-weight: 600; }
-.lv-info-value { padding-top: 7px; color: var(--lv-ink); font-weight: 600; overflow-wrap: anywhere; }
-.lv-info-value a { color: var(--lv-navy); }
-
-.lv-decided { margin-top: 16px; padding: 12px; border-radius: 12px; background: var(--lv-field); color: var(--lv-ink-soft); font-size: 13.5px; }
-.lv-decided-approved { background: var(--lv-success-bg); color: var(--lv-success); }
-.lv-decided-rejected { background: var(--lv-danger-bg); color: var(--lv-danger); }
-.lv-decided-note { margin-top: 4px; }
-
-.lv-sheet-foot { padding: 14px 20px 18px; border-top: 1px solid var(--lv-line); background: #fff; }
-.lv-decide-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.lv-sheet-foot form .lv-decide-actions { margin-top: 12px; }
-
-.lv-note-label { display: block; margin-bottom: 6px; color: var(--lv-ink); font-size: 13px; font-weight: 700; }
-.lv-note-label .req { color: var(--lv-danger-solid); }
-
-.lv-note {
-  display: block;
-  width: 100%;
-  min-height: 76px;
-  margin-bottom: 6px;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--lv-field);
-  color: var(--lv-ink);
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lt-ink);
   font: inherit;
-  font-size: 14px;
-  resize: vertical;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.lv-note:focus { outline: none; border-color: var(--lv-navy); background: #fff; }
-.lv-note.has-error { border-color: var(--lv-danger-solid); }
-.lv-note-error { color: var(--lv-danger); font-size: 12.5px; font-weight: 600; }
+.lt-occ-toggle:disabled { cursor: default; }
+.lt-occ-toggle:disabled i, .lt-occ-toggle:disabled svg { visibility: hidden; }
+.leave-tracker-page .lt-tonight { padding: 3px 10px; font-size: 11px; }
 
-@keyframes lv-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes lv-slide-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes lv-slide-up { from { transform: translateY(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+.lt-bar-col { width: 180px; }
+
+.lt-bar {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #fde7c2;
+}
+
+.lt-bar span { display: block; height: 100%; border-radius: 999px; background: #28a745; }
+
+.lt-occ-detail > td { padding: 6px 15px 16px 40px; background: #fafcfd; }
+.lt-occ-split { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 10px; color: var(--lt-muted); font-size: 13px; }
+.lt-occ-split strong { color: var(--lt-ink); }
+
+.lt-occ-leaves { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lt-occ-leaves th { padding: 6px 10px; color: var(--lt-muted); font-size: 11.5px; font-weight: 700; text-align: left; text-transform: uppercase; }
+.lt-occ-leaves td { padding: 8px 10px; border-top: 1px solid #e5edf0; color: #334155; vertical-align: top; }
+.lt-occ-leaves tbody tr { cursor: pointer; }
+.lt-occ-leaves tbody tr:hover td { background: #eef6f7; }
 
 @media (max-width: 1100px) {
-  .lv-row { grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.3fr) auto; }
-  .lv-row-parent { display: none; }
+  .lt-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 760px) {
-  .lv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lv-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .lv-row-end { justify-content: flex-start; }
-  .leave-tracker-page .page-header-section { flex-wrap: wrap; gap: 12px; }
-
-  .lv-sheet-backdrop { align-items: flex-end; }
-
-  .lv-sheet {
-    width: 100%;
-    height: auto;
-    max-height: 92%;
-    border-radius: 24px 24px 0 0;
-    animation-name: lv-slide-up;
-  }
-
-  .lv-sheet-handle {
-    display: block;
-    flex: none;
-    width: 36px;
-    height: 4px;
-    margin: 10px auto 0;
-    border-radius: 2px;
-    background: var(--lv-line);
-  }
-
-  .lv-info-row { grid-template-columns: 36px 84px minmax(0, 1fr); }
+@media (max-width: 640px) {
+  .lt-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lt-bar-col { display: none; }
+  .leave-tracker-page .lt-num { width: 64px; }
+  .lt-occ-detail > td { padding-left: 15px; }
 }
+
+/* The leave list inside a Day by Day row: a light header, not the table's teal one. */
+.leave-tracker-page .students-table .lt-occ-leaves thead,
+.leave-tracker-page .students-table .lt-occ-leaves th {
+  background: transparent;
+  color: var(--lt-muted);
+  padding: 6px 10px;
+  font-size: 11.5px;
+  border-radius: 0;
+}
+.leave-tracker-page .students-table .lt-occ-leaves td { padding: 8px 10px; }

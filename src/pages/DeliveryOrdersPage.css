@@ -1,0 +1,247 @@
+/* Delivery Orders: the warehouse's list. Stat-tile tabs and one large button per
+   order, so it works on a shared screen or a tablet at the packing table. */
+
+.delivery-orders-page {
+  --dlv-received: #b45309;
+  --dlv-processing: #1d4ed8;
+  --dlv-despatched: #0e7490;
+  --dlv-completed: #15803d;
+  --dlv-cancelled: #b91c1c;
+  --dlv-called_back: #6d28d9;
+  --dlv-returned: #475569;
+  --dlv-all: #475569;
+}
+
+/* ── Status tabs ─────────────────────────────────────────────────────────
+   Each tab is a standard stat tile (.stat-card, styled for .orders-page in
+   app.css): tinted icon box, the count, then the label. Only what makes a
+   tile a tab is added here. */
+.dlv-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.delivery-orders-page .dlv-tab {
+  --tone: var(--dlv-all);
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dlv-tab.is-received { --tone: var(--dlv-received); }
+.dlv-tab.is-processing { --tone: var(--dlv-processing); }
+.dlv-tab.is-despatched { --tone: var(--dlv-despatched); }
+.dlv-tab.is-completed { --tone: var(--dlv-completed); }
+.dlv-tab.is-cancelled { --tone: var(--dlv-cancelled); }
+.dlv-tab.is-called_back { --tone: var(--dlv-called_back); }
+.dlv-tab.is-returned { --tone: var(--dlv-returned); }
+
+.delivery-orders-page .dlv-tab .stat-icon {
+  background: color-mix(in srgb, var(--tone) 13%, #fff);
+  color: var(--tone);
+}
+.delivery-orders-page .dlv-tab .stat-info { min-width: 0; display: flex; flex-direction: column; }
+.dlv-tab-count { color: #1e293b; font-size: 24px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.dlv-tab-label { margin-top: 4px; color: #64748b; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.delivery-orders-page .dlv-tab:focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
+.delivery-orders-page .dlv-tab.active {
+  border-color: var(--tone);
+  box-shadow: inset 0 0 0 1px var(--tone), 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+/* ── Search ──────────────────────────────────────────────────────────────── */
+.delivery-orders-page .dlv-filter-bar { align-items: center; flex-wrap: nowrap; }
+.delivery-orders-page .dlv-filter-bar .search-wrapper { flex: 1; width: auto; min-width: 0; }
+.dlv-refresh { white-space: nowrap; min-height: 44px; }
+
+/* ── One order ───────────────────────────────────────────────────────────── */
+.dlv-list { display: grid; gap: 10px; }
+
+.dlv-card {
+  --tone: var(--dlv-all);
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1.2fr) minmax(0, 1.2fr) 220px;
+  gap: 18px;
+  padding: 14px 16px;
+  border: 1px solid #d7e5e8;
+  border-left: 4px solid var(--tone);
+  border-radius: 10px;
+  background: #fff;
+  color: #16353c;
+}
+
+.dlv-card.is-received { --tone: var(--dlv-received); }
+.dlv-card.is-processing { --tone: var(--dlv-processing); }
+.dlv-card.is-despatched { --tone: var(--dlv-despatched); }
+.dlv-card.is-completed { --tone: var(--dlv-completed); }
+.dlv-card.is-cancelled { --tone: var(--dlv-cancelled); }
+.dlv-card.is-called_back { --tone: var(--dlv-called_back); }
+.dlv-card.is-returned { --tone: var(--dlv-returned); }
+
+.dlv-col { min-width: 0; }
+.dlv-col h5 { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: #59757b; }
+.dlv-col p { margin: 0 0 2px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+
+.dlv-number { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dlv-sub { margin: 2px 0 8px; font-size: 12.5px; color: #59757b; }
+
+.dlv-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--tone);
+  white-space: nowrap;
+}
+
+.dlv-items ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.dlv-items li { display: grid; grid-template-columns: 38px 1fr; gap: 6px; font-size: 14px; line-height: 1.35; }
+.dlv-qty { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.dlv-items small { display: block; font-size: 11.5px; color: #59757b; }
+
+.dlv-ship .dlv-name { font-weight: 700; }
+.dlv-ship .dlv-pin { font-variant-numeric: tabular-nums; }
+.dlv-ship .dlv-missing { color: #b45309; font-size: 13px; }
+.dlv-ship .opc-link { margin-top: 4px; }
+
+.dlv-action { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; }
+.dlv-courier { font-size: 12.5px !important; color: #59757b; }
+.dlv-courier span { display: block; }
+.dlv-courier strong { color: #16353c; }
+
+.dlv-next {
+  --tone: var(--dlv-processing);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--tone);
+  color: #fff;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+.dlv-next.is-despatched { --tone: var(--dlv-despatched); }
+.dlv-next.is-completed { --tone: var(--dlv-completed); }
+.dlv-next.is-called_back { --tone: var(--dlv-called_back); }
+.dlv-next.is-returned { --tone: var(--dlv-returned); }
+.dlv-next:hover:not(:disabled) { filter: brightness(1.08); }
+.dlv-next:active:not(:disabled) { transform: translateY(1px); }
+.dlv-next:focus-visible { outline: 2px solid #16353c; outline-offset: 2px; }
+.dlv-next:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.dlv-more { position: relative; text-align: center; }
+.dlv-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid #d7e5e8;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+  text-align: left;
+}
+.dlv-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #16353c;
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.dlv-menu button:hover { background: #f4f9fa; }
+.dlv-menu button.is-danger { color: var(--dlv-cancelled); }
+.dlv-menu button.is-danger:hover { background: #fdecea; }
+
+.dlv-page { font-size: 13px; color: #59757b; padding: 0 6px; }
+.delivery-orders-page .dlv-list .pagination-container { margin-top: 4px; }
+
+/* ── Despatch and cancel dialogs ─────────────────────────────────────────── */
+.dlv-dialog { width: min(480px, calc(100vw - 32px)); }
+.dlv-form-lead { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; color: #334155; }
+.dlv-form label { display: block; margin-bottom: 10px; font-size: 12.5px; font-weight: 600; color: #59757b; }
+.dlv-form input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid #d7e5e8;
+  border-radius: 6px;
+  background: #fff;
+  color: #16353c;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  box-sizing: border-box;
+}
+.dlv-form input:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.1); }
+.dlv-form .has-error input { border-color: #c0392b; }
+
+.dlv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+.dlv-chips button {
+  padding: 5px 11px;
+  border: 1px solid #d7e5e8;
+  border-radius: 999px;
+  background: #fff;
+  color: #16353c;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.dlv-chips button:hover { border-color: #006073; }
+.dlv-chips button.active { background: #006073; border-color: #006073; color: #fff; }
+
+/* ── Narrow screens ──────────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .dlv-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dlv-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .dlv-action { grid-column: 1 / -1; flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .dlv-next { flex: 1; min-width: 200px; }
+}
+
+@media (max-width: 640px) {
+  .dlv-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dlv-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .delivery-orders-page .dlv-filter-bar { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dlv-tab, .dlv-next { transition: none; }
+}
+
+/* ── Stock of what an order ships, and what a call back cost ─────────────── */
+.dlv-stock { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: #15803d; }
+.dlv-stock.is-short { color: #b91c1c; }
+.dlv-stock.is-out { color: #59757b; font-weight: 500; }
+.dlv-callback { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: #f5f3ff; color: #4c1d95; font-size: 13px; line-height: 1.45; }
+.dlv-callback strong { font-variant-numeric: tabular-nums; }
+.dlv-callback span { display: block; color: #5b21b6; }
+.dlv-form-warning { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #fef2f2; color: #991b1b; font-size: 13.5px; line-height: 1.45; }
+.dlv-form-stock { margin: 0 0 12px; padding: 0; list-style: none; font-size: 13.5px; }
+.dlv-form-stock li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #e6eff1; }
+.dlv-form-stock li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }

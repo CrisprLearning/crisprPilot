@@ -101,7 +101,7 @@ export default function ClassTeachersModal({ open, onClose, batches, isLoading, 
                               <Avatar src={teacher.photo} name={teacher.name} className="ct-avatar" />
                               <div>
                                 <div className="ct-teacher-name">{teacher.name}</div>
-                                <div className="ct-teacher-role">{teacher.type === 'mentor' ? 'Mentor' : 'Instructor'}</div>
+                                <div className="ct-teacher-role">{teacher.type === 'mentor' ? 'Mentor' : 'Instructor'}{teacher.active === false ? ' · inactive' : ''}</div>
                               </div>
                             </div>
                           </td>

@@ -30,9 +30,9 @@ export default function Keywords({ theme, brand }) {
       >
         {words.map((w, i) => {
           const tier = i % 3;
-          const size  = tier === 0 ? 'clamp(20px, 2vw,   34px)'
-                      : tier === 1 ? 'clamp(30px, 2.8vw, 50px)'
-                      :              'clamp(42px, 4.2vw, 76px)';
+          const size  = tier === 0 ? 'clamp(20px, calc(var(--bs-vw, 1vw) * 2),   34px)'
+                      : tier === 1 ? 'clamp(30px, calc(var(--bs-vw, 1vw) * 2.8), 50px)'
+                      :              'clamp(42px, calc(var(--bs-vw, 1vw) * 4.2), 76px)';
           const op    = tier === 0 ? 0.42 : tier === 1 ? 0.78 : 1;
           const blur  = tier === 0 ? 'blur(1.4px)' : tier === 1 ? 'blur(0.4px)' : 'none';
           const enter = 420 + i * 95;

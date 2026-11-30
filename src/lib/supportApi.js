@@ -51,6 +51,39 @@ export async function listThreadTickets(threadId, { page = 1, size = 20, status 
   };
 }
 
+// Tickets across every thread and channel (WhatsApp and the student app).
+// `status` is a ticket status, or 'OPEN' for DRAFT + IN_PROGRESS; `source` is
+// 'APP' or 'WHATSAPP'; `assigneeId` an associate's id or 'unassigned'. Each
+// row carries `customerName`, `mobile`, `lastMessageAt` and, for an app
+// ticket, `lastSender` ('student' = waiting for support).
+export async function listTickets({ page = 1, size = 200, status = '', source = '', tag = '', assigneeId = '', search = '' } = {}, config = {}) {
+  const { data } = await api.get(`${BASE}/tickets`, { ...config, params: clean({ page, size, status, source, tag, assigneeId, search }) });
+  return {
+    items: Array.isArray(data?.data) ? data.data : [],
+    meta: data?.meta || { page, size, total: 0, totalPages: 1 },
+  };
+}
+
+// The thread of a ticket raised in the student app, oldest message first.
+export async function listTicketMessages(ticketId) {
+  const { data } = await api.get(`${BASE}/tickets/${ticketId}/messages`);
+  const arr = unwrap(data);
+  return Array.isArray(arr) ? arr : [];
+}
+
+// Support's reply on an app ticket. The student reads it in the app.
+export async function sendTicketMessage(ticketId, { text }) {
+  const { data } = await api.post(`${BASE}/tickets/${ticketId}/messages`, { text });
+  return unwrap(data);
+}
+
+// The support report for a window of days (YYYY-MM-DD, both included):
+// { period, summary, rows, truncated }.
+export async function getSupportReport({ from, to, tag = '', status = '', assigneeId = '', source = '' }, config = {}) {
+  const { data } = await api.get(`${BASE}/reports`, { ...config, params: clean({ from, to, tag, status, assigneeId, source }) });
+  return unwrap(data);
+}
+
 export async function getTicket(id) {
   const { data } = await api.get(`${BASE}/tickets/${id}`);
   return unwrap(data);

@@ -10,6 +10,10 @@ import Icon from './Icon';
  *   await alertDialog({ title: 'Pop-up blocked', message: '…' });
  *   const url = await promptDialog({ title: 'Insert link', label: 'URL' });
  *
+ * A confirmation that advises against what it asks about passes
+ * `defaultCancel: true`: the cancel button (the safe choice) then has the
+ * focus, so Enter keeps things as they are.
+ *
  * <DialogHost /> is mounted once at the app root; requests made while a
  * dialog is open queue up and show one after another.
  */
@@ -64,6 +68,7 @@ function Dialog({ request, onClose }) {
   const danger = !!request.danger;
   const [value, setValue] = useState(request.defaultValue ?? '');
   const confirmRef = useRef(null);
+  const cancelRef = useRef(null);
   const inputRef = useRef(null);
 
   const cancel = () => onClose(defaults.cancel);
@@ -73,14 +78,16 @@ function Dialog({ request, onClose }) {
     // Focus after the current key event finishes: when Enter closes one dialog
     // and the next queued one mounts, an immediate focus would let that same
     // keypress activate (and dismiss) the new dialog's button.
-    const focusTimer = setTimeout(() => (isPrompt ? inputRef.current : confirmRef.current)?.focus(), 0);
+    const focusTimer = setTimeout(() => (isPrompt ? inputRef.current : (request.defaultCancel && hasCancel ? cancelRef.current : confirmRef.current))?.focus(), 0);
     const onKey = (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+      // Captured first and stopped here: Escape dismisses this dialog only,
+      // not the drawer or modal it was opened from.
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cancel(); }
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       clearTimeout(focusTimer);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -126,7 +133,7 @@ function Dialog({ request, onClose }) {
           </div>
           <div className="legacy-modal-footer">
             {hasCancel && (
-              <button type="button" className="legacy-btn legacy-btn-default" onClick={cancel}>
+              <button ref={cancelRef} type="button" className="legacy-btn legacy-btn-default" onClick={cancel}>
                 {request.cancelLabel || 'Cancel'}
               </button>
             )}

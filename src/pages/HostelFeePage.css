@@ -18,49 +18,59 @@
    modal backdrop. */
 .hostel-fee-page .toast-region { z-index: 10095; }
 
-.hf-header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .hostel-fee-page .page-back-button:disabled,
 .hostel-fee-page .page-action-button:disabled { opacity: 0.6; cursor: default; transform: none; }
 
-/* ── Summary cards (click one to filter) ───────────────────────────── */
+/* ── Summary tiles (click one to filter) ───────────────────────────
+   The standard stat tile (as on Orders and Payments): tinted icon box, the
+   figure, then its label. The selected ring is the only addition. */
 
 .hf-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
+  gap: 16px;
+  margin-bottom: 24px;
 }
 
 .hf-card {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px 16px;
-  border: 1px solid var(--line, #d7e5e8);
-  border-left: 4px solid var(--brand, #006073);
-  border-radius: 8px;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid #e6edf0;
+  border-radius: 10px;
   background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-  color: var(--ink, #16353c);
+  color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.hf-card:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.09); }
+.hf-card:hover { transform: translateY(-3px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1); }
 .hf-card:focus-visible { outline: 2px solid var(--brand, #006073); outline-offset: 2px; }
-.hf-card.selected { border-color: var(--brand, #006073); box-shadow: inset 0 0 0 1px var(--brand, #006073), 0 2px 8px rgba(0, 96, 115, 0.14); }
-.hf-card.hf-st-paid { border-left-color: #16a34a; }
-.hf-card.hf-st-pending { border-left-color: #eab308; }
-.hf-card.hf-st-overdue { border-left-color: #dc2626; }
+.hf-card.selected { border-color: var(--brand, #006073); box-shadow: inset 0 0 0 1px var(--brand, #006073), 0 4px 14px rgba(0, 0, 0, 0.08); }
 
-.hf-card-label { color: var(--muted, #59757b); font-size: 12px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
-.hf-card-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.hf-card.hf-st-paid .hf-card-value { color: var(--hf-paid); }
-.hf-card.hf-st-pending .hf-card-value { color: var(--hf-pending); }
-.hf-card.hf-st-overdue .hf-card-value { color: var(--hf-overdue); }
-.hf-card-sub { color: var(--muted, #59757b); font-size: 12.5px; }
+.hf-card .stat-icon {
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.hf-card .stat-icon.indigo { background: #e7e9fd; color: #4f46e5; }
+.hf-card .stat-icon.green { background: #d4edda; color: #155724; }
+.hf-card .stat-icon.orange { background: #fff3cd; color: #856404; }
+.hf-card .stat-icon.red { background: #fee2e2; color: #991b1b; }
+
+.hf-card .stat-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hf-card-value { color: #1e293b; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.hf-card-label { margin-top: 4px; color: #64748b; font-size: 12px; }
+.hf-card-sub { margin-top: 2px; color: #94a3b8; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Filters ───────────────────────────────────────────────────────── */
 
@@ -341,7 +351,7 @@
 .hf-issue-note.hf-issue-warn { background: var(--hf-pending-bg); color: var(--hf-pending); font-weight: 500; }
 
 @keyframes hf-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes hf-slide-in { from { transform: translateX(48px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes hf-slide-in { from { transform: translateX(100%); } to { transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .hf-panel-backdrop, .hf-panel { animation: none; }
@@ -358,3 +368,15 @@
   .hf-summary, .hf-form-grid, .hf-kv { grid-template-columns: minmax(0, 1fr); }
   .hostel-fee-page .hf-table .hf-col-name { min-width: 150px; }
 }
+
+/* A month's invoice lines (rent and the hostel's set charges). */
+.hf-breakdown { list-style: none; margin: 8px 0 4px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 96, 115, 0.05); font-size: 12.5px; }
+.hf-breakdown li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+
+/* The whole cell: its total, and marking every unpaid invoice paid together. */
+.hf-cell-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 10px 12px; margin-bottom: 12px; border: 1px dashed rgba(0, 96, 115, 0.35); border-radius: 10px; font-size: 13px; }
+.hf-cell-total strong { font-size: 16px; margin-left: auto; }
+.hf-cell-pay { margin-bottom: 14px; padding: 12px; border: 1px solid rgba(5, 150, 105, 0.35); border-radius: 10px; background: rgba(5, 150, 105, 0.04); }
+.hf-cell-pay-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; font-weight: 600; }
+.hf-cell-pay-open { margin: 0 0 14px; }
+.hf-custom-intro { margin: 0 0 16px; font-size: 13px; color: var(--muted, #59757b); }

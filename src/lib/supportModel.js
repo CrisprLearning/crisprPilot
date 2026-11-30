@@ -1,0 +1,49 @@
+// What the Support screens share: the fixed values of a ticket and how they
+// are shown.
+
+// The values the API stores; 'None' is a ticket nobody has tagged yet.
+export const TAGS = ['None', 'Purchase', 'Escalation', 'Feedback', 'Complaint', 'Legal', 'Technical Issue', 'Other'];
+
+const TAG_LABELS = { None: 'Untagged', Legal: 'Legal Issue' };
+export const tagLabel = (tag) => TAG_LABELS[tag] || tag || 'Untagged';
+
+export const TICKET_STATUSES = ['DRAFT', 'IN_PROGRESS', 'RESOLVED'];
+export const TICKET_STATUS_LABEL = { DRAFT: 'Draft', IN_PROGRESS: 'In Progress', RESOLVED: 'Resolved' };
+export const statusLabel = (status) => TICKET_STATUS_LABEL[status] || status || '';
+export const isOpenStatus = (status) => status === 'DRAFT' || status === 'IN_PROGRESS';
+
+// Where a ticket came from. Website tickets are not raised yet; the entry is
+// here so they show correctly the day the API sends them.
+export const SOURCES = {
+  APP: { label: 'Mobile App', icon: 'ti-mobile', className: 'app_ticket' },
+  WHATSAPP: { label: 'WhatsApp', icon: 'ti-comment-alt', className: 'whatsapp' },
+  WEBSITE: { label: 'Website', icon: 'ti-world', className: 'website' },
+};
+export const sourceMeta = (source) => SOURCES[String(source || '').toUpperCase()] || SOURCES.WHATSAPP;
+
+export function toDate(value) {
+  if (!value) return null;
+  if (value instanceof Date) return value;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function formatDateTime(value) {
+  const d = toDate(value);
+  return d ? d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+export function formatDay(value) {
+  const d = toDate(value);
+  return d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+}
+
+// Created to resolved, as the report shows it: hours under two days, days after.
+export function formatDuration(hours) {
+  if (hours === null || hours === undefined || hours === '') return '';
+  const h = Number(hours);
+  if (!Number.isFinite(h)) return '';
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))} min`;
+  if (h < 48) return `${Math.round(h * 10) / 10} h`;
+  return `${Math.round((h / 24) * 10) / 10} days`;
+}

@@ -119,11 +119,14 @@ export function validateLocation({ name, type, address, latitude, longitude, con
   if (!address || !address.trim()) fields.address = 'Address is required.';
   else if (address.length > 240) fields.address = 'Max 240 characters.';
   const lat = Number(latitude);
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90) fields.latitude = 'Latitude must be between -90 and 90.';
+  if (latitude === '' || latitude == null) fields.latitude = 'Latitude is required.';
+  else if (!Number.isFinite(lat) || lat < -90 || lat > 90) fields.latitude = 'Latitude must be between -90 and 90.';
   const lng = Number(longitude);
-  if (!Number.isFinite(lng) || lng < -180 || lng > 180) fields.longitude = 'Longitude must be between -180 and 180.';
+  if (longitude === '' || longitude == null) fields.longitude = 'Longitude is required.';
+  else if (!Number.isFinite(lng) || lng < -180 || lng > 180) fields.longitude = 'Longitude must be between -180 and 180.';
   if (!contact || !contact.trim()) fields.contact = 'Contact is required.';
   else if (contact.length > 15) fields.contact = 'Max 15 characters.';
+  else if (!/^\+?[0-9][0-9 -]{5,}$/.test(contact.trim())) fields.contact = 'Enter a phone number (digits only).';
   return Object.keys(fields).length ? fields : null;
 }
 

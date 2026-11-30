@@ -38,6 +38,15 @@ export async function fetchSchedules({
   };
 }
 
+// Live classes (Live Class Scheduler) that start on `date` and are open to
+// all or meant for any of `batch_ids`: created, scheduled or live ones only.
+export async function fetchDayLiveClasses({ date, batch_ids = [] }) {
+  const params = { date };
+  if (batch_ids.length) params['batch_id[]'] = batch_ids;
+  const res = await api.get(`${BASE}/live-classes`, { params });
+  return Array.isArray(res?.data?.data) ? res.data.data : [];
+}
+
 export async function fetchSchedule(id) {
   const res = await api.get(`${BASE}/${encodeURIComponent(id)}`);
   return unwrap(res);
@@ -101,7 +110,7 @@ export async function recurringEvent(scheduleId, { event, recurrence, confirm_co
     `${BASE}/${encodeURIComponent(scheduleId)}/events/recurring`,
     { event, recurrence, confirm_content_duplication },
   );
-  return unwrap(res); // { placed_new, appended, skipped_partial, schedules }
+  return unwrap(res); // { added_to_origin, occurrences, placed_new, appended, skipped_partial, schedules }
 }
 
 // ─── Error normalizer ──────────────────────────────────────────────────

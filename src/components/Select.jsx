@@ -22,6 +22,8 @@ import './Select.css';
  * - `className="float-control"` keeps the floating-label field chrome; any
  *   other class becomes a `ui-select--<class>` hook (e.g. the compact
  *   `page-size-select`). Only layout properties of `style` are applied.
+ * - `tone` is written to `data-tone` on the trigger, for variants that
+ *   colour themselves by the current value (the leads table pills).
  * - In a row (filter bar, toolbar, pagination) the trigger sizes to content;
  *   anywhere else (a form field) it fills its container.
  */
@@ -69,6 +71,7 @@ export default function Select({
   id,
   title,
   placeholder,
+  tone,
   'aria-label': ariaLabel,
 }) {
   const controlled = value !== undefined;
@@ -275,6 +278,7 @@ export default function Select({
         type="button"
         id={id}
         title={title}
+        data-tone={tone}
         disabled={disabled}
         className={`ui-select ${isFloat ? 'sd-trigger float-control' : 'filter-dropdown-btn'}${hooks ? ` ${hooks}` : ''}${block ? ' is-block' : ''}${open ? ' open' : ''}${isEmpty ? ' is-empty' : ''}`}
         style={layoutStyle}

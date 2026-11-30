@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icon';
 import SelectDropdown from '../SelectDropdown';
 import { apiError } from '../../lib/api';
@@ -10,6 +10,43 @@ const OUTCOMES = [
   { key: 'kept', title: 'Keep access', tone: 'kept' },
   { key: 'no_access', title: 'Had no access', tone: '' },
 ];
+
+// What the unlink confirmation says, for each way it can turn out: someone
+// loses access, the students who have it all keep it, nobody had it, or the
+// batch has no students.
+function unlinkCopy(preview, batchName) {
+  const course = preview.course.title;
+  const kind = String(preview.course.typeLabel || 'course').toLowerCase();
+  const { revokeCount, keptCount, members } = preview;
+  const keepers = `${plural(keptCount, 'student')} ${keptCount === 1 ? 'keeps' : 'keep'} it, having bought it or being in another batch that has it`;
+
+  if (revokeCount > 0) {
+    return {
+      tone: 'danger',
+      title: `${plural(revokeCount, 'student')} of ${batchName} will lose access to ${course}.`,
+      body: ` It disappears from ${revokeCount === 1 ? 'that student\'s' : 'their'} app straight away.${keptCount > 0 ? ` ${keepers}.` : ''}`,
+    };
+  }
+  if (members === 0) {
+    return {
+      tone: 'info',
+      title: `${batchName} has no students, so nobody loses access.`,
+      body: ` Only the link between the batch and the ${kind} is removed.`,
+    };
+  }
+  if (keptCount > 0) {
+    return {
+      tone: 'info',
+      title: `No student of ${batchName} loses access to ${course}.`,
+      body: ` ${keepers}. Only the link between the batch and the ${kind} is removed.`,
+    };
+  }
+  return {
+    tone: 'info',
+    title: `No student of ${batchName} has access to ${course}, so nobody loses anything.`,
+    body: ` Only the link between the batch and the ${kind} is removed.`,
+  };
+}
 
 function keptReason(student) {
   if (student.reason === 'purchased') return 'Bought it themselves';
@@ -30,11 +67,13 @@ export default function BatchCoursesModal({ open, batch, onClose, onChanged, sho
   const [isCatalogLoading, setIsCatalogLoading] = useState(false);
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState(false);
+  // Set while a link or unlink is on its way, so a second click in the same tick does nothing.
+  const busyRef = useRef(false);
   const [unlink, setUnlink] = useState(null); // { course, preview, isLoading, error }
 
   const batchId = open ? batch?.id : null;
   const linked = batch?.enrolledCourses || [];
-  const frozen = Boolean(batch?.isFrozen);
+  const frozen = Boolean(batch?.isFrozen || batch?.isArchived);
 
   const loadCatalog = useCallback(async () => {
     setIsCatalogLoading(true);
@@ -65,7 +104,8 @@ export default function BatchCoursesModal({ open, batch, onClose, onChanged, sho
 
   async function link() {
     const course = catalog.find((item) => String(item.id) === choice);
-    if (!course || busy) return;
+    if (!course || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const { candidatesEnrolled } = await batchesApi.linkCourse(batch.id, course.id);
@@ -74,7 +114,10 @@ export default function BatchCoursesModal({ open, batch, onClose, onChanged, sho
       onChanged();
     } catch (err) {
       onActionError(err, 'Could not link the course.');
+      // Refused as not a course or test series: the list on screen is out of date.
+      if (apiError(err).code === 'catalog_type_not_linkable') { setChoice(''); loadCatalog(); }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -90,23 +133,28 @@ export default function BatchCoursesModal({ open, batch, onClose, onChanged, sho
   }
 
   async function confirmUnlink() {
-    if (!unlink?.preview || busy) return;
+    if (!unlink?.preview || busyRef.current) return;
     const { course } = unlink;
+    busyRef.current = true;
     setBusy(true);
     try {
       const result = await batchesApi.unlinkCourse(batch.id, course.id);
-      showToast('success', `${course.typeLabel} Unlinked`, `${course.title} was removed from ${batch.batchName}; ${plural(result.unenrolledCount, 'student')} lost access.`);
+      const outcome = result.unenrolledCount > 0 ? `${plural(result.unenrolledCount, 'student')} lost access` : 'nobody lost access';
+      const kept = result.keptCount > 0 ? `, ${plural(result.keptCount, 'student')} kept it` : '';
+      showToast('success', `${course.typeLabel} Unlinked`, `${course.title} was removed from ${batch.batchName}; ${outcome}${kept}.`);
       setUnlink(null);
       onChanged();
     } catch (err) {
       setUnlink(null);
       onActionError(err, 'Could not unlink the course.');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   const preview = unlink?.preview;
+  const copy = preview ? unlinkCopy(preview, batch?.batchName || 'this batch') : null;
 
   return (
     <>
@@ -209,15 +257,11 @@ export default function BatchCoursesModal({ open, batch, onClose, onChanged, sho
             {unlink?.error && <div className="batch-empty-panel" role="alert">{unlink.error}</div>}
             {preview && (
               <>
-                <div className="batch-notice danger" role="alert">
-                  <Icon className="ti ti-alert" />
+                <div className={`batch-notice ${copy.tone}`} role="alert">
+                  <Icon className={`ti ${copy.tone === 'danger' ? 'ti-alert' : 'ti-info-alt'}`} />
                   <div>
-                    <strong>
-                      {preview.revokeCount > 0
-                        ? `${plural(preview.revokeCount, 'student')} of ${batch?.batchName} will lose access to ${preview.course.title}.`
-                        : `No student of ${batch?.batchName} loses access to ${preview.course.title}.`}
-                    </strong>
-                    <span> The {String(preview.course.typeLabel).toLowerCase()} is unlinked from the batch and disappears from those students&apos; app straight away.</span>
+                    <strong>{copy.title}</strong>
+                    <span>{copy.body}</span>
                   </div>
                 </div>
 

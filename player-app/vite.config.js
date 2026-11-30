@@ -31,17 +31,22 @@ function playerRouteFallback() {
 // makes Pages serve the SPA for any deep link, where App.jsx then reads the
 // path client-side.
 function spaFallback() {
+  let outDir = OUT_DIR;
   return {
     name: 'spa-404-fallback',
+    configResolved(config) { outDir = config.build.outDir; },   // honours --outDir
     closeBundle() {
-      const dir = resolve(process.cwd(), OUT_DIR);
+      const dir = resolve(process.cwd(), outDir);
       copyFileSync(resolve(dir, 'index.html'), resolve(dir, '404.html'));
     },
   };
 }
 
 export default defineConfig({
+  // Marks the standalone build: the service worker (public/sw.js → /sw.js)
+  // then controls the whole site instead of only /player.
+  define: { __PLAYER_STANDALONE__: 'true' },
   plugins: [react(), playerRouteFallback(), spaFallback()],
-  server: { port: 5174, host: true, open: '/player/KCH-R01' },
+  server: { port: 5174, host: true, open: '/player' },
   build: { outDir: OUT_DIR, emptyOutDir: true },
 });

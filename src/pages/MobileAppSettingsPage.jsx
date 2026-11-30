@@ -2,11 +2,20 @@ import React, { useState, useEffect, useCallback } from 'react';
 import ToastRegion from '../components/ToastRegion';
 import { PreparationJourneys } from '../lib/preparationJourneysApi';
 import Icon from '../components/Icon';
-import { getAppMetadata } from '../lib/appMetadataApi';
-import { apiErrorMessage } from '../lib/api';
+import { getAppMetadata, saveAppMetadata } from '../lib/appMetadataApi';
+import { apiError, apiErrorMessage } from '../lib/api';
 import Select from '../components/Select';
+import { usePermission } from '../lib/userStore';
+import { PERMS } from '../lib/permissions';
+import { confirmDialog } from '../components/DialogHost';
 
-const NOT_EDITABLE_TITLE = 'Not available yet: the API has no endpoint to change this';
+// How a login OTP can be delivered by default in a country.
+const OTP_MODES = ['SMS', 'WHATSAPP'];
+const EDITOR_TITLES = {
+  versions: 'Edit Version Policy',
+  country: 'Login Country',
+  slider: 'Home Screen Slider',
+};
 
 /* ── Preparation journeys ─────────────────────────────────────────────── */
 const JOURNEY_STATUSES = ['Active', 'Completed'];
@@ -34,7 +43,7 @@ export default function MobileAppSettingsPage() {
   const [toasts, setToasts] = useState([]);
 
   // App startup metadata (GET /public/app/metadata): version policy, home
-  // screen sliders and login countries. Read-only here.
+  // screen sliders and login countries. Changing them needs appSettings.edit.
   const [metadata, setMetadata] = useState(null);
   const [metaLoading, setMetaLoading] = useState(true);
   const [metaError, setMetaError] = useState('');
@@ -62,6 +71,91 @@ export default function MobileAppSettingsPage() {
   const sliders = metadata?.sliders || [];
   const loginCountries = metadata?.login?.supportedCountries || [];
   const pinLogin = metadata?.login?.enablePinLogin ?? null;
+
+  /* ── Editing the app metadata ── */
+  const { can } = usePermission();
+  const canEditSettings = can(PERMS.APP_SETTINGS_EDIT) && !metaLoading && !metaError && metadata !== null;
+  // Preparation journeys have their own permissions: without the view one the
+  // section is not shown and its list is never requested.
+  const canViewJourneys = can(PERMS.PREPARATION_JOURNEY_VIEW);
+  const canEditJourneys = canViewJourneys && can(PERMS.PREPARATION_JOURNEY_EDIT);
+  // The open editor: { kind: 'versions' | 'country' | 'slider', index (null = new), draft }.
+  const [editor, setEditor] = useState(null);
+  const [metaSaving, setMetaSaving] = useState(false);
+
+  // Send the changed blocks; the API answers with the metadata as saved.
+  async function saveBlocks(blocks, title, message) {
+    if (metaSaving) return false;
+    setMetaSaving(true);
+    try {
+      setMetadata(await saveAppMetadata(blocks));
+      showToast('success', title, message);
+      setEditor(null);
+      return true;
+    } catch (err) {
+      const { message: reason, fields } = apiError(err, 'The app settings could not be saved.');
+      const firstField = fields ? Object.values(fields)[0] : null;
+      showToast('error', 'Save Failed', (Array.isArray(firstField) ? firstField[0] : firstField) || reason);
+      return false;
+    } finally {
+      setMetaSaving(false);
+    }
+  }
+
+  const countryFields = (c) => ({ countryLabel: c.countryLabel || '', countryCode: c.countryCode || '', defaultOTPMode: c.defaultOTPMode || 'SMS', flag: c.flag || null });
+  const sliderFields = (s) => ({ lineOne: s.lineOne || '', lineTwo: s.lineTwo || null, illustration: s.illustration || '' });
+  const loginBlock = (countries, enablePinLogin = pinLogin !== false) => ({ login: { enablePinLogin, supportedCountries: countries.map(countryFields) } });
+  // The list with the editor's draft put at its index, or added at the end.
+  const withDraft = (list) => (editor.index === null ? [...list, editor.draft] : list.map((item, i) => (i === editor.index ? editor.draft : item)));
+  const setDraft = (patch) => setEditor((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current));
+
+  function submitEditor(event) {
+    event.preventDefault();
+    if (!editor) return;
+    const { kind, draft } = editor;
+    if (kind === 'versions') {
+      saveBlocks(
+        { versions: { latest: draft.latest.trim(), minimumSupported: draft.minimumSupported.trim(), mandatoryUpdate: !!draft.mandatoryUpdate } },
+        'Version Policy Saved', 'The app receives the new version policy on its next startup.',
+      );
+    } else if (kind === 'country') {
+      saveBlocks(loginBlock(withDraft(loginCountries)), 'Login Countries Saved', `${draft.countryLabel} (${draft.countryCode}) has been saved.`);
+    } else {
+      saveBlocks({ sliders: withDraft(sliders).map(sliderFields) }, 'Sliders Saved', 'The home screen sliders have been updated.');
+    }
+  }
+
+  async function removeCountry(index) {
+    const country = loginCountries[index];
+    const confirmed = await confirmDialog({
+      title: 'Remove country',
+      message: `Users will no longer be able to sign in with a ${country.countryLabel} (${country.countryCode}) number.`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (confirmed) saveBlocks(loginBlock(loginCountries.filter((_, i) => i !== index)), 'Country Removed', `${country.countryLabel} has been removed.`);
+  }
+
+  async function removeSlider(index) {
+    const confirmed = await confirmDialog({
+      title: 'Remove slider',
+      message: `"${sliders[index].lineOne}" will be removed from the app's home screen slideshow.`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (confirmed) saveBlocks({ sliders: sliders.filter((_, i) => i !== index).map(sliderFields) }, 'Slider Removed', 'The slider has been removed.');
+  }
+
+  async function togglePinLogin() {
+    const enable = pinLogin === false;
+    const confirmed = await confirmDialog({
+      title: enable ? 'Enable PIN login' : 'Disable PIN login',
+      message: enable ? 'Users will be able to sign in to the app with their PIN.' : 'Users will sign in with a one-time passcode only.',
+      confirmLabel: enable ? 'Enable' : 'Disable',
+      danger: !enable,
+    });
+    if (confirmed) saveBlocks(loginBlock(loginCountries, enable), 'Login Methods Saved', `PIN login is now ${enable ? 'enabled' : 'disabled'}.`);
+  }
 
   // Keep the active slide index within bounds when sliders change
   useEffect(() => {
@@ -121,7 +215,7 @@ export default function MobileAppSettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { loadJourneys(journeyFilter); }, [journeyFilter, loadJourneys]);
+  useEffect(() => { if (canViewJourneys) loadJourneys(journeyFilter); }, [canViewJourneys, journeyFilter, loadJourneys]);
 
   function openJourneyModal(journey = null) {
     setEditingJourneyId(journey ? journey.id : null);
@@ -304,9 +398,11 @@ export default function MobileAppSettingsPage() {
           <h2 className="wcm-section-title"><Icon className="ti ti-package" style={{ marginRight: '10px' }} />Published Versions</h2>
           <p className="mas-section-sub">The version policy the mobile app receives on startup.</p>
         </div>
-        <button type="button" className="wcm-btn wcm-btn-primary-custom" disabled title={NOT_EDITABLE_TITLE} style={{ opacity: 0.5, cursor: 'not-allowed' }}>
-          <Icon className="ti ti-plus" /> Add Release Note
-        </button>
+        {canEditSettings && (
+          <button type="button" className="wcm-btn wcm-btn-primary-custom" onClick={() => setEditor({ kind: 'versions', index: null, draft: { latest: versions?.latest || '', minimumSupported: versions?.minimumSupported || '', mandatoryUpdate: !!versions?.mandatoryUpdate } })}>
+            <Icon className="ti ti-pencil" /> Edit Version Policy
+          </button>
+        )}
       </div>
 
       {metaLoading ? (
@@ -334,11 +430,6 @@ export default function MobileAppSettingsPage() {
         </div>
       )}
 
-      <div className="qar-empty-state" style={{ border: 'none', background: 'transparent', textAlign: 'center', padding: '32px 20px' }}>
-        <Icon className="ti ti-mobile" />
-        <h4>Release History Not Connected</h4>
-        <p>Published versions and their release notes are not connected to the API yet. The version policy above is what the app currently receives.</p>
-      </div>
       </div>
 
       {/* ── App Home Screen Sliders ── */}
@@ -348,9 +439,23 @@ export default function MobileAppSettingsPage() {
           <h2 className="wcm-section-title"><Icon className="ti ti-layout-slider" style={{ marginRight: '10px' }} />App Home Screen Sliders</h2>
           <p className="mas-section-sub">Slides rendered in the home screen slideshow of the mobile app.</p>
         </div>
-        <button type="button" className="wcm-btn wcm-btn-primary-custom" disabled title={NOT_EDITABLE_TITLE} style={{ opacity: 0.5, cursor: 'not-allowed' }}>
-          <Icon className="ti ti-plus" /> Add Slider
-        </button>
+        {canEditSettings && (
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {sliders.length > 0 && (
+              <>
+                <button type="button" className="wcm-btn" disabled={metaSaving} onClick={() => { const i = Math.min(sliderIndex, sliders.length - 1); setEditor({ kind: 'slider', index: i, draft: { ...sliders[i] } }); }}>
+                  <Icon className="ti ti-pencil" /> Edit This Slide
+                </button>
+                <button type="button" className="wcm-btn" disabled={metaSaving} onClick={() => removeSlider(Math.min(sliderIndex, sliders.length - 1))}>
+                  <Icon className="ti ti-trash" /> Remove This Slide
+                </button>
+              </>
+            )}
+            <button type="button" className="wcm-btn wcm-btn-primary-custom" disabled={metaSaving || sliders.length >= 10} title={sliders.length >= 10 ? 'The app shows at most 10 sliders' : undefined} onClick={() => setEditor({ kind: 'slider', index: null, draft: { lineOne: '', lineTwo: '', illustration: '' } })}>
+              <Icon className="ti ti-plus" /> Add Slider
+            </button>
+          </div>
+        )}
       </div>
       <div style={{ padding: '28px 20px' }}>
         {metaLoading ? (
@@ -424,9 +529,11 @@ export default function MobileAppSettingsPage() {
           <h2 className="wcm-section-title"><Icon className="ti ti-world" style={{ marginRight: '10px' }} />Login Methods</h2>
           <p className="mas-section-sub">Country codes supported by the app and their default OTP delivery mode.</p>
         </div>
-        <button type="button" className="wcm-btn wcm-btn-primary-custom" disabled title={NOT_EDITABLE_TITLE} style={{ opacity: 0.5, cursor: 'not-allowed' }}>
-          <Icon className="ti ti-plus" /> Add Country
-        </button>
+        {canEditSettings && (
+          <button type="button" className="wcm-btn wcm-btn-primary-custom" disabled={metaSaving} onClick={() => setEditor({ kind: 'country', index: null, draft: { countryLabel: '', countryCode: '+', defaultOTPMode: 'SMS', flag: '' } })}>
+            <Icon className="ti ti-plus" /> Add Country
+          </button>
+        )}
       </div>
       {metaLoading ? (
         <div style={{ padding: '20px' }}><div className="table-skeleton medium" /></div>
@@ -438,6 +545,11 @@ export default function MobileAppSettingsPage() {
           <span className="mas-minver-label">PIN Login</span>
           <span className="mas-minver-value">{pinLogin == null ? '—' : pinLogin ? 'Enabled' : 'Disabled'}</span>
         </div>
+        {canEditSettings && pinLogin != null && (
+          <button type="button" className="wcm-btn" disabled={metaSaving} onClick={togglePinLogin}>
+            {pinLogin ? 'Disable PIN Login' : 'Enable PIN Login'}
+          </button>
+        )}
       </div>
       <div className="students-table-container">
         <table className="students-table">
@@ -446,6 +558,7 @@ export default function MobileAppSettingsPage() {
               <th>Country Name</th>
               <th>Country Code</th>
               <th>Default OTP Mode</th>
+              {canEditSettings && <th style={{ width: 170 }} />}
             </tr>
           </thead>
           <tbody>
@@ -461,10 +574,20 @@ export default function MobileAppSettingsPage() {
                 </td>
                 <td>{m.countryCode || '—'}</td>
                 <td>{m.defaultOTPMode || '—'}</td>
+                {canEditSettings && (
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button type="button" className="btn btn-default btn-xs" disabled={metaSaving} onClick={() => setEditor({ kind: 'country', index: i, draft: { ...m } })}>
+                      <Icon className="ti ti-pencil" /> Edit
+                    </button>{' '}
+                    <button type="button" className="btn btn-danger btn-xs" disabled={metaSaving || loginCountries.length <= 1} title={loginCountries.length <= 1 ? 'The app needs at least one country to sign users in' : undefined} onClick={() => removeCountry(i)}>
+                      <Icon className="ti ti-trash" /> Remove
+                    </button>
+                  </td>
+                )}
               </tr>
             )) : (
               <tr>
-                <td colSpan={3} style={{ textAlign: 'center', padding: '40px' }}>
+                <td colSpan={canEditSettings ? 4 : 3} style={{ textAlign: 'center', padding: '40px' }}>
                   <div className="qar-empty-state" style={{ border: 'none', background: 'transparent' }}>
                     <Icon className="ti ti-world" />
                     <h4>No Login Methods</h4>
@@ -481,15 +604,18 @@ export default function MobileAppSettingsPage() {
       </div>
 
       {/* ── Preparation Journeys ── */}
+      {canViewJourneys && (
       <div className="wcm-section-card">
       <div className="wcm-section-header">
         <div>
           <h2 className="wcm-section-title"><Icon className="ti ti-rocket" style={{ marginRight: '10px' }} />Preparation Journeys</h2>
           <p className="mas-section-sub">Exam preparation tracks offered in the app, with their target exam dates.</p>
         </div>
-        <button type="button" className="wcm-btn wcm-btn-primary-custom" onClick={() => openJourneyModal()}>
-          <Icon className="ti ti-plus" /> Add Journey
-        </button>
+        {canEditJourneys && (
+          <button type="button" className="wcm-btn wcm-btn-primary-custom" onClick={() => openJourneyModal()}>
+            <Icon className="ti ti-plus" /> Add Journey
+          </button>
+        )}
       </div>
 
       <div className="filter-bar">
@@ -514,14 +640,14 @@ export default function MobileAppSettingsPage() {
               <th>Nick Name</th>
               <th>Date of Exam</th>
               <th style={{ textAlign: 'center' }}>Status</th>
-              <th style={{ width: '60px', textAlign: 'center' }}>Actions</th>
+              {canEditJourneys && <th style={{ width: '60px', textAlign: 'center' }}>Actions</th>}
             </tr>
           </thead>
           {journeysLoading ? (
           <tbody>
             {Array.from({ length: 5 }, (_, i) => (
               <tr key={`jsk-${i}`}>
-                {Array.from({ length: 6 }, (_, k) => (
+                {Array.from({ length: canEditJourneys ? 6 : 5 }, (_, k) => (
                   <td key={k}><div className="table-skeleton medium" /></td>
                 ))}
               </tr>
@@ -540,6 +666,7 @@ export default function MobileAppSettingsPage() {
                     <Icon className="ti ti-circle-filled" /> {j.status}
                   </span>
                 </td>
+                {canEditJourneys && (
                 <td style={{ textAlign: 'center' }}>
                   <div className="kebab-menu-container">
                     <button type="button" className="kebab-button" onClick={(e) => { e.stopPropagation(); setActiveJourneyMenu(activeJourneyMenu === j.id ? null : j.id); }}>
@@ -551,14 +678,15 @@ export default function MobileAppSettingsPage() {
                     </div>
                   </div>
                 </td>
+                )}
               </tr>
             )) : (
               <tr>
-                <td colSpan={6} style={{ textAlign: 'center', padding: '40px' }}>
+                <td colSpan={canEditJourneys ? 6 : 5} style={{ textAlign: 'center', padding: '40px' }}>
                   <div className="qar-empty-state" style={{ border: 'none', background: 'transparent' }}>
                     <Icon className="ti ti-rocket" />
                     <h4>No Preparation Journeys</h4>
-                    <p>{journeyFilter === 'completed' ? 'No completed journeys yet.' : journeyFilter === 'active' ? 'No active journeys. Add one to get started.' : 'Add a preparation journey to get started.'}</p>
+                    <p>{journeyFilter === 'completed' ? 'No completed journeys yet.' : !canEditJourneys ? 'No preparation journeys to show.' : journeyFilter === 'active' ? 'No active journeys. Add one to get started.' : 'Add a preparation journey to get started.'}</p>
                   </div>
                 </td>
               </tr>
@@ -568,6 +696,101 @@ export default function MobileAppSettingsPage() {
         </table>
       </div>
       </div>
+      )}
+
+      {/* ── App metadata editor (version policy / login country / slider) ── */}
+      {editor && (
+        <div className="crispr-modal-backdrop active" onMouseDown={(e) => { if (e.target === e.currentTarget && !metaSaving) setEditor(null); }}>
+          <div className="crispr-modal-dialog" style={{ maxWidth: 560 }}>
+            <div className="crispr-modal-header">
+              <h3><Icon className="ti ti-mobile" /> {editor.kind === 'versions' ? EDITOR_TITLES.versions : `${editor.index === null ? 'Add' : 'Edit'} ${EDITOR_TITLES[editor.kind]}`}</h3>
+              <button type="button" className="crispr-modal-close" onClick={() => setEditor(null)} disabled={metaSaving}><Icon className="ti ti-close" /></button>
+            </div>
+            <form onSubmit={submitEditor}>
+              <div className="crispr-modal-body">
+                {editor.kind === 'versions' && (
+                  <>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Latest Version <span className="required">*</span></label>
+                        <input type="text" className="form-input" required pattern="\d{1,4}(\.\d{1,4}){1,3}" title="A version looks like 1.4 or 2.10.3" placeholder="2.4.0" value={editor.draft.latest} onChange={(e) => setDraft({ latest: e.target.value })} />
+                      </div>
+                      <div className="form-group">
+                        <label>Minimum Supported Version <span className="required">*</span></label>
+                        <input type="text" className="form-input" required pattern="\d{1,4}(\.\d{1,4}){1,3}" title="A version looks like 1.4 or 2.10.3" placeholder="2.1.0" value={editor.draft.minimumSupported} onChange={(e) => setDraft({ minimumSupported: e.target.value })} />
+                      </div>
+                    </div>
+                    <div className="form-row full">
+                      <div className="form-group">
+                        <label className="mas-checkbox">
+                          <input type="checkbox" checked={!!editor.draft.mandatoryUpdate} onChange={(e) => setDraft({ mandatoryUpdate: e.target.checked })} />
+                          <span>Mandatory Update</span>
+                        </label>
+                        <small style={{ color: '#94a3b8', fontSize: '12px', display: 'block', marginTop: '6px' }}>When enabled, users on a version below the minimum must update before they can use the app.</small>
+                      </div>
+                    </div>
+                  </>
+                )}
+                {editor.kind === 'country' && (
+                  <>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Country Name <span className="required">*</span></label>
+                        <input type="text" className="form-input" required maxLength={60} placeholder="India" value={editor.draft.countryLabel || ''} onChange={(e) => setDraft({ countryLabel: e.target.value })} />
+                      </div>
+                      <div className="form-group">
+                        <label>Country Code <span className="required">*</span></label>
+                        <input type="text" className="form-input" required pattern="\+\d{1,4}" title="A country code looks like +91" placeholder="+91" value={editor.draft.countryCode || ''} onChange={(e) => setDraft({ countryCode: e.target.value.trim() })} />
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Default OTP Mode <span className="required">*</span></label>
+                        <Select className="form-select" value={editor.draft.defaultOTPMode || 'SMS'} onChange={(e) => setDraft({ defaultOTPMode: e.target.value })}>
+                          {[...new Set([...OTP_MODES, editor.draft.defaultOTPMode || 'SMS'])].map((mode) => <option key={mode} value={mode}>{mode}</option>)}
+                        </Select>
+                      </div>
+                      <div className="form-group">
+                        <label>Flag Image URL</label>
+                        <input type="url" className="form-input" maxLength={500} pattern="https://.*" title="An https:// address" placeholder="https://…/flag.png" value={editor.draft.flag || ''} onChange={(e) => setDraft({ flag: e.target.value.trim() })} />
+                      </div>
+                    </div>
+                  </>
+                )}
+                {editor.kind === 'slider' && (
+                  <>
+                    <div className="form-row full">
+                      <div className="form-group">
+                        <label>First Line <span className="required">*</span></label>
+                        <input type="text" className="form-input" required maxLength={80} value={editor.draft.lineOne || ''} onChange={(e) => setDraft({ lineOne: e.target.value })} />
+                      </div>
+                    </div>
+                    <div className="form-row full">
+                      <div className="form-group">
+                        <label>Second Line</label>
+                        <input type="text" className="form-input" maxLength={160} value={editor.draft.lineTwo || ''} onChange={(e) => setDraft({ lineTwo: e.target.value })} />
+                      </div>
+                    </div>
+                    <div className="form-row full">
+                      <div className="form-group">
+                        <label>Illustration URL <span className="required">*</span></label>
+                        <input type="url" className="form-input" required maxLength={500} pattern="https://.*" title="An https:// address" placeholder="https://…/slide.png" value={editor.draft.illustration || ''} onChange={(e) => setDraft({ illustration: e.target.value.trim() })} />
+                        <small style={{ color: '#94a3b8', fontSize: '12px', display: 'block', marginTop: '6px' }}>The address of an image the app can load.</small>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+              <div className="crispr-modal-footer">
+                <button type="button" className="btn btn-default" onClick={() => setEditor(null)} disabled={metaSaving}>Cancel</button>
+                <button type="submit" className="btn btn-success" disabled={metaSaving}>
+                  <Icon className={`ti ${metaSaving ? 'ti-reload' : 'ti-check'}`} /> {metaSaving ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ── Add / Edit Journey Modal ── */}
       {showJourneyModal && (

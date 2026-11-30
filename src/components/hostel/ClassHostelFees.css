@@ -1,0 +1,35 @@
+/* Hostel Fees for a class teacher: one batch's hostel students for a month. */
+.class-hostel-fees .chf-filters { align-items: center; }
+.class-hostel-fees .chf-filters .search-wrapper { flex: 1 1 220px; max-width: 320px; }
+.class-hostel-fees .chf-batch { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #0f172a; font-size: 13px; font-weight: 600; }
+.class-hostel-fees .chf-month { display: inline-flex; align-items: center; gap: 4px; }
+.class-hostel-fees .chf-month .search-input { min-width: 150px; }
+.class-hostel-fees .chf-month-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 36px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #475569; cursor: pointer; }
+.class-hostel-fees .chf-month-btn:hover { background: #f1f5f9; }
+
+.class-hostel-fees .chf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2fr); gap: 12px; margin: 14px 0; }
+.class-hostel-fees .chf-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; text-align: left; font: inherit; }
+.class-hostel-fees button.chf-tile { cursor: pointer; }
+.class-hostel-fees .chf-tile.selected { border-color: #006073; box-shadow: 0 0 0 2px rgba(0, 96, 115, 0.15); }
+.class-hostel-fees .chf-tile strong { font-size: 22px; color: #0f172a; }
+.class-hostel-fees .chf-tile span { font-size: 12px; color: #64748b; }
+.class-hostel-fees .chf-tile.chf-good strong { color: #166534; }
+.class-hostel-fees .chf-tile.chf-warn strong { color: #92400e; }
+.class-hostel-fees .chf-tile.chf-bad strong { color: #991b1b; }
+
+.class-hostel-fees .chf-table .chf-num,
+.class-hostel-fees .chf-table th.chf-num { text-align: right; white-space: nowrap; }
+.class-hostel-fees .chf-sub { color: #64748b; font-size: 12px; }
+.class-hostel-fees .chf-none { text-align: center; color: #64748b; padding: 18px; }
+.class-hostel-fees .chf-foot { margin: 10px 2px 0; color: #64748b; font-size: 13px; }
+
+.class-hostel-fees .chf-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.class-hostel-fees .chf-badge.chf-good { background: #dcfce7; color: #166534; }
+.class-hostel-fees .chf-badge.chf-warn { background: #fef3c7; color: #92400e; }
+.class-hostel-fees .chf-badge.chf-bad { background: #fee2e2; color: #991b1b; }
+.class-hostel-fees .chf-badge.chf-muted { background: #e5e7eb; color: #4b5563; }
+
+@media (max-width: 900px) {
+  .class-hostel-fees .chf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .class-hostel-fees .chf-tile.chf-total { grid-column: 1 / -1; }
+}

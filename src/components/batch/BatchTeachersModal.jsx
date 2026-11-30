@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Avatar from '../Avatar';
 import Icon from '../Icon';
 import MultiSelectDropdown from '../MultiSelectDropdown';
@@ -9,8 +9,10 @@ import { teacherKey } from '../../lib/batchModel';
 const ROLE_LABELS = { instructor: 'Instructor', mentor: 'Mentor' };
 
 /**
- * Tag the class teachers of a batch: any number of instructors and mentors.
- * Saving replaces the whole list, so an empty selection removes them all.
+ * Tag the class teachers of a batch: any number of active instructors and
+ * mentors. Saving replaces the whole list, so an empty selection removes them
+ * all. Someone tagged earlier who has since been made inactive stays listed,
+ * marked inactive, until removed; once removed they cannot be picked again.
  */
 export default function BatchTeachersModal({ open, batch, onClose, onSaved, showToast, onActionError }) {
   const [candidates, setCandidates] = useState([]);
@@ -18,6 +20,7 @@ export default function BatchTeachersModal({ open, batch, onClose, onSaved, show
   const [error, setError] = useState('');
   const [chosen, setChosen] = useState([]);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const batchId = open ? batch?.id : null;
   const current = batch?.classTeachers || [];
@@ -41,27 +44,37 @@ export default function BatchTeachersModal({ open, batch, onClose, onSaved, show
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batchId]);
 
-  // Someone tagged earlier may no longer be in the pickers; keep them selectable.
+  // The picker offers active people only. Someone tagged earlier who is no
+  // longer among them (made inactive since) is kept so they can be removed.
   const byKey = useMemo(() => {
-    const map = new Map(current.map((teacher) => [teacherKey(teacher), teacher]));
-    candidates.forEach((teacher) => map.set(teacherKey(teacher), teacher));
+    const active = new Set(candidates.map(teacherKey));
+    const map = new Map(current.map((teacher) => [
+      teacherKey(teacher),
+      { ...teacher, active: teacher.active !== false && (candidates.length === 0 || active.has(teacherKey(teacher))) },
+    ]));
+    candidates.forEach((teacher) => map.set(teacherKey(teacher), { ...teacher, active: true }));
     return map;
   }, [candidates, current]);
 
+  // An inactive person stays in the options only while still chosen.
   const optionKeys = useMemo(
-    () => [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name)).map(teacherKey),
-    [byKey],
+    () => [...byKey.values()]
+      .filter((teacher) => teacher.active || chosen.includes(teacherKey(teacher)))
+      .sort((a, b) => a.name.localeCompare(b.name)).map(teacherKey),
+    [byKey, chosen],
   );
   const label = (key) => {
     const teacher = byKey.get(key);
-    return teacher ? `${teacher.name} (${ROLE_LABELS[teacher.type] || teacher.type})` : key;
+    return teacher ? `${teacher.name} (${ROLE_LABELS[teacher.type] || teacher.type}${teacher.active ? '' : ', inactive'})` : key;
   };
+  const inactiveChosen = chosen.map((key) => byKey.get(key)).filter((teacher) => teacher && !teacher.active);
 
   const before = current.map(teacherKey).sort().join('|');
   const unchanged = [...chosen].sort().join('|') === before;
 
   async function save() {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const teachers = chosen.map((key) => byKey.get(key)).filter(Boolean);
@@ -77,6 +90,7 @@ export default function BatchTeachersModal({ open, batch, onClose, onSaved, show
     } catch (err) {
       onActionError(err, 'Could not save the class teachers.');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -95,8 +109,18 @@ export default function BatchTeachersModal({ open, batch, onClose, onSaved, show
             <div className="legacy-modal-body form-modal">
               <div className="batch-modal-summary">
                 <div className="batch-modal-title">{batch.batchName}</div>
-                <div className="batch-modal-subtitle">Tag one or more instructors or mentors as this batch&apos;s class teachers.</div>
+                <div className="batch-modal-subtitle">Tag one or more active instructors or mentors as this batch&apos;s class teachers.</div>
               </div>
+
+              {inactiveChosen.length > 0 && (
+                <div className="batch-notice warning" role="status">
+                  <Icon className="ti ti-alert" />
+                  <div>
+                    <strong>{inactiveChosen.map((teacher) => teacher.name).join(', ')} {inactiveChosen.length === 1 ? 'is' : 'are'} no longer active.</strong>
+                    <span> Remove {inactiveChosen.length === 1 ? 'this person' : 'them'} and tag someone active; an inactive person cannot be tagged again.</span>
+                  </div>
+                </div>
+              )}
 
               {error ? (
                 <div className="batch-empty-panel" role="alert">{error}</div>
@@ -128,7 +152,10 @@ export default function BatchTeachersModal({ open, batch, onClose, onSaved, show
                     <div key={key} className="batch-teacher-row">
                       <Avatar src={teacher.photo} name={teacher.name} className="ct-avatar" />
                       <div className="batch-teacher-row-text">
-                        <div className="ct-teacher-name">{teacher.name}</div>
+                        <div className="ct-teacher-name">
+                          {teacher.name}
+                          {!teacher.active && <span className="batch-student-status not-enrolled" style={{ marginLeft: 8 }}>Inactive</span>}
+                        </div>
                         <div className="ct-teacher-role">{[ROLE_LABELS[teacher.type], teacher.mobile].filter(Boolean).join(' · ')}</div>
                       </div>
                       <button type="button" className="batch-link-button danger" aria-label={`Remove ${teacher.name}`} onClick={() => setChosen((keys) => keys.filter((item) => item !== key))}>

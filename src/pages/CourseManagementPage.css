@@ -1587,3 +1587,24 @@
   color: #64748b;
 }
 .form-modal .pdf-prep-dropzone { padding: 22px 16px; }
+
+/* Link Quiz modal: practice quizzes or recap tests. */
+.cm-link-kind {
+  display: inline-flex;
+  margin-bottom: 14px;
+  padding: 3px;
+  border: 1px solid #dbe1ea;
+  border-radius: 9px;
+  background: #fff;
+}
+.cm-link-kind-option {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: #4b5563;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cm-link-kind-option.is-on { background: #006073; color: #fff; }

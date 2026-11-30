@@ -24,6 +24,9 @@ export function decodeToken(token) {
 
 // ─── Initials helper ─────────────────────────────────────────────────────────
 export function getInitials(name = '') {
+  // A bracketed tag such as "(Demo)" is not part of the name.
+  const plain = name.replace(/\([^)]*\)/g, ' ').trim();
+  if (plain) name = plain;
   const parts = name.trim().split(/\s+/);
   return parts.length >= 2
     ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()

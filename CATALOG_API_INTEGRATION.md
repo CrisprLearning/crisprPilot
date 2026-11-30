@@ -71,7 +71,7 @@ This document describes the API integration for the catalog management system in
 - `brief` (string): Brief description
 - `coursePage` (string): Course page URL
 - `isDiscountApplicable` (string): "true" or "false"
-- `taxDetails` (JSON string): Tax information array
+- `taxDetails` (JSON string): the item's taxes and extras, a list of `{ code, value }` (see "Taxes and extras" below)
 - `otherDetails` (JSON string): Additional details object
 - `displayImage` (file): Image file upload
 
@@ -87,7 +87,7 @@ curl --location 'localhost:3000/restricted/catalog/add-new-catalog-item.php' \
 --form 'brief="Course description"' \
 --form 'coursePage="url-1"' \
 --form 'isDiscountApplicable="true"' \
---form 'taxDetails="[{\"type\":\"TAX\",\"mode\":\"PERCENTAGE\",\"code\":\"GST\",\"label\":\"Total GST\",\"value\":\"1800\"}]"' \
+--form 'taxDetails="[{\"type\":\"TAX\",\"mode\":\"PERCENTAGE\",\"code\":\"GST\",\"label\":\"Total GST\",\"value\":1800}]"' \
 --form 'otherDetails="{\"commencement\":\"5 April, 2025\",\"conclusion\":\"25 May, 2025\"}"' \
 --form 'displayImage=@"/path/to/image.jpg"'
 ```
@@ -227,3 +227,33 @@ localStorage.setItem('authToken', 'YOUR_TOKEN_HERE');
 - Image uploads use multipart/form-data
 - Tax details and other details are JSON strings
 - Server handles pagination, sorting, and filtering
+
+
+## Taxes and extras (`taxDetails`)
+
+Current API: `POST /api/admin/catalog/add` and `POST /api/admin/catalog/update?id=` (crispr-api
+`docs/CATALOG_API.md` is the reference; the paths above this section are the older ones).
+
+An item's charges are a list of `{ type, mode, code, label, value }`. ONE value rule:
+
+| `mode` | `value` | Charged |
+|---|---|---|
+| `PERCENTAGE` | whole **hundredths of a percent** (`1800` = 18%, `525` = 5.25%, at most `10000`) | on the price after any discount, half up to the paisa |
+| `FLAT` | whole **paise** (`4000` = ₹40.00, at most `100000000`) | once per order line of the item, whatever the quantity |
+
+Prices are **tax-exclusive**: charges are added on top of the selling price. `value` is always an integer; a decimal
+is refused.
+
+- **What can be added** comes from Settings → Catalog (`catalog.chargeTypes` in the settings store,
+  `activeOnly(settings.catalog.chargeTypes)`): picking a type fills its label, type, mode and default value; the value
+  can be changed per item. A type can be on an item once.
+- **Send** `taxDetails: [{ code, type, mode, value }]`. The API takes label, type and mode from Settings for a charge
+  new to the item, and keeps the item's own stored snapshot for one it already carries, so a type that was later
+  renamed or switched off in Settings stays on the item (the form marks it "No longer offered") until it is removed.
+  On update, `taxDetails` not sent leaves the charges alone; `[]` removes them.
+- **Read**: each item of `GET /api/admin/catalog/list` has `taxDetails` (always a list) and `priceBreakdown`
+  `{ sellingPrice, charges: [{ …, amount }], taxes, extras, total }` for one unit, in paise.
+- **In the form** staff type a percentage (`5`, `5.25`) or rupees (`40`, `49.50`); `src/lib/catalogCharges.js` turns
+  that into the stored integer (`chargeInputToStored`) and back (`chargeStoredToInput`), and computes the live
+  breakdown (`priceBreakdown`) with the API's rounding (`moneyShare` / `moneyBasisPoints` in `src/lib/money.js`).
+  Refusals come back as `422` with `error.fields` (`taxDetails.<n>.code` / `.value` / `.type` / `.mode`).

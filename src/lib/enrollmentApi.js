@@ -4,7 +4,7 @@ import { api } from './api';
 // (crispr-api People, Enrollment and Catalog modules).
 
 // One page of students. filterBy is 'active' | 'inactive' (deactivated or
-// blocked) | '' for everyone; sortBy is name | joined | email | mobile;
+// blocked) | 'offline' | 'online' (isOfflineStudent) | '' for everyone; sortBy is name | joined | email | mobile;
 // order is ASC | DESC.
 export async function listCandidates({ page = 1, size = 10, sortBy = 'name', order = 'ASC', searchKey, filterBy } = {}) {
   const { data } = await api.get('/admin/people/candidate/list', {
@@ -13,12 +13,22 @@ export async function listCandidates({ page = 1, size = 10, sortBy = 'name', ord
   return { rows: data?.data || [], meta: data?.meta || {} };
 }
 
-// How many students there are in all, and how many are active / inactive.
-// The API has no counts endpoint, so each is the `total` of a one-row page.
+// GET /admin/people/candidate/counts (students.view) → how many students the
+// caller may read: { total, active, inactive (deactivated or blocked), blocked,
+// enrollments (the active enrollments those students hold) }.
 export async function getCandidateCounts() {
-  const count = async (filterBy) => (await listCandidates({ page: 1, size: 1, filterBy })).meta.total ?? null;
-  const [total, active, inactive] = await Promise.all([count(''), count('active'), count('inactive')]);
-  return { total, active, inactive };
+  const { data } = await api.get('/admin/people/candidate/counts');
+  const counts = data?.data || {};
+  return { total: counts.total ?? null, active: counts.active ?? null, inactive: counts.inactive ?? null, blocked: counts.blocked ?? null, enrollments: counts.enrollments ?? null };
+}
+
+// POST /admin/people/candidate/{id}/blacklist { blacklisted } (students.blacklist)
+// → { id, blocked }. A blacklisted student cannot sign in to the student
+// apps, and the sessions they have open stop working. `candidateId` is the
+// numeric registered_candidates id.
+export async function setCandidateBlacklisted(candidateId, blacklisted) {
+  const { data } = await api.post(`/admin/people/candidate/${candidateId}/blacklist`, { blacklisted });
+  return data?.data;
 }
 
 // Every enrollment of one student (courses and test series), newest first.

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon';
+import { formatMoney } from '../lib/money';
 
 /**
  * The cards, tiles and charts Batch Performance is built from. Charts are
@@ -135,7 +136,8 @@ export function Donut({ value, label }) {
 /** One bar split into labelled parts, with the legend (and counts) underneath. */
 export function StackBar({ parts, unit = '', money = false }) {
   const total = parts.reduce((s, p) => s + p.value, 0);
-  const show = (v) => (money ? `₹${v.toLocaleString('en-IN')}` : v.toLocaleString());
+  // With `money`, the parts are amounts in paise.
+  const show = (v) => (money ? formatMoney(v) : v.toLocaleString());
   return (
     <>
       <div className="bp-stack" role="img" aria-label={parts.map((p) => `${p.label}: ${p.value}${unit}`).join(', ')}>

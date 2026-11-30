@@ -2,17 +2,19 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import { searchInstructors } from '../lib/instructorsApi';
+import { fetchHolidays, holidayFor, holidaysOn } from '../lib/holidaysApi';
 import { listVenues } from '../lib/venuesApi';
 import {
   EVENT_TYPES,
   CONTENT_BOUND_TYPES, findExamRef, findQuizRef, findChapterRef,
-  SUMMARY_CATEGORIES, categorizeEvents, fmtCompactDuration,
+  SUMMARY_CATEGORIES, categorizeEvents, totalMinutes, fmtCompactDuration,
   WEEKDAY_SHORT, WEEKDAY_INIT, MONTH_NAMES, SLOT_MIN,
   dateKey, parseKey, addDays, sameDay, startOfWeek,
+  todayKey, isPastKey, isWeekend, batchConflictOn,
   minutesToLabel, minutesToInput, inputToMinutes, clampMin,
   uid, prettyDate,
   useSchedules, useLookups, getSchedules,
-  loadLookups, loadSchedulesInRange, loadSchedule,
+  loadLookups, loadSchedulesInRange, loadSchedule, loadSchedulesOnDate, loadDayLiveClasses,
   createSchedule as storeCreateSchedule,
   updateScheduleMeta as storeUpdateMeta,
   deleteSchedule as storeDeleteSchedule,
@@ -38,6 +40,12 @@ const MIN_PX = HOUR_HEIGHT / 60;
 // dot on the event tile for quick visual scan.
 const ONLINE_EVENT_TYPES = new Set(['ONLINE_EXAM', 'ONLINE_QUIZ', 'RECORDED_LECTURE']);
 
+// The week view that shows `d`: the work week has no Saturday or Sunday, so
+// a weekend day needs the full week.
+function weekModeFor(d) { return isWeekend(d) ? 'week' : 'workweek'; }
+
+const PAST_DATE_MESSAGE = 'Pick today or a later date. Schedules cannot be set for a past date.';
+
 // ─── Component ─────────────────────────────────────────────────────────
 export default function SchedulesPage() {
   const navigate = useNavigate();
@@ -58,7 +66,8 @@ export default function SchedulesPage() {
   const dateParam = searchParams.get('date');
 
   const [viewDate, setViewDate] = useState(today);
-  const [viewMode, setViewMode] = useState('workweek');
+  // Work week by default; on a Saturday or Sunday the full week, so today is in view.
+  const [viewMode, setViewMode] = useState(() => weekModeFor(today));
   const [batchFilters, setBatchFilters] = useState([]); // [] = all batches
   const [scheduleFilters, setScheduleFilters] = useState([]); // day-view only
   const [teacherFilters, setTeacherFilters] = useState([]);
@@ -110,13 +119,18 @@ export default function SchedulesPage() {
   // ?new=1 → open create modal
   useEffect(() => {
     if (newParam === '1' && !scheduleModal) {
-      setScheduleModal({ mode: 'create', defaultDate: dateKey(viewDate) });
+      openCreateSchedule(dateKey(viewDate));
       const next = new URLSearchParams(searchParams);
       next.delete('new');
       setSearchParams(next, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newParam]);
+
+  // New schedules start on the day in view, or today when that day has passed.
+  function openCreateSchedule(dk) {
+    setScheduleModal({ mode: 'create', defaultDate: isPastKey(dk) ? todayKey() : dk });
+  }
 
   function showToast(type, title, message) {
     const id = Date.now() + Math.random();
@@ -155,6 +169,8 @@ export default function SchedulesPage() {
         return showToast('error', 'No batches', 'Link at least one batch before publishing.');
       case 'not_found':
         return showToast('error', 'Not found', e.message);
+      case 'past_date':
+        return showToast('error', 'Past date', e.message);
       case 'validation_error':
         return showToast('error', 'Validation', e.message);
       default:
@@ -381,7 +397,18 @@ export default function SchedulesPage() {
   // ─── Nav ──
   function navPrev() { setViewDate(addDays(viewDate, viewMode === 'day' ? -1 : -7)); }
   function navNext() { setViewDate(addDays(viewDate, viewMode === 'day' ?  1 :  7)); }
-  function navToday() { setViewDate(today); }
+  // Today must end up in view: on a weekend the work week (Mon to Fri) would
+  // leave it out, so that view alone is widened to the full week. Day and
+  // Week are kept as the user chose them.
+  function navToday() {
+    setViewDate(today);
+    if (viewMode === 'workweek') setViewMode(weekModeFor(today));
+  }
+  // Same for a day picked in the mini calendar.
+  function pickDate(d) {
+    setViewDate(d);
+    if (viewMode === 'workweek') setViewMode(weekModeFor(d));
+  }
 
   function focusSchedule(s) {
     const next = new URLSearchParams(searchParams);
@@ -393,7 +420,7 @@ export default function SchedulesPage() {
     const next = new URLSearchParams(searchParams);
     next.delete('focus');
     setSearchParams(next, { replace: false });
-    setViewMode('workweek');
+    setViewMode(weekModeFor(viewDate));
   }
 
   // Clear focus but stay on the focused schedule's date in Day view, so the
@@ -414,7 +441,7 @@ export default function SchedulesPage() {
     if (!payload.name.trim()) return showToast('error', 'Name required', 'Please enter a schedule name.');
     const { copyFromId, name, date, batch_ids } = payload;
     try {
-      const s = await storeCreateSchedule({ name, date, batch_ids });
+      const s = await storeCreateSchedule({ name: name.trim(), date, batch_ids });
       let copyMsg = '';
       if (copyFromId) {
         try {
@@ -424,7 +451,8 @@ export default function SchedulesPage() {
           toastApiError(e2, 'Copy failed');
         }
       }
-      showToast('success', 'Schedule created', `Draft "${s.name}" started on ${date}.${copyMsg}`);
+      const liveMsg = await addLiveClasses(s, payload.liveClasses);
+      showToast('success', 'Schedule created', `Draft "${s.name}" started on ${date}.${copyMsg}${liveMsg}`);
       setScheduleModal(null);
       const onSameDate = getSchedules().filter((x) => x.date === s.date);
       if (onSameDate.length > 1) {
@@ -440,8 +468,9 @@ export default function SchedulesPage() {
   }
   async function updateScheduleMeta(payload) {
     const { copyFromId, id, name, date, batch_ids } = payload;
+    if (!name.trim()) return showToast('error', 'Name required', 'Please enter a schedule name.');
     try {
-      await storeUpdateMeta(id, { name, date, batch_ids });
+      const saved = await storeUpdateMeta(id, { name: name.trim(), date, batch_ids });
       let copyMsg = '';
       if (copyFromId) {
         try {
@@ -451,8 +480,9 @@ export default function SchedulesPage() {
           toastApiError(e2, 'Copy failed');
         }
       }
+      const liveMsg = await addLiveClasses(saved, payload.liveClasses);
       setScheduleModal(null);
-      showToast('success', 'Schedule updated', `${name}.${copyMsg}`);
+      showToast('success', 'Schedule updated', `${name.trim()}.${copyMsg}${liveMsg}`);
     } catch (e) {
       toastApiError(e, 'Update failed');
     }
@@ -474,6 +504,42 @@ export default function SchedulesPage() {
       confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true,
     });
     if (ok) deleteSchedule(s.id);
+  }
+
+  // ─── Live classes (Live Class Scheduler) ──
+  // A live class is not on a schedule until an admin adds it: this creates a
+  // Live Stream event on a draft, filled in from the class and linked to it.
+  function liveClassEvent(cls) {
+    return {
+      title: cls.title, type: 'LIVE_STREAM',
+      start: cls.start_min, end: cls.end_min,
+      instructor: cls.host_name || '', instructorId: cls.instructor_id || null,
+      liveClassId: cls.id,
+    };
+  }
+  async function addLiveClassToSchedule(schedule, cls) {
+    if (schedule.published) return showToast('info', 'Published', 'Convert the schedule to a draft to add the live class.');
+    try {
+      await addEventToSchedule(schedule.id, liveClassEvent(cls));
+      showToast('success', 'Live class added', `"${cls.title}" is now on ${schedule.name}.`);
+    } catch (e) {
+      toastApiError(e, 'Could not add the live class');
+    }
+  }
+  // The live classes ticked in the schedule drawer, added once it is saved.
+  // Returns a sentence for the success toast; a class that could not be
+  // added (it clashes with an event, say) gets its own error toast.
+  async function addLiveClasses(schedule, classes) {
+    let added = 0;
+    for (const cls of classes || []) {
+      try {
+        await addEventToSchedule(schedule.id, liveClassEvent(cls));
+        added += 1;
+      } catch (e) {
+        toastApiError(e, `Could not add "${cls.title}"`);
+      }
+    }
+    return added ? ` Added ${added} live class${added === 1 ? '' : 'es'}.` : '';
   }
 
   function openCreateEventAt(scheduleId, startMin) {
@@ -502,12 +568,12 @@ export default function SchedulesPage() {
     const target = modalSchedule;
     if (!target) return;
     const { id, title, type, start, end, recurrence,
-            instructor = '', venue = '', examId = '', quizId = '',
+            instructor = '', venue = '', examId = '', examSeriesId = '', quizId = '',
             courseId = '', moduleId = '', chapterId = '' } = payload;
     if (!title.trim()) return showToast('error', 'Title required', 'Please enter a title.');
     if (end <= start) return showToast('error', 'Invalid time', 'End must be after start.');
 
-    const evCore = { title, type, start, end, instructor, venue, examId, quizId, courseId, moduleId, chapterId };
+    const evCore = { title, type, start, end, instructor, venue, examId, examSeriesId, quizId, courseId, moduleId, chapterId };
 
     if (id) {
       try {
@@ -527,13 +593,22 @@ export default function SchedulesPage() {
           recurrence: { days: recurrence.days, until: recurrence.until },
           confirmContentDuplication: recurrence.confirmContentDuplication === true,
         });
-        const bits = [];
-        if (res.placed_new)      bits.push(`${res.placed_new} new schedule(s) created`);
-        if (res.appended)        bits.push(`appended to ${res.appended} existing`);
-        if (res.skipped_partial) bits.push(`${res.skipped_partial} skipped (batches split across schedules)`);
-        const placed = (res.placed_new || 0) + (res.appended || 0);
-        const msg = bits.join('; ') || 'No occurrences placed';
-        showToast(placed ? 'success' : 'error', placed ? 'Recurring event added' : 'No occurrences placed', msg);
+        // The event is always added to this schedule's own day; the other
+        // days come from the chosen weekdays.
+        const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+        const others = (res.placed_new || 0) + (res.appended || 0);
+        const bits = [`Added on ${prettyDate(target.date)}`];
+        if (others) {
+          const how = [];
+          if (res.placed_new) how.push(`${plural(res.placed_new, 'new schedule', 'new schedules')} created`);
+          if (res.appended)   how.push(`${plural(res.appended, 'existing schedule', 'existing schedules')} updated`);
+          bits.push(`and on ${plural(others, 'more day', 'more days')} (${how.join(', ')})`);
+        } else {
+          bits.push('only: no later day matched the chosen days');
+        }
+        let msg = `${bits.join(' ')}.`;
+        if (res.skipped_partial) msg += ` ${plural(res.skipped_partial, 'day', 'days')} skipped: the batches are split across schedules there.`;
+        showToast('success', others ? 'Recurring event added' : 'Event added', msg);
         setEventModal(null);
       } catch (e) {
         toastApiError(e, 'Recurrence failed');
@@ -551,6 +626,13 @@ export default function SchedulesPage() {
   }
   async function deleteEvent(id) {
     if (!modalSchedule) return;
+    const ev = modalSchedule.events.find((e) => e.id === id);
+    const ok = await confirmDialog({
+      title: 'Delete Event',
+      message: `Delete event "${ev?.title || 'this event'}" from "${modalSchedule.name}"? This cannot be undone.`,
+      confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteEventFromSchedule(modalSchedule.id, id);
       setEventModal(null);
@@ -586,6 +668,7 @@ export default function SchedulesPage() {
       } catch (e) { toastApiError(e, 'Unpublish failed'); }
       return;
     }
+    if (isPastKey(s.date)) return showToast('error', 'Past date', 'A schedule for a past date cannot be published.');
     if (s.events.length === 0) return showToast('error', 'No events', 'Add events before publishing.');
     setPublishModal({ scheduleId: id });
   }
@@ -603,7 +686,9 @@ export default function SchedulesPage() {
 
   // Duplicate
   function openDuplicate(s) {
-    setDuplicateModal({ schedule: s, toDate: dateKey(addDays(parseKey(s.date), 1)), name: s.name });
+    // The day after the source, or today when that has already passed.
+    const next = dateKey(addDays(parseKey(s.date), 1));
+    setDuplicateModal({ schedule: s, toDate: isPastKey(next) ? todayKey() : next, name: s.name });
   }
   async function confirmDuplicate({ toDate, name, batchIds }) {
     try {
@@ -636,6 +721,13 @@ export default function SchedulesPage() {
 
   const editable = !!focusedSchedule && !focusedSchedule.published;
 
+  // Schedules in view, today or later, that are checked for live classes of
+  // their day not yet on them (see LiveClassNotice).
+  const noticeSchedules = (focusedSchedule
+    ? [focusedSchedule]
+    : viewMode === 'day' ? schedulesForDay(viewDate) : visibleDays.flatMap((d) => schedulesForDay(d))
+  ).filter((s) => !isPastKey(s.date));
+
   return (
     <section className="schedules-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: 40 }}>
       <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
@@ -644,7 +736,7 @@ export default function SchedulesPage() {
 
       <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 18, alignItems: 'start' }}>
         <aside style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 14, position: 'sticky', top: 18 }}>
-          <MiniCalendar anchor={viewDate} today={today} schedulesByDate={schedulesByDate} onPick={(d) => setViewDate(d)} disabled={!!focusedSchedule} />
+          <MiniCalendar anchor={viewDate} today={today} schedulesByDate={schedulesByDate} onPick={pickDate} disabled={!!focusedSchedule} />
           <div style={{ marginTop: 8, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: '4px 8px', fontSize: 10, color: 'var(--muted)' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
               <span style={{ width: 5, height: 5, borderRadius: 999, background: '#10b981' }} />
@@ -749,7 +841,7 @@ export default function SchedulesPage() {
             isFocused={!!focusedSchedule}
             focusedPublished={!!(focusedSchedule && focusedSchedule.published)}
             onPublishFocused={focusedSchedule ? () => openPublish(focusedSchedule.id) : null}
-            onNewSchedule={() => setScheduleModal({ mode: 'create', defaultDate: dateKey(viewDate) })}
+            onNewSchedule={() => openCreateSchedule(dateKey(viewDate))}
             onNewEvent={() => openCreateEventAt(focusedSchedule?.id, 9 * 60)}
           />
           {focusedSchedule && (() => {
@@ -773,6 +865,14 @@ export default function SchedulesPage() {
               </div>
             );
           })()}
+          {!multiBatchConflict && noticeSchedules.map((s) => (
+            <LiveClassNotice
+              key={s.id}
+              schedule={s}
+              named={!focusedSchedule}
+              onAdd={addLiveClassToSchedule}
+            />
+          ))}
           {multiBatchConflict ? (
             <MultiBatchConflictPanel
               conflict={multiBatchConflict}
@@ -791,7 +891,7 @@ export default function SchedulesPage() {
               conflictInfo={{ bands: [], entities: [], total: 0 }}
               onEventClick={(ev, s) => openEditEvent(s.id, ev)}
               onSlotClick={(s, m) => openCreateEventAt(s.id, m)}
-              onCreateForDate={(dk) => setScheduleModal({ mode: 'create', defaultDate: dk })}
+              onCreateForDate={openCreateSchedule}
               onEventTimeChange={onEventTimeChange}
             />
           ) : (viewMode === 'day' && !focusedSchedule) ? (
@@ -833,7 +933,7 @@ export default function SchedulesPage() {
               onScheduleDelete={confirmDeleteSchedule}
               onEventClick={(ev, s) => openEditEvent(s.id, ev)}
               onSlotClick={(s, m) => openCreateEventAt(s.id, m)}
-              onCreateForDate={(dk) => setScheduleModal({ mode: 'create', defaultDate: dk })}
+              onCreateForDate={openCreateSchedule}
               onEventTimeChange={onEventTimeChange}
             />
               );
@@ -871,7 +971,7 @@ export default function SchedulesPage() {
               onDuplicateSchedule={openDuplicate}
               onPublishSchedule={(s) => openPublish(s.id)}
               onDeleteSchedule={confirmDeleteSchedule}
-              onCreateForDate={(dk) => setScheduleModal({ mode: 'create', defaultDate: dk })}
+              onCreateForDate={openCreateSchedule}
               onEventTimeChange={onEventTimeChange}
             />
           )}
@@ -904,7 +1004,7 @@ export default function SchedulesPage() {
           onClose={() => setScheduleModal(null)}
           onCreate={createSchedule}
           onUpdate={updateScheduleMeta}
-          onDelete={deleteSchedule}
+          onDelete={(id) => { const s = schedules.find((x) => x.id === id); if (s) confirmDeleteSchedule(s); }}
         />
       )}
       {eventModal && modalSchedule && (
@@ -1356,6 +1456,211 @@ function SchedulesMultiSelect({ value, onChange, options }) {
   );
 }
 
+// The weekday and date number at the top of a day column: used by the week
+// grids (WeekGrid) and the single-day grid (SplitDayGrid). Whatever marks
+// the day itself, such as a holiday badge, goes in here as `children`: it is
+// laid out next to the number.
+// ─── Institutional holidays ────────────────────────────────────────────
+// Holidays are kept per centre under Tools → Institutional Holidays. The
+// calendar marks them on the day and the schedule drawers say when a chosen
+// batch's centre is closed. They inform; nothing is blocked.
+
+// The holidays of the month a day falls in; [] while loading or when the
+// request fails (fetchHolidays answers one month from memory for a minute).
+function useMonthHolidays(key) {
+  const month = key ? key.slice(0, 7) : '';
+  const [loaded, setLoaded] = useState({ month: '', list: [] });
+  useEffect(() => {
+    if (!month) return undefined;
+    let alive = true;
+    const [y, m] = month.split('-').map(Number);
+    const last = new Date(y, m, 0).getDate();
+    fetchHolidays({ from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` })
+      .then((list) => { if (alive) setLoaded({ month, list }); })
+      .catch(() => { if (alive) setLoaded({ month, list: [] }); });
+    return () => { alive = false; };
+  }, [month]);
+  return loaded.month === month ? loaded.list : [];
+}
+
+function HolidayBadge({ day }) {
+  const key = dateKey(day);
+  const entries = holidaysOn(useMonthHolidays(key), key);
+  if (!entries.length) return null;
+  const everywhere = entries.find((h) => h.allCenters);
+  const names = [...new Set(entries.map((h) => h.name))].join(', ');
+  const centres = new Set(entries.flatMap((h) => h.locationIds)).size;
+  const title = everywhere
+    ? `Holiday at every centre: ${everywhere.name}`
+    : `Holiday at ${centres} centre${centres === 1 ? '' : 's'}: ${names}`;
+  return (
+    <span
+      title={title}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', boxSizing: 'border-box', marginTop: 4,
+        padding: '2px 7px', borderRadius: 999, fontSize: 10.5, fontWeight: 600, lineHeight: 1.3,
+        background: '#fff4d6', color: '#8a5a00', border: '1px solid #f2d58a',
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+      }}
+    >
+      <Icon className="ti ti-calendar" style={{ fontSize: 10, flex: 'none' }} />
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{everywhere ? everywhere.name : `${names}${centres ? ' · some centres' : ''}`}</span>
+    </span>
+  );
+}
+
+// Says when the chosen date is a holiday for the chosen batches' centres.
+function HolidayNotice({ date, batchIds }) {
+  const list = useMonthHolidays(date);
+  const batchPool = useLookups().batches || [];
+  if (!date) return null;
+  const entries = holidaysOn(list, date);
+  if (!entries.length) return null;
+
+  const chosen = (batchIds || []).map((id) => batchPool.find((b) => String(b.id) === String(id))).filter(Boolean);
+  // A batch with no centre (an online batch) is only off on an all-centres holiday.
+  const closed = chosen.map((b) => ({ batch: b, holiday: holidayFor(list, date, b.location_id ? Number(b.location_id) : undefined) })).filter((row) => row.holiday);
+  const everywhere = entries.find((h) => h.allCenters);
+
+  let text;
+  if (closed.length) {
+    const names = [...new Set(closed.map((row) => row.holiday.name))].join(', ');
+    const who = closed.length === chosen.length && chosen.length > 1 ? 'all the chosen batches' : closed.map((row) => row.batch.name).join(', ');
+    text = <><strong>{prettyDate(date)} is a holiday ({names})</strong> for {who}. You can still schedule classes on it.</>;
+  } else if (everywhere) {
+    text = <><strong>{prettyDate(date)} is a holiday at every centre ({everywhere.name}).</strong> You can still schedule classes on it.</>;
+  } else if (!chosen.length) {
+    const names = [...new Set(entries.map((h) => h.name))].join(', ');
+    text = <><strong>{prettyDate(date)} is a holiday at some centres ({names}).</strong> Pick the batches to see whether it applies to them.</>;
+  } else {
+    return null; // a holiday elsewhere, not at these batches' centres
+  }
+
+  return (
+    <div role="status" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 10, padding: '9px 12px', borderRadius: 8, background: '#fff8e6', border: '1px solid #f2d58a', color: '#6b4700', fontSize: 12.5, lineHeight: 1.45 }}>
+      <Icon className="ti ti-calendar" style={{ marginTop: 2, flex: 'none' }} />
+      <span>{text}</span>
+    </div>
+  );
+}
+
+function DayHeading({ day, isToday, isPicked = false, centered = false, children = null }) {
+  return (
+    <div style={{ textAlign: centered ? 'center' : 'left', minWidth: 0, maxWidth: '100%' }}>
+      <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em' }}>
+        {WEEKDAY_SHORT[(day.getDay() + 6) % 7]}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: centered ? 'center' : 'flex-start', gap: 6, marginTop: 2 }}>
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 28, height: 28, borderRadius: 999,
+          boxSizing: 'border-box',
+          background: isToday ? 'var(--brand)' : 'transparent',
+          color: isToday ? '#fff' : 'var(--ink)', fontWeight: 700, fontSize: 14,
+          border: isPicked ? '2px dashed var(--brand)' : 'none',
+        }}>{day.getDate()}</span>
+        {children}
+      </div>
+      <HolidayBadge day={day} />
+    </div>
+  );
+}
+
+// ─── Live classes of a day ─────────────────────────────────────────────
+// Live classes are planned in the Live Class Scheduler and are not put on a
+// schedule by themselves. These pieces show the ones that fall on a
+// schedule's day for its batches (or are open to all) and are not on it yet.
+
+// The day's live classes for a set of batches; [] while loading or when the
+// request fails (the notice is extra information, never a blocker).
+function useDayLiveClasses(date, batchIds, enabled = true) {
+  const batchKey = (batchIds || []).map(String).sort().join(',');
+  const want = enabled && date ? `${date}|${batchKey}` : '';
+  const [loaded, setLoaded] = useState({ key: '', items: [] });
+  useEffect(() => {
+    if (!want) return undefined;
+    let cancelled = false;
+    loadDayLiveClasses(date, batchKey ? batchKey.split(',') : [])
+      .then((items) => { if (!cancelled) setLoaded({ key: want, items }); })
+      .catch(() => { if (!cancelled) setLoaded({ key: want, items: [] }); });
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want]);
+  return want && loaded.key === want ? loaded.items : EMPTY_LIST;
+}
+const EMPTY_LIST = [];
+
+// Those not yet on the schedule: no event of it is linked to the class.
+function liveClassesNotOn(classes, events) {
+  const linked = new Set((events || []).map((e) => e.liveClassId).filter(Boolean));
+  return classes.filter((c) => !linked.has(c.id));
+}
+
+function liveClassAudience(cls, batchPool) {
+  if (cls.open_to_all) return 'Open to all';
+  const names = (cls.batch_ids || []).map((id) => batchPool.find((b) => String(b.id) === String(id))?.name).filter(Boolean);
+  return names.length ? names.join(', ') : 'Selected batches';
+}
+
+const liveNoticeBox = { background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', borderRadius: 10, padding: '10px 12px', fontSize: 13 };
+
+// One line per live class, with whatever the caller puts at the end of it.
+function LiveClassRows({ classes, renderAction = null }) {
+  const batchPool = useLookups().batches || [];
+  return (
+    <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
+      {classes.map((cls) => (
+        <div key={cls.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#fff', border: '1px solid #dbeafe', borderRadius: 8, padding: '6px 10px' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <Icon className="ti ti-video-camera" style={{ marginRight: 6, color: '#a16207' }} />{cls.title}
+              {cls.status === 'live' && <span style={{ marginLeft: 8, background: '#fee2e2', color: '#b91c1c', borderRadius: 999, padding: '1px 6px', fontSize: 9, fontWeight: 700 }}>LIVE NOW</span>}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+              {minutesToLabel(cls.start_min)} – {minutesToLabel(cls.end_min)}
+              {cls.host_name ? ` · ${cls.host_name}` : ''} · {liveClassAudience(cls, batchPool)}
+            </div>
+          </div>
+          {renderAction && <div style={{ flexShrink: 0 }}>{renderAction(cls)}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Calendar notice for one schedule: its day's live classes that are not on
+// it, each with "Add to schedule" while the schedule is a draft.
+function LiveClassNotice({ schedule, named = false, onAdd }) {
+  const classes = useDayLiveClasses(schedule.date, schedule.batches.map((b) => b.id));
+  const pending = liveClassesNotOn(classes, schedule.events);
+  const [busyId, setBusyId] = useState(null);
+  if (pending.length === 0) return null;
+  const count = `${pending.length} live class${pending.length === 1 ? '' : 'es'}`;
+  return (
+    <div style={{ ...liveNoticeBox, borderRadius: 0, borderWidth: '0 0 1px', padding: '10px 16px' }}>
+      <div>
+        <Icon className="ti ti-info-alt" style={{ marginRight: 6 }} />
+        <strong>{count}</strong> on {prettyDate(schedule.date)} {pending.length === 1 ? 'is' : 'are'} not on {named ? <>the schedule <strong>{schedule.name}</strong></> : 'this schedule'}.
+        {' '}{schedule.published
+          ? 'Convert it to a draft to add them.'
+          : 'Live classes are not added automatically: add the ones students should see on their timetable.'}
+      </div>
+      <LiveClassRows
+        classes={pending}
+        renderAction={schedule.published ? null : (cls) => (
+          <button
+            type="button" style={{ ...btnGhost, padding: '5px 10px', fontSize: 12 }}
+            disabled={busyId === cls.id}
+            onClick={async () => { setBusyId(cls.id); try { await onAdd(schedule, cls); } finally { setBusyId(null); } }}
+          >
+            <Icon className="ti ti-plus" /> Add to schedule
+          </button>
+        )}
+      />
+    </div>
+  );
+}
+
 function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, passesEventFilters, conflictInfo = { bands: [], entities: [], total: 0 }, onScheduleHeaderClick, onScheduleEditMeta, onScheduleDuplicate, onSchedulePublish, onScheduleDelete, onShowSiblings, onEventClick, onSlotClick, onCreateForDate, onEventTimeChange, onPinEntity }) {
   const { bands: conflictBands, entities: conflictEntities, total: conflictTotal } = conflictInfo;
   const hours = [];
@@ -1365,7 +1670,7 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
   const colCount = isEmpty ? 1 : schedules.length;
   const colTemplate = `64px repeat(${colCount}, minmax(0, 1fr))`;
   const isToday = sameDay(day, today);
-  const weekday = WEEKDAY_SHORT[(day.getDay() + 6) % 7];
+  const isPastDay = isPastKey(dateKey(day));
 
   function handleSlotMouseDown(e, s) {
     if (e.target !== e.currentTarget) return;
@@ -1380,16 +1685,8 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
     <div>
       {/* Header row */}
       <div style={{ display: 'grid', gridTemplateColumns: colTemplate, borderBottom: '1px solid var(--line)', background: '#fbfcfd' }}>
-        <div style={{ padding: '12px 10px', textAlign: 'center' }}>
-          <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em' }}>{weekday}</div>
-          <div style={{ marginTop: 2, display: 'flex', justifyContent: 'center' }}>
-            <span style={{
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              width: 28, height: 28, borderRadius: 999,
-              background: isToday ? 'var(--brand)' : 'transparent',
-              color: isToday ? '#fff' : 'var(--ink)', fontWeight: 700, fontSize: 14,
-            }}>{day.getDate()}</span>
-          </div>
+        <div style={{ padding: '12px 10px' }}>
+          <DayHeading day={day} isToday={isToday} centered />
         </div>
         {isEmpty && (
           <div style={{
@@ -1398,7 +1695,7 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
             fontSize: 13, fontStyle: 'italic', color: 'var(--muted)',
           }}>
             <span>No schedules</span>
-            <NewScheduleCircle onClick={() => onCreateForDate && onCreateForDate(dateKey(day))} />
+            {!isPastDay && <NewScheduleCircle onClick={() => onCreateForDate && onCreateForDate(dateKey(day))} />}
           </div>
         )}
         {!isEmpty && schedules.map((s) => {
@@ -1406,7 +1703,7 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
           const parts = SUMMARY_CATEGORIES
             .map((cat) => ({ ...cat, value: fmtCompactDuration(totals[cat.key]) }))
             .filter((p) => p.value);
-          const totalMins = totals.CLASSES + totals.EXAMS + totals.LIVE;
+          const totalMins = totalMinutes(totals);
           return (
           <div
             key={s.id}
@@ -1702,24 +1999,12 @@ function WeekGrid({ days, today, pickedDateKey, schedulesForDay, daySchedulesAll
                     background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: 'inherit', textAlign: 'left',
                   }}
                 >
-                  <div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em' }}>{WEEKDAY_SHORT[(d.getDay() + 6) % 7]}</div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                      <span style={{
-                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                        width: 28, height: 28, borderRadius: 999,
-                        boxSizing: 'border-box',
-                        background: isToday ? 'var(--brand)' : 'transparent',
-                        color: isToday ? '#fff' : 'var(--ink)', fontWeight: 700, fontSize: 14,
-                        border: isPicked ? '2px dashed var(--brand)' : 'none',
-                      }}>{d.getDate()}</span>
-                    </div>
-                  </div>
+                  <DayHeading day={d} isToday={isToday} isPicked={isPicked} />
                 </button>
                 {!shown && (!focusedSchedule || isFocusedDay) && (
                   <div style={{ fontSize: 11, color: 'var(--muted)', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
                     <span>No schedules</span>
-                    <NewScheduleCircle onClick={() => onCreateForDate && onCreateForDate(dk)} />
+                    {!isPastKey(dk) && <NewScheduleCircle onClick={() => onCreateForDate && onCreateForDate(dk)} />}
                   </div>
                 )}
                 {shown && !focusedSchedule && (
@@ -1974,7 +2259,7 @@ function eventDetailParts(ev) {
     case 'LIVE_STREAM':
       return ev.instructor ? [{ icon: 'ti-user', text: ev.instructor }] : [];
     case 'ONLINE_EXAM': {
-      const ref = findExamRef(ev.examId);
+      const ref = findExamRef(ev.examId, ev.examSeriesId);
       return ref ? [{ text: `${ref.seriesName} · ${ref.examName}` }] : [];
     }
     case 'ONLINE_QUIZ': {
@@ -2068,10 +2353,27 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
   const [batchIds, setBatchIds] = useState(() => (s?.batches || []).map((b) => String(b.id)));
   const [copyFromId, setCopyFromId] = useState('');
   const [pendingCopy, setPendingCopy] = useState(null);
+  const [nameError, setNameError] = useState('');
+  // Live classes of the day ticked to be added when the schedule is saved.
+  const [liveAddIds, setLiveAddIds] = useState([]);
+
+  // A schedule is created for, or moved to, today or a later date. A draft
+  // left on a past date keeps it until the date is changed.
+  const dateError = !date ? 'Please pick a date.'
+    : (isPastKey(date) && date !== s?.date) ? PAST_DATE_MESSAGE : '';
+  // Batches another schedule already has on this date are left out.
+  const freeBatchIds = batchIds.filter((bId) => !batchConflictOn(allSchedules, { excludeId: s?.id || null, date, batchId: bId }));
+
+  const dayLiveClasses = useDayLiveClasses(date, freeBatchIds, !published && !!date && !isPastKey(date));
+  const liveClasses = liveClassesNotOn(dayLiveClasses, editing && date === s.date ? s.events : []);
+  const liveToAdd = liveClasses.filter((c) => liveAddIds.includes(c.id));
 
   function toggle(bId) {
     const k = String(bId);
     setBatchIds((cur) => cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
+  }
+  function toggleLiveClass(id) {
+    setLiveAddIds((cur) => cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   }
 
   // Open the native date picker on click/keydown so the whole field is the target.
@@ -2099,12 +2401,14 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
 
   function buildPayload(confirmContentDuplication = false) {
     return editing
-      ? { id: s.id, name, date, batch_ids: batchIds, copyFromId: published ? '' : copyFromId, confirmContentDuplication }
-      : { name, date, batch_ids: batchIds, copyFromId, confirmContentDuplication };
+      ? { id: s.id, name, date, batch_ids: freeBatchIds, copyFromId: published ? '' : copyFromId, confirmContentDuplication, liveClasses: liveToAdd }
+      : { name, date, batch_ids: freeBatchIds, copyFromId, confirmContentDuplication, liveClasses: liveToAdd };
   }
 
   function submit(e) {
     e.preventDefault();
+    if (!name.trim()) { setNameError('Please enter a schedule name.'); return; }
+    if (dateError) return;
     const payload = buildPayload(false);
     if (payload.copyFromId && sourceBound.length > 0) {
       setPendingCopy(payload);
@@ -2147,7 +2451,7 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
         <ul style={{ margin: 0, padding: '0 0 0 18px', color: 'var(--ink)', fontSize: 13 }}>
           {sourceBound.map((e) => {
             const meta = EVENT_TYPES[e.type];
-            const ref = describeBoundContent({ type: e.type, examId: e.examId, quizId: e.quizId, courseId: e.courseId, moduleId: e.moduleId, chapterId: e.chapterId });
+            const ref = describeBoundContent({ type: e.type, examId: e.examId, examSeriesId: e.examSeriesId, quizId: e.quizId, courseId: e.courseId, moduleId: e.moduleId, chapterId: e.chapterId });
             return (
               <li key={e.id} style={{ padding: '4px 0' }}>
                 <span style={{ color: meta.color, fontWeight: 700 }}><Icon className={`ti ${meta.icon}`} style={{ marginRight: 4 }} />{meta.label}</span>
@@ -2177,7 +2481,7 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
         {published ? 'Close' : 'Cancel'}
       </button>
       {!published && (
-        <button type="submit" form="schedule-meta-form" className="legacy-btn legacy-btn-success">
+        <button type="submit" form="schedule-meta-form" className="legacy-btn legacy-btn-success" disabled={!!dateError}>
           <Icon className={`ti ${editing ? 'ti-check' : 'ti-plus'}`} /> {editing ? 'Save changes' : 'Create schedule'}
         </button>
       )}
@@ -2207,7 +2511,7 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
           <Icon className="ti ti-check" /> This schedule is already Published, un-publish first to modify
         </div>
       )}
-      <form id="schedule-meta-form" className="form-modal" onSubmit={submit}>
+      <form id="schedule-meta-form" className="form-modal" onSubmit={submit} noValidate>
         <div className="asset-form-section">
           <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Basic Details</div>
           <div className="asset-form-grid basic-grid">
@@ -2216,16 +2520,20 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
                 <input
                   type="text" className="float-control" placeholder=" "
                   autoFocus={!published} value={name} disabled={published}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameError(''); }}
                 />
                 <span className="float-label">Schedule name <span className="req">*</span></span>
               </div>
+              {nameError && <span className="field-error">{nameError}</span>}
             </label>
             <label className="field-cell">
               <div className="float-field float-always date-custom">
+                {/* The schedule's date. Notes about the chosen day (the past-date
+                    message below; a holiday warning) go right under the field. */}
                 <input
                   type="date" className="float-control"
                   value={date} disabled={published}
+                  min={editing && isPastKey(s.date) ? undefined : todayKey()}
                   onChange={(e) => setDate(e.target.value)}
                   onClick={openDatePicker} onKeyDown={openDatePicker}
                 />
@@ -2234,6 +2542,8 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
                   {date ? prettyDate(date) : 'Set a Date'}
                 </span>
               </div>
+              {!published && dateError && <span className="field-error">{dateError}</span>}
+              {!published && !dateError && <HolidayNotice date={date} batchIds={batchIds} />}
             </label>
           </div>
         </div>
@@ -2246,9 +2556,37 @@ function ScheduleModal({ state, allSchedules, onClose, onCreate, onUpdate, onDel
             disabled={published}
             label={null}
             allSchedules={allSchedules} excludeId={s?.id || null} date={date}
+            ownedIds={editing && date === s.date ? s.batches.map((b) => String(b.id)) : []}
             helperText={published ? 'Read-only — schedule is published.' : 'Each batch may belong to only one schedule on a given date.'}
           />
         </div>
+
+        {!published && liveClasses.length > 0 && (
+          <div className="asset-form-section">
+            <div className="asset-form-section-title"><Icon className="ti ti-video-camera" /> Live Classes On This Day</div>
+            <div style={liveNoticeBox}>
+              <div>
+                <Icon className="ti ti-info-alt" style={{ marginRight: 6 }} />
+                {liveClasses.length === 1 ? 'A live class is' : `${liveClasses.length} live classes are`} planned on {prettyDate(date)} for {freeBatchIds.length ? 'these batches' : 'everyone'} and {liveClasses.length === 1 ? 'is' : 'are'} not on this schedule. Live classes are not added automatically: pick the ones to add as Live Stream events when you save.
+              </div>
+              <LiveClassRows
+                classes={liveClasses}
+                renderAction={(cls) => {
+                  const on = liveAddIds.includes(cls.id);
+                  return (
+                    <button
+                      type="button" onClick={() => toggleLiveClass(cls.id)}
+                      style={{ ...btnGhost, padding: '5px 10px', fontSize: 12, ...(on ? { background: '#eaf3f5', borderColor: 'var(--brand)', color: 'var(--brand)' } : {}) }}
+                      title={on ? 'Click to leave it out' : 'Add a Live Stream event for this class when the schedule is saved'}
+                    >
+                      <Icon className={`ti ${on ? 'ti-check' : 'ti-plus'}`} /> {on ? 'Will be added' : 'Add to schedule'}
+                    </button>
+                  );
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         {!published && (
           <div className="asset-form-section">
@@ -2767,12 +3105,21 @@ function InstructorPicker({ value, onChange, placeholder = 'Search instructor…
 
 // `batchIds`: string[] of currently-selected batch IDs.
 // `onToggle(id)`: callback when a batch is toggled.
-function BatchPicker({ batchIds, onToggle, allSchedules, excludeId, date, helperText, label = 'Linked batches', disabled = false }) {
+// `ownedIds`: batches the schedule being edited already has on this very date
+// (they are the only ones that read "Currently linked to this schedule.").
+// A batch that another schedule has on `date` is shown unticked and disabled
+// with the reason, whatever `batchIds` says: callers leave such batches out
+// of what they submit (see batchConflictOn).
+function BatchPicker({ batchIds, onToggle, allSchedules, excludeId, date, helperText, label = 'Linked batches', disabled = false, ownedIds = [] }) {
   const lookups = useLookups();
   const pool = lookups.batches || [];
+  // The store holds the days around the calendar's view: make sure the
+  // chosen date's schedules are in it, so conflicts on it can be told.
+  useEffect(() => {
+    if (date) loadSchedulesOnDate(date).catch(() => {});
+  }, [date]);
   function conflictFor(bId) {
-    return (allSchedules || []).find((s) => s.id !== excludeId && s.date === date
-      && (s.batches || []).some((bb) => String(bb.id) === String(bId))) || null;
+    return batchConflictOn(allSchedules, { excludeId, date, batchId: bId });
   }
   return (
     <div>
@@ -2786,9 +3133,10 @@ function BatchPicker({ batchIds, onToggle, allSchedules, excludeId, date, helper
       )}
       <div style={{ display: 'grid', gap: 6, maxHeight: 240, overflow: 'auto' }}>
         {pool.map((b) => {
-          const sel = (batchIds || []).some((x) => String(x) === String(b.id));
           const conflict = conflictFor(b.id);
-          const blocked = !!conflict && !sel;
+          const blocked = !!conflict;
+          const sel = !blocked && (batchIds || []).some((x) => String(x) === String(b.id));
+          const owned = sel && ownedIds.some((x) => String(x) === String(b.id));
           const inputDisabled = blocked || disabled;
           return (
             <label key={b.id} style={{
@@ -2803,11 +3151,13 @@ function BatchPicker({ batchIds, onToggle, allSchedules, excludeId, date, helper
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{b.name}</div>
                 {conflict && (
-                  <div style={{ fontSize: 11, color: blocked ? 'var(--danger)' : 'var(--muted)', marginTop: 2 }}>
-                    {sel
-                      ? <>Currently linked to this schedule.</>
-                      : <>Already in {conflict.published ? 'published' : 'draft'} "{conflict.name}" on this date.</>
-                    }
+                  <div style={{ fontSize: 11, color: 'var(--danger)', marginTop: 2 }}>
+                    Already in {conflict.published ? 'published' : 'draft'} "{conflict.name}" on {prettyDate(date)}.
+                  </div>
+                )}
+                {owned && (
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                    Currently linked to this schedule.
                   </div>
                 )}
               </div>
@@ -2829,6 +3179,7 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
   const [instructor, setInstructor] = useState(ev?.instructor || '');
   const [venue, setVenue] = useState(ev?.venue || '');
   const [examId, setExamId] = useState(ev?.examId || '');
+  const [examSeriesId, setExamSeriesId] = useState(ev?.examSeriesId || '');
   const [quizId, setQuizId] = useState(ev?.quizId || '');
   const [courseId, setCourseId] = useState(ev?.courseId || '');
   const [moduleId, setModuleId] = useState(ev?.moduleId || '');
@@ -2879,12 +3230,19 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
   function buildPayload() {
     return {
       id: ev?.id, title, type,
-      instructor, venue, examId, quizId, courseId, moduleId, chapterId,
+      instructor, venue, examId, examSeriesId: type === 'ONLINE_EXAM' ? examSeriesId : '', quizId, courseId, moduleId, chapterId,
       start: clampMin(inputToMinutes(startInput)),
       end:   clampMin(inputToMinutes(endInput)),
       recurrence: editing ? null : { enabled: recurEnabled, days: recurDays, until: recurUntil },
     };
   }
+
+  // Once a message is showing, it follows the form: it changes to the next
+  // thing that is wrong, or goes away as soon as everything is right.
+  useEffect(() => {
+    if (formError) setFormError(validate());
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, type, startInput, endInput, instructor, venue, examId, quizId, courseId, moduleId, chapterId]);
 
   function submit(e) {
     e.preventDefault();
@@ -2965,8 +3323,8 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
 
         <TypeSpecificFields
           type={type}
-          state={{ instructor, venue, examId, quizId, courseId, moduleId, chapterId }}
-          setState={{ setInstructor, setVenue, setExamId, setQuizId, setCourseId, setModuleId, setChapterId }}
+          state={{ instructor, venue, examId, examSeriesId, quizId, courseId, moduleId, chapterId }}
+          setState={{ setInstructor, setVenue, setExamId, setExamSeriesId, setQuizId, setCourseId, setModuleId, setChapterId }}
         />
 
         {!editing && (
@@ -2981,8 +3339,11 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
             )}
             {recurEnabled && (
               <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  The event is added to this schedule ({prettyDate(scheduleDate)}) and repeated on the days below, up to the end date.
+                </div>
                 <div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>On these days</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>Repeat on these days</div>
                   <div style={{ display: 'flex', gap: 4 }}>
                     {WEEKDAY_INIT.map((d, i) => (
                       <button key={i} type="button" onClick={() => setRecurDays(recurDays.map((v, j) => j === i ? !v : v))}
@@ -3018,8 +3379,8 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
 
 // Renders the right set of inputs for each event type.
 function TypeSpecificFields({ type, state, setState }) {
-  const { instructor, venue, examId, quizId, courseId, moduleId, chapterId } = state;
-  const { setInstructor, setVenue, setExamId, setQuizId, setCourseId, setModuleId, setChapterId } = setState;
+  const { instructor, venue, examId, examSeriesId, quizId, courseId, moduleId, chapterId } = state;
+  const { setInstructor, setVenue, setExamId, setExamSeriesId, setQuizId, setCourseId, setModuleId, setChapterId } = setState;
   const lookups = useLookups();
   const instructorPool = lookups.instructors || [];
   const venuePool = lookups.venues || [];
@@ -3054,13 +3415,24 @@ function TypeSpecificFields({ type, state, setState }) {
     );
   }
   if (type === 'ONLINE_EXAM') {
+    // One exam can be in several test series, so an option is the pair
+    // "series:exam"; the event stores both ids.
+    const picked = findExamRef(examId, examSeriesId);
     return (
       <Field label="Exam (from Test Series)">
-        <Select value={examId || ''} onChange={(e) => setExamId(e.target.value)} style={selStyle}>
+        <Select
+          value={picked ? `${picked.seriesId}:${picked.examId}` : ''}
+          onChange={(e) => {
+            const [seriesId = '', exId = ''] = String(e.target.value).split(':');
+            setExamSeriesId(seriesId);
+            setExamId(exId);
+          }}
+          style={selStyle}
+        >
           <option value="">— Pick an exam —</option>
           {testSeriesPool.map((ts) => (
             <optgroup key={ts.id} label={ts.name}>
-              {(ts.exams || []).map((ex) => <option key={ex.id} value={ex.id}>{ex.name}</option>)}
+              {(ts.exams || []).map((ex) => <option key={`${ts.id}:${ex.id}`} value={`${ts.id}:${ex.id}`}>{ex.name}</option>)}
             </optgroup>
           ))}
         </Select>
@@ -3111,7 +3483,7 @@ function TypeSpecificFields({ type, state, setState }) {
 // recurrence-confirmation prompt.
 function describeBoundContent(payload) {
   if (payload.type === 'ONLINE_EXAM') {
-    const ref = findExamRef(payload.examId);
+    const ref = findExamRef(payload.examId, payload.examSeriesId);
     return ref ? `${ref.seriesName} → ${ref.examName}` : '';
   }
   if (payload.type === 'ONLINE_QUIZ') {
@@ -3141,6 +3513,12 @@ function PublishModal({ schedule, existingSchedules, onClose, onConfirm }) {
     if (existingBatchIds.includes(k)) return; // already-linked batches are locked here
     setExtraIds((cur) => cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
   }
+  // Extra batches another schedule has that day cannot be linked.
+  const freeExtraIds = extraIds.filter((bId) => !batchConflictOn(existingSchedules, { excludeId: schedule?.id || null, date: schedule?.date, batchId: bId }));
+  // Information only: live classes of that day for these batches that are
+  // still not on the schedule. Publishing goes ahead without them.
+  const dayLiveClasses = useDayLiveClasses(schedule?.date, [...existingBatchIds, ...freeExtraIds], !!schedule);
+  const liveMissing = liveClassesNotOn(dayLiveClasses, schedule?.events);
   return (
     <Modal onClose={onClose} title="Publish schedule" maxWidth={520}>
       <p style={{ margin: '0 0 12px', color: 'var(--muted)', fontSize: 14 }}>
@@ -3149,11 +3527,21 @@ function PublishModal({ schedule, existingSchedules, onClose, onConfirm }) {
       <BatchPicker
         batchIds={allBatchIds} onToggle={toggle}
         allSchedules={existingSchedules} excludeId={schedule?.id || null} date={schedule?.date}
+        ownedIds={existingBatchIds}
         helperText="A batch may be in only one schedule on this date."
       />
+      {liveMissing.length > 0 && (
+        <div style={{ ...liveNoticeBox, marginTop: 14 }}>
+          <div>
+            <Icon className="ti ti-info-alt" style={{ marginRight: 6 }} />
+            {liveMissing.length === 1 ? 'A live class' : `${liveMissing.length} live classes`} on {prettyDate(schedule.date)} for these batches {liveMissing.length === 1 ? 'is' : 'are'} not on this schedule. You can publish anyway; to show {liveMissing.length === 1 ? 'it' : 'them'} on the timetable, cancel and use "Add to schedule" first.
+          </div>
+          <LiveClassRows classes={liveMissing} />
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
         <button type="button" onClick={onClose} style={btnGhost}>Cancel</button>
-        <button type="button" onClick={() => onConfirm(extraIds)} style={btnPrimary}><Icon className="ti ti-check" /> Publish schedule</button>
+        <button type="button" onClick={() => onConfirm(freeExtraIds)} style={btnPrimary}><Icon className="ti ti-check" /> Publish schedule</button>
       </div>
     </Modal>
   );
@@ -3164,6 +3552,7 @@ function DuplicateModal({ state, allSchedules, onClose, onConfirm }) {
   const [toDate, setToDate] = useState(state.toDate);
   const [name, setName] = useState(state.name);
   const [batchIds, setBatchIds] = useState(() => src.batches.map((b) => String(b.id)));
+  const [nameError, setNameError] = useState('');
   function toggle(bId) {
     const k = String(bId);
     setBatchIds((cur) => cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
@@ -3174,11 +3563,23 @@ function DuplicateModal({ state, allSchedules, onClose, onConfirm }) {
       try { el.showPicker(); } catch { /* showPicker not allowed in this context */ }
     }
   }
+  const dateError = !toDate ? 'Please pick a date.' : isPastKey(toDate) ? PAST_DATE_MESSAGE : '';
+  // Worked out again whenever the target date changes: a batch that already
+  // has a schedule that day (the source itself, when copying onto its own
+  // date) is left out of the copy, and comes back if the date is changed
+  // to a free one.
+  const freeBatchIds = batchIds.filter((bId) => !batchConflictOn(allSchedules, { date: toDate, batchId: bId }));
+  function submit(e) {
+    e.preventDefault();
+    if (!name.trim()) { setNameError('Please enter a schedule name.'); return; }
+    if (dateError) return;
+    onConfirm({ toDate, name: name.trim(), batchIds: freeBatchIds });
+  }
 
   const footer = (
     <>
       <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Cancel</button>
-      <button type="submit" form="duplicate-schedule-form" className="legacy-btn legacy-btn-success">
+      <button type="submit" form="duplicate-schedule-form" className="legacy-btn legacy-btn-success" disabled={!!dateError}>
         <Icon className="ti ti-files" /> Duplicate
       </button>
     </>
@@ -3196,7 +3597,7 @@ function DuplicateModal({ state, allSchedules, onClose, onConfirm }) {
       <p style={{ margin: '0 0 18px', color: 'var(--muted)', fontSize: 14 }}>
         Copies all events from <strong style={{ color: 'var(--ink)' }}>{src.name}</strong> ({src.date}) into a new draft schedule.
       </p>
-      <form id="duplicate-schedule-form" className="form-modal" onSubmit={(e) => { e.preventDefault(); onConfirm({ toDate, name, batchIds }); }}>
+      <form id="duplicate-schedule-form" className="form-modal" onSubmit={submit} noValidate>
         <div className="asset-form-section">
           <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Basic Details</div>
           <div className="asset-form-grid basic-grid">
@@ -3204,16 +3605,18 @@ function DuplicateModal({ state, allSchedules, onClose, onConfirm }) {
               <div className="float-field">
                 <input
                   type="text" className="float-control" placeholder=" "
-                  autoFocus value={name} onChange={(e) => setName(e.target.value)}
+                  autoFocus value={name}
+                  onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameError(''); }}
                 />
                 <span className="float-label">New name <span className="req">*</span></span>
               </div>
+              {nameError && <span className="field-error">{nameError}</span>}
             </label>
             <label className="field-cell">
               <div className="float-field float-always date-custom">
                 <input
                   type="date" className="float-control"
-                  value={toDate} onChange={(e) => setToDate(e.target.value)}
+                  value={toDate} min={todayKey()} onChange={(e) => setToDate(e.target.value)}
                   onClick={openDatePicker} onKeyDown={openDatePicker}
                 />
                 <span className="float-label">Target date <span className="req">*</span></span>
@@ -3221,6 +3624,8 @@ function DuplicateModal({ state, allSchedules, onClose, onConfirm }) {
                   {toDate ? prettyDate(toDate) : 'Set a Date'}
                 </span>
               </div>
+              {dateError && <span className="field-error">{dateError}</span>}
+              {!dateError && <HolidayNotice date={toDate} batchIds={batchIds} />}
             </label>
           </div>
         </div>

@@ -7,10 +7,13 @@ import {
   getInstructorsMetadata,
   addInstructor,
   updateInstructor,
+  deleteInstructor,
+  getInstructorTeaching,
   staffPhotoProblem,
   STAFF_PHOTO_ACCEPT,
 } from '../lib/peopleApi';
 import ToastRegion from '../components/ToastRegion';
+import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Avatar from '../components/Avatar';
 import { Can, usePermission } from '../lib/userStore';
@@ -19,10 +22,12 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 
-// The People API has no endpoint to delete an instructor, so that action is
-// shown disabled. It also has no endpoint listing the lessons an instructor
-// teaches, so the page shows no lesson counts.
-const NOT_AVAILABLE_TITLE = 'Not available yet: the API has no endpoint for this action.';
+// 5400 → "1 h 30 min".
+function durationLabel(seconds) {
+  const minutes = Math.round((Number(seconds) || 0) / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
 
 function dash(value) {
   return value === null || value === undefined || value === '' ? '—' : value;
@@ -75,6 +80,8 @@ export default function InstructorPortfolioPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [currentInstructor, setCurrentInstructor] = useState(null);
   const [selectedInstructor, setSelectedInstructor] = useState(null);
+  // What the instructor in the profile modal teaches.
+  const [teaching, setTeaching] = useState({ data: null, loading: false, error: '' });
   // Direct link / Spotlight result: /instructor-portfolio?id=<id>
   const [searchParams] = useSearchParams();
   const instructorIdFromUrl = searchParams.get('id');
@@ -175,6 +182,20 @@ export default function InstructorPortfolioPage() {
     fetchInstructorProfile(isCancelled);
     return () => { isCancelled.current = true; };
   }, [fetchInstructorProfile]);
+
+  // The videos and chapters of the instructor whose profile is open.
+  useEffect(() => {
+    if (!viewModalOpen || !selectedInstructor?.id) {
+      setTeaching({ data: null, loading: false, error: '' });
+      return undefined;
+    }
+    let cancelled = false;
+    setTeaching({ data: null, loading: true, error: '' });
+    getInstructorTeaching(selectedInstructor.id)
+      .then((data) => { if (!cancelled) setTeaching({ data, loading: false, error: '' }); })
+      .catch((error) => { if (!cancelled) setTeaching({ data: null, loading: false, error: apiErrorMessage(error, 'Could not load what this instructor teaches.') }); });
+    return () => { cancelled = true; };
+  }, [viewModalOpen, selectedInstructor?.id]);
 
   useEffect(() => {
     const handleClick = (event) => {
@@ -299,6 +320,25 @@ export default function InstructorPortfolioPage() {
     setSelectedInstructor(instructor);
     setViewModalOpen(true);
     setActiveKebabId(null);
+  }
+
+  async function removeInstructor(instructor) {
+    setActiveKebabId(null);
+    const confirmed = await confirmDialog({
+      title: 'Delete instructor',
+      message: `${instructor.name} will be removed from the instructor directory, and will no longer show as the teacher of the chapters assigned to them.`,
+      confirmLabel: 'Delete Instructor',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await deleteInstructor(instructor.id);
+      showToast('success', 'Instructor deleted', `${instructor.name} was removed.`);
+      loadInstructors();
+      loadSubjects();
+    } catch (error) {
+      showToast('error', 'Could not delete the instructor', apiErrorMessage(error, 'The instructor could not be deleted.'));
+    }
   }
 
   // Open the profile modal when ?id is present (once per id, after the list
@@ -448,7 +488,7 @@ export default function InstructorPortfolioPage() {
                             </button>
                           )}
                           {can(PERMS.INSTRUCTORS_DELETE) && (
-                            <button type="button" className="kebab-dropdown-item delete-action" disabled title={NOT_AVAILABLE_TITLE} style={{ opacity: 0.5, cursor: 'not-allowed' }}>
+                            <button type="button" className="kebab-dropdown-item delete-action" onClick={() => removeInstructor(instructor)}>
                               <Icon className="ti ti-trash" />
                               <span>Delete Instructor</span>
                             </button>
@@ -681,6 +721,36 @@ export default function InstructorPortfolioPage() {
                       <div><div className="profile-info-label">Mobile Number</div><div className="profile-info-value">{selectedInstructor.mobile}</div></div>
                     </div>
                   ) : null}
+                  <div className="profile-info-card wide">
+                    <div className="profile-info-icon blue"><Icon className="ti ti-video-camera" /></div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="profile-info-label">Teaching</div>
+                      {teaching.loading ? (
+                        <div className="profile-info-value">Loading…</div>
+                      ) : teaching.error ? (
+                        <div className="profile-info-value multiline">{teaching.error}</div>
+                      ) : teaching.data ? (
+                        <>
+                          <div className="profile-info-value">
+                            {teaching.data.videos.count} {teaching.data.videos.count === 1 ? 'video' : 'videos'} in the library
+                            {teaching.data.videos.count > 0 ? ` (${durationLabel(teaching.data.videos.durationInSeconds)})` : ''}
+                            {' · '}
+                            {teaching.data.chapters.length} {teaching.data.chapters.length === 1 ? 'chapter' : 'chapters'} assigned
+                          </div>
+                          {teaching.data.chapters.length > 0 ? (
+                            <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 180, overflowY: 'auto', fontSize: 13, color: '#495057' }}>
+                              {teaching.data.chapters.map((chapter) => (
+                                <li key={`${chapter.bundleId}-${chapter.segment}-${chapter.moduleId}-${chapter.chapterId}`}>
+                                  {chapter.chapterTitle || `Chapter ${chapter.chapterId}`}
+                                  <span style={{ color: '#868e96' }}> — {[chapter.moduleName, chapter.bundleTitle].filter(Boolean).join(', ')}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
               </>
             ) : null}

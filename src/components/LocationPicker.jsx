@@ -105,7 +105,7 @@ function LocationDropdown({ rect, query, setQuery, items, loading, hasMore, load
   }, [loadMore]);
 
   return (
-    <div ref={dropRef} style={{
+    <div ref={dropRef} data-popover-open style={{
       position: 'fixed',
       top: rect.bottom + 4,
       left: rect.left,

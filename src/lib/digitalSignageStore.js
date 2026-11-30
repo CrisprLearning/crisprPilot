@@ -17,8 +17,22 @@ import { listLocations } from './locationsApi';
 
 // ─── Static option pools (used by the page; unchanged) ───────────────
 export const ORIENTATIONS = ['landscape', 'portrait'];
-export const RESOLUTIONS  = ['1920x1080', '3840x2160', '1366x768', '1280x720'];
-export const TIMEZONES    = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'UTC'];
+// Offered by the API (GET /content-types → meta.resolutions); a portrait
+// screen is the same panel turned on its side.
+export const RESOLUTIONS  = [
+  { id: '1280x720',  label: 'HD · 1280 × 720' },
+  { id: '1366x768',  label: 'HD · 1366 × 768' },
+  { id: '1920x1080', label: 'Full HD · 1920 × 1080' },
+  { id: '2560x1440', label: 'QHD · 2560 × 1440' },
+  { id: '3840x2160', label: '4K · 3840 × 2160' },
+];
+// Every IANA zone the browser knows, the ones Crispr branches use first.
+const COMMON_TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Qatar', 'Asia/Singapore', 'UTC'];
+export const TIMEZONES = (() => {
+  let all = [];
+  try { all = Intl.supportedValuesOf('timeZone'); } catch { /* older browsers: the common ones only */ }
+  return [...COMMON_TIMEZONES, ...all.filter((z) => !COMMON_TIMEZONES.includes(z))];
+})();
 
 export const TRANSITIONS = [
   { id: 'fade',      label: 'Fade',      icon: 'ti-arrows-shrink-1' },
@@ -38,28 +52,34 @@ export const SEVERITIES = [
 // Visual/UI metadata for the content-type catalog. Keys must match the
 // API's `key` strings exactly. Icons + colors stay client-side so the
 // React picker doesn't have to wait on /content-types.
+// `live` blocks need no setup: the API fills them from the screen's branch
+// every time a TV asks. `needs` names what the admin has to give the others.
 export const CONTENT_TYPES = [
-  { id: 'BRANDING',          label: 'Animated Branding',    icon: 'ti-stamp',         color: '#7c3aed', scope: 'GLOBAL', desc: 'Logo, slogans, particle backgrounds, stat counters.' },
-  { id: 'SIMPLE_TEXT',       label: 'Simple Text',          icon: 'ti-align-left',    color: '#0f766e', scope: 'GLOBAL', desc: 'A title and a block of text to display.' },
-  { id: 'LIVE_CLASSES',      label: 'Live Class Board',     icon: 'ti-blackboard',    color: '#0d9488', scope: 'CENTER', desc: 'Ongoing classes, rooms, faculty.' },
-  { id: 'FACULTY_SCHEDULE',  label: 'Faculty Schedule',     icon: 'ti-calendar-time', color: '#1d4ed8', scope: 'CENTER', desc: 'Today\'s faculty timetable and substitutions.' },
-  { id: 'ATTENDANCE',        label: 'Attendance Summary',   icon: 'ti-checks',        color: '#059669', scope: 'CENTER', desc: 'Realtime branch attendance from biometric.' },
-  { id: 'CHECKIN_FEED',      label: 'Check-in Feed',        icon: 'ti-user-check',    color: '#0891b2', scope: 'CENTER', desc: 'Floating overlay on biometric check-in.' },
-  { id: 'TESTIMONIALS',      label: 'Testimonials',         icon: 'ti-quote',         color: '#be185d', scope: 'GLOBAL', desc: 'Carousel with optional QR for reviews.' },
-  { id: 'TOPPERS',           label: 'Topper Hall of Fame',  icon: 'ti-trophy',        color: '#b45309', scope: 'GLOBAL', desc: 'Rank holders, college, exam, year.' },
-  { id: 'COUNTDOWN',         label: 'Countdown Timer',      icon: 'ti-hourglass',     color: '#c026d3', scope: 'GLOBAL', desc: 'Days/hrs/min/sec to a target event.' },
-  { id: 'EMERGENCY',         label: 'Alert Broadcast',      icon: 'ti-alert',         color: '#dc2626', scope: 'CENTER', desc: 'Fullscreen override for critical alerts.' },
-  { id: 'AI_HIGHLIGHTS',     label: 'AI Highlights',        icon: 'ti-sparkles',      color: '#7c3aed', scope: 'CENTER', desc: 'Weekly achievers, charts, AI captions.' },
-  { id: 'VIDEO',             label: 'Silent Video Loop',    icon: 'ti-video',         color: '#0369a1', scope: 'GLOBAL', desc: 'Looped mp4/webm with poster.' },
-  { id: 'POSTER',            label: 'Simple Image',         icon: 'ti-photo',         color: '#475569', scope: 'CENTER', desc: 'Fullscreen image with optional CTA.' },
+  { id: 'BRANDING',       label: 'Animated Branding',   icon: 'ti-stamp',         color: '#7c3aed', scope: 'GLOBAL', desc: 'Animated slides made from a branding kit.', needs: 'kit' },
+  { id: 'SIMPLE_TEXT',    label: 'Simple Text',         icon: 'ti-align-left',    color: '#0f766e', scope: 'GLOBAL', desc: 'A title and a few lines of text.', needs: 'text' },
+  { id: 'POSTER',         label: 'Simple Image',        icon: 'ti-photo',         color: '#475569', scope: 'GLOBAL', desc: 'One image from the media library.', needs: 'image' },
+  { id: 'VIDEO',          label: 'Silent Video Loop',   icon: 'ti-video',         color: '#0369a1', scope: 'GLOBAL', desc: 'A video from the media library, on repeat with no sound.', needs: 'video' },
+  { id: 'LIVE_CLASSES',   label: 'Live Class Board',    icon: 'ti-blackboard',    color: '#0d9488', scope: 'CENTER', desc: "Live classes running now at the screen's branch.", live: 'Live Class Scheduler' },
+  { id: 'CLASS_SCHEDULE', label: 'Class Schedule',      icon: 'ti-calendar-time', color: '#1d4ed8', scope: 'CENTER', desc: "Today's and tomorrow's timetable for the branch.", live: 'Timetable' },
+  { id: 'ATTENDANCE',     label: 'Attendance Summary',  icon: 'ti-checks',        color: '#059669', scope: 'CENTER', desc: "Today's attendance across the branch's batches.", live: 'Biometric attendance' },
+  { id: 'TESTIMONIALS',   label: 'Testimonials',        icon: 'ti-quote',         color: '#be185d', scope: 'GLOBAL', desc: 'Student reviews, with a QR code to leave one.', needs: 'entries' },
+  { id: 'TOPPERS',        label: 'Topper Hall of Fame', icon: 'ti-trophy',        color: '#b45309', scope: 'GLOBAL', desc: 'Rank holders: name, rank, exam, college.', needs: 'entries' },
+  { id: 'COUNTDOWN',      label: 'Countdown Timer',     icon: 'ti-hourglass',     color: '#c026d3', scope: 'GLOBAL', desc: 'Days and hours left to a target date.', needs: 'target' },
+  { id: 'AI_HIGHLIGHTS',  label: 'AI Highlights',       icon: 'ti-sparkles',      color: '#7c3aed', scope: 'CENTER', desc: "Highlights of the branch's week.", live: 'Branch activity' },
 ];
-
-export const SCOPE_STYLES = {
-  GLOBAL: { color: '#1d4ed8', bg: '#dbeafe', label: 'GLOBAL', hint: 'Same content on every branch' },
-  CENTER: { color: '#b45309', bg: '#fef3c7', label: 'CENTER', hint: 'Pulled per-branch from local API' },
+// Blocks older loops may still hold. They can no longer be added.
+export const LEGACY_CONTENT_TYPES = {
+  FACULTY_SCHEDULE: { id: 'FACULTY_SCHEDULE', label: 'Faculty Schedule (plays as Class Schedule)', icon: 'ti-calendar-time', color: '#1d4ed8', scope: 'CENTER', desc: '', legacy: true },
+  CHECKIN_FEED:     { id: 'CHECKIN_FEED',     label: 'Check-in Feed (no longer shown)',           icon: 'ti-user-check',    color: '#94a3b8', scope: 'CENTER', desc: '', legacy: true },
+  EMERGENCY:        { id: 'EMERGENCY',        label: 'Alert slide (no longer shown)',             icon: 'ti-alert',         color: '#94a3b8', scope: 'CENTER', desc: '', legacy: true },
 };
 
-export const CONTENT_TYPE_MAP = Object.fromEntries(CONTENT_TYPES.map((t) => [t.id, t]));
+export const SCOPE_STYLES = {
+  GLOBAL: { color: '#1d4ed8', bg: '#dbeafe', label: 'YOU SET UP', hint: 'Shows what you enter here, the same at every branch' },
+  CENTER: { color: '#b45309', bg: '#fef3c7', label: 'LIVE', hint: "Filled automatically from each screen's branch" },
+};
+
+export const CONTENT_TYPE_MAP = { ...LEGACY_CONTENT_TYPES, ...Object.fromEntries(CONTENT_TYPES.map((t) => [t.id, t])) };
 
 export const WEEKDAYS = [
   { id: 'mon', label: 'Mon' }, { id: 'tue', label: 'Tue' }, { id: 'wed', label: 'Wed' },
@@ -85,29 +105,35 @@ function stripBranchAlias(o) {
   return o;
 }
 
+// A loop targets branches (`branch_ids`) and optionally single screens
+// (`screen_ids`); none of either means every screen.
 function toUiLoop(loop) {
   if (!loop) return loop;
-  return withBranchAlias({
+  const items = Array.isArray(loop.items) ? loop.items.map(toUiItem) : [];
+  return {
     ...loop,
+    branch_ids: Array.isArray(loop.location_ids) ? loop.location_ids : [],
+    screen_ids: Array.isArray(loop.screen_ids) ? loop.screen_ids : [],
     loop_enabled: loop.auto_replay,
-    items: Array.isArray(loop.items) ? loop.items.map(toUiItem) : [],
-  });
+    items,
+    item_count: Array.isArray(loop.items) ? items.length : (loop.item_count ?? 0),
+  };
 }
 function fromUiLoop(input) {
-  const { loop_enabled, items, ...rest } = input;
-  const out = stripBranchAlias({ ...rest });
+  const { loop_enabled, items, branch_ids, item_count, _detailed, ...rest } = input; // eslint-disable-line no-unused-vars
+  const out = { ...rest };
+  if (branch_ids !== undefined) out.location_ids = branch_ids;
   if (loop_enabled !== undefined) out.auto_replay = loop_enabled;
   return out;
 }
+// An item's file is `media_url`: the address of a file in the media library.
 function toUiItem(item) {
   if (!item) return item;
-  return { ...item, content_reference_id: item.media_id ?? null };
+  return { ...item, media_url: item.media_url || item.payload?.media_url || null };
 }
 function fromUiItem(input) {
-  const { content_reference_id, ...rest } = input;
-  const out = { ...rest };
-  if (content_reference_id !== undefined) out.media_id = content_reference_id;
-  return out;
+  const { content_reference_id, media_id, overlay_enabled, background_audio_enabled, schedule_constraints, position, loop_id, created_at, updated_at, media, ...rest } = input; // eslint-disable-line no-unused-vars
+  return { ...rest, media_url: rest.media_url || '', payload: rest.payload && typeof rest.payload === 'object' ? rest.payload : {} };
 }
 function toUiScreen(screen) {
   if (!screen) return screen;
@@ -241,13 +267,35 @@ async function ensureLoaded(slice) {
   }
 }
 
+// A slice that failed to load keeps its error here, so the page can say so
+// instead of showing an empty list.
+let _errors = {};
+function setLoadError(slice, err) {
+  _errors = { ..._errors, [slice]: err || undefined };
+  notify();
+}
+function load(slice) {
+  return ensureLoaded(slice).then(() => { if (_errors[slice]) setLoadError(slice, null); }, (err) => setLoadError(slice, err));
+}
+
 function useSlice(slice, selector) {
   const [val, setVal] = useState(() => selector(_state));
   useEffect(() => {
-    ensureLoaded(slice).catch(() => {});               // swallow — UI shows empty state
+    load(slice);
     return subscribe((s) => setVal(selector(s)));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return val;
+}
+
+/** The slices that failed to load, as [{ slice, message }]. */
+export function useLoadErrors() {
+  const [errors, setErrors] = useState(_errors);
+  useEffect(() => subscribe(() => setErrors(_errors)), []);
+  return Object.entries(errors).filter(([, err]) => err).map(([slice, err]) => ({ slice, message: err.message || 'Could not load' }));
+}
+/** Try again every slice that failed. */
+export function retryFailedLoads() {
+  return Promise.all(Object.keys(_errors).filter((slice) => _errors[slice]).map((slice) => load(slice)));
 }
 
 export const useBranches     = () => useSlice('branches',     (s) => s.branches);
@@ -263,7 +311,7 @@ export const useContentTypesCatalog = () => useSlice('contentTypes', (s) => s.co
 
 // Force-refresh helpers, for after destructive ops where the cache drift
 // matters (e.g. media `uses` count after deleting a loop item).
-export async function refresh(slice) { _loaded[slice] = false; await ensureLoaded(slice); }
+export async function refresh(slice) { _loaded[slice] = false; await load(slice); }
 
 // Hydrate the items[] of a single loop on demand (list endpoint omits them).
 // Call from inside <TimelineEditor> when entering an edit session.
@@ -310,11 +358,19 @@ export async function assignTimelineToScreens(timeline_id, screen_ids) {
   await Screens.bulkAssignLoop(screen_ids, timeline_id || null);
   patch('screens', (cur) => cur.map((s) => screen_ids.includes(s.id) ? { ...s, assigned_timeline_id: timeline_id || null } : s));
 }
-export async function regenerateScreenPairingCode(id) {
-  const res = await Screens.regeneratePairing(id);
-  // Response shape: { screen_id, pairing_code, pairing_expires_at }
-  patch('screens', (cur) => cur.map((s) => s.id === id ? { ...s, pairing_code: res.pairing_code, pairing_expires_at: res.pairing_expires_at, paired_at: null } : s));
+// Set a screen's pairing code (random when none is given). Signs the paired TV out.
+export async function resetScreenPairingCode(id, pairingCode) {
+  const res = await Screens.regeneratePairing(id, pairingCode);
+  // Response shape: { screen_id, pairing_code }
+  patch('screens', (cur) => cur.map((s) => s.id === id ? { ...s, pairing_code: res.pairing_code, is_paired: false, paired_at: null } : s));
   return res;
+}
+export const regenerateScreenPairingCode = resetScreenPairingCode;
+// Sign the paired TV out; the codes stay.
+export async function unpairScreen(id) {
+  const ui = toUiScreen(await Screens.unpair(id));
+  patch('screens', (cur) => upsert(cur, ui));
+  return ui;
 }
 export async function restartScreen(id) { return Screens.restart(id); }
 // Fetch the canonical screen (GET /screens/{id}) — includes `pairing_code`
@@ -330,12 +386,12 @@ export async function getScreenDetail(id) {
 export async function createTimeline(input) {
   const tl = await Loops.create(fromUiLoop(input));
   const ui = toUiLoop(tl);
-  patch('timelines', (cur) => upsert(cur, ui));
+  patch('timelines', (cur) => [...cur.filter((x) => x.id !== ui.id), ui]);   // a new loop plays last
   return ui;
 }
 export async function updateTimeline(id, body) {
   const tl = await Loops.update(id, fromUiLoop(body));
-  const ui = toUiLoop({ ...tl, items: tl.items ?? _state.timelines.find((t) => t.id === id)?.items ?? [] });
+  const ui = { ...toUiLoop({ ...tl, items: tl.items ?? _state.timelines.find((t) => t.id === id)?.items ?? [] }), _detailed: Array.isArray(tl.items) };
   patch('timelines', (cur) => upsert(cur, ui));
   return ui;
 }
@@ -345,10 +401,17 @@ export async function deleteTimeline(id) {
   // Screens whose assigned_loop_id was this become unassigned server-side; mirror locally.
   patch('screens', (cur) => cur.map((s) => s.assigned_timeline_id === id ? { ...s, assigned_timeline_id: null } : s));
 }
+// Put loops in the order they play on a screen that has several.
+export async function reorderTimelines(orderedIds) {
+  await Loops.reorder(orderedIds);
+  const { data } = await Loops.list({ per_page: 200 });
+  const detailed = Object.fromEntries(_state.timelines.filter((t) => t._detailed).map((t) => [t.id, t]));
+  patch('timelines', data.map((row) => ({ ...toUiLoop(row), ...(detailed[row.id] ? { items: detailed[row.id].items, item_count: detailed[row.id].items.length, _detailed: true } : {}) })));
+}
 export async function duplicateTimeline(id) {
   const copy = await Loops.duplicate(id);
   const ui = { ...toUiLoop(copy), _detailed: true };
-  patch('timelines', (cur) => upsert(cur, ui));
+  patch('timelines', (cur) => [...cur.filter((x) => x.id !== ui.id), ui]);   // a copy plays last
   return ui;
 }
 
@@ -406,7 +469,7 @@ export async function bulkUpdateItemDurations(timeline_id, seconds) {
 // the desired final list (`draftItems`, in order) against the cached server
 // items and replays the minimal set of add/update/delete calls, then reorders
 // to match and re-fetches the canonical loop.
-const DRAFT_ITEM_FIELDS = ['title', 'content_type', 'duration_seconds', 'transition_type', 'content_reference_id', 'overlay_enabled', 'background_audio_enabled'];
+const DRAFT_ITEM_FIELDS = ['title', 'content_type', 'duration_seconds', 'transition_type', 'media_url'];
 function itemFieldsChanged(a, b) {
   if (DRAFT_ITEM_FIELDS.some((k) => (a?.[k] ?? null) !== (b?.[k] ?? null))) return true;
   // `payload` is a free-form object (e.g. Simple Text body) — compare deeply.

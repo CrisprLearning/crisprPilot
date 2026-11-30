@@ -6,6 +6,7 @@
 export const PERMS = {
   // Batches
   BATCHES_VIEW: 'batches.view',
+  BATCHES_OWN_VIEW: 'batches.own.view', // a class teacher's own batches, read-only
   BATCHES_EDIT: 'batches.edit',
   BATCHES_COURSES_EDIT: 'batches.courses.edit',
   BATCHES_STUDENTS_EDIT: 'batches.students.edit',
@@ -16,6 +17,7 @@ export const PERMS = {
   // Admissions
   ADMISSIONS_VIEW: 'admissions.view',
   ADMISSIONS_EDIT: 'admissions.edit',
+  ADMISSIONS_MANAGE: 'admissions.manage',
 
   // Academics
   COURSES_VIEW: 'courses.view',
@@ -59,11 +61,16 @@ export const PERMS = {
   // People
   STUDENTS_VIEW: 'students.view',
   STUDENTS_ENROLL: 'students.enroll',
+  ENROLLMENTS_VIEW: 'enrollments.view',
+  ENROLLMENTS_EDIT: 'enrollments.edit',
+  ENROLLMENTS_EXPORT: 'enrollments.export',
   STUDENTS_BLACKLIST: 'students.blacklist',
   ALUMNI_RESULTS_EDIT: 'alumni.results.edit',
   STUDENT_DETAIL_VIEW: 'studentDetail.view',
   STUDENT_DETAIL_MENTOR_EDIT: 'studentDetail.mentor.edit',
   STUDENT_DETAIL_PARENTS_EDIT: 'studentDetail.parents.edit',
+  PARENTS_VIEW: 'parents.view',
+  PARENTS_EDIT: 'parents.edit',
   MENTORS_VIEW: 'mentors.view',
   MENTORS_EDIT: 'mentors.edit',
   MENTORS_DELETE: 'mentors.delete',
@@ -79,6 +86,7 @@ export const PERMS = {
   RESIDENCES_EDIT: 'residences.edit',
   RESIDENCES_DISABLE: 'residences.disable',
   RESIDENCES_STUDENTS_EDIT: 'residences.students.edit',
+  HOSTEL_LEAVE_OWN_MANAGE: 'hostelLeave.own.manage', // a class teacher: see and decide the hostel leave of their own class
 
   // Commerce
   ORDERS_VIEW: 'orders.view',
@@ -86,10 +94,12 @@ export const PERMS = {
   ORDERS_INVOICE_SEND: 'orders.invoice.send',
   ORDERS_INVOICE_DOWNLOAD: 'orders.invoice.download',
   ORDERS_REFUND: 'orders.refund',
+  ORDERS_DELIVER: 'orders.deliver',
   PAYMENTS_RECORD: 'payments.record',
   HOSTEL_FEE_VIEW: 'hostelFee.view',
   HOSTEL_FEE_PAYMENTS_RECORD: 'hostelFee.payments.record',
   HOSTEL_FEE_INVOICES_ISSUE: 'hostelFee.invoices.issue',
+  HOSTEL_FEE_OWN_VIEW: 'hostelFee.own.view', // a class teacher: the hostel fees of their own class, read-only
   CATALOG_VIEW: 'catalog.view',
   CATALOG_EDIT: 'catalog.edit',
 
@@ -123,18 +133,49 @@ export const PERMS = {
   ATTENDANCE_MARK: 'attendance.mark',
   ATTENDANCE_MAPPING_VIEW: 'attendance.mapping.view',
   ATTENDANCE_MAPPING_EDIT: 'attendance.mapping.edit',
+  SIGNAGE_SCREENS_VIEW: 'signage.screens.view',
+  SIGNAGE_SCREENS_MANAGE: 'signage.screens.manage',
+  SIGNAGE_SCREENS_ASSIGN_LOOP: 'signage.screens.assignLoop',
+  SIGNAGE_LOOPS_VIEW: 'signage.loops.view',
+  SIGNAGE_LOOPS_MANAGE: 'signage.loops.manage',
+  SIGNAGE_SCHEDULES_VIEW: 'signage.schedules.view',
+  SIGNAGE_SCHEDULES_MANAGE: 'signage.schedules.manage',
+  SIGNAGE_ALERTS_VIEW: 'signage.alerts.view',
+  SIGNAGE_ALERTS_BROADCAST: 'signage.alerts.broadcast',
+  SIGNAGE_MEDIA_VIEW: 'signage.media.view',
+  SIGNAGE_MEDIA_MANAGE: 'signage.media.manage',
+  SIGNAGE_BRANDING_VIEW: 'signage.branding.view',
+  SIGNAGE_BRANDING_MANAGE: 'signage.branding.manage',
   ASSETS_VIEW: 'assets.view',
   ASSETS_EDIT: 'assets.edit',
   ASSETS_INVOICE_EDIT: 'assets.invoice.edit',
   ASSETS_EXPORT: 'assets.export',
   PAYOUTS_VIEW: 'payouts.view',
+  PAYOUTS_MANAGE: 'payouts.manage',
   PAYOUTS_PAY: 'payouts.pay',
   ICARD_VIEW: 'icard.view',
   ICARD_EDIT: 'icard.edit',
+  LOGIN_ATTEMPTS_VIEW: 'loginAttempts.view',
+  LOGIN_ATTEMPTS_EDIT: 'loginAttempts.edit',
+  WHATSAPP_BOT_VIEW: 'whatsappBot.view',
+  WHATSAPP_BOT_EDIT: 'whatsappBot.edit',
+  EMAIL_TEMPLATES_VIEW: 'emailTemplates.view',
+  EMAIL_TEMPLATES_EDIT: 'emailTemplates.edit',
+  EMAIL_TEMPLATES_SEND: 'emailTemplates.send',
+  EMAIL_LOG_VIEW: 'emailLog.view',
+  APP_SETTINGS_EDIT: 'appSettings.edit',
+  PREPARATION_JOURNEY_VIEW: 'preparationJourney.view',
+  PREPARATION_JOURNEY_EDIT: 'preparationJourney.edit',
+  FORMS_VIEW: 'forms.view',
+  FORMS_EDIT: 'forms.edit',
   LIBRARY_VIEW: 'library.view',
   LIBRARY_EDIT: 'library.edit',
   LIBRARY_ISSUE: 'library.issue',
   LIBRARY_DELETE: 'library.delete',
+  HOLIDAYS_VIEW: 'holidays.view',
+  HOLIDAYS_EDIT: 'holidays.edit',
+  SETTINGS_VIEW: 'settings.view',
+  SETTINGS_EDIT: 'settings.edit',
 
   // Admin / Meta — restricted to SUPER_ADMIN
   ROLES_VIEW: 'roles.view',
@@ -153,9 +194,10 @@ export const PERMISSION_META = {
     PERMS.MENTORS_DELETE, PERMS.MENTOR_SESSIONS_DELETE, PERMS.INSTRUCTORS_DELETE, PERMS.RESIDENCES_DISABLE,
     PERMS.ORDERS_REFUND, PERMS.ORDERS_CREATE, PERMS.PAYMENTS_RECORD, PERMS.HOSTEL_FEE_INVOICES_ISSUE, PERMS.LEADS_EXPORT, PERMS.BROADCAST_SEND,
     PERMS.WEB_CONTENT_CODES_REVOKE, PERMS.FEEDBACK_EXPORT, PERMS.SURVEYS_RECALL,
-    PERMS.SURVEYS_RESPONSES_EXPORT, PERMS.ATTENDANCE_EXPORT, PERMS.ASSETS_EXPORT,
+    PERMS.SURVEYS_RESPONSES_EXPORT, PERMS.ATTENDANCE_EXPORT, PERMS.ENROLLMENTS_EXPORT, PERMS.ASSETS_EXPORT,
     PERMS.PAYOUTS_PAY,
     PERMS.LIBRARY_DELETE,
+    PERMS.SETTINGS_EDIT,
   ]),
 };
 
@@ -164,6 +206,12 @@ export function has(perms, key) {
   if (!perms) return false;
   if (perms === '*' || (Array.isArray(perms) && perms.includes('*'))) return true;
   return Array.isArray(perms) ? perms.includes(key) : false;
+}
+
+// Whether a screen opens: `view` is the screen's view permission, or a list
+// of them any one of which is enough.
+export function hasView(perms, view) {
+  return Array.isArray(view) ? hasAny(perms, view) : has(perms, view);
 }
 
 // `hasAny(perms, [...keys])`

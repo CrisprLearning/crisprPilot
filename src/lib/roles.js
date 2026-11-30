@@ -14,16 +14,17 @@ export const ROLES = {
     paths: [
       '/landing',
       '/candidate-profile', '/candidate-detail',
-      '/orders', '/payments', '/hostel-fee', '/commerce-reports',
+      '/inventory', '/orders', '/delivery-orders', '/payments', '/hostel-fee', '/commerce-reports',
       '/courses-list', '/course-view', '/course-management', '/catalog', '/video-content', '/bunny-admin', '/class-notes', '/ebooks', '/batch-performance',
-      '/quiz-listing', '/quiz-creation', '/quiz-attempt-report', '/question-bank', '/practice-questions',
+      '/quiz-listing', '/quiz-creation', '/quiz-attempt-report', '/recap-tests', '/question-bank', '/practice-questions',
       '/exam-listing', '/exam-creation-wizard', '/exam-attempt-report', '/test-series-list',
       '/mentor-profiles', '/mentor-sessions', '/instructor-portfolio',
-      '/leads-management', '/batch', '/admission-workflow',
+      '/leads-management', '/batch', '/batch-detail', '/admission-workflow',
       '/residences',
-      '/leave-tracker',
+      '/leave-tracker', '/enrollments',
       '/offline-attendance',
-      '/assets', '/library',
+      '/assets', '/library', '/login-attempts', '/email-templates', '/digital-signage',
+      '/settings',
     ],
   },
   content_manager: {
@@ -34,7 +35,7 @@ export const ROLES = {
       '/courses-list', '/course-view', '/course-management', '/catalog',
       '/video-content', '/bunny-admin', '/class-notes', '/ebooks',
       '/question-bank', '/practice-questions',
-      '/quiz-listing', '/quiz-creation', '/quiz-attempt-report',
+      '/quiz-listing', '/quiz-creation', '/quiz-attempt-report', '/recap-tests',
       '/exam-listing', '/exam-creation-wizard', '/exam-attempt-report',
       '/test-series-list',
     ],
@@ -49,6 +50,11 @@ export const ROLES = {
       '/exam-listing', '/exam-attempt-report',
     ],
   },
+  librarian: {
+    label: 'Librarian',
+    badgeColor: '#b45309',
+    paths: ['/landing', '/library'],
+  },
   mentor: {
     label: 'Mentor',
     badgeColor: '#d97706',
@@ -57,6 +63,10 @@ export const ROLES = {
       '/candidate-profile', '/candidate-detail',
       '/mentor-profiles', '/mentor-sessions',
       '/batch-performance',
+      // The batches they are a class teacher of (batches.own.view).
+      '/batch', '/batch-detail',
+      // Their class's attendance, and notifying absentees' parents.
+      '/offline-attendance',
     ],
   },
 };

@@ -19,19 +19,24 @@ export default function UserProvider({ children }) {
     const token = getToken();
     if (!token) return;
 
+    // GET /admin/user-profile → { success, data: { id, name, email, mobile, role, ... } }.
+    // Merged into the user (never replacing it), so the roles and permissions
+    // the /auth/me call below adds are kept whichever answer lands first.
     api.get('/admin/user-profile')
       .then((res) => {
-        if (res.data?.status && res.data?.response) {
-          const raw = res.data.response;
-          const resolved = normalizeUser(raw);
-          setCachedUser(resolved);
-          setUser(resolved);
-          // Merge server preferences (server wins for shape; local wins for values)
-          if (raw.preferences) {
-            const merged = { ...getLocalPrefs(), ...raw.preferences };
-            setLocalPrefs(merged);
-            setPrefs(merged);
-          }
+        const raw = res.data?.data;
+        if (!res.data?.success || !raw) return;
+        const fields = profileFields(raw);
+        setUser((prev) => {
+          const next = { ...(prev || {}), ...fields };
+          setCachedUser(next);
+          return next;
+        });
+        // Merge server preferences (server wins for shape; local wins for values)
+        if (raw.preferences) {
+          const merged = { ...getLocalPrefs(), ...raw.preferences };
+          setLocalPrefs(merged);
+          setPrefs(merged);
         }
       })
       .catch(() => {
@@ -54,13 +59,18 @@ export default function UserProvider({ children }) {
         const me = res.data?.user;
         if (!me) return;
         setUser((prev) => {
+          // The server's answer wins: a cached user can be someone else's.
+          const roles = Array.isArray(me.roles) ? me.roles : [];
+          const name = me.name || prev?.name || 'Admin';
           const next = {
             ...(prev || {}),
-            roles: Array.isArray(me.roles) ? me.roles : [],
+            roles,
             permissions: Array.isArray(me.permissions) ? me.permissions : [],
-            email: prev?.email || me.email || '',
-            phone: prev?.phone || me.mobile || '',
-            name: prev?.name || me.name || 'Admin',
+            email: me.email || prev?.email || '',
+            phone: me.mobile || prev?.phone || '',
+            name,
+            initials: getInitials(name),
+            ...(roles.length > 0 ? { roleLabel: roles.map(roleLabelOf).join(', '), badgeColor: roleBadgeColor(roles[0]) } : {}),
           };
           setCachedUser(next);
           return next;
@@ -127,6 +137,32 @@ export default function UserProvider({ children }) {
       {children}
     </UserContext.Provider>
   );
+}
+
+// ─── Role display ─────────────────────────────────────────────────────────────
+// Role names come from the server in capitals ("MENTOR", "SUPER_ADMIN").
+function roleLabelOf(roleName) {
+  const key = String(roleName || '').toLowerCase();
+  if (!key) return '';
+  return ROLES[key]?.label || key.split('_').map((w) => (w ? w[0].toUpperCase() + w.slice(1) : '')).join(' ');
+}
+
+function roleBadgeColor(roleName) {
+  return ROLES[String(roleName || '').toLowerCase()]?.badgeColor || null;
+}
+
+// The display fields of GET /admin/user-profile. The legacy `role` key (the
+// roles.js path map) is deliberately left alone: access is decided by the
+// permissions /auth/me returns.
+function profileFields(raw) {
+  const name = raw.name || 'Admin';
+  return {
+    name,
+    initials: getInitials(name),
+    ...(raw.role ? { roleLabel: roleLabelOf(raw.role), badgeColor: roleBadgeColor(raw.role) } : {}),
+    email: raw.email || '',
+    phone: raw.mobile || '',
+  };
 }
 
 // ─── Normalise whatever shape the API/JWT gives into our user shape ───────────

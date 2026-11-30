@@ -241,9 +241,10 @@ export async function removeQuestionBundle(bundleId) {
 }
 
 // GET /api/admin/quiz/list-quiz-questions?bundle=
-// rows: { id, displayKey, hasImage, subject, chapter, level, rating, avgTime,
-//         verified, challenged, hasSolution } — subject / chapter / level are
-// names; the image and the answer are not returned.
+// rows: { id, displayKey, hasImage, imageUrl, subject, chapter, level, rating,
+//         avgTime, verified, challenged, hasSolution, solutionUrl, answer } —
+// subject / chapter / level are names; imageUrl / solutionUrl are the stored
+// files' addresses and answer the stored answer (null where there is none).
 export async function listBundleQuestions(bundleId) {
   const { data } = await api.get(`${BASE}/list-quiz-questions`, { params: { bundle: bundleId } });
   return (data?.data || []).map((q) => ({ ...q, bundleId }));

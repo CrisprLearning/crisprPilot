@@ -333,8 +333,9 @@ export default function PracticeQuestionsPage() {
   };
 
   const currentChapterCode = currentQ ? chapterCodeForName(currentQ.subject, currentQ.chapter) : '';
-  const currentImage = currentQ ? sessionImages[currentQ.id] : null;
-  const currentAnswer = currentQ ? sessionAnswers[currentQ.id] : null;
+  // What was uploaded or picked in this session, else what the API has stored.
+  const currentImage = currentQ ? (sessionImages[currentQ.id] || currentQ.imageUrl || null) : null;
+  const currentAnswer = currentQ ? (sessionAnswers[currentQ.id] || currentQ.answer || null) : null;
   const hasBundleFilter = Boolean(bundleSearchKey);
   return (
     <div className="container-fluid data-table-page">
@@ -511,10 +512,19 @@ export default function PracticeQuestionsPage() {
                   ) : (
                     <div style={{ width: '100%', padding: '40px 20px', textAlign: 'center', color: '#6c757d', background: '#f8f9fa', border: '1px dashed #dee2e6', borderRadius: '6px' }}>
                       <Icon className="ti ti-image" style={{ fontSize: '40px', opacity: 0.5, display: 'block', marginBottom: '10px' }} />
-                      <div style={{ fontSize: '14px' }}>{currentQ.hasImage ? 'This question has an image, but the API does not return question images to the console yet.' : 'No image is stored for this question.'}</div>
+                      <div style={{ fontSize: '14px' }}>No image is stored for this question.</div>
                     </div>
                   )}
                 </div>
+                {/* The stored solution, when the question has one. */}
+                {currentQ.solutionUrl ? (
+                  <details key={currentQ.id} style={{ marginBottom: '15px' }}>
+                    <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#006073' }}><Icon className="ti ti-light-bulb" /> Show solution</summary>
+                    <div style={{ display: 'flex', justifyContent: 'center', marginTop: '10px' }}>
+                      <img src={currentQ.solutionUrl} alt={`Solution to question ${currentQIdx + 1}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '800px', border: '1px solid #dee2e6', borderRadius: '6px' }} />
+                    </div>
+                  </details>
+                ) : null}
               </div>
 
               {/* Question Metadata (inline editing) */}
@@ -550,7 +560,7 @@ export default function PracticeQuestionsPage() {
                       ))}
                     </div>
                     <div style={{ marginTop: '5px', fontSize: '10px', color: '#6c757d' }}>
-                      {currentAnswer ? `Saved as ${currentAnswer}.` : 'The API does not return the stored answer; pick one to set it.'}
+                      {currentAnswer ? `Saved as ${currentAnswer}.` : 'No answer is stored yet; pick one to set it.'}
                     </div>
                   </div>
 
