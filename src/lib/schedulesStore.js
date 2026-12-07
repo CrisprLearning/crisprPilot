@@ -7,6 +7,7 @@
 
 import { useSyncExternalStore } from 'react';
 import * as schedulesApi from './schedulesApi';
+import { instituteToday } from './instituteTime';
 
 // ─── Type / icon palette ───────────────────────────────────────────────
 // Unified palette + icon: every event maps to one of three categories.
@@ -58,9 +59,9 @@ export function dateKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}
 export function parseKey(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
 export function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 export function sameDay(a, b) { return dateKey(a) === dateKey(b); }
-// Today as YYYY-MM-DD. Schedules are created, moved and published only for
-// today or a later date (the server enforces the same rule).
-export function todayKey() { return dateKey(new Date()); }
+// Today on the institute's calendar as YYYY-MM-DD. Schedules are created,
+// moved and published only for today or a later date (the server enforces the same rule).
+export function todayKey() { return instituteToday(); }
 export function isPastKey(k) { return !!k && k < todayKey(); }
 export function isWeekend(d) { const day = d.getDay(); return day === 0 || day === 6; }
 export function startOfWeek(d, mondayStart = true) {
@@ -133,7 +134,7 @@ export function findExamRef(examId, seriesId = null) {
 export function findQuizRef(quizId) {
   if (!quizId) return null;
   const q = (_lookups.quizzes || []).find((x) => String(x.id) === String(quizId));
-  return q ? { quizId: q.id, quizName: q.name } : null;
+  return q ? { quizId: q.id, quizName: q.name, instances: q.instances || [] } : null;
 }
 export function findChapterRef(courseId, moduleId, chapterId) {
   if (!courseId || !moduleId || !chapterId) return null;
@@ -228,6 +229,10 @@ export function normalizeEvent(e) {
     examSeriesId: e.exam_series_id ?? e.examSeriesId ?? null,
     liveClassId: e.live_class_id ?? e.liveClassId ?? null,
     quizId:     e.quiz_id   ?? e.quizId   ?? null,
+    // The quiz instance an Online Quiz event opens to the schedule's batches,
+    // and the exam start code given with it (null: a timetable entry only).
+    quizInstanceId: e.quiz_instance_id ?? e.quizInstanceId ?? null,
+    quizStartKey: e.quiz_start_key ?? e.quizStartKey ?? null,
     courseId:   e.course_id ?? e.courseId ?? null,
     moduleId:   e.module_id ?? e.moduleId ?? null,
     chapterId:  e.chapter_id ?? e.chapterId ?? null,
@@ -241,6 +246,9 @@ export function denormalizeEvent(e) {
   if (e.examSeriesId !== undefined) optional.exam_series_id = e.examSeriesId || null;
   if (e.instructorId !== undefined) optional.instructor_id = e.instructorId || null;
   if (e.liveClassId !== undefined) optional.live_class_id = e.liveClassId || null;
+  // 'new' asks the server for a new instance of the quiz.
+  if (e.quizInstanceId !== undefined) optional.quiz_instance_id = e.quizInstanceId || null;
+  if (e.quizStartKey !== undefined) optional.quiz_start_key = e.quizStartKey || null;
   return {
     ...optional,
     title:      e.title,

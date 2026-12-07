@@ -1,17 +1,22 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
+import { useGuardedNavigate } from '../lib/leaveGuard';
 import { clearToken } from '../lib/auth';
 import { changePassword } from '../lib/userProfileApi';
 import { apiErrorMessage, handleUnauthorized } from '../lib/api';
-import { protectedScreens, NAV_GROUPS } from '../lib/legacyScreens';
-import { getInitials, useUser } from '../lib/userStore';
+import { protectedScreens, superAdminScreens, NAV_GROUPS } from '../lib/legacyScreens';
+import { useUser } from '../lib/userStore';
+import { setPreference, usePreference } from '../lib/preferencesStore';
 import { canAccess, isSuperAdmin } from '../lib/roles';
 import { hasView as permHas } from '../lib/permissions';
 import { consumeFlash } from '../lib/flash';
 import { brandName, useSettings } from '../lib/settingsStore';
 import { usePageTitle } from '../lib/pageTitle';
+import { useIsMobile } from '../lib/useIsMobile';
 import ToastRegion from './ToastRegion';
 import SpotlightSearch from './SpotlightSearch';
+import Avatar from './Avatar';
+import ProfilePhotoControl from './ProfilePhotoControl';
 import Icon from './Icon';
 
 // Font Awesome icons are stored without the `fa ` prefix; Tabler ones carry `ti`.
@@ -22,12 +27,13 @@ function iconClass(icon) {
 const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 
 export default function Layout({ children, currentScreen }) {
-  const navigate  = useNavigate();
+  // Asks first when the page on screen has unsaved work.
+  const navigate  = useGuardedNavigate();
   const location  = useLocation();
   // The tab title of every screen: "<Brand> Pilot - <screen title>".
   usePageTitle(currentScreen?.title);
   const brand = brandName(useSettings());
-  const { user, prefs, togglePin, reorderPins, updateUser } = useUser() || {};
+  const { user, prefs, togglePin: togglePinnedPage, reorderPins, updateUser } = useUser() || {};
 
   const pinnedPaths = prefs?.pinnedPaths || [];
 
@@ -51,16 +57,31 @@ export default function Layout({ children, currentScreen }) {
   })();
 
   // ── Sidebar collapsed state ────────────────────────────────────────
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem('sb_collapsed') === 'true'
-  );
+  // A preference of the user's, kept on the server (lib/preferencesStore.js).
+  // On a phone the sidebar is an off-canvas drawer that always shows in full,
+  // so the saved "collapsed rail" preference only applies on desktop widths.
+  const isMobile = useIsMobile();
+  const collapsed = usePreference('sidebarCollapsed') === true && !isMobile;
+
+  // ── Mobile navigation drawer (phone widths only) ───────────────────
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  // Close the drawer after navigating, and when leaving phone width.
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname, isMobile]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+    function onKey(e) {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
 
   function toggleSidebar() {
-    setCollapsed((c) => {
-      const next = !c;
-      localStorage.setItem('sb_collapsed', String(next));
-      return next;
-    });
+    setPreference('sidebarCollapsed', !collapsed);
   }
 
   // ── Global Tooltip State (For collapsed hover) ─────────────────────
@@ -105,12 +126,12 @@ export default function Layout({ children, currentScreen }) {
   function expandToGroup(id) {
     setHoverTooltip(null);
     setOpenGroups((prev) => ({ ...prev, [id]: true }));
-    setCollapsed(false);
-    localStorage.setItem('sb_collapsed', 'false');
+    setPreference('sidebarCollapsed', false);
   }
 
   function openSpotlight() {
     setHoverTooltip(null);
+    setMobileNavOpen(false);
     window.dispatchEvent(new CustomEvent('spotlight:open'));
   }
 
@@ -202,22 +223,36 @@ export default function Layout({ children, currentScreen }) {
 
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const profileRef = useRef(null);
-  // Temporarily expose Roles & Permissions to every signed-in user.
+  // The super-admin pages of the profile menu are listed for super admins only.
   const showSuperAdmin = isSuperAdmin(user)
     || (Array.isArray(user?.permissions) && user.permissions.includes('*'));
 
-  // ── Flash toasts (e.g. forbidden redirect) ─────────────────────────
+  // ── Shell toasts (a forbidden redirect, the pin limit) ─────────────
   const [toasts, setToasts] = useState([]);
   const toastIdRef = useRef(0);
-  useEffect(() => {
-    const flash = consumeFlash();
-    if (!flash) return;
+  function showToast(toast) {
     const id = ++toastIdRef.current;
-    setToasts((cur) => [...cur, { id, ...flash }]);
+    setToasts((cur) => [...cur, { id, ...toast }]);
     window.setTimeout(() => {
       setToasts((cur) => cur.filter((t) => t.id !== id));
     }, 4500);
+  }
+  useEffect(() => {
+    const flash = consumeFlash();
+    if (flash) showToast(flash);
   }, [location.pathname]);
+
+  // Pin or unpin a page; says so when no more pages can be pinned.
+  function togglePin(path) {
+    const result = togglePinnedPage?.(path);
+    if (result?.ok === false && result.reason === 'limit') {
+      showToast({
+        type: 'error',
+        title: 'Pin limit reached',
+        message: `You can pin up to ${result.limit} pages. Unpin one in the sidebar or on Home to pin another.`,
+      });
+    }
+  }
 
   useEffect(() => {
     if (!showProfileMenu) return;
@@ -236,6 +271,7 @@ export default function Layout({ children, currentScreen }) {
   const [nameDraft, setNameDraft] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [nameError, setNameError] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false); // a photo is being saved or removed
 
   function openProfileModal() {
     setShowProfileMenu(false);
@@ -246,10 +282,17 @@ export default function Layout({ children, currentScreen }) {
   }
 
   function closeProfileModal() {
+    if (photoBusy) return;
     setShowProfileModal(false);
     setEditingName(false);
     setNameError('');
   }
+
+  // Home's avatar menu opens the same My Profile dialog.
+  useEffect(() => {
+    window.addEventListener('profile:open', openProfileModal);
+    return () => window.removeEventListener('profile:open', openProfileModal);
+  });
 
   async function saveName() {
     const trimmed = nameDraft.trim();
@@ -349,6 +392,11 @@ export default function Layout({ children, currentScreen }) {
   // ── Logout ────────────────────────────────────────────────────────
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
+  // A dialog opened from the phone drawer's profile menu replaces the drawer.
+  useEffect(() => {
+    if (showProfileModal || showPasswordModal || showLogoutConfirm) setMobileNavOpen(false);
+  }, [showProfileModal, showPasswordModal, showLogoutConfirm]);
+
   function requestLogout() {
     setShowProfileMenu(false);
     setShowLogoutConfirm(true);
@@ -365,7 +413,45 @@ export default function Layout({ children, currentScreen }) {
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}`}>
+      {/* ── Mobile top bar + drawer scrim (hidden on desktop by CSS) ── */}
+      <header className="mobile-topbar">
+        <button
+          type="button"
+          className="mobile-topbar-btn"
+          aria-label="Open menu"
+          aria-expanded={mobileNavOpen}
+          onClick={() => setMobileNavOpen(true)}
+        >
+          <Icon className="ti ti-menu-alt" />
+        </button>
+        <button
+          type="button"
+          className="mobile-topbar-brand"
+          aria-label="Go to Home"
+          onClick={() => navigate('/landing')}
+        >
+          <img
+            src="/assets/logo/logo.svg"
+            alt={brand}
+            onError={(e) => { e.target.style.display = 'none'; }}
+          />
+        </button>
+        <button
+          type="button"
+          className="mobile-topbar-btn"
+          aria-label="Search pages and people"
+          onClick={openSpotlight}
+        >
+          <Icon className="ti ti-search" />
+        </button>
+      </header>
+      <div
+        className={`mobile-nav-backdrop${mobileNavOpen ? ' active' : ''}`}
+        onClick={() => setMobileNavOpen(false)}
+        aria-hidden="true"
+      />
+
+      <aside className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}${mobileNavOpen ? ' sidebar--mobile-open' : ''}`}>
 
         {/* ── Logo / collapse toggle ────────────────────────────── */}
         <div
@@ -399,6 +485,15 @@ export default function Layout({ children, currentScreen }) {
               <Icon className="ti ti-angle-double-left" />
             </button>
           )}
+          <button
+            type="button"
+            className="sb-mobile-close"
+            aria-label="Close menu"
+            onClick={(e) => { e.stopPropagation(); setMobileNavOpen(false); }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <Icon className="ti ti-close" />
+          </button>
         </div>
 
         {/* ── Search (opens Spotlight) ──────────────────────────── */}
@@ -512,7 +607,14 @@ export default function Layout({ children, currentScreen }) {
             onClick={() => setShowProfileMenu((v) => !v)}
             title={collapsed ? `${displayName}${displayRole ? ` — ${displayRole}` : ''}` : undefined}
           >
-            <div className="sb-avatar">{user?.initials || getInitials(displayName)}</div>
+            <Avatar
+              cached
+              src={user?.photoUrl}
+              name={user?.name}
+              alt=""
+              className="sb-avatar sb-avatar-photo"
+              placeholderClassName="sb-avatar"
+            />
             {!collapsed && (
               <>
                 <div className="sb-user-info">
@@ -545,46 +647,17 @@ export default function Layout({ children, currentScreen }) {
                 <Icon className="ti ti-lock" />
                 <span>Change Password</span>
               </button>
-              {showSuperAdmin && (
+              {showSuperAdmin && superAdminScreens.map((screen) => (
                 <button
+                  key={screen.path}
                   type="button"
                   className="sb-profile-menu-item"
-                  onClick={() => { setShowProfileMenu(false); navigate('/permission?tab=roles'); }}
+                  onClick={() => { setShowProfileMenu(false); navigate(screen.menuPath || screen.path); }}
                 >
-                  <Icon className="ti ti-shield" />
-                  <span>Roles &amp; Permissions</span>
+                  <Icon className={iconClass(screen.icon)} />
+                  <span>{screen.title}</span>
                 </button>
-              )}
-              {showSuperAdmin && (
-                <button
-                  type="button"
-                  className="sb-profile-menu-item"
-                  onClick={() => { setShowProfileMenu(false); navigate('/user-accounts'); }}
-                >
-                  <Icon className="ti ti-id-badge" />
-                  <span>User Accounts</span>
-                </button>
-              )}
-              {showSuperAdmin && (
-                <button
-                  type="button"
-                  className="sb-profile-menu-item"
-                  onClick={() => { setShowProfileMenu(false); navigate('/locations'); }}
-                >
-                  <Icon className="ti ti-location-pin" />
-                  <span>Locations</span>
-                </button>
-              )}
-              {showSuperAdmin && (
-                <button
-                  type="button"
-                  className="sb-profile-menu-item"
-                  onClick={() => { setShowProfileMenu(false); navigate('/syllabus'); }}
-                >
-                  <Icon className="ti ti-agenda" />
-                  <span>Syllabus</span>
-                </button>
-              )}
+              ))}
               <div className="sb-profile-menu-divider" />
               <button type="button" className="sb-profile-menu-item danger"
                 onClick={requestLogout}>
@@ -631,15 +704,16 @@ export default function Layout({ children, currentScreen }) {
               className="legacy-modal-close"
               onClick={closeProfileModal}
               aria-label="Close"
+              disabled={photoBusy}
             >
               <Icon className="fa fa-times" />
             </button>
           </div>
           <div className="legacy-modal-body">
             <div className="sb-profile-modal-body">
-              <div className="sb-profile-modal-icon">
-                <Icon className="fa fa-user-circle" />
-              </div>
+              {showProfileModal && (
+                <ProfilePhotoControl onBusy={setPhotoBusy} />
+              )}
 
               <div className="sb-profile-modal-identity">
                 {editingName ? (
@@ -651,7 +725,8 @@ export default function Layout({ children, currentScreen }) {
                       onChange={(e) => setNameDraft(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') saveName();
-                        if (e.key === 'Escape') { setEditingName(false); setNameError(''); setNameDraft(user?.name || ''); }
+                        // Escape leaves the name as it was; the dialog stays open.
+                        if (e.key === 'Escape') { e.preventDefault(); setEditingName(false); setNameError(''); setNameDraft(user?.name || ''); }
                       }}
                       autoFocus
                       disabled={savingName}
@@ -712,6 +787,7 @@ export default function Layout({ children, currentScreen }) {
               type="button"
               className="legacy-btn legacy-btn-default"
               onClick={closeProfileModal}
+              disabled={photoBusy}
             >
               Close
             </button>
@@ -850,6 +926,7 @@ export default function Layout({ children, currentScreen }) {
               type="button"
               className="legacy-modal-close"
               onClick={() => setShowLogoutConfirm(false)}
+              aria-label="Close"
             >
               <Icon className="fa fa-times" />
             </button>

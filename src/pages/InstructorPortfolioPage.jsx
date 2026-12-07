@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiErrorMessage } from '../lib/api';
+import { apiErrorMessage, apiFieldErrors } from '../lib/api';
 import {
   listInstructors,
   getInstructorProfile,
@@ -21,6 +21,10 @@ import { PERMS } from '../lib/permissions';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import PhoneField from '../components/PhoneField';
+import { codeDigits, formatPhone, mobileProblem as mobileNumberProblem, phonePayload, telHref } from '../lib/phone';
+import { instituteCountryCode } from '../lib/localisation';
+import { InstructorBankDrawer } from '../components/PayoutPanels';
 
 // 5400 → "1 h 30 min".
 function durationLabel(seconds) {
@@ -58,6 +62,13 @@ function normalizeInstructor(instructor) {
   };
 }
 
+
+// The same rules the API applies: a mobile number of the chosen country
+// (lib/phone.js mobileProblem), and a valid email address.
+function phoneProblem(countryCode, value) {
+  return String(value || '').replace(/\D+/g, '') ? mobileNumberProblem(countryCode, value) : '';
+}
+
 export default function InstructorPortfolioPage() {
   const { can } = usePermission();
   const [instructors, setInstructors] = useState([]);
@@ -79,6 +90,8 @@ export default function InstructorPortfolioPage() {
   const [editMode, setEditMode] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [currentInstructor, setCurrentInstructor] = useState(null);
+  // A 422 on the mobile (or its code) from the last save, shown under the field until it is changed.
+  const [mobileApiError, setMobileApiError] = useState('');
   const [selectedInstructor, setSelectedInstructor] = useState(null);
   // What the instructor in the profile modal teaches.
   const [teaching, setTeaching] = useState({ data: null, loading: false, error: '' });
@@ -87,6 +100,8 @@ export default function InstructorPortfolioPage() {
   const instructorIdFromUrl = searchParams.get('id');
   const autoOpenedIdRef = useRef(null);
   const [listLoadedOnce, setListLoadedOnce] = useState(false);
+  // The instructor whose bank account (what payouts are paid into) is open in its drawer.
+  const [bankFor, setBankFor] = useState(null);
   const [toasts, setToasts] = useState([]);
   const toastIdRef = useRef(0);
   const kebabRef = useRef(null);
@@ -234,14 +249,17 @@ export default function InstructorPortfolioPage() {
       qualifications: '',
       experienceYears: '',
       email: '',
+      countryCode: instituteCountryCode(),
       mobile: '',
     });
+    setMobileApiError('');
     setEditModalOpen(true);
   }
 
   function openEditModal(instructor) {
     setEditMode(true);
-    setCurrentInstructor({ ...instructor, photoFile: null, photoPreview: null });
+    setCurrentInstructor({ ...instructor, countryCode: codeDigits(instructor.countryCode) || instituteCountryCode(), photoFile: null, photoPreview: null });
+    setMobileApiError('');
     setEditModalOpen(true);
     setActiveKebabId(null);
   }
@@ -272,9 +290,12 @@ export default function InstructorPortfolioPage() {
 
   // What the API requires: name, brief and expert subject, plus a mobile
   // number for a new instructor.
+  const mobileProblem = phoneProblem(currentInstructor?.countryCode, currentInstructor?.mobile) || mobileApiError;
+  const emailProblem = currentInstructor?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(currentInstructor.email) ? 'Enter a valid email address.' : '';
   const canSubmitInstructor = Boolean(
     currentInstructor?.name && currentInstructor?.brief && currentInstructor?.expertSubject
-    && (editMode || currentInstructor?.mobile),
+    && (editMode || currentInstructor?.mobile)
+    && !mobileProblem && !emailProblem,
   );
 
   async function saveInstructor() {
@@ -294,7 +315,7 @@ export default function InstructorPortfolioPage() {
       fields.experienceYears = currentInstructor.experienceYears;
     }
     if (currentInstructor.email) fields.email = currentInstructor.email;
-    if (currentInstructor.mobile) fields.mobile = currentInstructor.mobile;
+    if (String(currentInstructor.mobile || '').trim()) Object.assign(fields, phonePayload(currentInstructor.countryCode, currentInstructor.mobile));
 
     setIsSaving(true);
     try {
@@ -310,6 +331,8 @@ export default function InstructorPortfolioPage() {
       loadInstructors();
       loadSubjects();
     } catch (error) {
+      const fieldErrors = apiFieldErrors(error) || {};
+      setMobileApiError(fieldErrors.mobile || fieldErrors.countryCode || '');
       showToast('error', 'Error', apiErrorMessage(error, 'Could not save the instructor profile.'));
     } finally {
       setIsSaving(false);
@@ -368,6 +391,16 @@ export default function InstructorPortfolioPage() {
   return (
     <section className="instructor-portfolio-page data-table-page">
       <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
+
+      {bankFor ? (
+        <InstructorBankDrawer
+          key={bankFor.id}
+          instructor={bankFor}
+          canEdit={can(PERMS.INSTRUCTORS_EDIT)}
+          onClose={() => setBankFor(null)}
+          showToast={showToast}
+        />
+      ) : null}
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -480,6 +513,9 @@ export default function InstructorPortfolioPage() {
                           <button type="button" className="kebab-dropdown-item" onClick={() => viewInstructor(instructor)}>
                             <Icon className="ti ti-user" />
                             <span>View Profile</span>
+                          </button>
+                          <button type="button" className="kebab-dropdown-item" onClick={() => { setActiveKebabId(null); setBankFor({ id: instructor.id, name: instructor.name }); }}>
+                            <Icon className="ti ti-wallet" /> Bank Account
                           </button>
                           {can(PERMS.INSTRUCTORS_EDIT) && (
                             <button type="button" className="kebab-dropdown-item edit-action" onClick={() => openEditModal(instructor)}>
@@ -639,13 +675,22 @@ export default function InstructorPortfolioPage() {
                     <input type="email" className="float-control" placeholder=" " value={currentInstructor?.email || ''} onChange={(event) => setCurrentInstructor((current) => ({ ...current, email: event.target.value }))} />
                     <span className="float-label">Email</span>
                   </div>
+                  {emailProblem ? <span className="field-error">{emailProblem}</span> : null}
                 </label>
-                <label className="field-cell">
-                  <div className="float-field">
-                    <input type="tel" className="float-control" placeholder=" " value={currentInstructor?.mobile || ''} onChange={(event) => setCurrentInstructor((current) => ({ ...current, mobile: event.target.value }))} />
-                    <span className="float-label">Phone{editMode ? null : <> <span className="req">*</span></>}</span>
-                  </div>
-                </label>
+                <div className="field-cell">
+                  <span className="static-field-label" id="instructor-mobile-label">Phone{editMode ? null : <> <span className="req">*</span></>}</span>
+                  <PhoneField
+                    ariaLabelledBy="instructor-mobile-label"
+                    countryCode={currentInstructor?.countryCode}
+                    number={currentInstructor?.mobile || ''}
+                    invalid={Boolean(mobileProblem)}
+                    onChange={({ countryCode, number }) => {
+                      setMobileApiError('');
+                      setCurrentInstructor((current) => ({ ...current, countryCode, mobile: number }));
+                    }}
+                  />
+                  {mobileProblem ? <span className="field-error">{mobileProblem}</span> : null}
+                </div>
               </div>
             </div>
           </div>
@@ -718,7 +763,7 @@ export default function InstructorPortfolioPage() {
                   {selectedInstructor.mobile ? (
                     <div className="profile-info-card">
                       <div className="profile-info-icon green"><Icon className="ti ti-mobile" /></div>
-                      <div><div className="profile-info-label">Mobile Number</div><div className="profile-info-value">{selectedInstructor.mobile}</div></div>
+                      <div><div className="profile-info-label">Mobile Number</div><div className="profile-info-value"><a href={telHref(selectedInstructor)}>{formatPhone(selectedInstructor)}</a></div></div>
                     </div>
                   ) : null}
                   <div className="profile-info-card wide">

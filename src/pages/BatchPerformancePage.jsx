@@ -11,7 +11,9 @@ import {
 } from './BatchPerformanceWidgets';
 import './BatchPerformancePage.css';
 import Select from '../components/Select';
-import { formatMoneyCompact, paiseToDecimal } from '../lib/money';
+import { currencySymbol, formatMoneyCompact, paiseToDecimal } from '../lib/money';
+import { instituteLocale } from '../lib/localisation';
+import { formatInstitute } from '../lib/instituteTime';
 
 /**
  * Batch Performance — one screen that tells a batch head, class teacher or
@@ -25,8 +27,9 @@ import { formatMoneyCompact, paiseToDecimal } from '../lib/money';
  */
 
 const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
-// Fees come in paise. Shown in full, or in lakhs once that reads better: ₹45,000.00 · ₹12.4 L
-const rupees = (paise) => formatMoneyCompact(paise ?? 0);
+// Fees come in minor units of `fees.currency` (the institute's when absent). Shown in
+// full, or abbreviated once that reads better: ₹45,000.00 · ₹12.4 L · $1.2 M
+const rupees = (minor, currency) => formatMoneyCompact(minor ?? 0, { currency });
 
 // ── Roster ──────────────────────────────────────────────────────────────
 // A student who sat tests whose papers carry no total has tests but no
@@ -50,12 +53,12 @@ function flagsFor(s) {
 const needsAttention = (s) => flagsFor(s).some(([tone]) => tone === 'low');
 
 function downloadCsv(students, batchName) {
-  const head = ['Rank', 'Student', 'Batch', 'Score %', 'Change', 'Tests counted', 'Last test', 'Accuracy %', 'Attempt rate %', 'Negative marks', 'Attendance % (30d)', 'Present days', 'Absent days', 'Lectures %', 'Active days (30d)', 'Learning minutes (30d)', 'Mentor', 'Residence', 'Fees overdue (₹)', 'Flags'];
+  const head = ['Rank', 'Student', 'Batch', 'Score %', 'Change', 'Tests counted', 'Last test', 'Accuracy %', 'Attempt rate %', 'Negative marks', 'Attendance % (30d)', 'Present days', 'Absent days', 'Lectures %', 'Active days (30d)', 'Learning minutes (30d)', 'Mentor', 'Residence', `Fees overdue (${currencySymbol()})`, 'Flags'];
   const cell = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const rows = students.map((s) => [
     s.rank, s.name, s.batchIds.map(batchName).join(' / '), s.performance, s.performanceDelta, s.testsCounted, s.lastTestOn, s.accuracy, s.attemptRate, s.negativeMarks,
     s.attendance.tracked ? s.attendance.percent : '', s.attendance.tracked ? s.attendance.present : '', s.attendance.tracked ? s.attendance.absent : '',
-    s.lectures, s.activity?.activeDays, s.activity?.learnMinutes, s.mentor, s.residence, paiseToDecimal(s.feesOverdue ?? 0), flagsFor(s).map(([, label]) => label).join('; '),
+    s.lectures, s.activity?.activeDays, s.activity?.learnMinutes, s.mentor, s.residence, paiseToDecimal(s.feesOverdue ?? 0, { currency: s.currency }), flagsFor(s).map(([, label]) => label).join('; '),
   ]);
   const csv = [head, ...rows].map((r) => r.map(cell).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));
@@ -171,7 +174,7 @@ function Roster({ students, batches, hasActivity, hasMentors, onOpen }) {
                       <span className="bp-cell-delta"><Delta value={s.performanceDelta} /></span>
                     </div>
                   </td>
-                  <td className="bp-num">{s.accuracy == null ? '—' : `${num1(s.accuracy)}%`}</td>
+                  <td className="bp-num" title="Right answers of the questions attempted in the last five tests">{s.accuracy == null ? '—' : `${num1(s.accuracy)}%`}</td>
                   <td className="bp-num">{s.attemptRate == null ? '—' : `${Math.round(s.attemptRate)}%`}</td>
                   <td className="bp-num">
                     {!s.attendance.tracked ? <span className="bp-muted">Not tracked</span>
@@ -244,7 +247,7 @@ function highlightsFor(report) {
     out.push(['fair', 'ti-mobile', <><b>{plural(engagement.inactiveStudents, 'student')}</b> {engagement.inactiveStudents === 1 ? 'has' : 'have'} not used the app in 30 days.</>]);
   }
   if (report.fees && report.fees.overdueStudents > 0) {
-    out.push(['fair', 'ti-wallet', <><b>{plural(report.fees.overdueStudents, 'student')}</b> {report.fees.overdueStudents === 1 ? 'has' : 'have'} fees overdue, {rupees(report.fees.overdue)} in all.</>]);
+    out.push(['fair', 'ti-wallet', <><b>{plural(report.fees.overdueStudents, 'student')}</b> {report.fees.overdueStudents === 1 ? 'has' : 'have'} fees overdue, {rupees(report.fees.overdue, report.fees.currency)} in all.</>]);
   }
   if (!out.length && scope.students > 0) out.push(['ghost', 'ti-info-alt', <>Figures will fill in as the batch sits tests and attendance is marked.</>]);
   return out.slice(0, 6);
@@ -447,7 +450,7 @@ export default function BatchPerformancePage() {
         {report && (
           <p className="bp-filter-note">
             {report.scope.scoped && <><Icon className="ti ti-lock" /> Only your mentees · </>}
-            {plural(report.scope.students, 'student')} in view · updated {new Date(report.scope.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            {plural(report.scope.students, 'student')} in view · updated {formatInstitute(Date.parse(report.scope.generatedAt), { hour: 'numeric', minute: '2-digit' })}
           </p>
         )}
       </div>
@@ -534,7 +537,7 @@ export default function BatchPerformancePage() {
 
           <div className="bp-stats">
             <Stat icon="ti ti-target" tint="teal" label="Accuracy" value={report.overall.accuracy == null ? 'NA' : num1(report.overall.accuracy)} unit={report.overall.accuracy == null ? '' : '%'}
-              sub="right answers of the questions asked" />
+              sub={report.overall.accuracy == null ? 'no test records which questions were attempted' : 'right answers of the questions attempted'} />
             <Stat icon="ti ti-write" tint="purple" label="Test turnout" value={view.turnout ?? 'NA'} unit={view.turnout == null ? '' : '%'}
               sub={view.tests.length ? `average over the last ${plural(view.tests.length, 'test')}` : 'no tests yet'} />
             <Stat icon="ti ti-calendar" tint="green" label="Attendance · 30 days" value={report.attendance.percent ?? 'NA'} unit={report.attendance.percent == null ? '' : '%'}
@@ -637,36 +640,39 @@ export default function BatchPerformancePage() {
           {/* ── How they answer ── */}
           {q && (
             <>
-              <div className="bp-section"><h2>How they answer</h2><p>Every question in each student's last five tests · {q.asked.toLocaleString()} questions</p></div>
+              <div className="bp-section"><h2>How they answer</h2><p>Every question in each student's last five tests · {q.asked.toLocaleString(instituteLocale())} questions</p></div>
               <div className="bp-grid bp-grid-3">
-                <Card title="Question outcomes" icon="ti ti-check-box" sub="Right, wrong and left out">
+                <Card title="Question outcomes" icon="ti ti-check-box" sub="Right, wrong and left out, of every question asked">
                   <StackBar parts={[
                     { key: 'correct', tone: 'good', label: 'Right', value: q.correct },
                     { key: 'wrong', tone: 'low', label: 'Wrong', value: q.wrong },
                     { key: 'skipped', tone: 'none', label: 'Left out', value: q.skipped },
                     ...(qUnknown > 0 ? [{ key: 'unknown', tone: 'fair', label: 'Wrong or left out', value: qUnknown }] : []),
                   ]} />
-                  {qSplit > 0 && (
-                    <div className="bp-minis">
-                      <Mini label="Attempt rate" value={q.attemptRate == null ? 'NA' : `${num1(q.attemptRate)}%`} note={qUnsplit > 0 ? `of ${qSplit.toLocaleString()} questions with answers on record` : 'of questions asked'} />
-                      <Mini label="Accuracy on attempted" value={q.accuracy == null ? 'NA' : `${num1(q.accuracy)}%`} note="right answers of those attempted" />
-                      <Mini label="Marks lost to negatives" value={num1(q.negativeMarksPerTest)} note="per test, per student" tone={q.negativeMarksPerTest > 0 ? 'low' : undefined} />
-                      {q.pace && <Mini label="Time per question" value={`${q.pace.secondsPerQuestion}s`} note={`ideal ${q.pace.idealSecondsPerQuestion}s · quizzes`} tone={q.pace.secondsPerQuestion > q.pace.idealSecondsPerQuestion * 1.15 ? 'fair' : undefined} />}
-                    </div>
-                  )}
+                  <div className="bp-minis">
+                    {q.correctPercent != null && <Mini label="Correct of all questions" value={`${num1(q.correctPercent)}%`} note={`${q.correct.toLocaleString(instituteLocale())} right of ${q.asked.toLocaleString(instituteLocale())} asked`} />}
+                    {qSplit > 0 && (
+                      <>
+                        <Mini label="Attempt rate" value={q.attemptRate == null ? 'NA' : `${num1(q.attemptRate)}%`} note={qUnsplit > 0 ? `of ${qSplit.toLocaleString(instituteLocale())} questions with answers on record` : 'of questions asked'} />
+                        <Mini label="Accuracy" value={q.accuracy == null ? 'NA' : `${num1(q.accuracy)}%`} note="right answers of the questions attempted" />
+                        <Mini label="Marks lost to negatives" value={num1(q.negativeMarksPerTest)} note="per test, per student" tone={q.negativeMarksPerTest > 0 ? 'low' : undefined} />
+                        {q.pace && <Mini label="Time per question" value={`${q.pace.secondsPerQuestion}s`} note={`ideal ${q.pace.idealSecondsPerQuestion}s · quizzes`} tone={q.pace.secondsPerQuestion > q.pace.idealSecondsPerQuestion * 1.15 ? 'fair' : undefined} />}
+                      </>
+                    )}
+                  </div>
                   {qUnsplit > 0 && (
                     <p className="bp-foot">
                       <Icon className="ti ti-info-alt" />{' '}
                       {qSplit === 0
                         ? 'These test reports record only how many answers were right, not which questions were attempted. The attempt rate, the accuracy on attempted questions and the split between wrong and left out cannot be worked out from them.'
-                        : `${qUnsplit.toLocaleString()} of the ${q.asked.toLocaleString()} questions come from test reports that record only how many answers were right, so they show as "Wrong or left out" when not right. The attempt rate and the accuracy cover the other ${qSplit.toLocaleString()}.`}
+                        : `${qUnsplit.toLocaleString(instituteLocale())} of the ${q.asked.toLocaleString(instituteLocale())} questions come from test reports that record only how many answers were right, so they show as "Wrong or left out" when not right. The attempt rate and the accuracy cover the other ${qSplit.toLocaleString(instituteLocale())}.`}
                     </p>
                   )}
                 </Card>
                 <Card title="By difficulty" icon="ti ti-stats-up" sub="Accuracy on the questions attempted">
                   <BarRows
                     empty="Difficulty appears once a test with graded questions is reported."
-                    rows={q.levels.map((l) => ({ label: l.name, percent: l.accuracy, tone: scoreTone(l.accuracy), value: l.accuracy == null ? '—' : `${num1(l.accuracy)}%`, note: `${l.attemptRate == null ? '—' : Math.round(l.attemptRate)}% attempted`, title: `${l.asked.toLocaleString()} ${l.name.toLowerCase()} questions asked` }))}
+                    rows={q.levels.map((l) => ({ label: l.name, percent: l.accuracy, tone: scoreTone(l.accuracy), value: l.accuracy == null ? '—' : `${num1(l.accuracy)}%`, note: `${l.attemptRate == null ? '—' : Math.round(l.attemptRate)}% attempted`, title: `${l.asked.toLocaleString(instituteLocale())} ${l.name.toLowerCase()} questions asked` }))}
                   />
                 </Card>
                 <Card
@@ -694,13 +700,13 @@ export default function BatchPerformancePage() {
               <Card title="By month" icon="ti ti-calendar" sub="Present days out of class days">
                 <Columns
                   max={100}
-                  columns={[...report.attendance.months].reverse().filter((m) => m.total > 0).map((m) => ({ key: m.key, label: `${m.label.slice(0, 3)} ${String(m.key).slice(2, 4)}`, value: m.percent, display: `${m.percent}%`, title: m.label, tip: [['Present', m.present.toLocaleString()], ['Absent', m.absent.toLocaleString()], ['Attendance', `${m.percent}%`]] }))}
+                  columns={[...report.attendance.months].reverse().filter((m) => m.total > 0).map((m) => ({ key: m.key, label: `${m.label.slice(0, 3)} ${String(m.key).slice(2, 4)}`, value: m.percent, display: `${m.percent}%`, title: m.label, tip: [['Present', m.present.toLocaleString(instituteLocale())], ['Absent', m.absent.toLocaleString(instituteLocale())], ['Attendance', `${m.percent}%`]] }))}
                 />
               </Card>
               <Card title="Students by attendance" icon="ti ti-user" sub="Each student's last 30 days">
                 <StackBar parts={view.attendanceBands} />
                 <div className="bp-minis">
-                  <Mini label="Academic year" value={report.attendance.year.percent == null ? 'NA' : `${report.attendance.year.percent}%`} note={`${report.attendance.year.absent.toLocaleString()} days missed in all`} />
+                  <Mini label="Academic year" value={report.attendance.year.percent == null ? 'NA' : `${report.attendance.year.percent}%`} note={`${report.attendance.year.absent.toLocaleString(instituteLocale())} days missed in all`} />
                   <Mini label="Under 75%" value={report.attendance.lowAttendance} note={`of ${report.attendance.tracked} tracked`} tone={report.attendance.lowAttendance > 0 ? 'low' : undefined} />
                 </div>
               </Card>
@@ -728,12 +734,12 @@ export default function BatchPerformancePage() {
                 <>
                   <Columns
                     height={96} showValues={false} labelEvery={7}
-                    columns={eng.daily.map((d) => ({ key: d.date, label: formatDate(d.date, { year: false }), value: d.activeStudents, title: formatDate(d.date), tip: [['Active students', d.activeStudents], ['Lectures', hours(d.learnMinutes)], ['Questions', d.attempted.toLocaleString()]] }))}
+                    columns={eng.daily.map((d) => ({ key: d.date, label: formatDate(d.date, { year: false }), value: d.activeStudents, title: formatDate(d.date), tip: [['Active students', d.activeStudents], ['Lectures', hours(d.learnMinutes)], ['Questions', d.attempted.toLocaleString(instituteLocale())]] }))}
                     ariaLabel={`Students active per day over the last ${eng.days} days, from ${Math.min(...eng.daily.map((d) => d.activeStudents))} to ${Math.max(...eng.daily.map((d) => d.activeStudents))}`}
                   />
                   <div className="bp-minis">
                     <Mini label="Lecture time" value={hours(eng.learnMinutesPerStudent)} note="per student, 30 days" />
-                    <Mini label="Questions" value={eng.questionsPerStudent.toLocaleString()} note={eng.practiceAccuracy == null ? 'per student' : `per student · ${num1(eng.practiceAccuracy)}% right`} />
+                    <Mini label="Questions" value={eng.questionsPerStudent.toLocaleString(instituteLocale())} note={eng.practiceAccuracy == null ? 'per student' : `per student · ${num1(eng.practiceAccuracy)}% right`} />
                     <Mini label="Not on the app" value={eng.inactiveStudents} note="in 30 days" tone={eng.inactiveStudents > 0 ? 'fair' : undefined} />
                   </div>
                 </>
@@ -782,15 +788,15 @@ export default function BatchPerformancePage() {
             )}
             {fees && (
               <Card title="Course fees" icon="ti ti-wallet" sub={`Installments billed to ${plural(fees.students, 'student')}`} action={<Pill tone={fees.paidPercent >= 75 ? 'good' : 'ghost'}>{fees.paidPercent}% received</Pill>}>
-                <StackBar money parts={[
+                <StackBar money currency={fees.currency} parts={[
                   { key: 'paid', tone: 'good', label: 'Received', value: fees.paid },
                   { key: 'overdue', tone: 'low', label: 'Overdue', value: fees.overdue },
                   { key: 'later', tone: 'none', label: 'Not yet due', value: fees.outstanding - fees.overdue },
                 ]} />
                 <div className="bp-minis">
-                  <Mini label="Billed" value={rupees(fees.billed)} note="in all" />
-                  <Mini label="Students overdue" value={fees.overdueStudents} note={fees.overdue > 0 ? rupees(fees.overdue) : 'nothing overdue'} tone={fees.overdueStudents > 0 ? 'low' : undefined} />
-                  <Mini label="Due in 30 days" value={rupees(fees.dueNext30Days)} note="coming installments" />
+                  <Mini label="Billed" value={rupees(fees.billed, fees.currency)} note="in all" />
+                  <Mini label="Students overdue" value={fees.overdueStudents} note={fees.overdue > 0 ? rupees(fees.overdue, fees.currency) : 'nothing overdue'} tone={fees.overdueStudents > 0 ? 'low' : undefined} />
+                  <Mini label="Due in 30 days" value={rupees(fees.dueNext30Days, fees.currency)} note="coming installments" />
                 </div>
               </Card>
             )}

@@ -63,7 +63,7 @@ export function normalizeBatch(row) {
     startDate: toMillis(row.dateStart ?? row.startDate),
     endDate: toMillis(row.dateEnd ?? row.endDate),
     // When course access given through the batch ends (epoch ms): the end of
-    // the conclude day in India. Null for a batch without a conclude date.
+    // the conclude day on the institute's calendar. Null for a batch without a conclude date.
     accessExpiry: toMillis(row.accessExpiry),
     enrolledCourses: (row.courses || row.enrolledCourses || []).map(normalizeCourse),
     isFrozen,

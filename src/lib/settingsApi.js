@@ -60,7 +60,7 @@ export async function testDelhivery() {
 }
 
 // A percentage is stored in hundredths of a percent (500 is 5%), a flat
-// amount in paise. These turn what is typed into what is stored, or null
+// amount in minor units of the institute's currency. These turn what is typed into what is stored, or null
 // when it is not a valid number.
 export function percentToStored(text) {
   const value = String(text ?? '').trim();
@@ -69,8 +69,9 @@ export function percentToStored(text) {
   return stored <= 10000 ? stored : null;
 }
 
-// Money goes through the shared module (src/lib/money.js): typed in rupees with
-// at most two decimals, stored in paise, at most ₹10,00,000.00.
+// Money goes through the shared module (src/lib/money.js): typed in major units
+// of the institute's currency with at most its decimals, stored in minor units,
+// at most 100000000 of them.
 export function rupeesToStored(text) {
   const stored = rupeesToPaise(text);
   return stored !== null && stored <= 100000000 ? stored : null;

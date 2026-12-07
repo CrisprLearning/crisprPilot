@@ -711,3 +711,11 @@
   .locations-page .loc-switch,
   .locations-page .loc-switch::after { transition: none; }
 }
+
+/* The contact number: its label above, the country code picker and the number in a row (PhoneField). */
+.loc-phone { display: flex; flex-direction: column; gap: 6px; }
+.loc-phone-label { font-size: 12px; font-weight: 600; color: #52606d; }
+.loc-phone .phone-field input {
+  padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; color: #1e293b; background: #fff;
+}
+.loc-phone .phone-field input[aria-invalid] { border-color: #dc2626; }

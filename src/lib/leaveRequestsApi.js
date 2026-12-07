@@ -1,8 +1,8 @@
 import { api } from './api';
 
 // Hostel Leave Tracker (crispr-api docs/HOSTEL_LEAVE_TRACKER_API.md): leave
-// parents raise for students staying in a CRISP Residence, and who is in each
-// night. Not academic leave. Times are 'YYYY-MM-DDTHH:MM' in India.
+// parents raise for students staying in one of the residences, and who is in each
+// night. Not academic leave. Times are 'YYYY-MM-DDTHH:MM' on the institute's clock.
 const BASE = '/admin/residence/leaves';
 
 export const NOTE_MAX = 300;

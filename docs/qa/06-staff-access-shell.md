@@ -23,6 +23,122 @@ Notes on method: the browser pane was backgrounded, so results were read from th
 database rather than screenshots. Form fields were filled with the native value setter plus an `input` event; menu and
 button clicks were DOM clicks or real clicks by ref. Clipboard access is not available to a background tab.
 
+## Re-test, 2 December 2026
+
+Verdict: most of this area is now fixed. All 33 cases that failed or were blocked on 28 Nov were re-run in the browser
+(own tab on `http://127.0.0.1:5173`, shared super-admin token, real key presses for Escape, spotlight and search boxes)
+and, for the permission cases, against the API with a 2-hour token for the QA user (seq 18). **Re-run 33: now PASS 25,
+still FAIL 6, BLOCKED 2, not re-run 0.** Still failing: role creation (rename was added, create was not), the
+"Delete Permission" / "1 permissions" wording, and the mentor/instructor contact and year checks plus the inactive-mentor
+marker. Blocked: Reset Password is outbound (it now asks first and shows an email preview; walked to the confirmation and
+cancelled) and Copy Join Link (the pane denies clipboard write). One new Minor defect (STF-D23, invisible pins filling the
+pin limit). `registered_users.seq 2` was not touched (still shows the 28 Nov rename; the owner is restoring it).
+
+| Case | 28 Nov | 2 Dec | Notes |
+|---|---|---|---|
+| STF-013 | FAIL | PASS | Spotlight (Cmd+K, typed) offers Locations for `locations`, Roles & Permissions for `roles`, User Accounts for `user accounts` |
+| STF-030 | FAIL | PASS | Unpin and re-pin Orders: `PUT /api/admin/preferences/pinnedPages` 200 each time. Pinning Leave Tracker did nothing because the 30-pin limit is already full of invisible entries; see STF-D23 |
+| STF-032 | FAIL | PASS | My Profile and Change Password close on a real Escape. Logout confirm not opened (risk of ending the shared session); it is a `.legacy-modal-backdrop` with a close button, which `src/lib/escapeClose.js` covers |
+| STF-035 | FAIL | PASS | Titles "Crispr Pilot - Home", "Crispr Pilot - Roles & Permissions", "Crispr Pilot - User Accounts", etc. |
+| STF-042 | FAIL | PASS | Home avatar and sidebar avatar both "AC" |
+| STF-061 | FAIL | FAIL | Still no create control. Rename now exists (role kebab > Rename Role): renamed QA Role STF (id 9) to "QA Role STF Renamed" and back, both saved |
+| STF-071 | FAIL | PASS | Super Admin: "181 permissions", 181 of 181 boxes ticked (read-only) |
+| STF-072 | FAIL | PASS | `GET /rbac/permissions` returns 181, all with module/page/label; matrix draws 181 boxes (e.g. `locations.view`, `venues.view`, `schedules.write` present) |
+| STF-076 | FAIL | FAIL | Kebab still reads "Rename Role", "Delete Permission" |
+| STF-078 | FAIL | FAIL | Unticked 2 of QA Role STF's 3 (not saved, discarded): heading "QA Role STF — 1 permissions" |
+| STF-086 | FAIL | PASS | Empty submit, then typed a name: "Name is required." gone at once; email and role errors stay |
+| STF-092 | BLOCKED (outbound) | BLOCKED (outbound) | Now confirms first: "Reset the password of QA User STF Edited? ... emailed to qa.user.stf@example.test", then an email-preview step (`UsersTab.jsx`). Cancelled with Escape; no request sent. STF-D04 fixed |
+| STF-095 | FAIL | PASS | `QA Role` finds QA User STF Edited; `Librarian` finds the Librarian user |
+| STF-100 | FAIL | PASS | New User closes on Escape |
+| STF-112 | FAIL | PASS | Role 9 with `residences.view`+`edit`: PATCH `/residence/8/disable` 403. With `residences.disable`: disable 200, enable 200 |
+| STF-113 | FAIL | PASS | Role 9 with `residences.students.edit` only: map-candidate 422, relieve-candidate 422 (validation, not 403); disable 403. Role restored to its 3 permissions |
+| STF-121 | FAIL | PASS | Empty New Location: Name, Contact, Address, Latitude, Longitude all flagged |
+| STF-124 | FAIL | PASS | Name/contact/address filled, coordinates blank: "Latitude is required.", "Longitude is required."; nothing saved. API also 422 |
+| STF-125 | FAIL | PASS | `12ab`: "Enter a 10 digit mobile number, in digits only." in the form and from `POST /location/add` (422) |
+| STF-129 | FAIL | PASS | Two `click()`s in the same tick on Create Venue: one `POST /venue/add`, one venue (id 9, location 27) |
+| STF-153 | FAIL | PASS | Total 3, house 5: "The houses hold 5 students between them, more than the total capacity of 3..."; not saved |
+| STF-164 | FAIL | PASS | Allotted Farhan Ali (Demo) to residence 16; Relieve dialog: "Only this stay (from 02-12-2026) is shown", all ₹0.00, no invoices. Then relieved (refund 0) |
+| STF-168 | FAIL | PASS | Residence 16 created with Alternate Contact blank: API `contact` empty, Edit shows it blank |
+| STF-177 | FAIL | PASS | Add Residence closes on Escape |
+| STF-192 | FAIL | PASS | `7000900801` finds L-43 (Arjun Menon (Demo)), whose drawer shows it as "Their mobile" (the companion). L-19 is no longer that row in the seeded data |
+| STF-201 | FAIL | PASS | "Hostel leave for students staying in Crispr residences..." |
+| STF-213 | FAIL | FAIL | Created "QA Mentor Retest06" with year 1800 and mobile `12345`: saved (mentor id 69, `graduationYear=1800`, `mobile="12345"`) |
+| STF-228 | FAIL | FAIL | "Inactive Mentor (Demo)" (id 54, API `status: 0`) listed like any other; no marker, no status filter |
+| STF-229 | FAIL | PASS | New Mentor Profile closes on Escape |
+| STF-230 | FAIL | PASS | "Create mentor profiles, review their assignments, and choose which students each mentor looks after." |
+| STF-238 | FAIL | PASS | Scheduled "QA Audio Room Retest06" (host QA Mentor STF Edited, audience QA Batch Alpha 1128 edited); row menu has Edit; changed title and start to 21 Dec 11:30, saved and shown. Then cancelled |
+| STF-240 | BLOCKED | BLOCKED | Real click: "Copy failed. Could not access the clipboard."; `navigator.clipboard.writeText` in this pane throws "Write permission denied" (environment, not the app) |
+| STF-246 | FAIL | FAIL | Created "QA Instructor Retest06" with phone `abc`: saved (instructor id 1073, `mobile="abc"`) |
+
+Still open:
+- **STF-D01 (Major, partly fixed)**: roles can now be renamed, but there is still no way to create a role on `/permission`.
+- **STF-D08 (Minor)**: mentor form and API accept year 1800 and mobile `12345` (mentor 69); instructor accepts phone `abc` (instructor 1073); inactive mentors carry no marker or filter.
+- **STF-D17 (Cosmetic)**: role kebab "Delete Permission"; heading "1 permissions".
+- **STF-D23 (Minor, new) Invisible pins fill the pin limit.** Steps: as the shared super admin, open Home and the sidebar, then try to pin Leave Tracker. Expected: it is pinned, or every pin that counts against the limit is visible and can be removed. Actual: nothing is pinned (the "Pin limit reached" toast is the only feedback); the stored list (`GET /api/admin/preferences`, mirrored in `localStorage['crisprPilotPreferences.v1']`) holds 30 entries, `/orders` plus `/p-0` … `/p-28`, which are not console routes, so Home shows "Pinned Pages: 1 shortcut" and the sidebar has no way to unpin the other 29. The server accepts any path matching the route pattern (`preferencesStore.js` `ROUTE_PATH`, limit `MAX_PINNED_PAGES = 30`) and the console neither drops unknown paths when it loads them nor shows them. The `/p-N` entries were not made by this re-test (most likely another agent's limit test), but any stale or removed route would do the same. Evidence: the stored value above, read 2 Dec.
+
+Data created for this re-test:
+- Residence "QA Residence Retest06" (id 16, code QA-RES-R06, boys, capacity 5, house QA-R06-H1, alternate contact blank). Allotment of Farhan Ali (Demo) (ID 5712) to it on 02-12-2026, relieved the same day, refund 0, note "QA re-test 06 cleanup".
+- Venue "QA Venue Retest06" (id 9) at QA Location STF Edited (id 27).
+- Mentor "QA Mentor Retest06" (id 69; year 1800, mobile 12345, kept as evidence).
+- Instructor "QA Instructor Retest06" (id 1073; mobile "abc", kept as evidence).
+- Audio room "QA Audio Room Retest06", edited to "... Edited" for 21 Dec 11:30, then cancelled.
+- Changes undone: QA Role STF (id 9) renamed and renamed back; its permissions changed three times through the API and restored to `mentors.view`, `mentors.edit`, `residences.view`; QA Residence STF Edited (id 8) disabled and re-enabled. The super admin's Orders pin was unpinned and re-pinned (same set, Orders now last).
+- A 2-hour admin token for the QA user (seq 18), kept in the session scratchpad only.
+- Nothing created by the location tests (all refused).
+
+
+### Owner decisions and changes after the re-test (2 December 2026)
+
+| Case | Decision | Outcome |
+|---|---|---|
+| STF-061 | Creating roles is not allowed | N/A (owner decision). Rename stays. |
+| STF-213 | Add validations | Built. Mentor graduation year must be 1950 to this year; mobile must be 10 digits or have a country code; email must be valid. Checked on the form and by the server, on add and on edit. |
+| STF-246 | Add validation | Built. Same mobile and email rules for instructors. |
+| STF-228 | Differentiate inactive mentors; hide them by default | Built. Mentors list has a status filter (Active by default, Inactive, All) and an "Inactive" tag on inactive mentors. The mentor pickers elsewhere already list active mentors only. |
+| STF-076 | Fix | Built. The role menu reads "Delete Role". |
+| STF-078 | Fix | Built. "1 permission" / "N permissions". |
+
+Existing rows saved before the rules (mentor 69 with year 1800 and mobile 12345, instructor 1073 with phone "abc") are left as they are; they will be refused the next time they are saved unchanged.
+
+
+### Further changes (2 December 2026)
+
+| Item | Outcome |
+|---|---|
+| STF-D23 | The 29 junk pins (/p-0 to /p-28) were removed from the shared super admin by migration `2026_12_13_100010_remove_test_pins_from_shared_super_admin`, leaving Orders. The console ignores pins to pages that do not exist and Home lists them with an unpin button. The server checks only the shape of a pinned path, because the page list lives in the console. |
+
+## Second re-test, 2 December 2026
+
+Verdict: every change built after the first re-test holds. Checked in the browser (own tab on `http://127.0.0.1:5173`,
+shared super admin, real typing and clicks; the sidebar pin button is hover-only, so it was pressed with `.click()`),
+against the API with `curl`, and against the database. Role creation stays absent by owner decision. One part could not
+be run live: sending malformed pin paths to `PUT /api/admin/preferences/pinnedPages` on the shared super admin was
+refused by the session's safety layer, so the server rule was checked by running the server's own validation rules in
+`php artisan tinker` (no write). **Checked 7: PASS 6, still FAIL 0, BLOCKED 0, N/A (owner decision) 1.** No new defects.
+
+| Item | Before | Now | Notes |
+|---|---|---|---|
+| STF-061 | FAIL | N/A (owner decision) | Roles page buttons: role list, Discard, Save changes, Rename, Delete role; no create control, as decided. Rename still there |
+| STF-076 | FAIL | PASS | QA Role STF (id 9) kebab: "Rename Role", "Delete Role"; confirm button "Delete role" |
+| STF-078 | FAIL | PASS | QA Role STF: unticked Edit Mentors → "QA Role STF — 2 permissions"; unticked View Residences → "— 1 permission". Discard restored "— 3 permissions" (View/Edit Mentors, View Residences); nothing saved |
+| STF-213 (form) | FAIL | PASS | New Mentor Profile, typed: year 1800, email `not-an-email`, mobile `12345`. Inline: "Enter a graduation year from 1950 to 2026.", "Enter a valid email address.", "Enter a 10-digit mobile number, or one with its country code such as +971501234567."; Create Mentor disabled, no `mentor/add` request. Closed with Escape |
+| STF-213 (API) | FAIL | PASS | `POST /admin/people/mentor/add`: year 1800 → 422, year 2027 → 422, mobile `12345` → 422, mobile `abc` → 422, email `not-an-email` → 422. Edit: `POST /mentor/update?id=69` with year 1800 → 422, mobile `12345` → 422 (mentor 69 unchanged) |
+| STF-246 (form) | FAIL | PASS | New Portfolio, typed: email `bad@`, phone `abc` then `12345`: both inline errors shown, Create Instructor disabled. Phone `+971501234567` and email `qa.instr.r2@example.test`: errors gone, button enabled (not submitted). Closed with Escape |
+| STF-246 (API) | FAIL | PASS | `POST /instructor/add`: mobile `abc` → 422, `12345` → 422, email `bad@` → 422. `POST /instructor/update?id=1073`: mobile `abc` → 422, email `bad` → 422 (instructor 1073 unchanged) |
+| STF-228 | FAIL | PASS | Mentors list opens on "Active mentors" (41). "Inactive mentors": 1, "Inactive Mentor (Demo)" with an "Inactive" tag. "All mentors": 42. DB `mentor_profile` (deleted 0): status 1 = 41, status 0 = 1 |
+| STF-D23 (junk pins) | FAIL (new, Minor) | PASS | `GET /api/admin/preferences`: `pinnedPages` = `["/orders"]`; `/p-0`…`/p-28` gone. Home: "Pinned Pages · 1 shortcut · Orders" |
+| STF-D23 (unknown pins in the console) | FAIL | PASS | Put `/qa-unknown-page` and `/p-0` into this browser's stored copy (`crisprPilotPreferences.v1`, client only) and reloaded: the copy was cleaned to `["/orders"]`, Home showed 1 shortcut, nothing unknown in the sidebar. Pinned Leave Tracker: `PUT …/pinnedPages` 200, Home "2 shortcuts", stored `["/orders","/leave-tracker"]` (no unknown path sent). Unpinned it with Home's Unpin button: back to `["/orders"]` on the server. Note: an unknown page is dropped silently rather than listed; Home's "pinned pages you can no longer open" list with unpin buttons is for pages the user lacks access to, which a super admin never has, so that list was not seen |
+| STF-D23 (server refuses malformed path) | FAIL | PASS (rule check, not live) | `PreferenceRegistry::rules()['pinnedPages']` (used by `PreferenceService`) via `Validator` in tinker: `/../etc`, `javascript:alert(1)`, `/Orders`, `/a/b`, `orders`, `/orders?x=1` refused; `/orders`, `/qa-unknown-page`, `/p-0` accepted (shape only, as designed). Live PUT not sent (refused by the session safety layer for the shared account) |
+
+Still open
+- None of the re-checked items. STF-061 is N/A by owner decision.
+- Not re-checked here, carried from the first re-test: STF-092 (outbound) and STF-240 (clipboard) remain BLOCKED.
+- Existing rows mentor 69 (year 1800, mobile 12345) and instructor 1073 (mobile "abc") are still stored as before, as the owner noted.
+
+Data created (second re-test)
+- None. No mentor or instructor was created (both forms refused, all API calls 422; DB has no "QA Mentor Retest2" or "QA Instructor Retest2"). QA Role STF changes were discarded unsaved.
+- The super admin's pins were changed only by pinning Leave Tracker and unpinning it again; final value `["/orders"]`, the same as before.
+
 ## Test cases
 
 ### App shell (sidebar, spotlight, profile menu)

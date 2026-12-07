@@ -4,6 +4,8 @@ import ToastRegion from '../components/ToastRegion';
 import Avatar from '../components/Avatar';
 import OrderPaymentsCard from '../components/OrderPaymentsCard';
 import { formatMoney } from '../lib/money';
+import { formatPhone } from '../lib/phone';
+import { formatInstitute } from '../lib/instituteTime';
 import { orderStateMeta, statusMeta, summarizeOrder } from '../lib/paymentsModel';
 import { apiError } from '../lib/api';
 import { usePermission } from '../lib/userStore';
@@ -20,7 +22,7 @@ import StudentParentLinks from '../components/StudentParentLinks';
 /* ── Helpers ── */
 function fmtDate(ts) {
   if (!ts) return '—';
-  return new Date(ts * 1000).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatInstitute(ts, { year: 'numeric', month: 'short', day: 'numeric' }) || '—';
 }
 function getValidityStatus(validUntil) {
   if (!validUntil) return 'UNKNOWN';
@@ -35,8 +37,9 @@ function getScoreColor(pct) {
   return '#dc3545';
 }
 
-// Every amount is in paise (src/lib/money.js): shown with two decimals, always.
-const INR = (paise) => formatMoney(paise ?? 0);
+// Every amount is in the currency's minor unit (src/lib/money.js), in its row's `currency`
+// (a total: the institute's).
+const money = (minor, currency) => formatMoney(minor ?? 0, { currency });
 
 function courseTypeIcon(type) {
   const t = String(type || '').toLowerCase();
@@ -65,10 +68,10 @@ function validityMeta(validFrom, validUntil) {
 
 const dash = (value) => (value === null || value === undefined || value === '' ? '—' : value);
 
-// 'YYYY-MM-DD' → UNIX seconds at local noon.
+// 'YYYY-MM-DD' (the institute's calendar) → UNIX seconds at noon UTC, shown as that same day.
 function dateToSec(value) {
   if (!value) return null;
-  const ms = new Date(`${String(value).slice(0, 10)}T12:00:00`).getTime();
+  const ms = new Date(`${String(value).slice(0, 10)}T12:00:00Z`).getTime();
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
@@ -125,7 +128,7 @@ function SectionNotice({ icon = 'ti-info-alt', children, onRetry }) {
 // Epoch seconds → "12 Nov 2026, 4:05 pm".
 function fmtDateTime(sec) {
   if (!sec) return '—';
-  return new Date(Number(sec) * 1000).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return formatInstitute(sec, { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) || '—';
 }
 
 const FEEDBACK_TYPE_LABEL = { COURSE: 'Course', LIVE: 'Live class', QUIZ: 'Quiz' };
@@ -169,7 +172,7 @@ function MentorCard({ mapping, muted = false }) {
         {!muted && (mentor.email || mentor.mobile) ? (
           <div style={{ fontSize: '13px', color: '#495057', marginTop: '8px', display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
             {mentor.email ? <span><Icon className="ti ti-email" /> {mentor.email}</span> : null}
-            {mentor.mobile ? <span><Icon className="ti ti-mobile" /> {mentor.mobile}</span> : null}
+            {mentor.mobile ? <span><Icon className="ti ti-mobile" /> {formatPhone(mentor)}</span> : null}
           </div>
         ) : null}
         <div style={{ fontSize: '12px', color: '#868e96', marginTop: '8px' }}>
@@ -297,7 +300,7 @@ function EnrolledCourseCard({ en, order, payments }) {
             </div>
             <div className="cd-pay-amount">
               <small>Paid so far</small>
-              <strong>{INR(os.paid)}</strong>
+              <strong>{money(os.paid, order.currency)}</strong>
               <span className={`cd-pay-state is-${osMeta.tone}`}><span className="cd-status-dot" /> {osMeta.label}</span>
             </div>
             <div className="cd-pay-track" title={`${os.paidPct}% of order settled`}>
@@ -305,13 +308,13 @@ function EnrolledCourseCard({ en, order, payments }) {
             </div>
             <dl className="cd-pay-rows">
               <div><dt>Order</dt><dd className="is-strong">{order.orderNumber}</dd></div>
-              <div><dt>Order total</dt><dd>{INR(os.total)}</dd></div>
-              <div><dt>Outstanding</dt><dd className={os.outstanding > 0 ? (os.state === 'overdue' ? 'is-bad' : 'is-warn') : 'is-good'}>{INR(os.outstanding)}</dd></div>
+              <div><dt>Order total</dt><dd>{money(os.total, order.currency)}</dd></div>
+              <div><dt>Outstanding</dt><dd className={os.outstanding > 0 ? (os.state === 'overdue' ? 'is-bad' : 'is-warn') : 'is-good'}>{money(os.outstanding, order.currency)}</dd></div>
               <div className="cd-pay-sep" />
               {os.nextDue ? (
                 <div>
                   <dt>{os.nextDue.status === 'overdue' ? 'Overdue' : 'Next due'}</dt>
-                  <dd className={os.nextDue.status === 'overdue' ? 'is-bad' : 'is-strong'}>{fmtDate(os.nextDue.dueDate)} · {INR(os.nextDue.amount)}</dd>
+                  <dd className={os.nextDue.status === 'overdue' ? 'is-bad' : 'is-strong'}>{fmtDate(os.nextDue.dueDate)} · {money(os.nextDue.amount, order.currency)}</dd>
                 </div>
               ) : (
                 <div><dt>{order.paymentMode === 'INSTALLMENTS' ? 'Installments' : 'Payments'}</dt><dd className="is-good">{os.rows.filter((p) => p.status === 'paid').length}/{os.rows.length} settled</dd></div>
@@ -532,8 +535,9 @@ export default function CandidateDetailPage() {
     key: profile.candidateKey || row.candidateKey || '',
     name: profile.name || row.name || '—',
     email: profile.email || row.email || '',
-    phone: profile.registeredMobile || row.registeredMobile || '',
-    altPhone: profile.communicationMobile || row.communicationMobile || '',
+    // "+91 9876543210": each number with its own country code.
+    phone: formatPhone(profile, 'registeredMobile') || formatPhone(row, 'registeredMobile'),
+    altPhone: formatPhone(profile, 'communicationMobile') || formatPhone(row, 'communicationMobile'),
     photo: profile.photo || row.photo || null,
   };
   const isOfflineStudent = offlineOverride ?? (Number(row.isOfflineStudent ?? profile.isOfflineStudent) === 1);
@@ -546,8 +550,8 @@ export default function CandidateDetailPage() {
       <ToastRegion toasts={toasts} onDismiss={id => setToasts(c => c.filter(t => t.id !== id))} />
 
       {/* ═══ Student Header ═══ */}
-      <div style={{ background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '25px' }}>
+      <div className="cd-hero" style={{ background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px' }}>
+        <div className="cd-hero-row" style={{ display: 'flex', alignItems: 'center', gap: '25px' }}>
           <Avatar
             src={candidate.photo}
             name={candidate.name}
@@ -584,7 +588,7 @@ export default function CandidateDetailPage() {
                 { val: sectionValue(coursesSection, enrolledCourses.length), lbl: 'Courses' },
                 { val: sectionValue(s360Section, s360?.overall?.testsCounted ? `${s360.overall.performance}%` : '—'), lbl: 'Performance (recent tests)' },
                 { val: sectionValue(s360Section, s360?.attendance?.tracked ? `${s360.attendance.percent}%` : '—'), lbl: 'Attendance' },
-                { val: canFinance ? sectionValue(paymentsSection, INR(paymentTotals.paid)) : '—', lbl: 'Total Paid' },
+                { val: canFinance ? sectionValue(paymentsSection, money(paymentTotals.paid)) : '—', lbl: 'Total Paid' },
               ].map(s => (
                 <div key={s.lbl} style={{ background: 'rgba(255,255,255,0.1)', padding: '15px', borderRadius: '8px', textAlign: 'center' }}>
                   <div style={{ fontSize: '28px', fontWeight: 700 }}>{s.val}</div>
@@ -598,7 +602,7 @@ export default function CandidateDetailPage() {
       </div>
 
       {/* ═══ Tab Navigation ═══ */}
-      <div style={{ display: 'flex', gap: 0, marginBottom: '25px', borderBottom: '2px solid #e9ecef' }}>
+      <div className="cd-tabs" style={{ display: 'flex', gap: 0, marginBottom: '25px', borderBottom: '2px solid #e9ecef' }}>
         {tabs.map(t => (
           <button key={t.key} onClick={() => setActiveTab(t.key)} style={{ padding: '15px 30px', background: 'transparent', border: 'none', borderBottom: `3px solid ${activeTab === t.key ? '#006073' : 'transparent'}`, cursor: 'pointer', fontSize: '15px', fontWeight: 600, color: activeTab === t.key ? '#006073' : '#6c757d', transition: 'all 0.2s' }}>
             <Icon className={`ti ${t.icon}`} style={{ marginRight: '6px' }} />{t.label}
@@ -674,15 +678,15 @@ export default function CandidateDetailPage() {
               ) : (
                 <>
                   <div className="cd-orders-strip">
-                    <div className="cd-orders-tile"><small>Total billed</small><strong>{INR(paymentTotals.billed)}</strong></div>
-                    <div className="cd-orders-tile is-good"><small>Paid so far</small><strong>{INR(paymentTotals.paid)}</strong></div>
+                    <div className="cd-orders-tile"><small>Total billed</small><strong>{money(paymentTotals.billed)}</strong></div>
+                    <div className="cd-orders-tile is-good"><small>Paid so far</small><strong>{money(paymentTotals.paid)}</strong></div>
                     <div className={`cd-orders-tile ${paymentTotals.overdueCount ? 'is-bad' : paymentTotals.outstanding > 0 ? 'is-warn' : 'is-good'}`}>
                       <small>Outstanding{paymentTotals.overdueCount ? ` · ${paymentTotals.overdueCount} overdue` : ''}</small>
-                      <strong>{INR(paymentTotals.outstanding)}</strong>
+                      <strong>{money(paymentTotals.outstanding)}</strong>
                     </div>
                     <div className={`cd-orders-tile ${paymentTotals.nextDue ? `is-${statusMeta(paymentTotals.nextDue.status).tone}` : ''}`}>
                       <small>{paymentTotals.nextDue?.status === 'overdue' ? 'Overdue since' : 'Next due'}</small>
-                      <strong>{paymentTotals.nextDue ? `${fmtDate(paymentTotals.nextDue.dueDate)} · ${INR(paymentTotals.nextDue.amount)}` : 'Nothing pending'}</strong>
+                      <strong>{paymentTotals.nextDue ? `${fmtDate(paymentTotals.nextDue.dueDate)} · ${money(paymentTotals.nextDue.amount)}` : 'Nothing pending'}</strong>
                     </div>
                   </div>
                   <div className="cd-orders-list">

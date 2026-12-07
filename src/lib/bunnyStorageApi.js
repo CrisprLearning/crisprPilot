@@ -121,13 +121,24 @@ export function displayNameFromStored(name = '') {
   return m ? m[1] : name;
 }
 
+// Bunny's LastChanged / DateCreated ("2026-11-28T17:00:36.171") carry no zone
+// but are UTC. A string without one is read as local time by the browser
+// (hours off outside UTC), so the zone is added here: "…Z". A value that
+// already names its zone is left as it is.
+export function bunnyTimestamp(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text)) return `${text}Z`;
+  return text;
+}
+
 export function normalize(o) {
   if (!o) return null;
   const name = o.ObjectName ?? o.object_name ?? o.name ?? o.fileName ?? '';
   const isDir = o.IsDirectory ?? o.is_directory ?? o.isDirectory ?? false;
   const size = o.Length ?? o.length ?? o.size_bytes ?? o.size ?? 0;
   const url = o.url ?? o.cdn_url ?? o.cdnUrl ?? o.Url ?? null;
-  const updated = o.LastChanged ?? o.last_changed ?? o.updated_at ?? o.DateCreated ?? o.date_created ?? null;
+  const updated = bunnyTimestamp(o.LastChanged ?? o.last_changed ?? o.updated_at ?? o.DateCreated ?? o.date_created ?? null);
   return {
     id: o.Guid ?? o.guid ?? o.id ?? name,
     name,

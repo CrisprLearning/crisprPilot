@@ -42,7 +42,8 @@ import {
 import { CategoriesModal, LibrariesTab, LibraryFormModal } from '../components/library/LibraryAdmin';
 import './OrdersPage.css';
 import './LibraryPage.css';
-import { paiseToRupeesInput } from '../lib/money';
+import { currencySymbol, paiseToRupeesInput, rupeesToPaise as minorFromInput } from '../lib/money';
+import { formatPhone } from '../lib/phone';
 
 const SCOPE_KEY = 'libraryPage.libraryId';
 
@@ -378,7 +379,7 @@ function BookFormModal({ open, onClose, book, libraries, categories, defaultLibr
             <Field label="ISBN number" hint="If the book has one. Used once per library." error={errors.isbn}>
               <input className="float-control" placeholder=" " value={form.isbn} onChange={set('isbn')} maxLength={20} />
             </Field>
-            <Field label="Approximate value (₹)" required error={errors.approxValue} hint="Charged to the caution deposit if a copy is damaged or missed.">
+            <Field label={`Approximate value (${currencySymbol()})`} required error={errors.approxValue} hint="Charged to the caution deposit if a copy is damaged or missed.">
               <input type="number" min="1" step="1" className="float-control" placeholder=" " value={form.value} onChange={set('value')} />
             </Field>
             <Field label="Short description" full error={errors.description}>
@@ -642,7 +643,7 @@ function MarkModal({ open, onClose, target, onDone, showToast }) {
     if (held && amount === '') return showToast('error', 'Enter the amount', 'Enter the amount to charge to the caution deposit (0 for none).');
     setBusy(true);
     try {
-      const result = await markCopy(target.copyId, { status, note, amount: held ? Math.round(Number(amount) * 100) : undefined });
+      const result = await markCopy(target.copyId, { status, note, amount: held ? (minorFromInput(amount) ?? 0) : undefined });
       showToast('success', `Copy marked ${status}`, result.charge ? result.charge.message : `${result.copy.code} is now ${status}.`);
       onDone?.();
       onClose();
@@ -690,7 +691,7 @@ function MarkModal({ open, onClose, target, onDone, showToast }) {
                 </Select>
               </Field>
               {held && (
-                <Field label="Deduct from caution deposit (₹)" required hint={`Approximate value of the book: ${formatRupees(target.approxValue)}.`}>
+                <Field label={`Deduct from caution deposit (${currencySymbol()})`} required hint={`Approximate value of the book: ${formatRupees(target.approxValue)}.`}>
                   <input type="number" min="0" step="1" className="float-control" placeholder=" " value={amount} onChange={(e) => setAmount(e.target.value)} />
                 </Field>
               )}
@@ -757,7 +758,7 @@ function BookDrawer({ bookId, onClose, onOpenStudent, onIssueCode, onMark, onEdi
                 <span>Library <strong>{book.libraryName}</strong></span>
                 <span>Library Code <span className="lib-code">{book.codePrefix}</span></span>
                 <span>Rack / shelf <strong>{shelfLabel(book)}</strong></span>
-                <span>Approx. value <strong>{formatRupees(book.approxValue)}</strong></span>
+                <span>Approx. value <strong>{formatRupees(book.approxValue, book.currency)}</strong></span>
               </div>
               {book.description && <p className="lib-sub" style={{ marginTop: 6 }}>{book.description}</p>}
             </div>
@@ -888,7 +889,7 @@ function StudentDrawer({ studentId, onClose, onOpenBook, onReturn, onExtend, onM
               <div>
                 <h4 style={{ marginBottom: 2 }}>{data.name}</h4>
                 <div className="lib-drawer-meta">
-                  {data.mobile && <span>{data.mobile}</span>}
+                  {data.mobile && <span>{formatPhone(data)}</span>}
                   <span>{data.batchName || 'No batch'}</span>
                 </div>
                 <div className="lib-drawer-meta" style={{ marginTop: 6 }}>
@@ -906,7 +907,7 @@ function StudentDrawer({ studentId, onClose, onOpenBook, onReturn, onExtend, onM
             <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: '#075985' }}>{data.stats.holding}</div><div className="lib-kpi-label">Holding now</div></div>
             <div className={`lib-kpi${data.stats.overdue > 0 ? ' danger' : ''}`}><div className="lib-kpi-value">{data.stats.overdue}</div><div className="lib-kpi-label">Overdue</div></div>
             <div className="lib-kpi"><div className="lib-kpi-value">{data.stats.returnedLate}</div><div className="lib-kpi-label">Returned late</div></div>
-            <div className={`lib-kpi${data.stats.charged > 0 ? ' danger' : ''}`}><div className="lib-kpi-value">{formatRupees(data.stats.charged)}</div><div className="lib-kpi-label">Deducted from deposit</div></div>
+            <div className={`lib-kpi${data.stats.charged > 0 ? ' danger' : ''}`}><div className="lib-kpi-value">{formatRupees(data.stats.charged, data.stats.currency)}</div><div className="lib-kpi-label">Deducted from deposit</div></div>
           </div>
 
           {data.charges.length > 0 && (
@@ -1040,7 +1041,7 @@ function LoansTable({ rows, loading, empty, onOpenBook, onOpenStudent, onReturn,
               </td>
               <td>
                 <button type="button" className="lib-row-link" onClick={() => onOpenStudent(l.studentId)}>{l.studentName}</button>
-                <div className="lib-sub">{[l.studentMobile, l.batchName].filter(Boolean).join(' · ')}</div>
+                <div className="lib-sub">{[formatPhone(l, 'studentMobile'), l.batchName].filter(Boolean).join(' · ')}</div>
               </td>
               {showLibrary && <td>{l.libraryName}</td>}
               <td className="lib-nowrap">
@@ -1054,7 +1055,7 @@ function LoansTable({ rows, loading, empty, onOpenBook, onOpenStudent, onReturn,
               {showReturned && <td className="lib-nowrap">{formatDate(l.returnedAt)}</td>}
               <td>
                 <DuePill loan={l} />
-                {l.charge && <div className="lib-sub">{formatRupees(l.charge.amount)} from deposit</div>}
+                {l.charge && <div className="lib-sub">{formatRupees(l.charge.amount, l.charge.currency)} from deposit</div>}
               </td>
               <KebabCell kebab={kebab} id={l.id} label={`${l.bookTitle}, ${l.studentName}`} items={[
                 canIssue && l.status !== 'returned' && { icon: 'ti-import', label: 'Return Book', onClick: () => onReturn(l) },
@@ -1087,7 +1088,7 @@ const LOAN_COLUMNS = [
   { label: 'Book Title', value: 'bookTitle' },
   { label: 'Copy ID', value: 'copyCode' },
   { label: 'Student Name', value: 'studentName' },
-  { label: 'Mobile', value: 'studentMobile' },
+  { label: 'Mobile', value: (l) => formatPhone(l, 'studentMobile') },
   { label: 'Batch', value: 'batchName' },
   { label: 'Library', value: 'libraryName' },
   { label: 'Issue Date', value: (l) => formatDate(l.issuedAt) },
@@ -1242,7 +1243,7 @@ export default function LibraryPage() {
 
   // ── Derived ──
   const q = debouncedSearch.trim().toLowerCase();
-  const matchLoan = (l) => !q || [l.bookTitle, l.copyCode, l.studentName, l.studentMobile, l.batchName, l.libraryName].some((v) => String(v || '').toLowerCase().includes(q));
+  const matchLoan = (l) => !q || [l.bookTitle, l.copyCode, l.studentName, l.studentMobile, formatPhone(l, 'studentMobile'), l.batchName, l.libraryName].some((v) => String(v || '').toLowerCase().includes(q));
   const issuedRows = useMemo(() => openLoans.filter(matchLoan), [openLoans, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dueBuckets = useMemo(() => {
@@ -1514,7 +1515,7 @@ export default function LibraryPage() {
                           {b.copiesMissed > 0 ? ` · ${b.copiesMissed} missed` : ''}
                         </div>
                       </td>
-                      <td>{formatRupees(b.approxValue)}</td>
+                      <td>{formatRupees(b.approxValue, b.currency)}</td>
                       <KebabCell kebab={catalogKebab} id={b.id} label={b.title} items={[
                         canIssue && b.copiesAvailable > 0 && { icon: 'ti-export', label: 'Issue Book', onClick: () => openIssue(b.nextAvailableCopy.code) },
                         { icon: 'ti-time', label: 'Book History', onClick: () => setBookDrawerId(b.id) },

@@ -5,19 +5,17 @@ import { examError, getExam, listAllExamAttempts, listAllExams } from '../lib/ex
 import { listAllStudentBatches, listCandidateIdsInBatches } from '../lib/quizApi';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { formatInstitute } from '../lib/instituteTime';
+import { instituteInputToDate } from '../lib/instituteTime';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatDateTime(value) {
   if (!value) return '—';
   const d = new Date(value);
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const hours = d.getHours();
-  const minutes = d.getMinutes();
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  const h12 = hours % 12 || 12;
-  const mm = String(minutes).padStart(2, '0');
-  return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${h12}:${mm} ${ampm}`;
+  if (Number.isNaN(d.getTime())) return '—';
+  // On the institute's clock: "Jun 17, 2026 3:45 PM".
+  return formatInstitute(d.getTime(), { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }, 'en-US').replace(/, (\d+:)/, ' $1');
 }
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -173,6 +171,8 @@ export default function ExamAttemptReportPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  // What the date range filter last corrected or refused, shown under the fields.
+  const [dateRangeNote, setDateRangeNote] = useState({ type: '', text: '' });
   const [selectedCourseFilter, setSelectedCourseFilter] = useState('');
   const [selectedBatchFilters, setSelectedBatchFilters] = useState([]);
   const [pageSize, setPageSize] = useState(20);
@@ -346,8 +346,10 @@ export default function ExamAttemptReportPage() {
       const q = searchQuery.trim().toLowerCase();
       next = next.filter((r) => [r.studentName, r.studentEmail, r.rollNumber].some((v) => String(v || '').toLowerCase().includes(q)));
     }
-    if (dateFrom) next = next.filter((r) => r.startedAt && r.startedAt >= new Date(dateFrom).getTime());
-    if (dateTo) next = next.filter((r) => r.startedAt && r.startedAt <= new Date(dateTo).getTime());
+    // An inverted range (To before From) is never applied.
+    const rangeInverted = Boolean(dateFrom && dateTo && dateTo < dateFrom);
+    if (dateFrom) next = next.filter((r) => r.startedAt && r.startedAt >= (instituteInputToDate(dateFrom)?.getTime() ?? 0));
+    if (dateTo && !rangeInverted) next = next.filter((r) => r.startedAt && r.startedAt <= (instituteInputToDate(dateTo)?.getTime() ?? Infinity));
     if (batchFilterActive) {
       // Until the members are known (loading, or the lookup failed) nothing
       // can be said to match.
@@ -385,8 +387,32 @@ export default function ExamAttemptReportPage() {
     return sortDirection === 'asc' ? 'ti-angle-up' : 'ti-angle-down';
   }
 
+
+  // The range is kept the right way round: a From later than To moves To
+  // with it, and a To earlier than From is refused.
+  function changeDateFrom(value) {
+    setDateFrom(value);
+    setCurrentPage(1);
+    if (value && dateTo && dateTo < value) {
+      setDateTo(value);
+      setDateRangeNote({ type: 'info', text: 'To was moved forward to match the new From, so the range stays valid.' });
+    } else {
+      setDateRangeNote({ type: '', text: '' });
+    }
+  }
+
+  function changeDateTo(value) {
+    if (value && dateFrom && value < dateFrom) {
+      setDateRangeNote({ type: 'error', text: `To cannot be earlier than From (${formatDateTimeLabel(dateFrom)}). The filter was not changed.` });
+      return;
+    }
+    setDateTo(value);
+    setCurrentPage(1);
+    setDateRangeNote({ type: '', text: '' });
+  }
+
   function clearFilters() {
-    setSearchQuery(''); setStatusFilter('all'); setDateFrom(''); setDateTo('');
+    setSearchQuery(''); setStatusFilter('all'); setDateFrom(''); setDateTo(''); setDateRangeNote({ type: '', text: '' });
     setSelectedCourseFilter(''); setSelectedBatchFilters([]); setCurrentPage(1);
   }
 
@@ -433,7 +459,7 @@ export default function ExamAttemptReportPage() {
   @media print { body { margin: 12mm; } }
 </style></head><body>
   <h1>${esc(examTitle)} — Rank List</h1>
-  <div class="meta">${maxMarks > 0 ? `Maximum marks ${maxMarks} · ` : ''}${filteredRankings.length} record(s) · Generated ${new Date().toLocaleString('en-IN')}</div>
+  <div class="meta">${maxMarks > 0 ? `Maximum marks ${maxMarks} · ` : ''}${filteredRankings.length} record(s) · Generated ${formatInstitute(Date.now())}</div>
   <table><thead><tr>${headRow}</tr></thead><tbody>${bodyRows}</tbody></table>
   <script>window.onload = function () { window.print(); };</script>
 </body></html>`;
@@ -826,19 +852,24 @@ export default function ExamAttemptReportPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input type="datetime-local" className="float-control" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setCurrentPage(1); }} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
+                      <input type="datetime-local" className="float-control" value={dateFrom} onChange={(e) => changeDateFrom(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
                       <span className="float-label">From Date &amp; Time</span>
                       <span className={`date-display ${!dateFrom ? 'is-empty' : ''}`}>{dateFrom ? formatDateTimeLabel(dateFrom) : 'Set Date & Time'}</span>
                     </div>
                   </label>
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input type="datetime-local" className="float-control" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setCurrentPage(1); }} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
+                      <input type="datetime-local" className="float-control" value={dateTo} min={dateFrom || undefined} aria-invalid={dateRangeNote.type === 'error'} onChange={(e) => changeDateTo(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
                       <span className="float-label">To Date &amp; Time</span>
                       <span className={`date-display ${!dateTo ? 'is-empty' : ''}`}>{dateTo ? formatDateTimeLabel(dateTo) : 'Set Date & Time'}</span>
                     </div>
                   </label>
                 </div>
+                {dateRangeNote.text ? (
+                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? '#b42318' : '#6c757d' }}>
+                    {dateRangeNote.text}
+                  </p>
+                ) : null}
               </div>
 
               <div className="asset-form-section">

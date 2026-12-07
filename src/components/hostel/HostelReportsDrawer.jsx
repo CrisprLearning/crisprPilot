@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiError } from '../../lib/api';
 import { getHostelMonthlyReport, getHostelPaymentsReport } from '../../lib/hostelFeeApi';
 import { downloadCsv, fileSlug, printReport } from '../../lib/reportExport';
-import { formatMoney } from '../../lib/money';
+import { currencySymbol, formatMoney } from '../../lib/money';
+import { instituteToday } from '../../lib/instituteTime';
 import { hostelFeeModeLabel } from '../../lib/paymentModes';
 import Icon from '../Icon';
 import './HostelReportsDrawer.css';
@@ -24,13 +25,8 @@ function statusLabel(row) {
   return STATUS_LABEL[row.status] || row.status;
 }
 
-// Today in India, as 'YYYY-MM-DD'.
-export function todayInIndia() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-}
-
-// Every amount of the hostel fee API is in paise (src/lib/money.js).
-const money = (paise) => formatMoney(paise ?? 0);
+// Every amount of the hostel fee API is in minor units, with its row's `currency` (src/lib/money.js).
+const money = (minor, currency) => formatMoney(minor ?? 0, { currency });
 
 function formatDate(iso) {
   const parts = String(iso || '').split('-');
@@ -86,7 +82,7 @@ function MonthlyReport({ residence, today, onBlocked }) {
   const table = () => ({
     columns: [
       { label: 'House' }, { label: 'Student' }, { label: 'ID' }, { label: 'Invoices', numeric: true },
-      { label: 'Fee due (₹)', numeric: true, money: true }, { label: 'Paid (₹)', numeric: true, money: true }, { label: 'Balance (₹)', numeric: true, money: true },
+      { label: `Fee due (${currencySymbol()})`, numeric: true, money: true }, { label: `Paid (${currencySymbol()})`, numeric: true, money: true }, { label: `Balance (${currencySymbol()})`, numeric: true, money: true },
       { label: 'Status' }, { label: 'Due on' }, { label: 'Last paid on' }, { label: 'Mode' },
     ],
     rows: [
@@ -96,7 +92,7 @@ function MonthlyReport({ residence, today, onBlocked }) {
       ]),
       ['', 'Total', '', '', totals.due, totals.paid, totals.balance, '', '', '', ''],
     ],
-    meta: [['Hostel', residence.name], ['Month', monthName(month)], ['Students', String(totals.students)], ['Total due', money(totals.balance)]],
+    meta: [['Hostel', residence.name], ['Month', monthName(month)], ['Students', String(totals.students)], ['Total due', money(totals.balance, totals.currency)]],
   });
 
   const title = `Hostel monthly report · ${residence.name} · ${monthName(month)}`;
@@ -114,7 +110,7 @@ function MonthlyReport({ residence, today, onBlocked }) {
             const { columns, rows: cells, meta } = table();
             const opened = printReport({
               title, meta, columns, rows: cells,
-              highlights: [{ label: 'Fee due', value: money(totals.due) }, { label: 'Paid', value: money(totals.paid) }, { label: 'Total due', value: money(totals.balance) }],
+              highlights: [{ label: 'Fee due', value: money(totals.due, totals.currency) }, { label: 'Paid', value: money(totals.paid, totals.currency) }, { label: 'Total due', value: money(totals.balance, totals.currency) }],
             });
             if (!opened) onBlocked();
           }}
@@ -128,9 +124,9 @@ function MonthlyReport({ residence, today, onBlocked }) {
       {!loading && data && (
         <>
           <div className="hr-cards">
-            <div className="hr-card"><small>Fee due for {monthName(month)}</small><strong>{money(totals.due)}</strong><span>{totals.invoiced} of {totals.students} students invoiced</span></div>
-            <div className="hr-card hr-good"><small>Paid</small><strong>{money(totals.paid)}</strong><span>{totals.due ? Math.round((totals.paid / totals.due) * 100) : 0}% of the fee due</span></div>
-            <div className="hr-card hr-bad"><small>Total due for the hostel</small><strong>{money(totals.balance)}</strong><span>still to be collected</span></div>
+            <div className="hr-card"><small>Fee due for {monthName(month)}</small><strong>{money(totals.due, totals.currency)}</strong><span>{totals.invoiced} of {totals.students} students invoiced</span></div>
+            <div className="hr-card hr-good"><small>Paid</small><strong>{money(totals.paid, totals.currency)}</strong><span>{totals.due ? Math.round((totals.paid / totals.due) * 100) : 0}% of the fee due</span></div>
+            <div className="hr-card hr-bad"><small>Total due for the hostel</small><strong>{money(totals.balance, totals.currency)}</strong><span>still to be collected</span></div>
           </div>
 
           {rows.length === 0 ? (
@@ -157,9 +153,9 @@ function MonthlyReport({ residence, today, onBlocked }) {
                         <div className="batch-name">{row.name}</div>
                         <div className="hr-sub">ID {row.candidateId}{row.invoices > 1 ? ` · ${row.invoices} invoices` : ''}</div>
                       </td>
-                      <td className="hr-num">{row.invoices ? money(row.due) : '—'}</td>
-                      <td className="hr-num">{row.invoices ? money(row.paid) : '—'}</td>
-                      <td className="hr-num">{row.invoices ? money(row.balance) : '—'}</td>
+                      <td className="hr-num">{row.invoices ? money(row.due, row.currency) : '—'}</td>
+                      <td className="hr-num">{row.invoices ? money(row.paid, row.currency) : '—'}</td>
+                      <td className="hr-num">{row.invoices ? money(row.balance, row.currency) : '—'}</td>
                       <td><span className={`hr-badge hr-st-${row.timing === 'late' ? 'pending' : row.status}`}>{statusLabel(row)}</span></td>
                       <td>
                         {row.lastPaidOn ? formatDate(row.lastPaidOn) : '—'}
@@ -171,9 +167,9 @@ function MonthlyReport({ residence, today, onBlocked }) {
                 <tfoot>
                   <tr>
                     <td colSpan={2}>Total · {totals.students} students</td>
-                    <td className="hr-num">{money(totals.due)}</td>
-                    <td className="hr-num">{money(totals.paid)}</td>
-                    <td className="hr-num">{money(totals.balance)}</td>
+                    <td className="hr-num">{money(totals.due, totals.currency)}</td>
+                    <td className="hr-num">{money(totals.paid, totals.currency)}</td>
+                    <td className="hr-num">{money(totals.balance, totals.currency)}</td>
                     <td colSpan={2} />
                   </tr>
                 </tfoot>
@@ -202,7 +198,7 @@ function PaymentsReport({ residence, today, onBlocked }) {
 
   const table = () => ({
     columns: [
-      { label: 'Paid on' }, { label: 'Student' }, { label: 'ID' }, { label: 'For' }, { label: 'Amount (₹)', numeric: true, money: true },
+      { label: 'Paid on' }, { label: 'Student' }, { label: 'ID' }, { label: 'For' }, { label: `Amount (${currencySymbol()})`, numeric: true, money: true },
       { label: 'Mode' }, { label: 'Receipt no.' }, { label: 'Note' }, { label: 'Recorded by' },
     ],
     rows: [
@@ -210,8 +206,8 @@ function PaymentsReport({ residence, today, onBlocked }) {
       ['', 'Total', '', `${totals.records} payments`, totals.amount, '', '', '', ''],
     ],
     meta: [
-      ['Hostel', residence.name], ['Period', periodLabel], ['Payments', String(totals.records)], ['Received', money(totals.amount)],
-      ...(data?.byMode || []).map((group) => [`By ${hostelFeeModeLabel(group.mode)}`, `${money(group.amount)} (${group.payments})`]),
+      ['Hostel', residence.name], ['Period', periodLabel], ['Payments', String(totals.records)], ['Received', money(totals.amount, totals.currency)],
+      ...(data?.byMode || []).map((group) => [`By ${hostelFeeModeLabel(group.mode)}`, `${money(group.amount, group.currency)} (${group.payments})`]),
     ],
   });
 
@@ -237,7 +233,7 @@ function PaymentsReport({ residence, today, onBlocked }) {
           disabled={loading || !data || rows.length === 0}
           onPrint={() => {
             const { columns, rows: cells, meta } = table();
-            if (!printReport({ title, meta, columns, rows: cells, highlights: [{ label: 'Received', value: money(totals.amount) }, { label: 'Payments', value: String(totals.records) }] })) onBlocked();
+            if (!printReport({ title, meta, columns, rows: cells, highlights: [{ label: 'Received', value: money(totals.amount, totals.currency) }, { label: 'Payments', value: String(totals.records) }] })) onBlocked();
           }}
           onCsv={() => downloadCsv(`${fileSlug(`hostel-payments-${residence.name}-${range.from}-${range.to}`)}.csv`, table())}
         />
@@ -250,9 +246,9 @@ function PaymentsReport({ residence, today, onBlocked }) {
       {valid && !loading && data && (
         <>
           <div className="hr-cards">
-            <div className="hr-card hr-good"><small>Received · {periodLabel}</small><strong>{money(totals.amount)}</strong><span>{totals.records} payment{totals.records === 1 ? '' : 's'}</span></div>
+            <div className="hr-card hr-good"><small>Received · {periodLabel}</small><strong>{money(totals.amount, totals.currency)}</strong><span>{totals.records} payment{totals.records === 1 ? '' : 's'}</span></div>
             {(data.byMode || []).map((group) => (
-              <div className="hr-card" key={group.mode}><small>{hostelFeeModeLabel(group.mode)}</small><strong>{money(group.amount)}</strong><span>{group.payments} payment{group.payments === 1 ? '' : 's'}</span></div>
+              <div className="hr-card" key={group.mode}><small>{hostelFeeModeLabel(group.mode)}</small><strong>{money(group.amount, group.currency)}</strong><span>{group.payments} payment{group.payments === 1 ? '' : 's'}</span></div>
             ))}
           </div>
 
@@ -269,7 +265,7 @@ function PaymentsReport({ residence, today, onBlocked }) {
                         <tr key={day.date}>
                           <td>{formatDate(day.date)}</td>
                           <td className="hr-num">{day.payments}</td>
-                          <td className="hr-num">{money(day.amount)}</td>
+                          <td className="hr-num">{money(day.amount, day.currency)}</td>
                           <td><button type="button" className="rd-link-btn" onClick={() => setDay(day.date)}>View day</button></td>
                         </tr>
                       ))}
@@ -295,7 +291,7 @@ function PaymentsReport({ residence, today, onBlocked }) {
                           {row.title}
                           {row.note ? <div className="hr-sub">{row.note}</div> : null}
                         </td>
-                        <td className="hr-num">{money(row.amount)}</td>
+                        <td className="hr-num">{money(row.amount, row.currency)}</td>
                         <td>
                           {row.mode ? hostelFeeModeLabel(row.mode) : '—'}
                           {row.receiptNo ? <div className="hr-sub">{row.receiptNo}</div> : null}
@@ -305,7 +301,7 @@ function PaymentsReport({ residence, today, onBlocked }) {
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr><td colSpan={3}>Total · {totals.records} payment{totals.records === 1 ? '' : 's'}</td><td className="hr-num">{money(totals.amount)}</td><td colSpan={2} /></tr>
+                    <tr><td colSpan={3}>Total · {totals.records} payment{totals.records === 1 ? '' : 's'}</td><td className="hr-num">{money(totals.amount, totals.currency)}</td><td colSpan={2} /></tr>
                   </tfoot>
                 </table>
               </div>
@@ -319,7 +315,7 @@ function PaymentsReport({ residence, today, onBlocked }) {
 
 export default function HostelReportsDrawer({ residence, onClose, onBlocked }) {
   const [tab, setTab] = useState('monthly');
-  const today = todayInIndia();
+  const today = instituteToday();
   const blocked = useCallback(() => onBlocked?.(), [onBlocked]);
 
   useEffect(() => {

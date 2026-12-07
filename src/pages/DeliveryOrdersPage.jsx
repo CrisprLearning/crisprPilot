@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import CourierFields, { courierFormErrors, courierFormOf, willBook } from '../components/CourierFields';
+import CourierFields, { courierFormErrors, courierFormOf, errorsAfterCourierEdit, willBook } from '../components/CourierFields';
 import { dispatchPayload } from '../lib/couriers';
 import { getCachedSettings, useSettings } from '../lib/settingsStore';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
-import { fmtDay, todayInIndia } from '../components/CommerceOrderPanels';
+import { fmtDay } from '../components/CommerceOrderPanels';
+import { instituteToday } from '../lib/instituteTime';
+import { formatPhone, telHref } from '../lib/phone';
 import { apiError, apiFieldErrors } from '../lib/api';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -15,7 +17,7 @@ import {
 } from '../lib/ordersApi';
 import './OrdersPage.css';
 import './DeliveryOrdersPage.css';
-import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToDecimal, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 
 // The warehouse's list (crispr-api /api/admin/commerce/deliveries): the paid
 // orders with books or materials on them, what to pack, where it goes and
@@ -51,13 +53,15 @@ function addressLines(order) {
   const name = a.name || order.customer.name || `Student #${order.customer.candidateId}`;
   const street = [a.address, a.locality].filter(Boolean).join(', ');
   const place = [a.city, a.state].filter(Boolean).join(', ');
-  return { name, street, place, pincode: a.pincode ? String(a.pincode) : '', mobile: a.mobile || order.customer.mobile || '' };
+  // The recipient's number with its code ("+91 9876543210"), else the student's.
+  const phoneRow = a.mobile ? a : order.customer;
+  return { name, street, place, pincode: a.pincode ? String(a.pincode) : '', mobile: formatPhone(phoneRow, 'mobile'), tel: telHref(phoneRow, 'mobile') };
 }
 
-// "today", "yesterday", "5 days ago" for a YYYY-MM-DD day in India.
+// "today", "yesterday", "5 days ago" for a YYYY-MM-DD day, counted on the institute's calendar.
 function daysAgo(day) {
   if (!day) return '';
-  const diff = Math.round((new Date(`${todayInIndia()}T00:00:00`) - new Date(`${String(day).slice(0, 10)}T00:00:00`)) / 86400000);
+  const diff = Math.round((Date.parse(`${instituteToday()}T00:00:00Z`) - Date.parse(`${String(day).slice(0, 10)}T00:00:00Z`)) / 86400000);
   if (!Number.isFinite(diff) || diff < 0) return '';
   if (diff === 0) return 'today';
   return diff === 1 ? 'yesterday' : `${diff} days ago`;
@@ -325,7 +329,7 @@ export default function DeliveryOrdersPage() {
                   <p className="dlv-name">{address.name}</p>
                   {address.street ? <p>{address.street}</p> : <p className="dlv-missing"><Icon className="ti ti-alert" /> No street address on this order. Call the buyer.</p>}
                   {address.place || address.pincode ? <p>{address.place}{address.pincode ? <strong className="dlv-pin"> {address.pincode}</strong> : null}</p> : null}
-                  {address.mobile ? <p><Icon className="ti ti-mobile" /> {address.mobile}</p> : null}
+                  {address.mobile ? <p><Icon className="ti ti-mobile" /> <a href={address.tel}>{address.mobile}</a></p> : null}
                   <button type="button" className="opc-link" onClick={() => copyAddress(order)}><Icon className="ti ti-files" /> Copy address</button>
                 </div>
 
@@ -338,7 +342,7 @@ export default function DeliveryOrdersPage() {
                   ) : null}
                   {order.delivery.callbackCost !== null || order.delivery.callbackNote ? (
                     <p className="dlv-callback">
-                      Call-back cost: <strong>{order.delivery.callbackCost === null ? 'not noted' : formatMoney(order.delivery.callbackCost)}</strong>
+                      Call-back cost: <strong>{order.delivery.callbackCost === null ? 'not noted' : formatMoney(order.delivery.callbackCost, { currency: order.delivery.currency || order.currency })}</strong>
                       {order.delivery.callbackNote ? <span>{order.delivery.callbackNote}</span> : null}
                     </p>
                   ) : null}
@@ -485,7 +489,7 @@ function DespatchModal({ order, onClose, onSave }) {
 
   const setField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field === 'code' ? 'courierCode' : field === 'weight' ? 'weightGrams' : field]: '', courier: '', form: '' }));
+    setErrors((current) => errorsAfterCourierEdit(current, field));
   };
 
   async function submit(event) {
@@ -580,7 +584,9 @@ function CancelModal({ order, saving, onClose, onConfirm }) {
 
 function CallBackModal({ order, onClose, onSave }) {
   const editing = order.delivery.status === 'called_back';
-  const [cost, setCost] = useState(paiseToRupeesInput(order.delivery.callbackCost));
+  // A cost the institute paid: in its currency (a noted one in its own).
+  const currency = { currency: order.delivery.currency };
+  const [cost, setCost] = useState(paiseToRupeesInput(order.delivery.callbackCost, currency));
   const [note, setNote] = useState(order.delivery.callbackNote || '');
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -588,10 +594,10 @@ function CallBackModal({ order, onClose, onSave }) {
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
-    // Typed in rupees (up to two decimals), sent in paise; left empty it is not noted.
-    const amount = cost.trim() === '' ? null : rupeesToPaise(cost);
+    // Typed in major units (up to the currency's decimals), sent in minor units; left empty it is not noted.
+    const amount = cost.trim() === '' ? null : rupeesToPaise(cost, currency);
     if (cost.trim() !== '' && (amount === null || amount > CALLBACK_COST_MAX)) {
-      setErrors({ callbackCost: amount === null ? rupeesInputError(cost, 'The cost') : `Enter an amount from ${formatMoney(0)} to ${formatMoney(CALLBACK_COST_MAX)}.` });
+      setErrors({ callbackCost: amount === null ? rupeesInputError(cost, 'The cost', currency) : `Enter an amount from ${formatMoney(0, currency)} to ${formatMoney(CALLBACK_COST_MAX, currency)}.` });
       return;
     }
     setSaving(true);
@@ -620,8 +626,8 @@ function CallBackModal({ order, onClose, onSave }) {
                 ? 'Correct what the call back cost. It shows against the order and its payments.'
                 : <>Use this when <strong>{addressLines(order).name}</strong> asks for a refund after delivery and a reverse pickup is arranged. Stock comes back only when the order is moved back to inventory. The refund itself is recorded separately.</>}
             </p>
-            <label className={errors.callbackCost ? 'has-error' : ''}>Call-back cost (₹)
-              <input type="number" autoFocus min="0" max={paiseToRupeesInput(CALLBACK_COST_MAX)} step="0.01" inputMode="decimal" value={cost} disabled={saving} onChange={(event) => setCost(event.target.value)} placeholder="Reverse pickup and other out-of-pocket expenses" />
+            <label className={errors.callbackCost ? 'has-error' : ''}>Call-back cost ({currencySymbol(order.delivery.currency)})
+              <input type="number" autoFocus min="0" max={paiseToRupeesInput(CALLBACK_COST_MAX, currency)} step={paiseToDecimal(1, currency)} inputMode="decimal" value={cost} disabled={saving} onChange={(event) => setCost(event.target.value)} placeholder="Reverse pickup and other out-of-pocket expenses" />
               {errors.callbackCost ? <span className="co-field-error">{errors.callbackCost}</span> : null}
             </label>
             <label className={errors.callbackNote ? 'has-error' : ''}>Note

@@ -7,6 +7,9 @@ import { apiError } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import { cancelPaymentLink, checkPaymentLink, previewPaymentLink, sharePaymentLink } from '../lib/ordersApi';
 import { formatMoney } from '../lib/money';
+import { formatDay } from '../lib/paymentsModel';
+import { formatInstitute } from '../lib/instituteTime';
+import { formatPhone } from '../lib/phone';
 import './PaymentLinkDrawer.css';
 
 // The payment link of one unpaid fee installment, from start to finish, in a
@@ -35,14 +38,11 @@ const STATUS = {
 const GATEWAY_LABELS = { razorpay: 'Razorpay', zoho_payments: 'Zoho Payments' };
 
 function fmtDay(day) {
-  if (!day) return '—';
-  const date = new Date(`${String(day).slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? String(day) : date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatDay(day);
 }
 
 function fmtMoment(epoch) {
-  if (!epoch) return '—';
-  return new Date(epoch * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return epoch ? formatInstitute(epoch) : '—';
 }
 
 /** What the link's row state is called on an installment: null when there is nothing to say. */
@@ -122,7 +122,7 @@ export default function PaymentLinkDrawer({ payment, orderNumber, onClose, onUpd
   async function create() {
     if (working || !chosen || !preview) return;
     const emailing = sendEmail && preview.canEmail;
-    const amount = formatMoney(preview.amount);
+    const amount = formatMoney(preview.amount, { currency: preview.currency || current.currency });
     const ok = await confirmDialog({
       title: emailing ? 'Create link and send email' : 'Create payment link',
       icon: 'ti-link',
@@ -270,13 +270,13 @@ export default function PaymentLinkDrawer({ payment, orderNumber, onClose, onUpd
         <div className="legacy-modal-body">
           <dl className="pl-summary" data-testid="payment-link-summary">
             <div><dt>Installment</dt><dd>{current.label}<small>Order {orderNumber}{current.dueOn ? ` · due ${fmtDay(current.dueOn)}` : ''}</small></dd></div>
-            <div><dt>{composing ? 'The link will collect' : 'Amount of the link'}</dt><dd className="pl-amount">{formatMoney(composing ? (preview?.amount ?? current.amount) : (link?.amount ?? current.amount))}</dd></div>
+            <div><dt>{composing ? 'The link will collect' : 'Amount of the link'}</dt><dd className="pl-amount">{formatMoney(composing ? (preview?.amount ?? current.amount) : (link?.amount ?? current.amount), { currency: current.currency })}</dd></div>
             <div><dt>Student</dt><dd>{current.customer?.name || '—'}</dd></div>
             <div>
               <dt>Contact</dt>
               <dd>
                 {(preview?.to?.email ?? current.customer?.email) || 'No email address'}
-                <small>{(preview?.to?.mobile ?? current.customer?.mobile) || 'No mobile number'}</small>
+                <small>{(preview?.to?.mobile ? formatPhone(preview.to, 'mobile') : formatPhone(current.customer, 'mobile')) || 'No mobile number'}</small>
               </dd>
             </div>
           </dl>
@@ -287,7 +287,7 @@ export default function PaymentLinkDrawer({ payment, orderNumber, onClose, onUpd
           {composing ? (
             <>
               {link && link.status !== 'active' ? (
-                <p className="pl-note"><Icon className="ti ti-info-alt" /> <span>The last link ({GATEWAY_LABELS[link.gateway] || link.gateway}, {formatMoney(link.amount)}) is {link.status}. A new one can be created.</span></p>
+                <p className="pl-note"><Icon className="ti ti-info-alt" /> <span>The last link ({GATEWAY_LABELS[link.gateway] || link.gateway}, {formatMoney(link.amount, { currency: link.currency || current.currency })}) is {link.status}. A new one can be created.</span></p>
               ) : null}
               {loading && !preview ? <div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Preparing…</div> : null}
               {previewError ? <p className="pl-note is-error" role="alert"><Icon className="ti ti-alert" /> <span>{previewError}</span></p> : null}
@@ -316,7 +316,7 @@ export default function PaymentLinkDrawer({ payment, orderNumber, onClose, onUpd
                       ) : null}
                     </div>
                     <div className="field-cell">
-                      <p className="field-static-label" style={{ margin: 0 }}>The link is for exactly <strong>{formatMoney(preview.amount)}</strong> and can be paid until <strong>{fmtDay(preview.expiresOn)}</strong>. When it is paid, the installment is marked as paid on its own.</p>
+                      <p className="field-static-label" style={{ margin: 0 }}>The link is for exactly <strong>{formatMoney(preview.amount, { currency: preview.currency || current.currency })}</strong> and can be paid until <strong>{fmtDay(preview.expiresOn)}</strong>. When it is paid, the installment is marked as paid on its own.</p>
                     </div>
                   </div>
 
@@ -354,7 +354,7 @@ export default function PaymentLinkDrawer({ payment, orderNumber, onClose, onUpd
                   <dd>{link.sentAt ? fmtMoment(link.sentAt) : 'Not emailed'}{link.sentAt && link.sentTo ? <small>to {link.sentTo}</small> : null}</dd>
                 </div>
                 {link.status === 'paid' ? (
-                  <div><dt>Paid at the gateway</dt><dd>{fmtMoment(link.paidAt)}<small>{link.amountPaid != null ? formatMoney(link.amountPaid) : ''}{link.gatewayPaymentId ? ` · ${link.gatewayPaymentId}` : ''}</small></dd></div>
+                  <div><dt>Paid at the gateway</dt><dd>{fmtMoment(link.paidAt)}<small>{link.amountPaid != null ? formatMoney(link.amountPaid, { currency: link.currency || current.currency }) : ''}{link.gatewayPaymentId ? ` · ${link.gatewayPaymentId}` : ''}</small></dd></div>
                 ) : (
                   <div><dt>{link.status === 'active' ? 'Can be paid until' : 'Was payable until'}</dt><dd>{link.expiresAt ? fmtMoment(link.expiresAt) : '—'}</dd></div>
                 )}
@@ -366,7 +366,7 @@ export default function PaymentLinkDrawer({ payment, orderNumber, onClose, onUpd
                   <Icon className="ti ti-alert" />
                   <span>
                     {link.amountPaid != null && link.amountPaid !== link.amount
-                      ? `The gateway reports ${formatMoney(link.amountPaid)} paid on this link, which was for ${formatMoney(link.amount)}.`
+                      ? `The gateway reports ${formatMoney(link.amountPaid, { currency: link.currency || current.currency })} paid on this link, which was for ${formatMoney(link.amount, { currency: link.currency || current.currency })}.`
                       : 'This link was paid at the gateway after the installment had changed.'}
                     {' '}The installment was NOT marked as paid. Check the payment{link.gatewayPaymentId ? ` ${link.gatewayPaymentId}` : ''} in the gateway’s dashboard, then mark the installment as paid by hand or refund the payment there.
                   </span>

@@ -5,6 +5,7 @@ import MultiSelectDropdown from '../MultiSelectDropdown';
 import { apiError } from '../../lib/api';
 import { batchesApi } from '../../lib/batchesApi';
 import { teacherKey } from '../../lib/batchModel';
+import { formatPhone } from '../../lib/phone';
 
 const ROLE_LABELS = { instructor: 'Instructor', mentor: 'Mentor' };
 
@@ -156,7 +157,7 @@ export default function BatchTeachersModal({ open, batch, onClose, onSaved, show
                           {teacher.name}
                           {!teacher.active && <span className="batch-student-status not-enrolled" style={{ marginLeft: 8 }}>Inactive</span>}
                         </div>
-                        <div className="ct-teacher-role">{[ROLE_LABELS[teacher.type], teacher.mobile].filter(Boolean).join(' · ')}</div>
+                        <div className="ct-teacher-role">{[ROLE_LABELS[teacher.type], formatPhone(teacher)].filter(Boolean).join(' · ')}</div>
                       </div>
                       <button type="button" className="batch-link-button danger" aria-label={`Remove ${teacher.name}`} onClick={() => setChosen((keys) => keys.filter((item) => item !== key))}>
                         Remove

@@ -1,0 +1,58 @@
+/* Tools → Tasks. Shares the data-table page look (src/styles/dataTable.css);
+   the pieces common to the drawer and My Day are in components/tasks/tasks.css. */
+
+.tasks-page .tasks-header-actions { display: contents; }
+
+/* Whose tasks (the shared rf-tabs) on the left, board or list (the shared crp-seg-small) on the right. */
+.tasks-page .tasks-tabs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
+.tasks-page .tasks-tabs-row .rf-tabs { margin: 0; }
+.tasks-page .tasks-tabs-row .crp-seg-small { align-self: center; flex-wrap: nowrap; }
+.tasks-page .tasks-tabs-row .crp-seg-small button { display: inline-flex; align-items: center; width: auto; }
+
+/* Quick add: one line under the filters, drawn like the search box beside it. */
+.tasks-page .tasks-quick { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 5px 6px 5px 14px; border: 1px solid #d7e1e7; border-radius: 6px; background: #fff; color: #8ea1ad; }
+.tasks-page .tasks-quick:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.1); }
+.tasks-page .tasks-quick-input { flex: 1; min-width: 0; padding: 6px 0; border: none; outline: none; background: transparent; font: inherit; color: #334155; }
+.tasks-page .tasks-quick .legacy-btn { flex: none; padding: 7px 16px; font-size: 13px; font-weight: 600; }
+.tasks-page .tasks-quick .legacy-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* --- Board ----------------------------------------------------------------
+   No other screen has a board, so the layout is its own; the columns and cards
+   take the portal's card radius, border, shadow and text colours. */
+.tasks-page .tasks-board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 16px; align-items: start; overflow-x: auto; padding-bottom: 6px; }
+.tasks-page .tasks-board.is-loading { opacity: 0.55; transition: opacity 0.15s ease; }
+.tasks-page .tasks-column { display: flex; flex-direction: column; min-height: 220px; border: 1px solid #e6edf0; border-radius: 10px; background: var(--panel-soft); transition: border-color 0.15s ease, background 0.15s ease; }
+.tasks-page .tasks-column.is-over { border-color: var(--brand); background: #e7f5f7; }
+.tasks-page .tasks-column-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px 8px; }
+.tasks-page .tasks-column-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: rgba(0, 96, 115, 0.1); color: #12333b; font-size: 12px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.tasks-page .tasks-column-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 10px 12px; }
+.tasks-page .tasks-column-empty { margin: 8px 4px; font-size: 13px; color: var(--muted); }
+
+.tasks-page .tasks-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid #e6edf0; border-left: 3px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06); cursor: pointer; transition: box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+.tasks-page .tasks-card:hover, .tasks-page .tasks-card:focus-visible { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1); transform: translateY(-2px); outline: none; }
+.tasks-page .tasks-card.is-overdue { border-left-color: var(--danger); }
+.tasks-page .tasks-card.is-closed { border-left-color: #e6edf0; }
+.tasks-page .tasks-card.is-closed strong { color: #64748b; }
+.tasks-page .tasks-card.is-busy { opacity: 0.6; }
+.tasks-page .tasks-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.tasks-page .tasks-card-top strong { font-size: 14px; font-weight: 600; color: #1e293b; line-height: 1.4; overflow-wrap: anywhere; }
+.tasks-page .tasks-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.tasks-page .tasks-card-who { font-size: 12px; color: #64748b; }
+.tasks-page .tasks-card-who b { font-weight: 600; color: #334155; }
+.tasks-page .tasks-foot-note { margin: 12px 2px 0; font-size: 12.5px; color: var(--muted); }
+
+/* --- List ----------------------------------------------------------------- */
+.tasks-page .tasks-table { min-width: 820px; }
+.tasks-page .students-table.tasks-table th, .tasks-page .students-table.tasks-table td { padding-left: 12px; padding-right: 12px; }
+.tasks-page .tasks-table tbody tr { cursor: pointer; }
+.tasks-page .tasks-row.is-overdue td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.tasks-page .tasks-row.is-closed .tasks-title-cell strong { color: #64748b; }
+.tasks-page .tasks-title-cell { display: flex; flex-direction: column; gap: 2px; min-width: 200px; }
+.tasks-page .tasks-title-cell strong { font-weight: 600; color: #1e293b; }
+.tasks-page .tasks-title-cell small { font-size: 12px; color: #64748b; }
+.tasks-page .tasks-assignee { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tasks-page .tasks-table td .tk-entity { max-width: 200px; }
+
+@media (max-width: 900px) {
+  .tasks-page .tasks-board { grid-template-columns: repeat(4, 260px); }
+}

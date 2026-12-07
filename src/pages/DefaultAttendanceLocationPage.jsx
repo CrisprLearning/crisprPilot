@@ -16,6 +16,7 @@ import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import { usePageName } from '../lib/pageTitle';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
 
@@ -28,18 +29,6 @@ const AUDIENCES = [
 ];
 
 const USER_TYPES = { 1: 'Student', 2: 'Instructor', 3: 'Mentor', 4: 'Staff' };
-
-// When to auto-notify parents about a batch's absentees. Students/batches only.
-const NOTIFY_OPTIONS = [
-  { value: 'none', label: 'Do not auto-notify' },
-  { value: 'notify_7pm', label: 'Notify at 7pm' },
-  { value: 'notify_1pm', label: 'Notify at 1pm' },
-  { value: 'notify_first_class', label: 'Notify once the First Class at Center Started' },
-];
-
-function notifyLabel(value) {
-  return NOTIFY_OPTIONS.find((o) => o.value === value)?.label || 'Do not auto-notify';
-}
 
 function audienceForUserType(userType, subjectType) {
   if (subjectType === 'batch' || Number(userType) === 1) return AUDIENCES[0];
@@ -86,6 +75,8 @@ async function searchPeople(audienceKey, query) {
 }
 
 export default function DefaultAttendanceLocationPage() {
+  // The tab title matches the heading and the menu, not the screen's old name.
+  usePageName('Attendance Capture Locations');
   const navigate = useNavigate();
   const canEditMapping = usePermission().can(PERMS.ATTENDANCE_MAPPING_EDIT);
 
@@ -355,14 +346,13 @@ export default function DefaultAttendanceLocationPage() {
                 <th>Audience</th>
                 <th>Batch / Person</th>
                 <th>Capture Attendance at</th>
-                <th>Auto-Notify</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {Array.from({ length: 6 }, (_, i) => (
                 <tr key={`sk-${i}`}>
-                  {Array.from({ length: 5 }, (_, j) => (
+                  {Array.from({ length: 4 }, (_, j) => (
                     <td key={j}><div className="table-skeleton medium" /></td>
                   ))}
                 </tr>
@@ -378,14 +368,12 @@ export default function DefaultAttendanceLocationPage() {
                 <th>Audience</th>
                 <th>Batch / Person</th>
                 <th>Capture Attendance at</th>
-                <th>Auto-Notify</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody ref={kebabRef}>
               {records.map((r, idx) => {
                 const aud = audienceForUserType(r.userType, r.subjectType);
-                const isBatch = aud.subjectType === 'batch';
                 return (
                   <tr key={r.id ?? `${r.subjectId ?? 'row'}-${idx}`} className={activeKebabId === r.id ? 'row-active-menu' : ''}>
                     <td>{aud.label}</td>
@@ -395,7 +383,6 @@ export default function DefaultAttendanceLocationPage() {
                         ? <span>Any location</span>
                         : recordLocationNames(r)}
                     </td>
-                    <td>{isBatch ? notifyLabel(r.notifySchedule) : '—'}</td>
                     <td className={`center-align ${activeKebabId === r.id ? 'cell-active-menu' : ''}`}>
                       <Can permission={PERMS.ATTENDANCE_MAPPING_EDIT}>
                         <div className="kebab-menu-container">
@@ -511,9 +498,6 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
   const [locOpen, setLocOpen] = useState(false);
   const locBoxRef = useRef(null);
 
-  // Auto-notify schedule (students / batches only)
-  const [notifySchedule, setNotifySchedule] = useState(() => editRecord?.notifySchedule || 'none');
-
   useEffect(() => {
     function onKey(e) { if (e.key === 'Escape') onClose(); }
     document.addEventListener('keydown', onKey);
@@ -521,9 +505,13 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
   }, [onClose]);
 
   // Reset subject + reload subject list when the audience changes (create mode only).
-  const firstRun = useRef(true);
+  // Compare with the last audience seen rather than skipping the "first run":
+  // StrictMode runs effects twice on mount, and a first-run flag would let the
+  // second run clear the subject of the record being edited.
+  const lastAudienceKey = useRef(audienceKey);
   useEffect(() => {
-    if (firstRun.current) { firstRun.current = false; return; }
+    if (lastAudienceKey.current === audienceKey) return;
+    lastAudienceKey.current = audienceKey;
     setSubject(null);
     setQuery('');
     setSubjectOpen(false);
@@ -616,7 +604,6 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
       userType: audience.userType,
       anyLocation,
       locationIds: anyLocation ? undefined : selectedLocs.map((l) => Number(l.id)),
-      notifySchedule: audience.subjectType === 'batch' ? notifySchedule : undefined,
     });
   }
 
@@ -789,22 +776,6 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
               )}
             </div>
 
-            {/* Auto-notify schedule — students/batches only (set at creation) */}
-            {!isEditing && audience.subjectType === 'batch' && (
-              <div className="asset-form-section">
-                <div className="asset-form-section-title"><Icon className="ti ti-bell" /> Notifications</div>
-                <label className="field-cell">
-                  <div className="float-field float-always">
-                    <Select className="float-control" value={notifySchedule} onChange={(e) => setNotifySchedule(e.target.value)}>
-                      {NOTIFY_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>{o.label}</option>
-                      ))}
-                    </Select>
-                    <span className="float-label">When to send automated notifications</span>
-                  </div>
-                </label>
-              </div>
-            )}
           </div>
           <div className="legacy-modal-footer">
             <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Cancel</button>

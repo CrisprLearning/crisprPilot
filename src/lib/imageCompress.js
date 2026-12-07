@@ -53,3 +53,39 @@ export async function compressImage(file, maxBytes) {
   }
   throw new Error(`Image must be ≤ ${Math.round(maxBytes / 1024)} KB after compression.`);
 }
+
+/**
+ * A square avatar from any picture: the middle of the picture, cropped to a
+ * square and drawn at `side` pixels as a JPEG, with the quality lowered until
+ * it is at most `maxBytes`. A picture smaller than `side` is not enlarged
+ * (but is never smaller than `minSide`, the least the server accepts).
+ *
+ * @returns {Promise<{ blob: Blob, side: number }>}
+ */
+export async function squareAvatar(file, { side = 256, minSide = 64, maxBytes = 60 * 1024 } = {}) {
+  if (!file || !KEEP_AS_IS.includes(file.type || '')) throw new Error('Choose a JPEG, PNG or WebP image.');
+  const img = await loadImage(file);
+  const shortest = Math.min(img.naturalWidth, img.naturalHeight);
+  if (!shortest) throw new Error('That file could not be read as an image.');
+  if (shortest < minSide) throw new Error(`That picture is too small. Choose one at least ${minSide} pixels wide and tall.`);
+
+  const size = Math.min(side, shortest);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; // a transparent PNG would turn black as a JPEG
+  ctx.fillRect(0, 0, size, size);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(
+    img,
+    (img.naturalWidth - shortest) / 2, (img.naturalHeight - shortest) / 2, shortest, shortest,
+    0, 0, size, size,
+  );
+  for (const quality of [0.9, ...QUALITIES]) {
+    // eslint-disable-next-line no-await-in-loop
+    const blob = await toBlob(canvas, quality);
+    if (blob && blob.size <= maxBytes) return { blob, side: size };
+  }
+  throw new Error('That picture could not be made small enough. Try another one.');
+}

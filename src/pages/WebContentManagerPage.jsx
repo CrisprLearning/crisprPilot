@@ -7,7 +7,9 @@ import { listAllCatalog } from '../lib/catalogApi';
 import { addVoucher, listAllVouchers, listVoucherUsers, revokeVoucher } from '../lib/vouchersApi';
 import { getAutoEnrollmentMappings, saveAutoEnrollmentMappings } from '../lib/autoEnrollmentApi';
 import Select from '../components/Select';
-import { formatMoney, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, rupeesToPaise } from '../lib/money';
+import { formatPhone } from '../lib/phone';
+import { instituteToday } from '../lib/instituteTime';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -65,7 +67,7 @@ function VoucherKebabMenu({ voucher, onViewUsers, onRevoke }) {
   }, []);
 
   const canViewUsers = voucher.limitedUsers;
-  const canRevoke = voucher.status === 'active';
+  const canRevoke = voucher.status !== 'revoked';
 
   return (
     <div className="kebab-menu-container" ref={ref}>
@@ -109,6 +111,20 @@ function dmyFromIso(value) {
   return day && month && year ? `${day}-${month}-${year}` : '';
 }
 
+// Today on the institute's calendar as yyyy-mm-dd (a date input's value), whatever the browser's zone.
+function instituteTodayIso() {
+  return instituteToday();
+}
+
+// revoked: switched off by staff; expired: past its Valid Until (the API's
+// isExpired, the same rule checkout applies); active otherwise.
+function voucherStatus(row) {
+  if (Number(row.status) !== 1) return 'revoked';
+  return row.isExpired ? 'expired' : 'active';
+}
+
+const VOUCHER_STATUS_PILL = { active: 'status-active', expired: 'status-warning', revoked: 'status-inactive' };
+
 function toVoucher(row) {
   return {
     id: row.id,
@@ -117,22 +133,47 @@ function toVoucher(row) {
     amount: row.value,
     minOrderValue: row.minOrderValue,
     maxDiscount: row.maxDiscount,
-    status: Number(row.status) === 1 ? 'active' : 'revoked',
+    status: voucherStatus(row),
     validUntil: isoFromDmy(row.validityUntil),
     limitedUsers: Number(row.userSpecific) === 1,
     userCount: Array.isArray(row.limitedOn) ? row.limitedOn.length : 0,
   };
 }
 
+// The stored validity → what the form edits. A date is stored as dd-mm-yyyy
+// (older rows may be yyyy-mm-dd) and shown in a date input (yyyy-mm-dd); a
+// duration is stored as "N D" (days; older rows may be a bare "N") or "N M"
+// (months) and shown as the number, with its unit kept.
+function parseValidity(validityType, stored) {
+  const text = String(stored ?? '').trim();
+  if (validityType === 'FIXED_DATE') {
+    let match = text.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+    if (match) return { value: `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`, unit: 'D' };
+    match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (match) return { value: `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`, unit: 'D' };
+    return { value: '', unit: 'D' };
+  }
+  const match = text.match(/^(\d+)\s*([DdMm])?/);
+  if (!match) return { value: '', unit: 'D' };
+  return { value: String(Number(match[1])), unit: (match[2] || 'D').toUpperCase() };
+}
+
+// What the form holds → the stored form: dd-mm-yyyy, "N D" or "N M".
+function storedValidity(mapping) {
+  if (mapping.type === 'fixed-date') return dmyFromIso(mapping.value);
+  return `${Number(mapping.value)} ${mapping.unit === 'M' ? 'M' : 'D'}`;
+}
+
 // An auto-enrollment mapping as the API sends it → an editable row.
 function toMapping(row) {
-  return {
-    id: row.id,
-    code: row.course,
-    type: row.validityType === 'FIXED_DATE' ? 'fixed-date' : 'duration',
-    value: row.validityDuration == null ? '' : String(row.validityDuration),
-  };
+  const type = row.validityType === 'FIXED_DATE' ? 'fixed-date' : 'duration';
+  // stored: the value as saved, sent back untouched when the mapping is switched off.
+  return { id: row.id, code: row.course, type, stored: String(row.validityDuration ?? ''), ...parseValidity(row.validityType, row.validityDuration) };
 }
+
+// Catalog types new students can be enrolled in (the API refuses books and
+// merchandise): 1 course, 2 test series.
+const ENROLLABLE_TYPES = { 1: 'Course', 2: 'Test Series' };
 
 const EMPTY_DISCOUNT = { code: '', type: 'percentage', value: '', minOrderValue: '', maxDiscount: '', validUntil: '', limitUsers: false };
 
@@ -160,6 +201,8 @@ export default function WebContentManagerPage() {
   // Modals
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
   const [courseSearch, setCourseSearch] = useState('');
+  // The picker edits a copy; only Confirm Selection applies it.
+  const [pickerDraft, setPickerDraft] = useState([]);
 
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
   const [newDiscount, setNewDiscount] = useState(EMPTY_DISCOUNT);
@@ -244,20 +287,52 @@ export default function WebContentManagerPage() {
     return map;
   }, [catalogItems]);
 
+  const openCoursePicker = () => {
+    setCourseSearch('');
+    setPickerDraft(selectedCourses);
+    setEnrollModalOpen(true);
+  };
+
+  // X, Escape, the backdrop and Cancel all close without applying.
+  const closeCoursePicker = () => setEnrollModalOpen(false);
+
+  const confirmCoursePicker = () => {
+    setSelectedCourses(pickerDraft);
+    setEnrollModalOpen(false);
+  };
+
+  // One mapping per course. A course listed more than once (old data) is not
+  // toggled from the picker: the extras are removed on the page.
   const handleCourseSelectionToggle = (course) => {
-    const isSelected = selectedCourses.some(c => c.code === course.code);
-    if (isSelected) {
-      setSelectedCourses(selectedCourses.filter(c => c.code !== course.code));
+    const rows = pickerDraft.filter(c => c.code === course.code);
+    if (rows.length > 1) return;
+    if (rows.length === 1) {
+      setPickerDraft(pickerDraft.filter(c => c.code !== course.code));
     } else {
-      // Put back the saved mapping when there is one, else start a new one.
-      const saved = savedMappings.filter(m => m.code === course.code);
-      setSelectedCourses([...selectedCourses, ...(saved.length ? saved : [{ id: -1, code: course.code, type: 'duration', value: '' }])]);
+      // Put back the newest saved mapping when there is one, else start a new one.
+      const saved = savedMappings.find(m => m.code === course.code);
+      setPickerDraft([...pickerDraft, saved || { id: -1, code: course.code, type: 'duration', value: '', unit: 'D' }]);
     }
   };
 
   const updateSelectedCourse = (index, changes) => {
     setSelectedCourses(selectedCourses.map((c, i) => (i === index ? { ...c, ...changes } : c)));
   };
+
+  const removeSelectedCourse = (index) => {
+    setSelectedCourses(selectedCourses.filter((_, i) => i !== index));
+  };
+
+  // How many times each course is listed; more than once is old duplicate data.
+  const mappingCountByCode = useMemo(() => {
+    const counts = {};
+    selectedCourses.forEach((c) => { counts[c.code] = (counts[c.code] || 0) + 1; });
+    return counts;
+  }, [selectedCourses]);
+  const duplicateCodes = useMemo(
+    () => Object.keys(mappingCountByCode).filter((code) => mappingCountByCode[code] > 1),
+    [mappingCountByCode],
+  );
 
   const enrollDirty = useMemo(
     () => JSON.stringify(selectedCourses) !== JSON.stringify(savedMappings),
@@ -266,16 +341,21 @@ export default function WebContentManagerPage() {
 
   const saveAutoEnrollCourses = async () => {
     if (enrollSaving) return;
-    const invalid = selectedCourses.find(c => (c.type === 'duration' ? !(Number(c.value) > 0) : !c.value));
+    if (duplicateCodes.length) {
+      const code = duplicateCodes[0];
+      showToast('error', 'One Mapping Per Course', `${catalogTitleByCode[code] || code} is listed ${mappingCountByCode[code]} times. Keep one and remove the others.`);
+      return;
+    }
+    const invalid = selectedCourses.find(c => (c.type === 'duration' ? !(Number.isInteger(Number(c.value)) && Number(c.value) > 0) : !c.value));
     if (invalid) {
       showToast('error', 'Validation Error', `Set the validity for ${catalogTitleByCode[invalid.code] || invalid.code}.`);
       return;
     }
     const keptIds = new Set(selectedCourses.filter(c => c.id !== -1).map(c => c.id));
     const items = [
-      ...selectedCourses.map(c => ({ id: c.id, type: c.type, value: c.type === 'duration' ? String(Number(c.value)) : c.value, course: c.code, status: 1 })),
-      // A mapping taken out of the selection is switched off.
-      ...savedMappings.filter(m => !keptIds.has(m.id)).map(m => ({ id: m.id, type: m.type, value: m.value, course: m.code, status: 0 })),
+      ...selectedCourses.map(c => ({ id: c.id, type: c.type, value: storedValidity(c), course: c.code, status: 1 })),
+      // A mapping taken out of the selection is switched off; its validity is sent back as it was.
+      ...savedMappings.filter(m => !keptIds.has(m.id)).map(m => ({ id: m.id, type: m.type, value: m.value ? storedValidity(m) : m.stored, course: m.code, status: 0 })),
     ];
     if (items.length === 0) return;
     setEnrollSaving(true);
@@ -292,14 +372,16 @@ export default function WebContentManagerPage() {
 
   const filteredCatalogForEnrollment = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
-    if (!q) return catalogItems;
-    return catalogItems.filter(c => String(c.title || '').toLowerCase().includes(q) || String(c.code || '').toLowerCase().includes(q));
+    const enrollable = catalogItems.filter(c => ENROLLABLE_TYPES[Number(c.type)]);
+    if (!q) return enrollable;
+    return enrollable.filter(c => String(c.title || '').toLowerCase().includes(q) || String(c.code || '').toLowerCase().includes(q));
   }, [courseSearch, catalogItems]);
 
   // Discount Logic
   const filteredVouchers = useMemo(() => {
     let result = vouchers;
     if (discountStatusFilter === 'active') {
+      // Expired and revoked codes are left out.
       result = result.filter(v => v.status === 'active');
     }
     return result;
@@ -321,7 +403,7 @@ export default function WebContentManagerPage() {
       .then(({ data }) => {
         if (cancelled) return;
         const rows = Array.isArray(data?.data) ? data.data : [];
-        setUserResults(rows.map(r => ({ id: r.id, name: r.name || '—', phone: r.registeredMobile || '', email: r.email || '' })));
+        setUserResults(rows.map(r => ({ id: r.id, name: r.name || '—', phone: formatPhone(r, 'registeredMobile'), email: r.email || '' })));
         setUserSearchState('done');
       })
       .catch((err) => {
@@ -361,11 +443,15 @@ export default function WebContentManagerPage() {
        return;
     }
     if (![value, minOrderValue, maxDiscount].every(n => Number.isInteger(n) && n >= 0)) {
-       showToast('error', 'Error', isPercentage && !Number.isInteger(value) ? 'A percentage must be a whole number.' : 'Amounts must be in rupees, zero or more, with at most two decimals.');
+       showToast('error', 'Error', isPercentage && !Number.isInteger(value) ? 'A percentage must be a whole number.' : 'Amounts must be zero or more, with no more decimals than the currency has.');
        return;
     }
     if (isPercentage && value > 100) {
        showToast('error', 'Error', 'A percentage discount must be between 0 and 100.');
+       return;
+    }
+    if (newDiscount.validUntil < instituteTodayIso()) {
+       showToast('error', 'Error', 'Valid Until is in the past. Choose today or a later date.');
        return;
     }
     if (newDiscount.limitUsers && selectedUsers.length === 0) {
@@ -451,6 +537,16 @@ export default function WebContentManagerPage() {
     <div className="container-fluid data-table-page" style={{ paddingTop: '1%' }}>
         <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
 
+        <div className="page-header-section">
+            <div className="page-header-title-group">
+                <span className="page-header-icon-box"><Icon className="ti ti-world" /></span>
+                <div>
+                    <h2>Web Content Manager</h2>
+                    <p>The courses a new student is enrolled in automatically, and the discount codes used at checkout.</p>
+                </div>
+            </div>
+        </div>
+
         {/* Auto-Enrollment Section */}
         <div className="wcm-section-card">
             <div className="wcm-section-header">
@@ -463,10 +559,19 @@ export default function WebContentManagerPage() {
             <div className="wcm-form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
                     <label style={{ fontWeight: 600, color: '#4b5563', margin: 0 }}>Selected Courses</label>
-                    <button className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={() => { setCourseSearch(''); setEnrollModalOpen(true); }} disabled={enrollLoading || !!enrollError}>
+                    <button className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={openCoursePicker} disabled={enrollLoading || !!enrollError}>
                         <Icon className="ti ti-plus" /> Select Courses
                     </button>
                 </div>
+
+                {!enrollLoading && !enrollError && duplicateCodes.length > 0 && (
+                    <div role="alert" style={{ padding: '12px 14px', marginBottom: '15px', background: '#fff7ed', border: '1px solid #fdba74', borderRadius: '8px', color: '#9a3412', fontSize: '13px' }}>
+                        <Icon className="ti ti-alert" style={{ marginRight: '6px' }} />
+                        <strong>Each course can have one auto-enrollment mapping.</strong>{' '}
+                        {duplicateCodes.map((code) => `${catalogTitleByCode[code] || code} is listed ${mappingCountByCode[code]} times`).join('; ')}.
+                        {' '}Keep the one you want, remove the others with their Remove button, then Save Changes.
+                    </div>
+                )}
 
                 <div className="wcm-course-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(30%, 1fr))' }}>
                     {enrollLoading ? (
@@ -483,19 +588,29 @@ export default function WebContentManagerPage() {
                                </button>
                            </div>
                        </div>
-                    ) : selectedCourses.length > 0 ? selectedCourses.map((course, index) => (
-                       <div key={`${course.code}-${course.id}-${index}`} className="wcm-course-card" style={{ cursor: 'default', borderColor: '#006073', background: '#e5faff' }}>
-                           <div className="wcm-course-icon" style={{ background: '#006073', color: 'white' }}><Icon className="ti ti-book" /></div>
+                    ) : selectedCourses.length > 0 ? selectedCourses.map((course, index) => {
+                       const duplicate = mappingCountByCode[course.code] > 1;
+                       return (
+                       <div key={`${course.code}-${course.id}-${index}`} className="wcm-course-card" style={{ cursor: 'default', borderColor: duplicate ? '#f97316' : '#006073', background: duplicate ? '#fff7ed' : '#e5faff' }}>
+                           <div className="wcm-course-icon" style={{ background: duplicate ? '#f97316' : '#006073', color: 'white' }}><Icon className="ti ti-book" /></div>
                            <div style={{ flex: 1, minWidth: 0 }}>
-                               <strong>{catalogTitleByCode[course.code] || course.code}</strong>
-                               <div style={{ fontSize: '12px', color: '#666' }}>{course.code}</div>
+                               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'flex-start' }}>
+                                   <strong>{catalogTitleByCode[course.code] || course.code}</strong>
+                                   <button type="button" className="wcm-btn wcm-btn-default" style={{ padding: '2px 8px', fontSize: '12px', border: '1px solid #d1d5db', color: '#b91c1c', flexShrink: 0 }} onClick={() => removeSelectedCourse(index)} aria-label={`Remove ${catalogTitleByCode[course.code] || course.code}${course.id !== -1 ? ` (mapping ${course.id})` : ''}`}>
+                                       <Icon className="ti ti-close" /> Remove
+                                   </button>
+                               </div>
+                               <div style={{ fontSize: '12px', color: '#666' }}>
+                                   {course.code}
+                                   {duplicate ? <span style={{ color: '#c2410c', fontWeight: 600 }}>{` · Duplicate${course.id !== -1 ? ` (mapping ${course.id})` : ''}`}</span> : null}
+                               </div>
                                <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
                                    <Select
                                        className="wcm-form-control"
                                        style={{ flex: '1 1 110px', padding: '4px 8px', fontSize: '12px' }}
                                        aria-label="Access validity type"
                                        value={course.type}
-                                       onChange={e => updateSelectedCourse(index, { type: e.target.value, value: '' })}
+                                       onChange={e => updateSelectedCourse(index, { type: e.target.value, value: '', unit: 'D' })}
                                    >
                                        <option value="duration">Valid for (days)</option>
                                        <option value="fixed-date">Valid until (date)</option>
@@ -506,14 +621,18 @@ export default function WebContentManagerPage() {
                                        aria-label="Access validity"
                                        type={course.type === 'duration' ? 'number' : 'date'}
                                        min={course.type === 'duration' ? '1' : undefined}
-                                       placeholder={course.type === 'duration' ? 'Days' : undefined}
+                                       step={course.type === 'duration' ? '1' : undefined}
+                                       placeholder={course.type === 'duration' ? (course.unit === 'M' ? 'Months' : 'Days') : undefined}
+                                       title={course.type === 'duration' && course.unit === 'M' ? 'Stored in months' : undefined}
                                        value={course.value}
                                        onChange={e => updateSelectedCourse(index, { value: e.target.value })}
                                    />
                                </div>
+                               {course.type === 'duration' && course.unit === 'M' ? <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>In months, as saved earlier.</div> : null}
                            </div>
                        </div>
-                    )) : (
+                       );
+                    }) : (
                        <div style={{ padding: '30px', background: '#f9fafb', borderRadius: '8px', border: '1px dashed #d1d5db', color: '#6b7280', textAlign: 'center', gridColumn: '1 / -1' }}>
                            <Icon className="ti ti-book" style={{ fontSize: '24px', marginBottom: '10px', display: 'block' }} />
                            No courses selected for auto-enrollment.
@@ -567,11 +686,11 @@ export default function WebContentManagerPage() {
                             <tr key={v.id}>
                                 <td><strong>{v.code}</strong></td>
                                 <td>{v.amountType === 'percentage' ? 'Percentage' : 'Fixed Amount'}</td>
-                                <td>{v.amountType === 'percentage' ? `${v.amount}%` : formatMoney(v.amount)}</td>
+                                <td>{v.amountType === 'percentage' ? `${v.amount}%` : formatMoney(v.amount, { currency: v.currency })}</td>
                                 <td>{v.validUntil ? formatDateLabel(v.validUntil) : 'No expiry'}</td>
                                 <td>{v.limitedUsers ? `${v.userCount} Users` : 'Unlimited'}</td>
                                 <td style={{ textAlign: 'center' }}>
-                                    <span className={`status-pill status-${v.status === 'active' ? 'active' : 'inactive'}`}>
+                                    <span className={`status-pill ${VOUCHER_STATUS_PILL[v.status]}`}>
                                         {v.status.toUpperCase()}
                                     </span>
                                 </td>
@@ -632,30 +751,33 @@ export default function WebContentManagerPage() {
 
         {/* Enroll Modal */}
         {enrollModalOpen && (
-            <div className="crispr-modal-backdrop active is-drawer drawer-wide" onClick={() => setEnrollModalOpen(false)}>
+            <div className="crispr-modal-backdrop active is-drawer drawer-wide" onClick={closeCoursePicker}>
                 <div className="crispr-modal-dialog" style={{ maxWidth: '800px', width: '100%' }} onClick={e => e.stopPropagation()}>
                     <div className="crispr-modal-header">
                         <h3>Select Courses</h3>
-                        <button className="crispr-modal-close" onClick={() => setEnrollModalOpen(false)}>
+                        <button type="button" className="crispr-modal-close" aria-label="Close" onClick={closeCoursePicker}>
                             <Icon className="ti ti-close" />
                         </button>
                     </div>
                     <div className="crispr-modal-body" style={{ padding: 0 }}>
                         <div style={{ padding: '20px', borderBottom: '1px solid #eee' }}>
-                            <input type="text" className="wcm-form-control" placeholder="Search courses by name or code..." value={courseSearch} onChange={e => setCourseSearch(e.target.value)} />
+                            <input type="text" className="wcm-form-control" placeholder="Search courses and test series by name or code..." value={courseSearch} onChange={e => setCourseSearch(e.target.value)} />
+                            <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '8px' }}>Courses and test series only: books and merchandise cannot be given on sign-up. Each can be picked once.</div>
                         </div>
                         <div style={{ maxHeight: '400px', overflowY: 'auto', padding: '20px' }}>
                             <div className="wcm-course-grid">
                                 {filteredCatalogForEnrollment.map(course => {
-                                    const checked = selectedCourses.some(c => c.code === course.code);
+                                    const count = pickerDraft.filter(c => c.code === course.code).length;
+                                    const locked = count > 1;
                                     return (
-                                       <label key={course.code} style={{ margin: 0, fontWeight: 'normal' }}>
-                                           <input type="checkbox" className="wcm-course-checkbox" checked={checked} onChange={() => handleCourseSelectionToggle(course)} />
+                                       <label key={course.code} style={{ margin: 0, fontWeight: 'normal', cursor: locked ? 'not-allowed' : undefined }} title={locked ? 'Listed more than once: remove the extra mappings on the page first.' : undefined}>
+                                           <input type="checkbox" className="wcm-course-checkbox" checked={count > 0} disabled={locked} onChange={() => handleCourseSelectionToggle(course)} />
                                            <div className="wcm-course-card">
                                                <div className="wcm-course-icon"><Icon className="ti ti-book" /></div>
                                                <div>
                                                    <strong>{course.title}</strong>
-                                                   <div style={{ fontSize: '12px', color: '#666' }}>{course.code}</div>
+                                                   <div style={{ fontSize: '12px', color: '#666' }}>{course.code} · {ENROLLABLE_TYPES[Number(course.type)]}</div>
+                                                   {locked ? <div style={{ fontSize: '12px', color: '#c2410c' }}>{count} mappings: remove the extras on the page</div> : null}
                                                </div>
                                            </div>
                                        </label>
@@ -671,8 +793,8 @@ export default function WebContentManagerPage() {
                         </div>
                     </div>
                     <div className="crispr-modal-footer">
-                        <button type="button" className="btn btn-default" onClick={() => setEnrollModalOpen(false)}>Cancel</button>
-                        <button type="button" className="btn wcm-btn-primary-custom" onClick={() => setEnrollModalOpen(false)}>Confirm Selection</button>
+                        <button type="button" className="btn btn-default" onClick={closeCoursePicker}>Cancel</button>
+                        <button type="button" className="btn wcm-btn-primary-custom" onClick={confirmCoursePicker}>Confirm Selection</button>
                     </div>
                 </div>
             </div>
@@ -717,7 +839,7 @@ export default function WebContentManagerPage() {
                                             onChange={e => setNewDiscount({...newDiscount, type: e.target.value})}
                                         >
                                             <option value="percentage">Percentage (%)</option>
-                                            <option value="fixed">Fixed Amount (₹)</option>
+                                            <option value="fixed">Fixed Amount ({currencySymbol()})</option>
                                         </Select>
                                         <span className="float-label">Discount Type</span>
                                     </div>
@@ -750,7 +872,7 @@ export default function WebContentManagerPage() {
                                             onChange={e => setNewDiscount({...newDiscount, minOrderValue: e.target.value})}
                                             required
                                         />
-                                        <span className="float-label">Minimum Order Value (₹) <span className="req">*</span></span>
+                                        <span className="float-label">Minimum Order Value ({currencySymbol()}) <span className="req">*</span></span>
                                     </div>
                                 </label>
                                 {newDiscount.type === 'percentage' && (
@@ -766,7 +888,7 @@ export default function WebContentManagerPage() {
                                             onChange={e => setNewDiscount({...newDiscount, maxDiscount: e.target.value})}
                                             required
                                         />
-                                        <span className="float-label">Maximum Discount (₹) <span className="req">*</span></span>
+                                        <span className="float-label">Maximum Discount ({currencySymbol()}) <span className="req">*</span></span>
                                     </div>
                                 </label>
                                 )}
@@ -776,6 +898,7 @@ export default function WebContentManagerPage() {
                                             type="date"
                                             className="float-control"
                                             value={newDiscount.validUntil}
+                                            min={instituteTodayIso()}
                                             onChange={e => setNewDiscount({...newDiscount, validUntil: e.target.value})}
                                             onClick={openDatePicker}
                                             onKeyDown={openDatePicker}
@@ -902,7 +1025,7 @@ export default function WebContentManagerPage() {
                                            voucherUsers.map((u) => (
                                                <tr key={u.id}>
                                                    <td>{u.name || '—'}</td>
-                                                   <td>{u.registeredMobile || '—'}</td>
+                                                   <td>{formatPhone(u, 'registeredMobile', '—')}</td>
                                                </tr>
                                            ))
                                         ) : (

@@ -1,0 +1,4 @@
+/* A country code picker and the national number on one row (PhoneField.jsx). */
+.phone-field { display: flex; gap: 8px; align-items: stretch; }
+.phone-field .phone-field-code { flex: 0 0 150px; width: 150px; }
+.phone-field input { flex: 1; min-width: 0; }

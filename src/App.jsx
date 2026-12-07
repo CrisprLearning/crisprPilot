@@ -15,6 +15,9 @@ import BatchPerformancePage from './pages/BatchPerformancePage';
 import BunnyAdminPage from './pages/BunnyAdminPage';
 import ClassNotesPage from './pages/ClassNotesPage';
 import EbooksPage from './pages/EbooksPage';
+import DailyPracticePage from './pages/DailyPracticePage';
+import SyllabusCoveragePage from './pages/SyllabusCoveragePage';
+import AudioRecallPage from './pages/AudioRecallPage';
 import CourseManagementPage from './pages/CourseManagementPage';
 import CourseViewPage from './pages/CourseViewPage';
 import CoursesListPage from './pages/CoursesListPage';
@@ -36,7 +39,17 @@ import EnrollmentsPage from './pages/EnrollmentsPage';
 import OrdersPage from './pages/OrdersPage';
 import DeliveryOrdersPage from './pages/DeliveryOrdersPage';
 import PaymentsPage from './pages/PaymentsPage';
+import RefundsPage from './pages/RefundsPage';
+import PayoutRequestsPage from './pages/PayoutRequestsPage';
 import CommerceReportsPage from './pages/CommerceReportsPage';
+import ExpensesPage from './pages/ExpensesPage';
+import ReconciliationPage from './pages/ReconciliationPage';
+import ScholarshipsPage from './pages/ScholarshipsPage';
+import ReferralsPage from './pages/ReferralsPage';
+import StaffPage from './pages/StaffPage';
+import StaffAttendancePage from './pages/StaffAttendancePage';
+import StaffLeavePage from './pages/StaffLeavePage';
+import PayrollPage from './pages/PayrollPage';
 import PracticeQuestionsPage from './pages/PracticeQuestionsPage';
 import QuestionBankPage from './pages/QuestionBankPage';
 import QuizAttemptReportPage from './pages/QuizAttemptReportPage';
@@ -62,6 +75,9 @@ import AssetsPage from './pages/AssetsPage';
 import IcardGeneratorPage from './pages/IcardGeneratorPage';
 import LibraryPage from './pages/LibraryPage';
 import InstitutionalHolidaysPage from './pages/InstitutionalHolidaysPage';
+import TasksPage from './pages/TasksPage';
+import DailyDigestPage from './pages/DailyDigestPage';
+import AtRiskRadarPage from './pages/AtRiskRadarPage';
 import LoginAttemptsPage from './pages/LoginAttemptsPage';
 import ParentProfilesPage from './pages/ParentProfilesPage';
 import WhatsAppBotPage from './pages/WhatsAppBotPage';
@@ -77,7 +93,7 @@ import UserAccountsPage from './pages/UserAccountsPage';
 import LocationsPage from './pages/LocationsPage';
 import SyllabusPage from './pages/SyllabusPage';
 import { isAuthenticated } from './lib/auth';
-import { defaultProtectedRoute, protectedScreens, publicScreens } from './lib/legacyScreens';
+import { defaultProtectedRoute, protectedScreens, publicScreens, superAdminScreens } from './lib/legacyScreens';
 import { getCachedUser, useUser } from './lib/userStore';
 import { canAccess, isSuperAdmin } from './lib/roles';
 import { hasView as permHas } from './lib/permissions';
@@ -87,6 +103,14 @@ import { setFlash } from './lib/flash';
 const VerifyTokenPage = import.meta.env.DEV
   ? React.lazy(() => import('./pages/VerifyTokenPage'))
   : null;
+
+// The page behind each entry of superAdminScreens (lib/legacyScreens.js).
+const SUPER_ADMIN_PAGES = {
+  '/permission': PermissionsPage,
+  '/user-accounts': UserAccountsPage,
+  '/locations': LocationsPage,
+  '/syllabus': SyllabusPage,
+};
 
 function ProtectedRoute({ screen, children }) {
   if (!isAuthenticated()) {
@@ -181,6 +205,15 @@ export default function App() {
     if (screen.path === '/ebooks') {
       return <EbooksPage />;
     }
+    if (screen.path === '/daily-practice') {
+      return <DailyPracticePage />;
+    }
+    if (screen.path === '/syllabus-coverage') {
+      return <SyllabusCoveragePage />;
+    }
+    if (screen.path === '/audio-recall') {
+      return <AudioRecallPage />;
+    }
     if (screen.path === '/orders') {
       return <OrdersPage />;
     }
@@ -196,8 +229,38 @@ export default function App() {
     if (screen.path === '/payments') {
       return <PaymentsPage />;
     }
+    if (screen.path === '/refunds') {
+      return <RefundsPage />;
+    }
+    if (screen.path === '/payout-requests') {
+      return <PayoutRequestsPage />;
+    }
     if (screen.path === '/commerce-reports') {
       return <CommerceReportsPage />;
+    }
+    if (screen.path === '/expenses') {
+      return <ExpensesPage />;
+    }
+    if (screen.path === '/reconciliation') {
+      return <ReconciliationPage />;
+    }
+    if (screen.path === '/scholarships') {
+      return <ScholarshipsPage />;
+    }
+    if (screen.path === '/referrals') {
+      return <ReferralsPage />;
+    }
+    if (screen.path === '/staff') {
+      return <StaffPage />;
+    }
+    if (screen.path === '/staff-attendance') {
+      return <StaffAttendancePage />;
+    }
+    if (screen.path === '/staff-leave') {
+      return <StaffLeavePage />;
+    }
+    if (screen.path === '/payroll') {
+      return <PayrollPage />;
     }
     if (screen.path === '/question-bank') {
       return <QuestionBankPage />;
@@ -310,6 +373,15 @@ export default function App() {
     if (screen.path === '/institutional-holidays') {
       return <InstitutionalHolidaysPage />;
     }
+    if (screen.path === '/tasks') {
+      return <TasksPage />;
+    }
+    if (screen.path === '/daily-digest') {
+      return <DailyDigestPage />;
+    }
+    if (screen.path === '/at-risk') {
+      return <AtRiskRadarPage />;
+    }
     if (screen.path === '/login-attempts') {
       return <LoginAttemptsPage />;
     }
@@ -374,46 +446,22 @@ export default function App() {
           }
           return <Route key={screen.path} path={screen.path} element={<LoginPage screen={screen} />} />;
         })}
-        <Route
-          path="/permission"
-          element={
-            <SuperAdminRoute>
-              <Layout currentScreen={{ path: '/permission', title: 'Roles & Permissions' }}>
-                <PermissionsPage />
-              </Layout>
-            </SuperAdminRoute>
-          }
-        />
-        <Route
-          path="/locations"
-          element={
-            <SuperAdminRoute>
-              <Layout currentScreen={{ path: '/locations', title: 'Locations' }}>
-                <LocationsPage />
-              </Layout>
-            </SuperAdminRoute>
-          }
-        />
-        <Route
-          path="/user-accounts"
-          element={
-            <SuperAdminRoute>
-              <Layout currentScreen={{ path: '/user-accounts', title: 'User Accounts' }}>
-                <UserAccountsPage />
-              </Layout>
-            </SuperAdminRoute>
-          }
-        />
-        <Route
-          path="/syllabus"
-          element={
-            <SuperAdminRoute>
-              <Layout currentScreen={{ path: '/syllabus', title: 'Syllabus' }}>
-                <SyllabusPage />
-              </Layout>
-            </SuperAdminRoute>
-          }
-        />
+        {superAdminScreens.map((screen) => {
+          const Page = SUPER_ADMIN_PAGES[screen.path];
+          return (
+            <Route
+              key={screen.path}
+              path={screen.path}
+              element={
+                <SuperAdminRoute>
+                  <Layout currentScreen={screen}>
+                    <Page />
+                  </Layout>
+                </SuperAdminRoute>
+              }
+            />
+          );
+        })}
         {protectedScreens.map((screen) => (
           <Route
             key={screen.path}

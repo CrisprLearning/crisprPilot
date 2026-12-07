@@ -15,6 +15,9 @@ import { listDefaultLocations } from '../lib/attendanceDefaultLocationApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { formatPhone } from '../lib/phone';
+import { formatInstitute, instituteToday } from '../lib/instituteTime';
+import { instituteLocale } from '../lib/localisation';
 
 // Audience tabs for the calendar-view people picker (mirrors the Forms dispatch modal).
 const AUDIENCES = [
@@ -32,7 +35,7 @@ async function searchPeople(audienceKey, query) {
   if (audienceKey === 'STUDENTS') {
     const resp = await listCandidates({ page: 1, size: 20, searchKey: q || undefined });
     return (resp?.data || []).map((c) => ({
-      id: c.id, name: c.name || 'Unknown', detail: c.mobile || c.registeredMobile || c.communicationMobile || '',
+      id: c.id, name: c.name || 'Unknown', detail: formatPhone(c, ['mobile', 'registeredMobile', 'communicationMobile'].find((key) => c[key]) || 'mobile'),
     }));
   }
   if (audienceKey === 'INSTRUCTORS') {
@@ -65,15 +68,36 @@ function firstName(name) {
   return String(name || '').trim().split(/\s+/)[0] || name || '—';
 }
 
+// Today and yesterday on the institute's calendar, "yyyy-mm-dd".
 function todayStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return instituteToday();
 }
 
 function yesterdayStr() {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return addDaysIso(instituteToday(), -1);
+}
+
+// Midnight of the institute's today as a browser-local Date, to compare with
+// the calendar's `new Date(year, month - 1, day)` cells.
+function instituteTodayMidnight() {
+  const [year, month, day] = instituteToday().split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+// The day list accepts at most this many days, both ends counted (the server refuses more).
+const MAX_RANGE_DAYS = 92;
+
+// "yyyy-mm-dd" plus n calendar days (worked in UTC so no timezone shifts the date).
+function addDaysIso(iso, n) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// Latest "To" allowed for a "From": From plus 91 days.
+function maxRangeEnd(from) {
+  return from ? addDaysIso(from, MAX_RANGE_DAYS - 1) : undefined;
 }
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
@@ -89,7 +113,7 @@ function formatDateParts(year, month, day) {
   if (!year || !month || !day) return '—';
   const d = new Date(Number(year), Number(month) - 1, Number(day));
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(instituteLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 // Render a date-input value ("2026-06-16") as "16 Jun, 2026".
@@ -263,9 +287,7 @@ function BatchMultiSelect({ batches, selectedIds, onChange, placeholder = 'All b
 const NOTIFY_MAX_DAYS_BACK = 7;
 
 function daysAgo(n) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return addDaysIso(instituteToday(), -n);
 }
 
 const rowKey = (r) => `${r.date}|${r.userType}|${r.userId}|${r.batchId}`;
@@ -349,6 +371,7 @@ export default function OfflineAttendancePage() {
   // Date filter dropdown (Today / Yesterday / custom range)
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
+  const [rangeClamped, setRangeClamped] = useState(false); // To was pulled in to keep the range within MAX_RANGE_DAYS
   const dateMenuRef = useRef(null);
 
   const [toasts, setToasts] = useState([]);
@@ -594,7 +617,7 @@ export default function OfflineAttendancePage() {
         @media print{@page{size:landscape;margin:10mm;}}
       </style></head><body>
       <h1>${escapeHtml(title)}</h1>
-      <div class="meta">${filterBits ? `${escapeHtml(filterBits)}<br/>` : ''}Generated ${escapeHtml(new Date().toLocaleString())} · ${rows.length} row(s)${escapeHtml(tally)}</div>
+      <div class="meta">${filterBits ? `${escapeHtml(filterBits)}<br/>` : ''}Generated ${escapeHtml(formatInstitute(Date.now()))} · ${rows.length} row(s)${escapeHtml(tally)}</div>
       <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
       <script>window.onload=function(){window.print();}<\/script>
       </body></html>`);
@@ -856,7 +879,14 @@ export default function OfflineAttendancePage() {
                       type="date"
                       value={dateFrom}
                       max={todayStr()}
-                      onChange={(e) => { const v = e.target.value; setDateFrom(v); if (!dateTo || v > dateTo) setDateTo(v); }}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setDateFrom(v);
+                        const limit = maxRangeEnd(v);
+                        if (!dateTo || v > dateTo) { setDateTo(v); setRangeClamped(false); }
+                        else if (limit && dateTo > limit) { setDateTo(limit); setRangeClamped(true); }
+                        else setRangeClamped(false);
+                      }}
                       style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13, color: '#4b5563', cursor: 'pointer' }}
                     />
                   </label>
@@ -865,11 +895,19 @@ export default function OfflineAttendancePage() {
                       type="date"
                       value={dateTo}
                       min={dateFrom || undefined}
-                      onChange={(e) => setDateTo(e.target.value)}
+                      max={maxRangeEnd(dateFrom)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        const limit = maxRangeEnd(dateFrom);
+                        if (v && limit && v > limit) { setDateTo(limit); setRangeClamped(true); }
+                        else { setDateTo(v); setRangeClamped(false); }
+                      }}
                       style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13, color: '#4b5563', cursor: 'pointer' }}
                     />
                   </label>
-                  <span style={{ fontSize: 11, color: '#94a3b8' }}>Up to 92 days. Same From and To = a single date.</span>
+                  {rangeClamped
+                    ? <span role="status" style={{ fontSize: 11, color: '#b45309', fontWeight: 600 }}>A range can be at most {MAX_RANGE_DAYS} days, so To was moved to {formatDateLabel(maxRangeEnd(dateFrom))}.</span>
+                    : <span style={{ fontSize: 11, color: '#94a3b8' }}>Up to {MAX_RANGE_DAYS} days. Same From and To = a single date.</span>}
                   <button
                     type="button"
                     className="crispr-btn crispr-btn-primary"
@@ -1248,8 +1286,7 @@ function NotificationLogDrawer({ onClose, batches, initialBatchIds }) {
   }, [dateFrom, dateTo, batchIds, debouncedSearch, page]);
 
   const formatSent = (ms) => {
-    const d = new Date(Number(ms));
-    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return formatInstitute(ms, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) || '—';
   };
 
   return (
@@ -1345,10 +1382,10 @@ function formatClock(clock) {
   return `${hour % 12 === 0 ? 12 : hour % 12}:${match[2]} ${hour < 12 ? 'am' : 'pm'}`;
 }
 
-// A punch (epoch ms) as its India clock time "HH:MM", the timezone attendance is decided in.
+// A punch (epoch ms) as its institute clock time "HH:MM", the timezone attendance is decided in.
 function clockOf(epochMs) {
   if (!epochMs) return '';
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(Number(epochMs)));
+  return formatInstitute(epochMs, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, 'en-GB');
 }
 
 // A row's status in words, for exports: a late punch is an absence that says when.
@@ -1367,18 +1404,13 @@ function cutoffGroups(timings) {
 function formatTime(value) {
   const num = Number(value);
   if (!value || !Number.isFinite(num) || num <= 0) return '—';
-  const d = new Date(num < 1e11 ? num * 1000 : num);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return formatInstitute(num < 1e11 ? num * 1000 : num, { hour: '2-digit', minute: '2-digit' }) || '—';
 }
 
 // ── Calendar View: pick people (≤5) + a month, then show a presence calendar ──
 function CalendarViewModal({ onClose, showToast, locationName }) {
   const [view, setView] = useState('select'); // 'select' | 'calendar'
-  const [monthDate, setMonthDate] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [monthDate, setMonthDate] = useState(() => instituteToday().slice(0, 7));
 
   const [audience, setAudience] = useState('STUDENTS');
   const [search, setSearch] = useState('');
@@ -1422,12 +1454,16 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
   function togglePerson(p) {
     const userType = userTypeFor(audience);
     const uid = `${userType}:${p.id}`;
+    // Decide outside the state updater: an updater runs during render, and a
+    // toast there updates the page while this modal renders (React warning).
+    const isSelected = selected.some((x) => x.uid === uid);
+    if (!isSelected && selected.length >= MAX_CALENDAR_PEOPLE) {
+      showToast('info', 'Limit reached', `You can select up to ${MAX_CALENDAR_PEOPLE} people.`);
+      return;
+    }
     setSelected((cur) => {
       if (cur.some((x) => x.uid === uid)) return cur.filter((x) => x.uid !== uid);
-      if (cur.length >= MAX_CALENDAR_PEOPLE) {
-        showToast('info', 'Limit reached', `You can select up to ${MAX_CALENDAR_PEOPLE} people.`);
-        return cur;
-      }
+      if (cur.length >= MAX_CALENDAR_PEOPLE) return cur;
       return [...cur, { uid, id: p.id, userType, name: p.name }];
     });
   }
@@ -1477,8 +1513,8 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
   const [y, m] = monthDate.split('-');
   const year = Number(y); const month = Number(m);
   const cells = monthGridCells(year, month);
-  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-  const todayMidnight = new Date(); todayMidnight.setHours(0, 0, 0, 0);
+  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString(instituteLocale(), { month: 'long', year: 'numeric' });
+  const todayMidnight = instituteTodayMidnight();
 
   // First names, unless two selected people share one: then full names.
   const firstNames = selected.map((s) => firstName(s.name));
@@ -1858,10 +1894,7 @@ async function fetchBatchDefaultLocations(batchIds) {
 }
 
 function MonthlyReportModal({ onClose, showToast }) {
-  const [monthValue, setMonthValue] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [monthValue, setMonthValue] = useState(() => instituteToday().slice(0, 7));
 
   const [criteria, setCriteria] = useState('students_batchwise');
   const [building, setBuilding] = useState(false);
@@ -1987,7 +2020,7 @@ function MonthlyReportModal({ onClose, showToast }) {
     }
 
     const people = await gatherPeople();
-    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const today = instituteTodayMidnight();
     // No batch, so no centre: only the holidays marked for all centres apply.
     const mm = String(month).padStart(2, '0');
     const holidayList = await fetchHolidays({ from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(daysInMonth).padStart(2, '0')}` }).catch(() => []);
@@ -2016,7 +2049,7 @@ function MonthlyReportModal({ onClose, showToast }) {
   async function downloadReport(format) {
     const [y, m] = monthValue.split('-');
     const year = Number(y); const month = Number(m);
-    const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    const monthLabel = new Date(year, month - 1, 1).toLocaleDateString(instituteLocale(), { month: 'long', year: 'numeric' });
     const fileStem = `monthly_attendance_${monthValue}`;
 
     setBuilding(true);
@@ -2264,14 +2297,18 @@ function MonthlyReportModal({ onClose, showToast }) {
 // ---------------------------------------------------------------------------
 // Notify Parents — pick batches + a date, preview absentees, notify via WhatsApp
 // ---------------------------------------------------------------------------
+// list-batches type: 1 offline, 2 online (a string label is also accepted).
+function isOfflineBatch(batch) {
+  const raw = batch?.typeLabel || batch?.type;
+  if (typeof raw === 'string' && raw) return raw.toUpperCase() !== 'ONLINE';
+  return Number(raw) !== 2;
+}
+
 function NotifyParentsModal({ onClose, showToast }) {
   const [batches, setBatches] = useState([]);
   const [batchSearch, setBatchSearch] = useState('');
   const [selectedBatchIds, setSelectedBatchIds] = useState([]);
-  const [dateValue, setDateValue] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  });
+  const [dateValue, setDateValue] = useState(() => instituteToday());
   const [loadingBatches, setLoadingBatches] = useState(false);
   const [preview, setPreview] = useState(null); // { groups: [{ batchId, batchName, students:[{id,name}] }], total }
   const [building, setBuilding] = useState(false);
@@ -2289,7 +2326,9 @@ function NotifyParentsModal({ onClose, showToast }) {
     (async () => {
       try {
         const resp = await listBatches({ page: 1, size: 200 });
-        if (!cancelled) setBatches(resp?.data || []);
+        // Absences are taken at a centre, so only offline batches (type 1) are offered.
+        const rows = Array.isArray(resp?.data) ? resp.data : [];
+        if (!cancelled) setBatches(rows.filter(isOfflineBatch));
       } catch (_e) {
         if (!cancelled) setBatches([]);
       } finally {
@@ -2365,17 +2404,21 @@ function NotifyParentsModal({ onClose, showToast }) {
           students: [],
         });
       });
+      // A student whose parent was already told that day is left out (the
+      // server would skip them too) and only counted.
+      const alreadyNotified = new Set();
       absent.forEach((r) => {
         const group = groupMap.get(String(r.batchId));
-        if (!group || r.userId == null || r.parentNotifiedAt) return;
+        if (!group || r.userId == null) return;
+        if (r.parentNotifiedAt) { alreadyNotified.add(Number(r.userId)); return; }
         if (group.students.some((s) => Number(s.id) === Number(r.userId))) return;
         group.students.push({ id: r.userId, name: r.userName || `#${r.userId}` });
       });
       const groups = Array.from(groupMap.values())
-        .map((g) => ({ ...g, students: g.students.sort((a, b) => Number(a.id) - Number(b.id)) }))
+        .map((g) => ({ ...g, students: g.students.filter((s) => !alreadyNotified.has(Number(s.id))).sort((a, b) => Number(a.id) - Number(b.id)) }))
         .filter((g) => g.students.length > 0);
       const total = groups.reduce((acc, g) => acc + g.students.length, 0);
-      setPreview({ groups, total });
+      setPreview({ groups, total, alreadyNotified: alreadyNotified.size });
       if (total === 0) showToast('success', 'No absentees to notify', 'Nobody in the selected batches is absent and still to be notified for that day.');
     } catch (error) {
       showToast('error', 'Preview Failed', apiErrorMessage(error, 'Could not load attendance for that day.'));
@@ -2436,6 +2479,7 @@ function NotifyParentsModal({ onClose, showToast }) {
         .np-grp-student:last-child { border-bottom:none; }
         .np-grp-id { display:inline-block; min-width:48px; font-weight:600; color:#64748b; }
         .np-empty { font-size:13px; color:#16a34a; font-weight:600; }
+        .np-left-out { font-size:12px; color:#64748b; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
       `}</style>
       <div className="legacy-modal-dialog" style={{ maxWidth: 560 }} role="dialog" aria-modal="true">
         <div className="legacy-modal-header">
@@ -2513,8 +2557,13 @@ function NotifyParentsModal({ onClose, showToast }) {
                   <div className="np-preview-head">
                     Absentees <span className="np-count">{preview.total}</span>
                   </div>
+                  {preview.alreadyNotified > 0 && (
+                    <div className="np-left-out">
+                      <Icon className="ti ti-info-alt" /> {preview.alreadyNotified} absent {preview.alreadyNotified === 1 ? 'student' : 'students'} left out: {preview.alreadyNotified === 1 ? 'the parent was' : 'their parents were'} already notified for this date.
+                    </div>
+                  )}
                   {preview.total === 0 ? (
-                    <div className="np-empty"><Icon className="ti ti-circle-check" /> No absentees for the selected batches.</div>
+                    <div className="np-empty"><Icon className="ti ti-circle-check" /> {preview.alreadyNotified > 0 ? 'No other absentees to notify for the selected batches.' : 'No absentees for the selected batches.'}</div>
                   ) : (
                     preview.groups.map((g) => (
                       <div key={g.batchId} className="np-grp">

@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
-import { OrderDrawer, fmtDay } from '../components/CommerceOrderPanels';
+import { AttentionBadge, OrderDrawer, fmtDay } from '../components/CommerceOrderPanels';
 import OrderDocumentsModal from '../components/OrderDocumentsModal';
 import ManualOrderDrawer from '../components/ManualOrderDrawer';
 import { methodLabel } from '../lib/paymentsModel';
@@ -17,6 +17,8 @@ import {
 } from '../lib/ordersApi';
 import './OrdersPage.css';
 import { formatMoney } from '../lib/money';
+import { formatPhone } from '../lib/phone';
+import { hasOpenAttention } from '../lib/orderAttention';
 
 // Every order the API knows (crispr-api /api/admin/commerce): online checkouts,
 // manual orders staff enter for walk-in customers ("+ Add Manual Order"), and
@@ -48,6 +50,13 @@ const SOURCE_OPTIONS = [
 ];
 
 const ITEM_TYPE_OPTIONS = [{ value: '', label: 'All Item Types' }, ...ITEM_TYPE_FILTERS];
+
+// Online orders paid but not (fully) enrolled, or whose voucher had already been used.
+const ATTENTION_OPTIONS = [
+  { value: '', label: 'Any Attention' },
+  { value: 'open', label: 'Needs attention' },
+  { value: 'any', label: 'Ever flagged (incl. resolved)' },
+];
 
 const DELIVERY_OPTIONS = [
   { value: '', label: 'All Deliveries' },
@@ -98,6 +107,7 @@ export default function OrdersPage() {
   const [filterItemType, setFilterItemType] = useState('');
   const [filterCourse, setFilterCourse] = useState('');
   const [filterDelivery, setFilterDelivery] = useState('');
+  const [filterAttention, setFilterAttention] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sortColumn, setSortColumn] = useState('date');
@@ -110,7 +120,7 @@ export default function OrdersPage() {
   const [loadError, setLoadError] = useState('');
   const [summary, setSummary] = useState(null);
   const [summaryError, setSummaryError] = useState('');
-  const [options, setOptions] = useState({ catalog: [], batches: [], methods: [], recordableMethods: [], manualMethods: [], creators: [] });
+  const [options, setOptions] = useState({ catalog: [], batches: [], methods: [], recordableMethods: [], manualMethods: [], creators: [], attentionReasons: {} });
   const [reloadKey, setReloadKey] = useState(0);
 
   const [openKebabId, setOpenKebabId] = useState(null);
@@ -161,6 +171,7 @@ export default function OrdersPage() {
     source: filterSource,
     itemType: filterItemType,
     delivery: filterDelivery,
+    attention: filterAttention,
     catalogCodes: filterCourse ? [filterCourse] : [],
     batchIds: filterBatch ? [filterBatch] : [],
     orderStatus: filterOrderStatus,
@@ -168,7 +179,7 @@ export default function OrdersPage() {
     createdBy: filterCreator,
     from: fromDate,
     to: toDate,
-  }), [searchQuery, filterSource, filterItemType, filterDelivery, filterCourse, filterBatch, filterOrderStatus, filterMethod, filterCreator, fromDate, toDate]);
+  }), [searchQuery, filterSource, filterItemType, filterDelivery, filterAttention, filterCourse, filterBatch, filterOrderStatus, filterMethod, filterCreator, fromDate, toDate]);
 
   useEffect(() => {
     if (!datesValid) return undefined;
@@ -224,6 +235,7 @@ export default function OrdersPage() {
     setFilterItemType('');
     setFilterCourse('');
     setFilterDelivery('');
+    setFilterAttention('');
     setFilterOrderStatus('');
     setFilterMethod('');
     setFilterBatch('');
@@ -239,11 +251,21 @@ export default function OrdersPage() {
     setOpenKebabId(null);
   }
 
+  // /orders?order=<source>:<id> opens that order's drawer (a task about an order links here).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const orderParam = searchParams.get('order');
+  useEffect(() => {
+    if (!orderParam) return;
+    const match = /^(online|manual|fee):(\d+)$/.exec(orderParam);
+    if (match) setDrawerTarget({ source: match[1], id: Number(match[2]) });
+    setSearchParams((sp) => { const next = new URLSearchParams(sp); next.delete('order'); return next; }, { replace: true });
+  }, [orderParam, setSearchParams]);
+
   const rows = result?.rows || [];
   const total = result?.total || 0;
   const totalPages = Math.max(1, result?.lastPage || 1);
   const startIndex = total === 0 ? 0 : (currentPage - 1) * pageSize;
-  const hasFilters = Boolean(searchQuery || filterStatus || filterSource || filterItemType || filterCourse || filterDelivery || filterOrderStatus || filterMethod || filterBatch || filterCreator || fromDate || toDate);
+  const hasFilters = Boolean(searchQuery || filterStatus || filterSource || filterItemType || filterCourse || filterDelivery || filterAttention || filterOrderStatus || filterMethod || filterBatch || filterCreator || fromDate || toDate);
   const methodOptions = useMemo(() => [
     { value: '', label: 'All Payment Modes' },
     ...[...new Set([...(options.manualMethods || []), ...(options.methods || [])])].map((value) => ({ value, label: methodLabel(value) })),
@@ -274,12 +296,22 @@ export default function OrdersPage() {
         ) : null}
       </div>
 
-      <div className="orders-stats-row" title={summaryError || undefined}>
+      <div className="orders-stats-row has-attention-card" title={summaryError || undefined}>
         <StatCard icon="ti-receipt" tone="indigo" value={stat(summary?.orders)} label="Total Orders" />
         <StatCard icon="ti-check" tone="green" value={stat(summary?.paid)} label="Paid" />
         <StatCard icon="ti-time" tone="orange" value={stat((summary?.pending || 0) + (summary?.partial || 0) + (summary?.overdue || 0))} label={summary?.overdue ? `Not fully paid (${summary.overdue} overdue)` : 'Not fully paid'} />
         {/* Everything paid on these orders, with what was refunded on them listed below. */}
-        <StatCard icon="ti-money" tone="teal" value={stat(formatMoney(summary?.paidGross ?? 0))} label="Collected" note={summary?.refunded > 0 ? `− ${formatMoney(summary.refunded)} refunds` : null} />
+        <StatCard icon="ti-money" tone="teal" value={stat(formatMoney(summary?.paidGross ?? 0, { currency: summary?.currency }))} label="Collected" note={summary?.refunded > 0 ? `− ${formatMoney(summary.refunded, { currency: summary?.currency })} refunds` : null} />
+        {/* Paid but not (fully) enrolled, or the voucher was already used: click to list them. */}
+        <StatCard
+          icon="ti-alert"
+          tone={summary?.needsAttention > 0 ? 'red' : 'gray'}
+          value={stat(summary?.needsAttention ?? 0)}
+          label="Needs attention"
+          note={filterAttention === 'open' ? 'Showing these only' : null}
+          active={filterAttention === 'open'}
+          onClick={() => { setFilterAttention((current) => (current === 'open' ? '' : 'open')); setCurrentPage(1); }}
+        />
       </div>
 
       <div className="filter-bar payments-filter-bar">
@@ -301,6 +333,7 @@ export default function OrdersPage() {
         <FilterDropdown label="All Item Types" value={filterItemType} options={ITEM_TYPE_OPTIONS} onChange={(value) => { setFilterItemType(value); setCurrentPage(1); }} />
         <FilterDropdown label="All Items" value={filterCourse} options={courseOptions} maxHeight="280px" onChange={(value) => { setFilterCourse(value); setCurrentPage(1); }} />
         <FilterDropdown label="All Batches" value={filterBatch} options={batchOptions} maxHeight="280px" onChange={(value) => { setFilterBatch(value); setCurrentPage(1); }} />
+        <FilterDropdown label="Any Attention" value={filterAttention} options={ATTENTION_OPTIONS} onChange={(value) => { setFilterAttention(value); setCurrentPage(1); }} />
         <FilterDropdown label="All Deliveries" value={filterDelivery} options={DELIVERY_OPTIONS} onChange={(value) => { setFilterDelivery(value); setCurrentPage(1); }} />
         {options.creators.length > 0 ? (
           <FilterDropdown label="Created By: Anyone" value={filterCreator} options={creatorOptions} maxHeight="280px" onChange={(value) => { setFilterCreator(value); setCurrentPage(1); }} />
@@ -377,14 +410,18 @@ export default function OrdersPage() {
                 {rows.map((order) => {
                   const key = `${order.source}:${order.id}`;
                   const status = orderStatusMeta(order.status);
+                  const flagged = hasOpenAttention(order);
                   return (
-                    <tr key={key} onClick={() => viewOrder(order)} className={openKebabId === key ? 'row-active-menu' : ''}>
-                      <td><span className="order-number-link">{order.orderNumber}</span></td>
+                    <tr key={key} onClick={() => viewOrder(order)} className={[openKebabId === key ? 'row-active-menu' : '', flagged ? 'co-row-attention' : ''].filter(Boolean).join(' ')}>
+                      <td>
+                        <span className="order-number-link">{order.orderNumber}</span>
+                        {flagged ? <AttentionBadge attention={order.attention} labels={options.attentionReasons} /> : null}
+                      </td>
                       <td>
                         <div className="profile-cell">
                           <div className="profile-info">
                             <div className="profile-name">{order.customer.name || `Student #${order.customer.candidateId}`}</div>
-                            <div className="profile-subtext">{order.customer.mobile || order.customer.email || ''}</div>
+                            <div className="profile-subtext">{formatPhone(order.customer, 'mobile') || order.customer.email || ''}</div>
                           </div>
                         </div>
                       </td>
@@ -408,14 +445,14 @@ export default function OrdersPage() {
                         {order.paymentMode === 'INSTALLMENTS' ? <div className="profile-subtext">Installments</div> : null}
                       </td>
                       <td>
-                        <span className="order-amount">{formatMoney(order.total)}</span>
+                        <span className="order-amount">{formatMoney(order.total, { currency: order.currency })}</span>
                         {order.outstanding > 0 && order.paid > 0 ? (
-                          <div className="order-amount-due">{formatMoney(order.paid)} paid · {formatMoney(order.outstanding)} due</div>
+                          <div className="order-amount-due">{formatMoney(order.paid, { currency: order.currency })} paid · {formatMoney(order.outstanding, { currency: order.currency })} due</div>
                         ) : null}
                         {/* A cancelled or refunded order owes nothing more: it shows what was paid and refunded instead. */}
                         {order.refunded > 0 ? (
-                          <div className="order-amount-due">{formatMoney(order.paid)} paid · {formatMoney(order.refunded)} refunded</div>
-                        ) : (isClosedOrder(order) && order.paid > 0 && order.paid < order.total ? <div className="order-amount-due">{formatMoney(order.paid)} paid</div> : null)}
+                          <div className="order-amount-due">{formatMoney(order.paid, { currency: order.currency })} paid · {formatMoney(order.refunded, { currency: order.currency })} refunded</div>
+                        ) : (isClosedOrder(order) && order.paid > 0 && order.paid < order.total ? <div className="order-amount-due">{formatMoney(order.paid, { currency: order.currency })} paid</div> : null)}
                       </td>
                       <td>
                         <span className={`status-pill status-${status.pill}`}>{status.label}</span>
@@ -497,7 +534,7 @@ export default function OrdersPage() {
             setCurrentPage(1);
             setReloadKey((key) => key + 1);
             const skipped = order.notEnrolled?.length ? ` Not enrolled (no access period set on the item): ${order.notEnrolled.join(', ')}.` : '';
-            showToast(skipped ? 'error' : 'success', `Order #${order.orderNumber} Created`, `${order.customer?.name || 'Customer'} · ${formatMoney(order.total)}.${skipped}`);
+            showToast(skipped ? 'error' : 'success', `Order #${order.orderNumber} Created`, `${order.customer?.name || 'Customer'} · ${formatMoney(order.total, { currency: order.currency })}.${skipped}`);
             setDrawerTarget({ source: order.source || 'manual', id: order.id });
           }}
         />
@@ -510,11 +547,15 @@ export default function OrdersPage() {
   );
 }
 
-function StatCard({ icon, tone, value, label, note }) {
-  return (
-    <div className="stat-card">
+function StatCard({ icon, tone, value, label, note, onClick, active }) {
+  const body = (
+    <>
       <div className={`stat-icon ${tone}`}><Icon className={`ti ${icon}`} /></div>
       <div className="stat-info"><h3>{value}</h3><p>{label}</p>{note ? <p className="orders-stat-note">{note}</p> : null}</div>
-    </div>
+    </>
+  );
+  if (!onClick) return <div className="stat-card">{body}</div>;
+  return (
+    <button type="button" className={`stat-card co-stat-button ${active ? 'is-active' : ''}`} onClick={onClick} aria-pressed={Boolean(active)}>{body}</button>
   );
 }

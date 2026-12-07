@@ -209,8 +209,8 @@ function channelBlock(channel, file) {
 }
 
 function channelNote(channel) {
-  if (channel.mode === CHANNEL_MODE_MANUAL) return 'You post this yourself. YouTube has no API for community posts.';
-  if (channel.mode === CHANNEL_MODE_PLACEHOLDER) return 'Placeholder for now. Nothing goes live.';
+  if (channel.mode === CHANNEL_MODE_MANUAL) return 'You post this yourself: YouTube does not let community posts be published from here.';
+  if (channel.mode === CHANNEL_MODE_PLACEHOLDER) return 'Not connected yet. Nothing is published on this channel.';
   return null;
 }
 

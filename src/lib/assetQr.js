@@ -4,6 +4,7 @@
 // sticker PDF so they print sharp at 1 inch.
 
 import QRCode from 'qrcode';
+import { instituteToday } from './instituteTime.js';
 
 const QUIET = 2; // modules of white border around the code
 
@@ -68,9 +69,9 @@ export async function downloadQrPng(code) {
   saveBlob(blob, `${code}_QR.png`);
 }
 
+// Named by today on the institute's calendar, not the browser's.
 export function qrPdfFileName(date = new Date()) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `Assets_QR_${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.pdf`;
+  return `Assets_QR_${instituteToday(date)}.pdf`;
 }
 
 const INCH = 72;

@@ -11,6 +11,16 @@ export async function listPersonalizationFields() {
   return Array.isArray(data?.data) ? data.data : [];
 }
 
+// POST /admin/messenger/campaigns/preview, same body as creating a campaign.
+// Sends and stores nothing. → { audience, sample: { userId, name,
+// personalised, subject, message } }: the number of students the audience
+// holds (each once) and the message as one of them would get it (stand-in
+// values when the audience has no one).
+export async function previewCampaign(payload) {
+  const { data } = await api.post(`${BASE}/campaigns/preview`, payload);
+  return data?.data || { audience: 0, sample: null };
+}
+
 // Every recipient row of a campaign, across pages.
 // GET /admin/messenger/campaigns/{uuid}/recipients → Laravel paginated
 // resource: { data: [recipient], meta: { current_page, last_page, total } }.

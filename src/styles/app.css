@@ -2952,6 +2952,94 @@ input {
   font-size: 64px;
 }
 
+/* Profile photo in My Profile: the photo (or initials), and its actions. */
+.sb-profile-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.sb-profile-photo-frame {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #eef4f6;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 4px #d9e2e7;
+}
+
+.sb-profile-photo-frame.is-preview {
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px #006073;
+}
+
+.sb-profile-photo-img,
+.sb-profile-photo-initials {
+  width: 100%;
+  height: 100%;
+}
+
+.sb-profile-photo-img {
+  display: block;
+  object-fit: cover;
+}
+
+.sb-profile-photo-initials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand, #006073);
+  color: #ffffff;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.sb-profile-photo-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sb-profile-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sb-profile-photo-remove {
+  color: #b42318;
+}
+
+.sb-profile-photo-note {
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+}
+
+.sb-profile-photo-error {
+  font-size: 12px;
+  color: #dc2626;
+  text-align: center;
+}
+
+.sb-profile-photo-saved {
+  font-size: 12px;
+  color: #15803d;
+  text-align: center;
+}
+
+/* The sidebar's avatar when it is a photo. */
+img.sb-avatar-photo {
+  object-fit: cover;
+  background: transparent;
+  padding: 0;
+}
+
 .sb-profile-modal-identity {
   text-align: center;
   display: flex;
@@ -5935,6 +6023,23 @@ input {
   color: #856404;
 }
 
+/* A row action that is not available now, with the reason under its label. */
+.quiz-listing-page .kebab-dropdown-item:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.quiz-listing-page .kebab-item-reason {
+  display: block;
+  max-width: 240px;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
 .quiz-listing-page .schedule-cell,
 .quiz-listing-page .created-cell {
   color: #334155;
@@ -6035,6 +6140,11 @@ input {
   word-break: break-all;
 }
 
+/* Dates keep their own casing ("12:48 pm", not "12:48 Pm"), as in the table. */
+.quiz-listing-page .date-value {
+  text-transform: none;
+}
+
 .quiz-listing-page .selected-batches {
   margin-top: 20px;
   padding-top: 20px;
@@ -6053,6 +6163,124 @@ input {
   background: #e9ecef;
   font-size: 12px;
   font-weight: 500;
+}
+
+.quiz-listing-page .batch-pill-key {
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid #ced4da;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: #006073;
+}
+
+.quiz-listing-page .start-key-intro {
+  margin: 0 0 16px;
+  color: #6c757d;
+  font-size: 13px;
+}
+
+.quiz-listing-page .start-key-error {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #b42318;
+  font-size: 13px;
+}
+
+/* Exam Start Key rows (quiz creation and the quiz listing's keys modal). */
+.start-key-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.start-key-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.start-key-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #006073;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.start-key-link:disabled,
+.start-key-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.start-key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border: 1px solid #e9ecef;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.start-key-batch {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.start-key-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  letter-spacing: 3px;
+  text-align: center;
+}
+
+.start-key-input::placeholder {
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.start-key-input.is-invalid {
+  border-color: #dc3545;
+}
+
+.start-key-btn {
+  padding: 8px 12px;
+  border: 1px solid #006073;
+  border-radius: 4px;
+  background: #fff;
+  color: #006073;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.start-key-hint {
+  grid-column: 1 / -1;
+  color: #6c757d;
+  font-size: 12px;
+}
+
+.start-key-input.is-invalid ~ .start-key-hint {
+  color: #dc3545;
 }
 
 .quiz-listing-page .quiz-confirm-body {
@@ -6722,6 +6950,39 @@ input {
   color: #333;
   cursor: pointer;
   font-size: 13px;
+}
+
+/* Per-exam retake wait and solution access, under the access radios. */
+.test-series-list-page .series-entry-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px 12px;
+  margin-top: 10px;
+}
+
+.test-series-list-page .series-entry-field {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: #495057;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.test-series-list-page .series-entry-field .form-control {
+  height: 36px;
+  font-weight: 400;
+}
+
+.test-series-list-page .series-entry-error {
+  margin: 8px 0 0;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.test-series-list-page .legacy-modal-footer .series-entry-error {
+  margin: 0 auto 0 0;
 }
 
 .test-series-list-page .exam-pagination {
@@ -18050,6 +18311,8 @@ input {
 .cn-field > label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .cn-required { color: var(--danger); }
 .cn-field-hint { font-size: 12px; color: var(--muted); }
+.cn-field-error { font-size: 12px; color: var(--danger); }
+.cn-field-hint .cn-link-btn, .cn-field-error .cn-link-btn { font-size: 12px; display: inline; }
 
 .cn-select {
   height: 38px;
@@ -18201,6 +18464,7 @@ input {
   font-size: 14px;
 }
 .cn-title-input:focus { outline: none; border-color: var(--brand); }
+.cn-title-input.is-invalid, .cn-title-input.is-invalid:focus { border-color: var(--danger); }
 
 /* Class Notes — row kebab menu (same look as the Orders page kebab) */
 .class-notes-page .kebab-menu-container { position: relative; display: inline-block; }
@@ -18859,4 +19123,17 @@ input {
 
 .app-dialog-body .app-dialog-copy + .field-cell {
   margin-top: 16px;
+}
+
+/* Mentors: an inactive mentor is marked next to the name. */
+.mentor-inactive-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
 }

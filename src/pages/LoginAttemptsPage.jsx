@@ -11,6 +11,8 @@ import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
+import { formatPhone } from '../lib/phone';
+import { formatInstitute } from '../lib/instituteTime';
 import './LoginAttemptsPage.css';
 
 const MAX_PAGE_BUTTONS = 5;
@@ -37,7 +39,7 @@ function pageNumbers(current, total) {
 
 function formatTime(seconds) {
   if (!seconds) return '—';
-  return new Date(seconds * 1000).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return formatInstitute(seconds);
 }
 
 function timeAgo(seconds, now) {
@@ -168,12 +170,12 @@ export default function LoginAttemptsPage() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setPage(1); }, [searchKey]);
 
-  const who = (row) => row.account?.name || `${row.countryCode} ${row.mobile}`;
+  const who = (row) => row.account?.name || formatPhone(row);
 
   async function block(row) {
     const ok = await confirmDialog({
       title: 'Block Login',
-      message: `Block ${who(row)} (${row.countryCode} ${row.mobile}) from the ${row.type} app? They are signed out everywhere and cannot sign in again, by passcode or M-PIN, until someone unblocks the number here.`,
+      message: `Block ${who(row)} (${formatPhone(row)}) from the ${row.type} app? They are signed out everywhere and cannot sign in again, by passcode or M-PIN, until someone unblocks the number here.`,
       confirmLabel: 'Block',
       danger: true,
     });
@@ -312,7 +314,7 @@ export default function LoginAttemptsPage() {
                     <td><UserCell row={row} canOpenStudent={canOpenStudent} /></td>
                     <td><span className={`la-tag la-type-${row.type}`}>{row.type === 'parent' ? 'Parent' : 'Student'}</span></td>
                     <td>
-                      <div className="contact-info"><Icon className="ti ti-mobile" /> {row.countryCode} {row.mobile}</div>
+                      <div className="contact-info"><Icon className="ti ti-mobile" /> {formatPhone(row, 'mobile', '—')}</div>
                       {row.source && <div className="la-sub">IP {row.source}</div>}
                     </td>
                     <td>

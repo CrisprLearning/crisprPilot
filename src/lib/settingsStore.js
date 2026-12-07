@@ -19,7 +19,11 @@
 //     invoice:  { companyName, addressLines[], gstin, email, phone, invoicePrefix, receiptPrefix, footnote },
 //     payments: { hostelFeeModes[{code,label,active}], orderModes[{code,label,active}], defaultGateway },
 //     delivery: { couriers[{code,name,active,trackingRequired}] },
-//     catalog:  { chargeTypes[{code,label,type,mode,defaultValue,active}] } }
+//     catalog:  { chargeTypes[{code,label,type,mode,defaultValue,active}] },
+//     localisation: { currency, locale, timezone, countryCode } }
+//
+// `localisation` is read through lib/localisation.js (instituteCurrency(),
+// instituteTimeZone(), ...), which this store keeps in step.
 //
 // Lists carry inactive entries too (to label old records): offer only the
 // active ones, e.g. activeOnly(settings.delivery.couriers).
@@ -27,6 +31,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api';
 import { getToken } from './auth';
+import { setLocalisation } from './localisation.js';
 
 const STORAGE_KEY = 'crisprPilotSettings.v1';
 
@@ -44,12 +49,14 @@ function readStored() {
 }
 
 let current = readStored(); // the settings as last known (possibly from an earlier session)
+setLocalisation(current?.localisation);
 let fresh = false;          // confirmed with the server during this page load
 let inFlight = null;        // the request under way, shared by every caller
 const listeners = new Set();
 
 function publish(next) {
   current = next;
+  setLocalisation(next?.localisation);
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {

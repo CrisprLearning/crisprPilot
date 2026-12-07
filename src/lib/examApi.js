@@ -15,9 +15,53 @@ import { normalizeAttempt } from './quizApi';
 
 const BASE = '/admin/exam';
 
-// Marks the exam engine awards (ExamReportService): fixed for every exam.
-export const EXAM_MARKS_CORRECT = 4;
-export const EXAM_MARKS_WRONG = -1;
+// Each exam has its own marking scheme (marksCorrect, marksWrong; an
+// unanswered question is 0). Every question type is all or nothing: an answer
+// that matches the key exactly earns marksCorrect, any other answer
+// marksWrong. Exams made before the scheme could be chosen are +4 / −1. Once a
+// student has attempted the exam its scheme cannot change (409).
+export const EXAM_MARKS_CORRECT_DEFAULT = 4;
+export const EXAM_MARKS_WRONG_DEFAULT = -1;
+export const EXAM_MARKS_CORRECT_MAX = 20;
+export const EXAM_MARKS_WRONG_MAX = 10;   // the most a wrong answer can lose
+export const EXAM_MARKING_PRESETS = [
+  { correct: 4, wrong: -1 },
+  { correct: 4, wrong: 0 },
+  { correct: 1, wrong: 0 },
+  { correct: 3, wrong: -1 },
+];
+
+// "+4 / −1", "+1 / 0".
+export function markingLabel(correct, wrong) {
+  const c = Number(correct);
+  const w = Number(wrong);
+  return `+${c} / ${w < 0 ? `−${Math.abs(w)}` : '0'}`;
+}
+
+// The scheme of an exam read from the API: +4 / −1 when it has none.
+export function examMarking(exam) {
+  const correct = Number(exam?.marksCorrect);
+  const wrong = Number(exam?.marksWrong);
+  return {
+    correct: Number.isFinite(correct) && correct > 0 ? correct : EXAM_MARKS_CORRECT_DEFAULT,
+    wrong: Number.isFinite(wrong) && exam?.marksWrong !== null && exam?.marksWrong !== undefined ? wrong : EXAM_MARKS_WRONG_DEFAULT,
+  };
+}
+
+// What is wrong with a scheme typed by staff, as one sentence; '' when fine.
+// The same rules the API applies.
+export function markingProblem(correct, wrong) {
+  const c = Number(correct);
+  const w = Number(wrong);
+  if (String(correct).trim() === '' || !Number.isInteger(c) || c < 1 || c > EXAM_MARKS_CORRECT_MAX) {
+    return `Marks for a correct answer must be a whole number from 1 to ${EXAM_MARKS_CORRECT_MAX}.`;
+  }
+  if (String(wrong).trim() === '' || !Number.isInteger(w) || w > 0 || w < -EXAM_MARKS_WRONG_MAX) {
+    return `Marks deducted for a wrong answer must be a whole number from 0 to ${EXAM_MARKS_WRONG_MAX}.`;
+  }
+  if (-w > c) return 'A wrong answer cannot lose more marks than a correct answer earns.';
+  return '';
+}
 
 export function examError(err) {
   const { status, code, message } = apiError(err, 'Request failed');
@@ -27,11 +71,16 @@ export function examError(err) {
 // POST /create-exam[?skip-verification=1]
 // body: { title, brief, terms, image, duration, totalQuestions,
 //         numberOfSections, challengeQuestionAllowed, switchSectionsAllowed,
-//         markingSchemeOverall,
+//         markingSchemeOverall, status (1 publish | 2 draft; 1 when left out),
+//         marksCorrect (1–20), marksWrong (0 to −10, never more than
+//         marksCorrect lost; +4 / −1 when left out),
 //         sectionsData: [{ order, name, duration, totalQuestions (≥ 2),
 //                          questions: [{ o, qi }] }] }
 // `qi` is a question-bank question id. Unverified questions are refused
-// unless skipVerification is set.
+// unless skipVerification is set. 422 too when a section name is used twice
+// (compared trimmed, whatever the case), a question is not in the question
+// bank, or a question is used more than once in the exam: one sentence each,
+// naming the section and the question, joined with "; ".
 export async function createExam(body, { skipVerification = false } = {}) {
   const { data } = await api.post(`${BASE}/create-exam`, body, {
     params: skipVerification ? { 'skip-verification': 1 } : undefined,
@@ -41,18 +90,23 @@ export async function createExam(body, { skipVerification = false } = {}) {
 
 // ── Exams ────────────────────────────────────────────────────────────────────
 
+// A draft is hidden from students and cannot be started, like an inactive
+// exam; it is the state of an exam still being prepared. A published exam can
+// go back to draft only while no student has started it.
 export const EXAM_STATUS_ACTIVE = 1;
 export const EXAM_STATUS_INACTIVE = 0;
+export const EXAM_STATUS_DRAFT = 2;
 export const EXAM_TITLE_MAX = 100;
 export const EXAM_PAGE_MAX = 100;
 
-// GET /exams?page=&size=&searchKey=&status=active|inactive&sortBy=&sortOrder=
+// GET /exams?page=&size=&searchKey=&status=active|inactive|draft&sortBy=&sortOrder=
 // sortBy: id | title | duration | totalQuestions | status | createdAt | lastUpdatedAt.
 // → { rows: [{ id, displayKey, title, brief, duration, totalQuestions,
-//              numberOfSections, maxMarks, status (1 active | 0 inactive),
+//              numberOfSections, maxMarks, marksCorrect, marksWrong,
+//              status (1 active | 0 inactive | 2 draft),
 //              sections: [{ order, name, duration, totalQuestions }],
 //              attempts, completedAttempts, seriesCount, createdAt, lastUpdatedAt }],
-//     total, totalPages, counts: { all, active, inactive } }
+//     total, totalPages, counts: { all, active, inactive, draft } }
 // `counts` are of the exams matching the search, whatever their status.
 // Timestamps are epoch seconds.
 export async function listExams({ page = 1, size = 10, searchKey, status, sortBy, sortOrder } = {}, config) {
@@ -66,7 +120,7 @@ export async function listExams({ page = 1, size = 10, searchKey, status, sortBy
     rows: data?.data || [],
     total: Number(data?.meta?.total) || 0,
     totalPages: Number(data?.meta?.totalPages) || 0,
-    counts: data?.meta?.counts || { all: 0, active: 0, inactive: 0 },
+    counts: { all: 0, active: 0, inactive: 0, draft: 0, ...(data?.meta?.counts || {}) },
   };
 }
 
@@ -86,7 +140,7 @@ export async function listAllExams({ status, sortBy = 'title', sortOrder = 'asc'
 
 // GET /exams/{id} → the list fields plus { image, terms,
 //   challengeQuestionAllowed, switchSectionsAllowed, markingSchemeOverall,
-//   marksCorrect, marksWrong, sectionsData (as stored, with each section's
+//   sectionsData (as stored, with each section's
 //   questions [{ o, qi, … }]), series: [{ id, displayKey }] }.
 export async function getExam(examId, config) {
   const { data } = await api.get(`${BASE}/exams/${examId}`, config);
@@ -94,8 +148,10 @@ export async function getExam(examId, config) {
 }
 
 // PUT /exams/{id}[?skip-verification=1] — the body is create-exam's and
-// replaces the exam; `image` is kept when it is not sent. 409
-// exam_has_attempts when the sections differ and the exam has been attempted.
+// replaces the exam; `image` is kept when it is not sent, the marking scheme
+// and the status when they are not sent. 409 exam_has_attempts when the
+// sections or the marking scheme differ and the exam has been attempted, or
+// when status 2 (draft) is sent for an exam a student has started.
 export async function updateExam(examId, body, { skipVerification = false } = {}) {
   const { data } = await api.put(`${BASE}/exams/${examId}`, body, {
     params: skipVerification ? { 'skip-verification': 1 } : undefined,
@@ -103,14 +159,15 @@ export async function updateExam(examId, body, { skipVerification = false } = {}
   return data;
 }
 
-// PATCH /exams/{id}/status — candidates only see active exams.
+// PATCH /exams/{id}/status — { status: 1 | 0 | 2 }; candidates only see active
+// exams. 409 exam_has_attempts for a move to draft once a student started it.
 export async function setExamStatus(examId, status) {
   const { data } = await api.patch(`${BASE}/exams/${examId}/status`, { status });
   return data;
 }
 
 // POST /exams/{id}/duplicate → { id, displayKey, title } of the copy, which
-// is inactive and in no series.
+// is a draft in no series, with the same marking scheme.
 export async function duplicateExam(examId) {
   const { data } = await api.post(`${BASE}/exams/${examId}/duplicate`);
   return data.data;
@@ -129,7 +186,8 @@ export const SERIES_ACCESS_COMPLIMENTARY = 1;
 export const SERIES_ACCESS_FULL = 2;
 
 // GET /series?page=&size=&searchKey=&status=active|inactive
-// → { rows: [{ id, displayKey, active (1 | 0), examCount, complimentaryCount,
+// → { rows: [{ id, displayKey, name, description (null when not set),
+//              active (1 | 0), examCount, complimentaryCount,
 //              exams: [{ testId, accessType, multipleAttemptsAllowed,
 //                        reAttemptPeriod, solutionAccessType, …as stored,
 //                        title, duration, totalQuestions, numberOfSections,
@@ -137,7 +195,9 @@ export const SERIES_ACCESS_FULL = 2;
 //              products: [{ id, code, title, status }],   // catalog products selling it
 //              attempts, createdAt, lastUpdatedAt }],
 //     total, totalPages }
-// A series has no name of its own; students see the product's title.
+// Students see a series under its catalog product's title; its own name is
+// for staff, and names a series that no product sells. searchKey also looks
+// at the name.
 export async function listExamSeries({ page = 1, size = 10, searchKey, status } = {}, config) {
   const params = { page, size };
   if (searchKey) params.searchKey = searchKey;
@@ -156,7 +216,8 @@ export async function getExamSeries(seriesId, config) {
   return data.data;
 }
 
-// PUT /series/{id} — { examsIncluded?, active? }. examsIncluded replaces the
+// PUT /series/{id} — { name?, description?, examsIncluded?, active? }. name is
+// at most 100 characters; '' clears name or description. examsIncluded replaces the
 // series' exams (same entries as createExamSeries); an exam already in the
 // series may stay after it was made inactive, an added one must be active.
 export async function updateExamSeries(seriesId, changes) {
@@ -171,14 +232,26 @@ export async function deleteExamSeries(seriesId) {
 }
 
 // POST /create-exam-series
-// body: { examsIncluded: [{ testId, accessType (1 complimentary | 2 full
+// body: { name?, description?, examsIncluded: [{ testId, accessType (1 complimentary | 2 full
 //         access), multipleAttemptsAllowed (0 | 1), reAttemptPeriod (0 or > 1),
 //         solutionAccessType (0–3), scheduledExam?, scheduleStart?,
 //         scheduleEnd? }] }
+// reAttemptPeriod is the wait before another attempt, in seconds.
+// solutionAccessType: 0 solutions never shown, 1 for a limited time after the
+// attempt (solutionAccessStart to solutionAccessEnd, seconds after it ends),
+// 2 between two dates (the same two fields, epoch seconds), 3 any time after.
 // → the new series' display key.
-export async function createExamSeries(examsIncluded) {
-  const { data } = await api.post(`${BASE}/create-exam-series`, { examsIncluded });
+export async function createExamSeries(examsIncluded, details = {}) {
+  const { data } = await api.post(`${BASE}/create-exam-series`, { ...details, examsIncluded });
   return data?.data;
+}
+
+export const SERIES_NAME_MAX = 100;
+
+// What staff call a series: its own name, else "Series #id".
+export function seriesName(series) {
+  const name = String(series?.name || '').trim();
+  return name || `Series #${series?.id}`;
 }
 
 // ── Attempts ─────────────────────────────────────────────────────────────────

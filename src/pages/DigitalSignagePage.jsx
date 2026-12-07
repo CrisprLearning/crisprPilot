@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import {
-  CONTENT_TYPES, CONTENT_TYPE_MAP, ORIENTATIONS, RESOLUTIONS, TIMEZONES,
+  CONTENT_TYPES, CONTENT_TYPE_MAP, ORIENTATIONS, RESOLUTIONS, timezones,
   TRANSITIONS, SEVERITIES, WEEKDAYS, SCOPE_STYLES,
   useAlerts, useBranches, useSchedules, useScreens, useTimelines, useDashboard, useBrandingKits,
   useLoadErrors, retryFailedLoads, refresh,
@@ -15,11 +15,14 @@ import {
   fmtBytes, fmtRelTime, fmtDuration,
 } from '../lib/digitalSignageStore';
 import { listLocations } from '../lib/locationsApi';
-import { SIGNAGE_FOLDER, listBunnyMedia, uploadBunnyMedia, deleteBunnyMedia, buildBunnyFileName, validateUpload, bunnyErrorMessage } from '../lib/bunnyMediaApi';
+import { SIGNAGE_FOLDER, listBunnyMedia, uploadBunnyMedia, deleteBunnyMedia, validateUpload, bunnyErrorMessage } from '../lib/bunnyMediaApi';
 import { BrandingScreen } from '../features/branding';
 import Icon from '../components/Icon';
 import { alertDialog, confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import { instituteTimeZone } from '../lib/localisation';
+import { csvDateTime, formatInstitute, instituteToday } from '../lib/instituteTime';
+import { instituteInputToDate } from '../lib/instituteTime';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 
@@ -206,6 +209,7 @@ function PageHeader() {
 function TabBar({ tabs, tab, setTab }) {
   return (
     <div
+      className="signage-tabbar"
       style={{
         background: '#fff', border: '1px solid var(--line)', borderRadius: 12, padding: 6,
         display: 'flex', flexDirection: 'column', gap: 4,
@@ -515,10 +519,27 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
   const [selected, setSelected] = useState(new Set());
   const [viewCode, setViewCode] = useState(null);
 
-  // Online/offline and "now playing" come from the TVs' heartbeats: keep them fresh.
+  // Online/offline, pairing and "now playing" change on the TVs' side (a TV
+  // pairs, sends heartbeats): re-read them when the tab is opened, when the
+  // window comes back into focus, and every 30 s while the page is visible.
   useEffect(() => {
-    const timer = setInterval(() => { refresh('screens'); refresh('dashboard'); }, 30000);
-    return () => clearInterval(timer);
+    const update = () => { refresh('screens'); refresh('dashboard'); };
+    update();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') update(); }, 30000);
+    let last = Date.now();
+    const onReturn = () => {
+      // Focus and visibilitychange often fire together: one re-read is enough.
+      if (document.visibilityState !== 'visible' || Date.now() - last < 2000) return;
+      last = Date.now();
+      update();
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
   }, []);
 
   const nowPlaying = useMemo(() => Object.fromEntries((dashboard?.now_playing || []).map((row) => [row.screen?.id, row])), [dashboard]);
@@ -845,7 +866,7 @@ function ScreenModal({ screen, onClose, onSave }) {
   const [pairingCode, setPairingCode] = useState('');
   const [resolution, setResolution] = useState(screen?.resolution || '1920x1080');
   const [orientation, setOrientation] = useState(screen?.orientation || 'landscape');
-  const [timezone, setTimezone] = useState(screen?.timezone || 'Asia/Kolkata');
+  const [timezone, setTimezone] = useState(screen?.timezone || instituteTimeZone());
   const [assigned, setAssigned] = useState(screen?.assigned_timeline_id || '');
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -981,7 +1002,7 @@ function ScreenModal({ screen, onClose, onSave }) {
                 <label className="field-cell">
                   <div className="float-field float-always">
                     <Select className="float-control" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
-                      {TIMEZONES.map((t) => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
+                      {timezones().map((t) => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
                     </Select>
                     <span className="float-label">Time zone</span>
                   </div>
@@ -2067,7 +2088,7 @@ function ContentTypeCard({ ct, enabled, onAdd }) {
   return (
     <button type="button" disabled={!enabled}
       onClick={() => { if (enabled && onAdd) onAdd(); }}
-      title={enabled ? '' : 'Coming soon'}
+      title={enabled ? '' : 'Not available yet'}
       style={{ textAlign: 'left', background: enabled ? '#fff' : '#f8fafc', border: '1px solid var(--line)', borderRadius: 10, padding: 12, cursor: enabled ? 'pointer' : 'not-allowed', opacity: enabled ? 1 : 0.6, position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <div style={{ width: 32, height: 32, borderRadius: 8, background: `${ct.color}15`, color: ct.color, display: 'flex', alignItems: 'center', justifyContent: 'center', filter: enabled ? 'none' : 'grayscale(0.6)' }}>
@@ -2581,7 +2602,7 @@ function MediaTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast 
       </div>
 
       {uploadOpen && (
-        <UploadMediaModal onClose={() => setUploadOpen(false)} onUploaded={(m) => { setMedia((cur) => [m, ...cur]); showToast('success', 'Media uploaded', m.displayName); setUploadOpen(false); }}
+        <UploadMediaModal onClose={() => setUploadOpen(false)} onUploaded={(m) => { setMedia((cur) => [m, ...cur]); showToast('success', 'Media uploaded', `Saved as ${m.name}`); setUploadOpen(false); }}
           onError={(e) => showToast('error', 'Upload failed', bunnyErrorMessage(e, 'Upload failed'))} />
       )}
       {confirmDelete && (
@@ -2612,9 +2633,9 @@ function UploadMediaModal({ onClose, onUploaded, onError }) {
     setFile(err ? null : f);
   }
 
-  // Compute the stored name once per picked file so the preview matches what's
-  // actually uploaded (UUID/date are fixed at pick-time, not regenerated).
-  const storedName = useMemo(() => (file ? buildBunnyFileName(file.name) : null), [file]);
+  // The server makes the stored name ({uuid}_{ddmmYYYY}_{name}.{ext}) and
+  // ignores one sent by the browser, so no name is guessed here: the dialog
+  // says what is added, and the toast after the upload shows the real name.
 
   async function submit(e) {
     e.preventDefault();
@@ -2623,7 +2644,7 @@ function UploadMediaModal({ onClose, onUploaded, onError }) {
     if (err) { setFileError(err); return; }
     setSubmitting(true);
     try {
-      const m = await uploadBunnyMedia(file, { path: SIGNAGE_FOLDER, fileName: storedName });
+      const m = await uploadBunnyMedia(file, { path: SIGNAGE_FOLDER });
       onUploaded(m);
     } catch (err2) {
       onError?.(err2);
@@ -2652,9 +2673,9 @@ function UploadMediaModal({ onClose, onUploaded, onError }) {
         <div style={{ fontSize: 12, color: 'var(--muted)' }}>
           Destination: <code style={{ fontFamily: 'monospace' }}>Bunny.net / {SIGNAGE_FOLDER}</code>
         </div>
-        {storedName && (
+        {file && (
           <div style={{ fontSize: 11, color: 'var(--muted)', background: '#f8fafc', border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', wordBreak: 'break-all' }}>
-            Will be saved as <code style={{ fontFamily: 'monospace', color: 'var(--ink)' }}>{storedName}</code>
+            A unique ID and today's date are put in front of the file name when it is saved. The stored name is shown once the upload is done.
           </div>
         )}
         <FormActions onCancel={onClose} submitLabel={submitting ? 'Uploading…' : 'Upload'} disabled={!file || submitting} />
@@ -3046,7 +3067,7 @@ function ScheduleModal({ schedule, timelines, screens, onClose, onSave }) {
   const [days, setDays] = useState(new Set(schedule?.days || ['mon','tue','wed','thu','fri']));
   const [startTime, setStartTime] = useState(schedule?.start_time || '09:00');
   const [endTime, setEndTime] = useState(schedule?.end_time || '18:00');
-  const [startDate, setStartDate] = useState(schedule?.start_date || new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(schedule?.start_date || instituteToday());
   const [endDate, setEndDate] = useState(schedule?.end_date || '');
   const [priority, setPriority] = useState(schedule?.priority ?? 5);
   const [active, setActive] = useState(schedule?.is_active ?? true);
@@ -3217,38 +3238,36 @@ function AlertsTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast
 //   "28 May 2026, 9:24 AM → 29 May 2026, 6:00 PM"  (spanning days)
 //   "From 28 May 2026, 9:24 AM, until stopped"  (no end)
 function fmtAlertWindow(start, end) {
+  // Shown on the institute's clock, whatever the browser's zone.
   const s = start ? new Date(start) : null;
   const e = end ? new Date(end) : null;
   if (!s || isNaN(s)) return '—';
   const dateOpts = { day: '2-digit', month: 'short', year: 'numeric' };
   const timeOpts = { hour: 'numeric', minute: '2-digit' };
-  const sDate = s.toLocaleDateString(undefined, dateOpts);
-  const sTime = s.toLocaleTimeString(undefined, timeOpts);
+  const sDate = formatInstitute(s.getTime(), dateOpts);
+  const sTime = formatInstitute(s.getTime(), timeOpts);
   if (!e || isNaN(e)) return `From ${sDate}, ${sTime}, until stopped`;
-  const eDate = e.toLocaleDateString(undefined, dateOpts);
-  const eTime = e.toLocaleTimeString(undefined, timeOpts);
+  const eDate = formatInstitute(e.getTime(), dateOpts);
+  const eTime = formatInstitute(e.getTime(), timeOpts);
   return sDate === eDate
     ? `${sDate}, ${sTime} → ${eTime}`
     : `${sDate}, ${sTime} → ${eDate}, ${eTime}`;
 }
 
 // ↔ between a stored timestamp and a <input type="datetime-local"> value
-// (which is always `YYYY-MM-DDTHH:mm` in local time).
+// (`YYYY-MM-DDTHH:mm`, read and written as the institute's wall-clock time).
 function toLocalInputValue(value) {
   if (!value) return '';
   const d = new Date(value);
-  if (!isNaN(d)) {
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
+  if (!isNaN(d)) return csvDateTime(d.getTime()).replace(' ', 'T');
   // Tolerate "YYYY-MM-DD HH:mm" (space-separated, no offset).
   const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(value);
   return m ? `${m[1]}T${m[2]}` : '';
 }
 function fromLocalInputValue(value) {
   if (!value) return '';
-  const d = new Date(value); // parsed as local time
-  return isNaN(d) ? value : d.toISOString(); // ISO-8601 (UTC) for the API
+  const d = instituteInputToDate(value); // the institute's wall clock
+  return d ? d.toISOString() : value; // ISO-8601 (UTC) for the API
 }
 
 const ALERT_STATE_PILLS = {
@@ -3329,8 +3348,8 @@ function AlertModal({ alert, branches, onClose, onSave }) {
     if (timing === 'scheduled') {
       if (!startTime) found.start_time = 'Pick when it starts.';
       if (!endTime) found.end_time = 'Pick when it ends.';
-      else if (startTime && new Date(endTime) <= new Date(startTime)) found.end_time = 'The end has to be after the start.';
-      else if (new Date(endTime) <= new Date()) found.end_time = 'The end time has already passed.';
+      else if (startTime && instituteInputToDate(endTime) <= instituteInputToDate(startTime)) found.end_time = 'The end has to be after the start.';
+      else if (instituteInputToDate(endTime) <= new Date()) found.end_time = 'The end time has already passed.';
     }
     setErrors(found);
     if (Object.keys(found).length) return;

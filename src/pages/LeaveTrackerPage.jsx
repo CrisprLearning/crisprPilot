@@ -5,15 +5,18 @@ import {
 } from '../lib/leaveRequestsApi';
 import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
+import { brandName, useSettings } from '../lib/settingsStore';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
+import { instituteToday } from '../lib/instituteTime';
+import { formatPhone, telHref } from '../lib/phone';
 import './LeaveTrackerPage.css';
 
 // Residences → Leave Tracker: hostel leave parents raise from the parents
-// portal for students staying in a CRISP Residence (not academic leave). The
+// portal for students staying in one of the residences (not academic leave). The
 // admin approves or rejects it with the curfew overlap in view; the Day by Day
 // view shows how many students each residence has in on each night. Laid out
 // like the other console list pages: count tabs, filter bar, table, drawer.
@@ -33,11 +36,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const NO_RESIDENCE = 'Residence not on record';
 const ROLE_LABEL = { warden: 'Warden', owner: 'Property owner', provider: 'Property owner' };
 
-// ── dates ('YYYY-MM-DD' strings, calendar days in India) ──────────────────
-
-function todayInIndia() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-}
+// ── dates ('YYYY-MM-DD' strings, calendar days on the institute's calendar) ──
 
 function addDays(date, days) {
   const [y, m, d] = date.split('-').map(Number);
@@ -98,8 +97,8 @@ function withWhom(request) {
 
 function searchText(request) {
   return [
-    request.student?.name, request.student?.id, request.parent?.name, request.parent?.mobile, residenceName(request),
-    request.code, request.companion?.name, request.reason,
+    request.student?.name, request.student?.id, request.parent?.name, request.parent?.mobile, formatPhone(request.parent), residenceName(request),
+    request.code, request.companion?.name, request.companion?.mobile, formatPhone(request.companion), request.reason,
   ].join(' ').toLowerCase();
 }
 
@@ -137,8 +136,10 @@ function InfoItem({ icon, label, value, full }) {
   );
 }
 
-function Phone({ number }) {
-  return number ? <a href={`tel:${number}`}>{number}</a> : null;
+// A number with its country code beside it on `row` (`mobile` + `countryCode`, `wardenContact` + `wardenContactCountryCode`).
+function Phone({ row, field = 'mobile' }) {
+  const text = formatPhone(row, field);
+  return text ? <a href={telHref(row, field)}>{text}</a> : null;
 }
 
 function Pagination({ page, pageSize, total, onPage, onPageSize, noun }) {
@@ -184,11 +185,12 @@ export default function LeaveTrackerPage() {
   // own class only, and has no day-by-day view of the residences.
   const canDecide = can(PERMS.RESIDENCES_STUDENTS_EDIT) || can(PERMS.HOSTEL_LEAVE_OWN_MANAGE);
   const canSeeResidences = can(PERMS.RESIDENCES_VIEW);
+  const brand = brandName(useSettings()); // the brand name set under Settings
 
   const [view, setView] = useState('requests'); // 'requests' | 'occupancy'
   const [requests, setRequests] = useState([]);
   const [residences, setResidences] = useState([]);
-  const [today, setToday] = useState(todayInIndia());
+  const [today, setToday] = useState(instituteToday());
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [statusFilter, setStatusFilter] = useState('pending');
@@ -336,7 +338,7 @@ export default function LeaveTrackerPage() {
       showToast(
         'error',
         primary ? `Primary contact${whatsapp.parentName ? ` (${whatsapp.parentName})` : ''} not notified on WhatsApp` : 'Parent not notified on WhatsApp',
-        `${whatsapp.error || 'Message could not be sent'}${request.parent?.mobile ? `. Please inform the parent on ${request.parent.mobile}.` : '.'}`,
+        `${whatsapp.error || 'Message could not be sent'}${request.parent?.mobile ? `. Please inform the parent on ${formatPhone(request.parent)}.` : '.'}`,
         12000,
       );
     }
@@ -345,7 +347,7 @@ export default function LeaveTrackerPage() {
       showToast(
         'error',
         `${ROLE_LABEL[entry.role] || 'Hostel'} not notified on WhatsApp`,
-        `${entry.error || 'Message could not be sent'}${entry.to ? `. Please inform them on ${entry.to.slice(-10)}.` : '.'}`,
+        `${entry.error || 'Message could not be sent'}${entry.to ? `. Please inform them on ${entry.mobile ? formatPhone(entry) : `+${entry.to}`}.` : '.'}`,
         12000,
       );
     });
@@ -399,7 +401,7 @@ export default function LeaveTrackerPage() {
             <p>
               {view === 'requests'
                 ? (canSeeResidences
-                  ? 'Hostel leave for students staying in CRISP Residences (not academic leave). Approve or reject what parents ask for.'
+                  ? `Hostel leave for students staying in ${brand} residences (not academic leave). Approve or reject what parents ask for.`
                   : 'Hostel leave the parents of your class have asked for (not academic leave). Approve it, or reject it with a reason the parent will see.')
                 : 'How many students each residence has in on each night, and who is away.'}
             </p>
@@ -466,7 +468,15 @@ export default function LeaveTrackerPage() {
             />
             <label className={`lt-date ${rangeError ? 'has-error' : ''}`}>
               <span>From</span>
-              <input type="date" value={range.from} onChange={(event) => setRange((current) => ({ ...current, from: event.target.value }))} />
+              <input
+                type="date"
+                value={range.from}
+                onChange={(event) => {
+                  // A From later than To moves To along with it, so the range never runs backwards.
+                  const from = event.target.value;
+                  setRange((current) => ({ from, to: current.to && from && current.to < from ? from : current.to }));
+                }}
+              />
             </label>
             <label className={`lt-date ${rangeError ? 'has-error' : ''}`}>
               <span>To</span>
@@ -486,7 +496,7 @@ export default function LeaveTrackerPage() {
             </div>
           )}
 
-          {!isLoading && loadError ? (
+          {rangeError ? null : !isLoading && loadError ? (
             <div className="empty-state" role="alert">
               <Icon className="ti ti-alert" />
               <h3>Could not load leave requests</h3>
@@ -650,7 +660,7 @@ export default function LeaveTrackerPage() {
                 <InfoItem icon="ti-info-alt" label="Purpose" value={detail.reason} />
                 <InfoItem icon="ti-calendar" label="Days" value={String(detail.days)} />
                 <InfoItem icon="ti-user" label="With Whom" value={withWhom(detail)} />
-                <InfoItem icon="ti-mobile" label="Their Mobile" value={<Phone number={detail.companion?.mobile} />} />
+                <InfoItem icon="ti-mobile" label="Their Mobile" value={<Phone row={detail.companion} />} />
                 <InfoItem icon="ti-location-pin" label="Going To" value={whereTo(detail)} />
                 {detail.remarks && <InfoItem icon="ti-comment-alt" label="Notes" value={detail.remarks} full />}
               </div>
@@ -658,7 +668,7 @@ export default function LeaveTrackerPage() {
               <h4 className="lt-section">Submitted By</h4>
               <div className="rd-info-grid">
                 <InfoItem icon="ti-user" label="Parent" value={`${detail.parent?.name || 'Parent'}${detail.parent?.relation ? ` · ${detail.parent.relation}` : ''}`} />
-                <InfoItem icon="ti-mobile" label="Mobile" value={<Phone number={detail.parent?.mobile} />} />
+                <InfoItem icon="ti-mobile" label="Mobile" value={<Phone row={detail.parent} />} />
               </div>
 
               <h4 className="lt-section">Residence</h4>
@@ -669,14 +679,14 @@ export default function LeaveTrackerPage() {
                   icon="ti-id-badge"
                   label="Warden"
                   value={detail.residence?.wardenName || detail.residence?.wardenContact
-                    ? <>{detail.residence?.wardenName}{detail.residence?.wardenName && detail.residence?.wardenContact ? ' · ' : ''}<Phone number={detail.residence?.wardenContact} /></>
+                    ? <>{detail.residence?.wardenName}{detail.residence?.wardenName && detail.residence?.wardenContact ? ' · ' : ''}<Phone row={detail.residence} field="wardenContact" /></>
                     : ''}
                 />
                 <InfoItem
                   icon="ti-key"
                   label="Property Owner"
                   value={detail.residence?.providerName || detail.residence?.providerContact
-                    ? <>{detail.residence?.providerName}{detail.residence?.providerName && detail.residence?.providerContact ? ' · ' : ''}<Phone number={detail.residence?.providerContact} /></>
+                    ? <>{detail.residence?.providerName}{detail.residence?.providerName && detail.residence?.providerContact ? ' · ' : ''}<Phone row={detail.residence} field="providerContact" /></>
                     : ''}
                 />
               </div>
@@ -859,7 +869,16 @@ function OccupancyView({ residences, residenceFilter, residenceOptions, onReside
         />
         <label className={`lt-date ${rangeError && from && to ? 'has-error' : ''}`}>
           <span>From</span>
-          <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+          <input
+            type="date"
+            value={from}
+            onChange={(event) => {
+              // A From later than To moves To along with it.
+              const next = event.target.value;
+              setFrom(next);
+              if (next && to && to < next) setTo(next);
+            }}
+          />
         </label>
         <label className={`lt-date ${rangeError && from && to ? 'has-error' : ''}`}>
           <span>To</span>

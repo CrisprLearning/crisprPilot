@@ -27,6 +27,8 @@ import Icon from '../components/Icon';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
 import './EmailTemplatesPage.css';
+import { formatInstitute } from '../lib/instituteTime';
+import { instituteLocale } from '../lib/localisation';
 
 const MAX_PAGE_BUTTONS = 5;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -50,7 +52,7 @@ function sendError(error) {
 
 function formatTime(seconds) {
   if (!seconds) return '—';
-  return new Date(seconds * 1000).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return formatInstitute(seconds, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) || '—';
 }
 
 function formatSize(bytes) {
@@ -243,7 +245,9 @@ function TemplateDrawer({ templateId, canEdit, onClose, onSaved, showToast }) {
     };
     try {
       const template = isNew ? await createEmailTemplate(payload) : await updateEmailTemplate(templateId, payload);
-      showToast('success', isNew ? 'Template Created' : 'Template Saved', `${template.code} is used from the next email.`);
+      showToast('success', isNew ? 'Template Created' : 'Template Saved', !(template.active ?? payload.active)
+        ? `${template.code} is switched off; it will not be used until it is switched on.`
+        : `${template.code} is used from the next email.`);
       onSaved();
       onClose();
     } catch (error) {
@@ -651,6 +655,9 @@ function LogDrawer({ logId, onClose }) {
   );
 }
 
+// How often the sent-email log is read again while it is on screen.
+const LOG_POLL_MS = 20000;
+
 function LogsTab({ templates, version }) {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
@@ -668,11 +675,15 @@ function LogsTab({ templates, version }) {
   const [menuId, toggleMenu] = useRowMenu();
 
   const requestRef = useRef(0);
-  const load = useCallback(async () => {
+  // quiet: a background re-read (polling, focus) that keeps the rows on
+  // screen and stays silent when it fails.
+  const load = useCallback(async ({ quiet = false } = {}) => {
     const request = requestRef.current + 1;
     requestRef.current = request;
-    setLoading(true);
-    setLoadError(null);
+    if (!quiet) {
+      setLoading(true);
+      setLoadError(null);
+    }
     try {
       const result = await listEmailLogs({ q: searchKey, template, status, page, perPage: size });
       if (requestRef.current !== request) return;
@@ -680,8 +691,9 @@ function LogsTab({ templates, version }) {
       setTotal(result.total);
       setTotalPages(result.lastPage);
       setLimit(result.limit);
+      setLoadError(null);
     } catch (error) {
-      if (requestRef.current !== request) return;
+      if (quiet || requestRef.current !== request) return;
       setLoadError(apiErrorMessage(error, 'The sent emails could not be loaded.'));
     } finally {
       if (requestRef.current === request) setLoading(false);
@@ -689,6 +701,20 @@ function LogsTab({ templates, version }) {
   }, [searchKey, template, status, page, size]);
   useEffect(() => { load(); }, [load, version]);
   useEffect(() => { setPage(1); }, [searchKey]);
+
+  // New emails appear on their own: a gentle poll while the page is visible,
+  // and a re-read when the window or browser tab comes back.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') load({ quiet: true }); };
+    const timer = window.setInterval(refresh, LOG_POLL_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [load]);
 
   const templateOptions = [{ value: '', label: 'All templates' }, ...(templates || []).map((row) => ({ value: row.code, label: row.code }))];
   const showingStart = total === 0 ? 0 : (page - 1) * size + 1;
@@ -704,7 +730,7 @@ function LogsTab({ templates, version }) {
         <FilterDropdown label="All templates" value={template} options={templateOptions} maxHeight="320px" ariaLabel="Filter by template" onChange={(value) => { setTemplate(value); setPage(1); }} />
         <FilterDropdown label="Sent & failed" value={status} ariaLabel="Filter by status" onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: '', label: 'Sent & failed' }, { value: 'sent', label: 'Sent' }, { value: 'failed', label: 'Failed' }]} />
       </div>
-      <p className="et-log-note">The last {limit.toLocaleString('en-IN')} emails are kept. Open one to see what it said.</p>
+      <p className="et-log-note">The last {limit.toLocaleString(instituteLocale())} emails are kept. Open one to see what it said.</p>
 
       <div className="students-table-container">
         <table className={`students-table et-table ${loading ? 'thead-loading' : ''}`}>
@@ -713,7 +739,7 @@ function LogsTab({ templates, version }) {
           </thead>
           <tbody>
             {loading ? <SkeletonRows rows={8} columns={7} /> : loadError ? (
-              <tr><td colSpan={7}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the sent emails</h3><p>{loadError}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button></div></td></tr>
+              <tr><td colSpan={7}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the sent emails</h3><p>{loadError}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}>Try Again</button></div></td></tr>
             ) : rows.length === 0 ? (
               <tr><td colSpan={7}><div className="empty-state"><Icon className="ti ti-email" /><h3>No emails found</h3><p>{searchKey || template || status ? 'Nothing matches the search and filters.' : 'No email has been sent yet.'}</p></div></td></tr>
             ) : rows.map((row) => (
@@ -749,7 +775,7 @@ function LogsTab({ templates, version }) {
         {!loading && !loadError && rows.length > 0 ? (
           <div className="pagination-container">
             <div className="pagination-info">
-              <span>Showing {showingStart} to {showingEnd} of {total} emails</span>
+              <span>Showing {showingStart} to {showingEnd} of {total} {total === 1 ? 'email' : 'emails'}</span>
               <Select className="page-size-select" aria-label="Rows per page" value={size} onChange={(event) => { setSize(Number(event.target.value)); setPage(1); }}>
                 {[10, 20, 50, 100].map((option) => <option key={option} value={option}>{`Show ${option}`}</option>)}
               </Select>

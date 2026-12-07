@@ -1,0 +1,30 @@
+/* The syllabus coverage line on the batch page. */
+.bcs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 14px;
+  padding: 11px 16px;
+  border-left: 4px solid #d98c00;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+  border-radius: 8px;
+  background: var(--panel, #fff);
+  color: var(--muted, #59757b);
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.bcs:hover { background: #f8fbfb; }
+.bcs.is-good { border-left-color: #1f8a4c; }
+.bcs.is-bad { border-left-color: #c0392b; }
+.bcs.is-muted { border-left-color: #94a3b8; }
+.bcs-title, .bcs strong { color: var(--ink, #16353c); font-weight: 600; }
+.bcs-bar { width: 120px; height: 8px; border-radius: 4px; background: #e9f0f2; overflow: hidden; }
+.bcs-bar span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #0e8aa8; }
+.bcs.is-good .bcs-bar span { background: #1f8a4c; }
+.bcs.is-bad .bcs-bar span { background: #c0392b; }
+.bcs-verdict { padding: 2px 9px; border-radius: 999px; background: #fff3d6; color: #856404; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.bcs.is-muted .bcs-verdict { background: #eef2f4; color: #6c7a86; }
+.bcs.is-good .bcs-verdict { background: #e3f4e9; color: #155724; }
+.bcs.is-bad .bcs-verdict { background: #fbe9e7; color: #8f1d14; }
+.bcs-open { margin-left: auto; color: var(--brand, #006073); font-weight: 600; white-space: nowrap; }

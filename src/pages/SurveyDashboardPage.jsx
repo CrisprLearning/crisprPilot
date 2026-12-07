@@ -12,6 +12,9 @@ import {
   SURVEY_AUDIENCE_LABEL,
   SURVEY_STATUS,
   SURVEY_STATUS_LABEL,
+  SURVEY_CLOSED,
+  SURVEY_CLOSED_LABEL,
+  surveyDisplayStatus,
   createSurvey,
   getSurvey,
   getSurveySummary,
@@ -25,12 +28,15 @@ import {
 } from '../lib/surveysApi';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { confirmDialog } from '../components/DialogHost';
+import { formatInstitute, instituteDay, instituteToday } from '../lib/instituteTime';
+import { instituteInputToDate } from '../lib/instituteTime';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function formatDateTime(value) {
   if (!value) return '-';
   const d = new Date(value);
-  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatInstitute(d.getTime(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '-';
 }
 
 const DEADLINE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -215,12 +221,12 @@ function KebabMenu({ survey, onAction, can }) {
           <button type="button" className="kebab-dropdown-item" onClick={() => { setOpen(false); onAction(survey, 'view_responses'); }}>
             <Icon className="ti ti-list" /> View Responses
           </button>
-          {survey.status === SURVEY_STATUS.ACTIVE && can?.('surveys.status.edit') && (
+          {survey.status === SURVEY_STATUS.ACTIVE && !survey.closed && can?.('surveys.status.edit') && (
             <button type="button" className="kebab-dropdown-item" onClick={() => { setOpen(false); onAction(survey, 'pause'); }}>
               <Icon className="ti ti-control-pause" /> Pause Survey
             </button>
           )}
-          {survey.status === SURVEY_STATUS.PAUSED && can?.('surveys.status.edit') && (
+          {survey.status === SURVEY_STATUS.PAUSED && !survey.closed && can?.('surveys.status.edit') && (
             <button type="button" className="kebab-dropdown-item" onClick={() => { setOpen(false); onAction(survey, 'resume'); }}>
               <Icon className="ti ti-control-play" /> Resume Survey
             </button>
@@ -237,15 +243,18 @@ function KebabMenu({ survey, onAction, can }) {
 }
 
 // ── status visual mapping ────────────────────────────────────────────────────
-// Active → Live (green), Recalled → Revoked (red), anything else → Completed (grey).
-function statusDisplay(statusInt) {
-  if (statusInt === SURVEY_STATUS.ACTIVE) return { label: 'Live', tone: 'live' };
-  if (statusInt === SURVEY_STATUS.RECALLED) return { label: 'Revoked', tone: 'revoked' };
-  return { label: 'Completed', tone: 'completed' };
+// The badge uses the same words as the status filter (surveyDisplayStatus):
+// Live (green), Paused (grey), Recalled (red), Closed (grey; a Live or Paused
+// survey whose close date has passed).
+function statusDisplay(survey) {
+  const { key, label } = surveyDisplayStatus(survey);
+  if (key === SURVEY_STATUS.ACTIVE) return { label, tone: 'live' };
+  if (key === SURVEY_STATUS.RECALLED) return { label, tone: 'revoked' };
+  return { label, tone: 'completed' };
 }
 
-function SurveyStatus({ statusInt }) {
-  const { label, tone } = statusDisplay(statusInt);
+function SurveyStatus({ survey }) {
+  const { label, tone } = statusDisplay(survey);
   return (
     <span className={`survey-status survey-status-${tone}`}>
       <span className="survey-status-dot" />
@@ -258,7 +267,15 @@ function timeWindowLabel(survey) {
   if (!survey.closesAt) return 'Open ended';
   const d = new Date(Number(survey.closesAt) * 1000);
   if (Number.isNaN(d.getTime())) return 'Open ended';
-  return `Closes ${d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  // A past close always carries the year ("Closed 21 May 2026"), so it cannot be
+  // mistaken for an upcoming date; an upcoming one shows the year only when it
+  // is not this year. Dates are on the institute's clock.
+  const opts = { day: '2-digit', month: 'short' };
+  if (d.getTime() <= Date.now()) {
+    return `Closed ${formatInstitute(d.getTime(), { ...opts, year: 'numeric' })}`;
+  }
+  const otherYear = instituteDay(d.getTime()).slice(0, 4) !== instituteToday().slice(0, 4);
+  return `Closes ${formatInstitute(d.getTime(), { ...opts, ...(otherYear ? { year: 'numeric' } : {}), hour: '2-digit', minute: '2-digit' })}`;
 }
 
 export default function SurveyDashboardPage() {
@@ -314,7 +331,7 @@ export default function SurveyDashboardPage() {
 
   // ─── Survey List Filters ────────────────────────────────────────────────────
   const [listSearch, setListSearch] = useState('');
-  const [listStatusFilter, setListStatusFilter] = useState('all'); // 'all' | '0' | '1' | '2'
+  const [listStatusFilter, setListStatusFilter] = useState('all'); // 'all' | '0' | '1' | '2' | 'closed'
   const [listResponseFilter, setListResponseFilter] = useState('all');
   const [listAudienceFilter, setListAudienceFilter] = useState(''); // '' | '0' | '1' | '2'
   const [listPage, setListPage] = useState(1);
@@ -325,7 +342,8 @@ export default function SurveyDashboardPage() {
     setSurveysLoading(true);
     try {
       const resp = await listSurveys({
-        status: listStatusFilter === 'all' ? undefined : Number(listStatusFilter),
+        status: listStatusFilter === 'all' ? undefined
+          : listStatusFilter === SURVEY_CLOSED ? SURVEY_CLOSED : Number(listStatusFilter),
         audienceType: listAudienceFilter === '' ? undefined : Number(listAudienceFilter),
         size: 100,
       });
@@ -529,14 +547,28 @@ export default function SurveyDashboardPage() {
   async function handleAction(survey, action) {
     try {
       if (action === 'pause') {
+        const ok = await confirmDialog({
+          title: 'Pause survey',
+          message: `Pause "${survey.title}"? Students stop seeing it and it takes no responses until you resume it. Responses already received are kept.`,
+          confirmLabel: 'Pause',
+        });
+        if (!ok) return;
         await pauseSurvey(survey.id);
-        showToast('info', 'Survey Paused', 'Users will see a warning that responses are no longer accepted.');
+        showToast('info', 'Survey Paused', 'Students no longer see it. Resume it to take responses again.');
         await loadSurveys();
       } else if (action === 'resume') {
         await resumeSurvey(survey.id);
         showToast('success', 'Survey Resumed', 'The survey is accepting responses again.');
         await loadSurveys();
       } else if (action === 'recall') {
+        const ok = await confirmDialog({
+          title: 'Recall survey',
+          message: `Recall "${survey.title}"? Students stop seeing it and it takes no more responses. This cannot be undone: a recalled survey cannot be resumed. Responses already received stay viewable here.`,
+          confirmLabel: 'Recall',
+          danger: true,
+          defaultCancel: true,
+        });
+        if (!ok) return;
         await recallSurvey(survey.id);
         showToast('info', 'Survey Recalled', 'The survey has been recalled and is no longer visible to users.');
         await loadSurveys();
@@ -668,7 +700,8 @@ export default function SurveyDashboardPage() {
       anonymousSubmissionsAllowed: csAnonymous ? 1 : 0,
       multipleSubmissionsAllowed: csMultipleAllowed ? 1 : 0,
       audienceType,
-      closesAt: csWindowType === 'strict' ? Math.floor(new Date(csDeadline).getTime() / 1000) : null,
+      // The deadline is typed on the institute's clock, whatever the browser's zone.
+      closesAt: csWindowType === 'strict' ? Math.floor((instituteInputToDate(csDeadline)?.getTime() ?? NaN) / 1000) || null : null,
     };
     if (audienceBatchIds) payload.audienceBatchIds = audienceBatchIds;
 
@@ -731,6 +764,7 @@ export default function SurveyDashboardPage() {
                 { value: String(SURVEY_STATUS.ACTIVE), label: SURVEY_STATUS_LABEL[SURVEY_STATUS.ACTIVE] },
                 { value: String(SURVEY_STATUS.PAUSED), label: SURVEY_STATUS_LABEL[SURVEY_STATUS.PAUSED] },
                 { value: String(SURVEY_STATUS.RECALLED), label: SURVEY_STATUS_LABEL[SURVEY_STATUS.RECALLED] },
+                { value: SURVEY_CLOSED, label: SURVEY_CLOSED_LABEL },
               ]}
               onChange={(value) => setListStatusFilter(value)}
             />
@@ -825,7 +859,7 @@ export default function SurveyDashboardPage() {
                     </td>
                     <td>{s.anonymousSubmissionsAllowed ? <span style={{ color: '#006073', fontWeight: 'bold' }}>Yes</span> : <span style={{ color: '#dc2626', fontWeight: 'bold' }}>No</span>}</td>
                     <td>
-                      <SurveyStatus statusInt={s.status} />
+                      <SurveyStatus survey={s} />
                     </td>
                     <td>
                       <span className="courses-badge" style={{ fontWeight: 'bold', background: '#eef4f5', color: '#006073', padding: '4px 12px', borderRadius: '12px' }}>
@@ -921,18 +955,18 @@ export default function SurveyDashboardPage() {
                     <span className="field-hint">Short description shown to respondents.</span>
                   </label>
                   {csAudience === 'Multi Selected Courses' && (
-                    <label className="field-cell full-span">
+                    <div className="field-cell full-span">
                       <span className="field-static-label">Select Courses</span>
                       <CourseMultiSelect courses={availableCourses} selected={csSelectedCourses} onChange={setCsSelectedCourses} disabled={optionsLoading} />
                       {optionsNotice}
-                    </label>
+                    </div>
                   )}
                   {csAudience === 'Multi Selected Batches' && (
-                    <label className="field-cell full-span">
+                    <div className="field-cell full-span">
                       <span className="field-static-label">Select Batches</span>
                       <BatchMultiSelect batches={availableBatches} selected={csSelectedBatches} onChange={setCsSelectedBatches} disabled={optionsLoading} />
                       {optionsNotice}
-                    </label>
+                    </div>
                   )}
                 </div>
               </div>
@@ -1411,7 +1445,7 @@ export default function SurveyDashboardPage() {
               <div className="survey-preview-head">
                 <div className="survey-preview-head-top">
                   <h4 className="survey-preview-title">{surveyToView.title}</h4>
-                  <SurveyStatus statusInt={surveyToView.status} />
+                  <SurveyStatus survey={surveyToView} />
                 </div>
                 {surveyToView.brief ? <p className="survey-preview-brief">{surveyToView.brief}</p> : null}
                 <div className="survey-meta-chips">
@@ -1492,15 +1526,20 @@ export default function SurveyDashboardPage() {
             </div>
             <div className="crispr-modal-body">
               <p style={{ margin: '0 0 16px', color: '#59757b', fontSize: '13px' }}>
-                This survey is targeted to the following {audienceModalSurvey.audienceBatchIds.length} batch(es):
+                This survey is targeted to the following {audienceModalSurvey.audienceBatchIds.length === 1 ? 'batch' : `${audienceModalSurvey.audienceBatchIds.length} batches`}:
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {audienceModalSurvey.audienceBatchIds.map((bid) => {
-                  const batch = availableBatches.find((b) => b.id === Number(bid));
+                  // Names come with the survey; the loaded batch list only has active batches.
+                  const named = audienceModalSurvey.audienceBatches.find((b) => b.id === Number(bid));
+                  const loaded = availableBatches.find((b) => b.id === Number(bid));
+                  const name = named?.name || loaded?.name;
+                  const note = !name ? 'This batch no longer exists' : (named && !named.active ? 'Inactive batch' : '');
                   return (
                     <div key={bid} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', border: '1px solid var(--line)', borderRadius: '8px', background: '#f8fafc' }}>
                       <Icon className="ti ti-users" style={{ color: '#006073' }} />
-                      <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{batch?.name || `Batch #${bid}`}</span>
+                      <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{name || `Batch ID ${bid}`}</span>
+                      {note && <span style={{ marginLeft: 'auto', fontSize: '12px', color: '#59757b' }}>{note}</span>}
                     </div>
                   );
                 })}

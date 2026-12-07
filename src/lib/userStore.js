@@ -1,9 +1,7 @@
 import React, { createContext, useContext } from 'react';
-import { api } from './api';
 import { has as permHas, hasAny as permHasAny, hasAll as permHasAll } from './permissions';
 
 const USER_KEY  = 'vp_user';
-const PREFS_KEY = 'vp_prefs';
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 export const UserContext = createContext(null);
@@ -47,18 +45,7 @@ export function setCachedUser(user) {
   else localStorage.removeItem(USER_KEY);
 }
 
-// ─── Preferences ─────────────────────────────────────────────────────────────
-export function getLocalPrefs() {
-  try {
-    return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
-
-export function setLocalPrefs(prefs) {
-  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-}
+// Preferences (pinned pages, sidebar state) live in src/lib/preferencesStore.js.
 
 // ─── Permissions helpers ─────────────────────────────────────────────────────
 export function getCachedPermissions() {
@@ -93,13 +80,4 @@ export function Can({ permission, anyOf, allOf, fallback = null, children }) {
   else if (allOf) allowed = canAll(allOf);
   if (!allowed) return fallback;
   return typeof children === 'function' ? children() : children;
-}
-
-// Non-blocking API sync — fire and forget, never throws
-export async function syncPrefsToServer(prefs) {
-  try {
-    await api.patch('/user-profile/update-profile', { preferences: prefs });
-  } catch {
-    // Silently ignore — local state is the source of truth
-  }
 }

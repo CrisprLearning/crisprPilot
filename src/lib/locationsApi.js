@@ -1,4 +1,5 @@
 import { api, apiError, apiFieldErrors } from './api';
+import { codeDigits, mobileProblem } from './phone';
 
 const LOC_BASE = '/admin/location';
 const VEN_BASE = '/admin/venue';
@@ -111,7 +112,24 @@ export async function disableVenue(id) {
 
 // ── Validators ────────────────────────────────────────────────────────────
 
-export function validateLocation({ name, type, address, latitude, longitude, contact }) {
+// A location's contact number is a mobile number of its country, sent as the
+// national number with its country code beside it (`contact` +
+// `contactCountryCode`, crispr-api docs/LOCATIONS_VENUES_API.md). It may be
+// typed with spaces or dashes; only the digits go out.
+export function normalizeContactMobile(raw) {
+  return String(raw ?? '').replace(/\D+/g, '');
+}
+
+// The problem with a contact number of the country in words, or '' when it is fine (the API's rule).
+export function contactMobileProblem(countryCode, raw) {
+  if (!normalizeContactMobile(raw)) return 'Contact number is required.';
+  return mobileProblem(countryCode, raw);
+}
+
+// `savedContact` / `savedCode` are the number an existing location has now:
+// sent back as it is, it is not checked again, so a location saved before the
+// mobile rule can still have its other details edited.
+export function validateLocation({ name, type, address, latitude, longitude, contact, contactCountryCode }, { savedContact = null, savedCode = '' } = {}) {
   const fields = {};
   if (!name || !name.trim()) fields.name = 'Name is required.';
   else if (name.length > 80) fields.name = 'Max 80 characters.';
@@ -124,9 +142,11 @@ export function validateLocation({ name, type, address, latitude, longitude, con
   const lng = Number(longitude);
   if (longitude === '' || longitude == null) fields.longitude = 'Longitude is required.';
   else if (!Number.isFinite(lng) || lng < -180 || lng > 180) fields.longitude = 'Longitude must be between -180 and 180.';
-  if (!contact || !contact.trim()) fields.contact = 'Contact is required.';
-  else if (contact.length > 15) fields.contact = 'Max 15 characters.';
-  else if (!/^\+?[0-9][0-9 -]{5,}$/.test(contact.trim())) fields.contact = 'Enter a phone number (digits only).';
+  const unchanged = savedContact != null && String(savedContact).trim() !== ''
+    && normalizeContactMobile(contact) === normalizeContactMobile(savedContact)
+    && codeDigits(contactCountryCode) === codeDigits(savedCode);
+  const contactProblem = unchanged ? '' : contactMobileProblem(contactCountryCode, contact);
+  if (contactProblem) fields.contact = contactProblem;
   return Object.keys(fields).length ? fields : null;
 }
 

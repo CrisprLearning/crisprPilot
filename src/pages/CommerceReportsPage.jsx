@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { linkedChoice, linkedDateRange } from '../lib/linkedFilters';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
@@ -10,7 +11,9 @@ import {
   DELIVERY_STATUSES, ORDER_LIFECYCLE, SOURCE_LABELS, deliveryStatusMeta, getCommerceFilters, getDeliveriesReport, getOrdersReport, getPaymentsReport, orderLifecycleMeta, orderStatusMeta,
 } from '../lib/ordersApi';
 import { downloadXlsx } from '../lib/xlsxExport';
-import { EXPORT_MONEY_NOTE, formatMoney, paiseToDecimal, paiseToRupeesNumber } from '../lib/money';
+import { currencySymbol, exportMoneyNote, formatMoney, paiseToDecimal, paiseToRupeesNumber } from '../lib/money';
+import { formatInstitute, instituteToday } from '../lib/instituteTime';
+import { formatPhone } from '../lib/phone';
 import { getHostelPaymentsReport } from '../lib/hostelFeeApi';
 import { listResidences } from '../lib/residencesApi';
 import { usePermission } from '../lib/userStore';
@@ -23,18 +26,27 @@ import './OrdersPage.css';
 // rows (HTML, Excel .xlsx, CSV, print to PDF). The period is a date range, a
 // month, a range of months or a financial year.
 
-// Every amount the reports API sends is in paise (src/lib/money.js). On screen and in print
-// it is shown as ₹1,25,000.50; a CSV or Excel file gets a plain rupee number with two
-// decimals (not paise), so the sheet stays readable and sums correctly.
-const INR = (paise) => formatMoney(paise ?? 0);
+// Every amount the reports API sends is in minor units of its row's `currency` (a total in the
+// institute's; src/lib/money.js). On screen and in print it is shown as "₹1,25,000.50" (for INR); a CSV or
+// Excel file gets a plain major-unit number with the currency's decimals (not minor units), so
+// the sheet stays readable and sums correctly.
+const money = (minor, currency) => formatMoney(minor ?? 0, { currency });
 const isMoney = (column) => column.numeric && !column.plain;
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const localYmd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const fyOf = (d) => (d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1); // FY starts 1 April
-const CURRENT_FY = fyOf(new Date());
-const FY_OPTIONS = [CURRENT_FY - 3, CURRENT_FY - 2, CURRENT_FY - 1, CURRENT_FY];
+// Today on the institute's calendar as a Date whose year, month and day are that day's
+// (only those are read from it, for presets and the month grid).
+function instituteNow() {
+  const [y, m, d] = instituteToday().split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+const fyOptions = () => {
+  const current = fyOf(instituteNow());
+  return [current - 3, current - 2, current - 1, current];
+};
 
 // Two different things an orders report can be narrowed by:
 //   the ORDER status (where the order itself stands: placed … cancelled, refunded), and
@@ -84,7 +96,7 @@ function resolvePeriod({ periodMode, fromStr, toStr, monthStr, monthFrom, monthT
 }
 
 function periodDays(period) {
-  const ms = new Date(`${period.to}T00:00:00`).getTime() - new Date(`${period.from}T00:00:00`).getTime();
+  const ms = Date.parse(`${period.to}T00:00:00Z`) - Date.parse(`${period.from}T00:00:00Z`);
   return Math.round(ms / 86400000) + 1;
 }
 
@@ -103,7 +115,7 @@ function downloadCsv(filename, headerRows, columns, rows, totalsRow) {
     ...rows.map((row) => row.map(csvEscape).join(',')),
     totalsRow.map(csvEscape).join(','),
   ];
-  // BOM so Excel opens UTF-8 (₹ in labels) correctly.
+  // BOM so Excel opens UTF-8 (a currency symbol in labels) correctly.
   const blob = new Blob(['﻿', lines.join('\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -147,7 +159,7 @@ function openReportWindow({ title, meta, highlights, columns, rows, totalsRow, p
     ${highlights.map((h) => `<div class="highlight"><small>${esc(h.label)}</small><strong>${esc(h.value)}</strong></div>`).join('')}
   </div>
   <table><thead><tr>${th}</tr></thead><tbody>${body}${totals}</tbody></table>
-  <p class="footer">Generated on ${esc(new Date().toLocaleString('en-IN'))} — computer-generated report, no signature required.</p>
+  <p class="footer">Generated on ${esc(formatInstitute(Date.now()))} — computer-generated report, no signature required.</p>
   ${print ? '<script>window.onload = function () { window.print(); };</script>' : ''}
 </body></html>`;
 
@@ -163,6 +175,8 @@ const customerName = (row) => row.customer?.name || `Student #${row.customer?.ca
 
 /** The orders report from the API as columns, rows and summary figures. */
 function buildOrdersReport(data) {
+  // A total is in the institute's currency; each row and group carries its own.
+  const cur = data.totals?.currency || data.currency;
   const columns = [
     { label: 'Order ID' }, { label: 'Order Date' }, { label: 'Customer' }, { label: 'Item' },
     { label: 'Source' }, { label: 'Plan' }, { label: 'Payment Status' }, { label: 'Order Status' }, { label: 'Payment Mode' }, { label: 'Created By' }, { label: 'Batch' },
@@ -186,34 +200,34 @@ function buildOrdersReport(data) {
   ]);
   const refunded = Number(data.totals.refunded) || 0;
   return {
-    kind: 'orders', title: 'Orders Report', columns, rows,
+    kind: 'orders', currency: cur, rowCurrencies: data.rows.map((o) => o.currency), title: 'Orders Report', columns, rows,
     highlights: [
       { icon: 'ti-list', tone: 'indigo', label: 'Orders', value: String(data.totals.records) },
-      { icon: 'ti-layout-list-thumb', tone: 'green', label: 'Order Value', value: INR(data.totals.total) },
+      { icon: 'ti-layout-list-thumb', tone: 'green', label: 'Order Value', value: money(data.totals.total, cur) },
       // Received is what was kept: paid less refunded. The two are shown apart when anything was refunded.
       ...(refunded > 0 ? [
-        { icon: 'ti-wallet', tone: 'green', label: 'Paid', value: INR(data.totals.paid) },
-        { icon: 'ti-back-left', tone: 'orange', label: 'Refunded', value: INR(refunded) },
+        { icon: 'ti-wallet', tone: 'green', label: 'Paid', value: money(data.totals.paid, cur) },
+        { icon: 'ti-back-left', tone: 'orange', label: 'Refunded', value: money(refunded, cur) },
       ] : []),
-      { icon: 'ti-money', tone: 'teal', label: refunded > 0 ? 'Net Received (Paid − Refunded)' : 'Received', value: INR(data.totals.received) },
-      { icon: 'ti-time', tone: 'orange', label: 'Not Paid', value: INR(data.totals.outstanding) },
+      { icon: 'ti-money', tone: 'teal', label: refunded > 0 ? 'Net Received (Paid − Refunded)' : 'Received', value: money(data.totals.received, cur) },
+      { icon: 'ti-time', tone: 'orange', label: 'Not Paid', value: money(data.totals.outstanding, cur) },
     ],
     breakdowns: [
-      { title: 'By payment status', rows: data.byStatus.map((g) => [orderStatusMeta(g.status).label, `${g.orders} order${g.orders === 1 ? '' : 's'}`, INR(g.total)]) },
+      { title: 'By payment status', rows: data.byStatus.map((g) => [orderStatusMeta(g.status).label, `${g.orders} order${g.orders === 1 ? '' : 's'}`, money(g.total, g.currency || cur)]) },
       {
         title: 'By order status',
-        rows: (data.byOrderStatus || []).map((g) => [orderLifecycleMeta(g.orderStatus).label, `${g.orders} order${g.orders === 1 ? '' : 's'}${g.refunded > 0 ? ` · ${INR(g.refunded)} refunded` : ''}`, INR(g.received)]),
+        rows: (data.byOrderStatus || []).map((g) => [orderLifecycleMeta(g.orderStatus).label, `${g.orders} order${g.orders === 1 ? '' : 's'}${g.refunded > 0 ? ` · ${money(g.refunded, g.currency || cur)} refunded` : ''}`, money(g.received, g.currency || cur)]),
         note: 'The amount is what was kept on those orders: paid less refunded.',
       },
-      { title: 'By source', rows: data.bySource.map((g) => [SOURCE_LABELS[g.source] || g.source, `${g.orders} order${g.orders === 1 ? '' : 's'}`, INR(g.total)]) },
+      { title: 'By source', rows: data.bySource.map((g) => [SOURCE_LABELS[g.source] || g.source, `${g.orders} order${g.orders === 1 ? '' : 's'}`, money(g.total, g.currency || cur)]) },
       {
         title: 'By course / item',
-        rows: data.byCourse.map((g) => [g.code ? `${g.title} (${g.code})` : g.title, `${g.orders} order${g.orders === 1 ? '' : 's'}`, INR(g.gross)]),
+        rows: data.byCourse.map((g) => [g.code ? `${g.title} (${g.code})` : g.title, `${g.orders} order${g.orders === 1 ? '' : 's'}`, money(g.gross, g.currency || cur)]),
         note: 'List price of the item on those orders, before any cart discount.',
       },
       {
         title: 'By batch',
-        rows: data.byBatch.map((g) => [g.batch, `${g.orders} order${g.orders === 1 ? '' : 's'}`, INR(g.total)]),
+        rows: data.byBatch.map((g) => [g.batch, `${g.orders} order${g.orders === 1 ? '' : 's'}`, money(g.total, g.currency || cur)]),
         note: 'By the student’s current batches; a student in two batches counts in both.',
       },
     ],
@@ -222,6 +236,8 @@ function buildOrdersReport(data) {
 
 /** The payments report from the API as columns, rows and summary figures. */
 function buildPaymentsReport(data, method) {
+  // A total is in the institute's currency; each row and group carries its own.
+  const cur = data.totals?.currency || data.currency;
   const columns = [
     { label: 'Paid On' }, { label: 'Order ID' }, { label: 'Customer' }, { label: 'Item' }, { label: 'Towards' },
     { label: 'Source' }, { label: 'Method' }, { label: 'Reference' }, { label: 'Invoice No.' }, { label: 'Batch' },
@@ -237,32 +253,32 @@ function buildPaymentsReport(data, method) {
   const refunds = Array.isArray(data.refunds) ? data.refunds : [];
   const refunded = Number(data.totals.refunded) || 0;
   return {
-    kind: 'payments', title: method ? `Payments Report — ${methodLabel(method)}` : 'Payments Report', columns, rows,
+    kind: 'payments', currency: cur, rowCurrencies: data.rows.map((p) => p.currency), title: method ? `Payments Report — ${methodLabel(method)}` : 'Payments Report', columns, rows,
     highlights: [
       { icon: 'ti-list', tone: 'indigo', label: 'Payments', value: String(data.totals.records) },
-      { icon: 'ti-money', tone: 'teal', label: 'Received', value: INR(data.totals.amount) },
+      { icon: 'ti-money', tone: 'teal', label: 'Received', value: money(data.totals.amount, cur) },
       // The three sources add up to Received exactly.
-      { icon: 'ti-credit-card', tone: 'green', label: 'Online Checkouts', value: INR(sourceAmount('online')) },
-      { icon: 'ti-layout-list-thumb', tone: 'orange', label: 'Fee Schedules', value: INR(sourceAmount('fee')) },
-      { icon: 'ti-pencil', tone: 'indigo', label: 'Manual Orders', value: INR(sourceAmount('manual')) },
+      { icon: 'ti-credit-card', tone: 'green', label: 'Online Checkouts', value: money(sourceAmount('online'), cur) },
+      { icon: 'ti-layout-list-thumb', tone: 'orange', label: 'Fee Schedules', value: money(sourceAmount('fee'), cur) },
+      { icon: 'ti-pencil', tone: 'indigo', label: 'Manual Orders', value: money(sourceAmount('manual'), cur) },
       // Money that went back out in the period, told beside what came in.
       ...(refunded > 0 ? [
-        { icon: 'ti-back-left', tone: 'orange', label: `Refunded (${refunds.length} refund${refunds.length === 1 ? '' : 's'})`, value: INR(refunded) },
-        { icon: 'ti-money', tone: 'teal', label: 'Net Received (Received − Refunded)', value: INR(data.totals.net) },
+        { icon: 'ti-back-left', tone: 'orange', label: `Refunded (${refunds.length} refund${refunds.length === 1 ? '' : 's'})`, value: money(refunded, cur) },
+        { icon: 'ti-money', tone: 'teal', label: 'Net Received (Received − Refunded)', value: money(data.totals.net, cur) },
       ] : []),
     ],
     breakdowns: [
-      { title: 'By source', rows: data.bySource.map((g) => [SOURCE_LABELS[g.source] || g.source, count(g), INR(g.amount)]), note: 'Online, fee schedules and manual orders add up to Received.' },
-      { title: 'By method', rows: data.byMethod.map((g) => [methodLabel(g.method), count(g), INR(g.amount)]) },
-      { title: 'By course / item', rows: data.byItem.map((g) => [g.title, count(g), INR(g.amount)]) },
+      { title: 'By source', rows: data.bySource.map((g) => [SOURCE_LABELS[g.source] || g.source, count(g), money(g.amount, g.currency || cur)]), note: 'Online, fee schedules and manual orders add up to Received.' },
+      { title: 'By method', rows: data.byMethod.map((g) => [methodLabel(g.method), count(g), money(g.amount, g.currency || cur)]) },
+      { title: 'By course / item', rows: data.byItem.map((g) => [g.title, count(g), money(g.amount, g.currency || cur)]) },
       {
         title: 'By batch',
-        rows: data.byBatch.map((g) => [g.batch, count(g), INR(g.amount)]),
+        rows: data.byBatch.map((g) => [g.batch, count(g), money(g.amount, g.currency || cur)]),
         note: 'By the student’s current batches; a student in two batches counts in both.',
       },
       {
         title: 'Refunds recorded in the period',
-        rows: refunds.map((r, index) => [`${index + 1}. Order ${r.orderNumber}`, `${fmtDay(r.refundedOn)} · ${methodLabel(r.mode)}${r.note ? ` · ${r.note}` : ''}`, `-${INR(r.amount)}`]),
+        rows: refunds.map((r, index) => [`${index + 1}. Order ${r.orderNumber}`, `${fmtDay(r.refundedOn)} · ${methodLabel(r.mode)}${r.note ? ` · ${r.note}` : ''}`, `-${money(r.amount, r.currency || cur)}`]),
         note: 'Refunds are records of money paid back by other means; they are not taken out of the payment rows above.',
       },
     ],
@@ -271,6 +287,8 @@ function buildPaymentsReport(data, method) {
 
 /** The delivery orders report from the API as columns, rows and summary figures. No amounts but what a call back cost. */
 function buildDeliveriesReport(data, status) {
+  // A total is in the institute's currency; each row and group carries its own.
+  const cur = data.totals?.currency || data.currency;
   const columns = [
     { label: 'Order ID' }, { label: 'Order Date' }, { label: 'Customer' }, { label: 'Phone' }, { label: 'Items' },
     { label: 'Units', numeric: true, plain: true, total: data.totals.units },
@@ -279,7 +297,7 @@ function buildDeliveriesReport(data, status) {
     { label: 'Call-back Note' },
   ];
   const rows = data.rows.map((o) => [
-    o.orderNumber, fmtDay(o.orderDate), o.address?.name || customerName(o), o.address?.mobile || o.customer?.mobile || '—',
+    o.orderNumber, fmtDay(o.orderDate), o.address?.name || customerName(o), (o.address?.mobile ? formatPhone(o.address, 'mobile') : formatPhone(o.customer, 'mobile')) || '—',
     o.items.map((item) => `${item.quantity} × ${item.title}`).join('; '), o.units,
     deliveryStatusMeta(o.delivery.status).label, o.delivery.courier || '—', o.delivery.trackingNumber || '—',
     o.address?.city || '—', o.address?.pincode ? String(o.address.pincode) : '—',
@@ -288,7 +306,7 @@ function buildDeliveriesReport(data, status) {
   const of = (key) => data.byStatus.find((g) => g.status === key)?.orders || 0;
   const count = (n) => `${n} order${n === 1 ? '' : 's'}`;
   return {
-    kind: 'deliveries', title: status ? `Delivery Orders Report — ${deliveryStatusMeta(status).label}` : 'Delivery Orders Report', columns, rows,
+    kind: 'deliveries', currency: cur, rowCurrencies: data.rows.map((o) => o.delivery?.currency || o.currency), title: status ? `Delivery Orders Report — ${deliveryStatusMeta(status).label}` : 'Delivery Orders Report', columns, rows,
     highlights: [
       { icon: 'ti-truck', tone: 'indigo', label: 'Delivery Orders', value: String(data.totals.records) },
       { icon: 'ti-package', tone: 'teal', label: 'Units', value: String(data.totals.units) },
@@ -305,6 +323,8 @@ function buildDeliveriesReport(data, status) {
 
 /** The hostel payments report (crispr-api /api/admin/hostel-fee/reports/payments): what each student of a hostel paid in the period. */
 function buildHostelReport(data) {
+  // A total is in the institute's currency; each row and group carries its own.
+  const cur = data.totals?.currency || data.currency;
   const typeLabel = { RENT: 'Monthly fee', OTHER: 'Other', DEPOSIT: 'Caution deposit' };
   const columns = [
     { label: 'Paid On' }, { label: 'Student' }, { label: 'Hostel' }, { label: 'For' }, { label: 'Fee Month' }, { label: 'Type' },
@@ -318,18 +338,18 @@ function buildHostelReport(data) {
   const count = (g) => `${g.payments} payment${g.payments === 1 ? '' : 's'}`;
   const students = new Set(data.rows.map((p) => p.candidateId)).size;
   return {
-    kind: 'hostel', title: data.residence ? `Hostel Payments Report — ${data.residence.name}` : 'Hostel Payments Report', columns, rows,
+    kind: 'hostel', currency: cur, rowCurrencies: data.rows.map((p) => p.currency), title: data.residence ? `Hostel Payments Report — ${data.residence.name}` : 'Hostel Payments Report', columns, rows,
     highlights: [
       { icon: 'ti-list', tone: 'indigo', label: 'Payments', value: String(data.totals.records) },
-      { icon: 'ti-money', tone: 'teal', label: 'Received', value: INR(data.totals.amount) },
+      { icon: 'ti-money', tone: 'teal', label: 'Received', value: money(data.totals.amount, cur) },
       { icon: 'ti-user', tone: 'green', label: 'Students Who Paid', value: String(students) },
       { icon: 'ti-home', tone: 'orange', label: 'Hostels', value: String(data.byResidence.length) },
     ],
     breakdowns: [
-      { title: 'By hostel', rows: data.byResidence.map((g) => [g.residence, count(g), INR(g.amount)]) },
-      { title: 'By payment mode', rows: data.byMode.map((g) => [g.mode || '—', count(g), INR(g.amount)]) },
-      { title: 'By type', rows: data.byType.map((g) => [typeLabel[g.type] || g.type, count(g), INR(g.amount)]) },
-      { title: 'By day', rows: data.byDay.map((g) => [fmtDay(g.date), count(g), INR(g.amount)]) },
+      { title: 'By hostel', rows: data.byResidence.map((g) => [g.residence, count(g), money(g.amount, g.currency || cur)]) },
+      { title: 'By payment mode', rows: data.byMode.map((g) => [g.mode || '—', count(g), money(g.amount, g.currency || cur)]) },
+      { title: 'By type', rows: data.byType.map((g) => [typeLabel[g.type] || g.type, count(g), money(g.amount, g.currency || cur)]) },
+      { title: 'By day', rows: data.byDay.map((g) => [fmtDay(g.date), count(g), money(g.amount, g.currency || cur)]) },
     ],
   };
 }
@@ -343,7 +363,8 @@ const REPORT_TYPES = [
 ];
 
 export default function CommerceReportsPage() {
-  const [reportType, setReportType] = useState('orders');
+  // A link (the Daily Digest's) can open a report with its dates filled in: ?report=payments&from=…&to=…
+  const [reportType, setReportType] = useState(() => linkedChoice('report', ['orders', 'payments', 'deliveries', 'hostel'], 'orders'));
   const [monthFrom, setMonthFrom] = useState('');
   const [monthTo, setMonthTo] = useState('');
   const [deliveryStatus, setDeliveryStatus] = useState('');
@@ -363,10 +384,10 @@ export default function CommerceReportsPage() {
     return () => { live = false; };
   }, [canHostel]);
   const [periodMode, setPeriodMode] = useState('range');
-  const [fromStr, setFromStr] = useState('');
-  const [toStr, setToStr] = useState('');
+  const [fromStr, setFromStr] = useState(() => linkedDateRange()?.from || '');
+  const [toStr, setToStr] = useState(() => linkedDateRange()?.to || '');
   const [monthStr, setMonthStr] = useState('');
-  const [fyStart, setFyStart] = useState(CURRENT_FY);
+  const [fyStart, setFyStart] = useState(() => fyOf(instituteNow()));
   const [courseCodes, setCourseCodes] = useState([]); // [] = all courses / items
   const [batchIds, setBatchIds] = useState([]); // [] = all students
   const [method, setMethod] = useState('');
@@ -404,7 +425,7 @@ export default function CommerceReportsPage() {
   const ownFilters = isDeliveries || isHostel;
 
   function applyPreset(preset) {
-    const patch = preset.make(new Date());
+    const patch = preset.make(instituteNow());
     setPeriodMode(patch.periodMode);
     if (patch.fromStr != null) setFromStr(patch.fromStr);
     if (patch.toStr != null) setToStr(patch.toStr);
@@ -463,29 +484,32 @@ export default function CommerceReportsPage() {
     return `${r.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${r.periodLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`.replace(/-+$/, '');
   }
 
+  // The currency of a row of the report (each row carries its own; the report's when it does not).
+  const rowCurrency = (r) => report?.rowCurrencies?.[r] || report?.currency;
+
   function handleView(print) {
     const ok = openReportWindow({
       title: report.title,
       meta: [['Period', report.periodLabel], ...report.filters],
       highlights: report.highlights,
       columns: report.columns,
-      rows: report.rows.map((row) => row.map((cell, i) => (report.columns[i].numeric && !report.columns[i].plain ? INR(cell) : cell))),
-      totalsRow: report.columns.map((col, i) => (i === 0 ? 'TOTAL' : col.total == null ? '' : col.plain ? String(col.total) : INR(col.total))),
+      rows: report.rows.map((row, r) => row.map((cell, i) => (report.columns[i].numeric && !report.columns[i].plain ? money(cell, rowCurrency(r)) : cell))),
+      totalsRow: report.columns.map((col, i) => (i === 0 ? 'TOTAL' : col.total == null ? '' : col.plain ? String(col.total) : money(col.total, report.currency))),
       print,
     });
     if (!ok) setError('Pop-up blocked — allow pop-ups for this site to view or download the report.');
   }
 
-  // The rows of a file: money columns as rupees. `asMoney` is paiseToDecimal ("2500.50") for
+  // The rows of a file: money columns in major units. `asMoney` is paiseToDecimal ("2500.50") for
   // CSV text and paiseToRupeesNumber (2500.5, a real number cell) for Excel.
-  const exportRows = (asMoney) => report.rows.map((row) => row.map((cell, i) => (isMoney(report.columns[i]) ? asMoney(cell) : cell)));
-  const exportTotals = (asMoney) => report.columns.map((col, i) => (i === 0 ? 'TOTAL' : col.total == null ? '' : isMoney(col) ? asMoney(col.total) : col.total));
-  const exportLabels = () => report.columns.map((c) => (isMoney(c) ? `${c.label} (₹)` : c.label));
+  const exportRows = (asMoney) => report.rows.map((row, r) => row.map((cell, i) => (isMoney(report.columns[i]) ? asMoney(cell, { currency: rowCurrency(r) }) : cell)));
+  const exportTotals = (asMoney) => report.columns.map((col, i) => (i === 0 ? 'TOTAL' : col.total == null ? '' : isMoney(col) ? asMoney(col.total, { currency: report.currency }) : col.total));
+  const exportLabels = () => report.columns.map((c) => (isMoney(c) ? `${c.label} (${currencySymbol(report.currency)})` : c.label));
 
   function handleCsv() {
     downloadCsv(
       `${slug(report)}.csv`,
-      [report.title, `Period: ${report.periodLabel}`, ...report.filters.map(([k, v]) => `${k}: ${v}`), EXPORT_MONEY_NOTE, ''],
+      [report.title, `Period: ${report.periodLabel}`, ...report.filters.map(([k, v]) => `${k}: ${v}`), exportMoneyNote(report.currency), ''],
       exportLabels(),
       exportRows(paiseToDecimal),
       exportTotals(paiseToDecimal),
@@ -494,7 +518,7 @@ export default function CommerceReportsPage() {
 
   // A real workbook: the heading lines, the columns, every row, then the totals. Amounts stay numbers.
   function handleXlsx() {
-    const heading = [[report.title], [`Period: ${report.periodLabel}`], ...report.filters.map(([k, v]) => [`${k}: ${v}`]), [EXPORT_MONEY_NOTE], []];
+    const heading = [[report.title], [`Period: ${report.periodLabel}`], ...report.filters.map(([k, v]) => [`${k}: ${v}`]), [exportMoneyNote(report.currency)], []];
     downloadXlsx(`${slug(report)}.xlsx`, {
       sheetName: report.title,
       rows: [...heading, exportLabels(), ...exportRows(paiseToRupeesNumber), exportTotals(paiseToRupeesNumber)],
@@ -602,7 +626,7 @@ export default function CommerceReportsPage() {
 
             {periodMode === 'fy' && (
               <div className="crp-fy-chips">
-                {FY_OPTIONS.map((y) => (
+                {fyOptions().map((y) => (
                   <button key={y} type="button" className={fyStart === y ? 'active' : ''} onClick={() => setFyStart(y)}>
                     <strong>FY {y}–{String((y + 1) % 100).padStart(2, '0')}</strong>
                     <span>Apr {y} – Mar {y + 1}</span>
@@ -845,13 +869,13 @@ export default function CommerceReportsPage() {
                       <tr key={rIndex}>
                         {row.map((cell, i) => (
                           <td key={i} className={report.columns[i].numeric ? 'crp-num' : ''}>
-                            {report.columns[i].numeric && !report.columns[i].plain ? INR(cell) : cell}
+                            {report.columns[i].numeric && !report.columns[i].plain ? money(cell, rowCurrency(rIndex)) : cell}
                           </td>
                         ))}
                       </tr>
                     ))}
                     <tr className="crp-totals-row">
-                      {report.columns.map((col, i) => (i === 0 ? 'TOTAL' : col.total == null ? '' : col.plain ? String(col.total) : INR(col.total))).map((cell, i) => (
+                      {report.columns.map((col, i) => (i === 0 ? 'TOTAL' : col.total == null ? '' : col.plain ? String(col.total) : money(col.total, report.currency))).map((cell, i) => (
                         <td key={i} className={report.columns[i].numeric ? 'crp-num' : ''}>{cell}</td>
                       ))}
                     </tr>
@@ -868,7 +892,7 @@ export default function CommerceReportsPage() {
 
 /** Year stepper + 12-month grid — replaces the native month input. */
 function MonthGridPicker({ value, onChange }) {
-  const now = new Date();
+  const now = instituteNow();
   const selYear = value ? Number(value.split('-')[0]) : null;
   const selMonth = value ? Number(value.split('-')[1]) : null;
   const [viewYear, setViewYear] = useState(selYear || now.getFullYear());

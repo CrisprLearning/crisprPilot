@@ -5,6 +5,7 @@ import { batchesApi } from '../../lib/batchesApi';
 import { plural } from '../../lib/batchModel';
 import Select from '../Select';
 import { RevokedAccessWarning, accessStateOf, ACCESS_STATE_LABELS, formatAccessDay } from './BatchAccessWarnings';
+import { formatInstitute } from '../../lib/instituteTime';
 
 function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter((part) => /^[\p{L}\p{N}]/u.test(part));
@@ -14,8 +15,7 @@ function initials(name) {
 
 function formatAddedOn(seconds) {
   if (!seconds) return '—';
-  const date = new Date(seconds * 1000);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatInstitute(seconds, { day: 'numeric', month: 'short', year: 'numeric' }, 'en-GB') || '—';
 }
 
 const KEPT_REASONS = {

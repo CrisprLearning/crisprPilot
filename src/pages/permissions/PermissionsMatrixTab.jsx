@@ -4,6 +4,7 @@ import {
   SUPER_ADMIN,
   getRole,
   syncRolePermissions,
+  updateRole,
   deleteRole,
   extractApiError,
 } from '../../lib/rbacApi';
@@ -50,27 +51,46 @@ const thStyle = {
 };
 const tdStyle = { padding: '12px', verticalAlign: 'middle', borderBottom: '1px solid #e5e7eb' };
 
-// Flatten the permissions tree into a flat list of permission objects.
+const ROLE_NAME_MAX = 120;
+
+// What is wrong with a new name for `role`, or null. The server checks the same.
+function roleNameError(value, role, roles) {
+  const name = (value || '').trim();
+  if (!name) return 'Enter a name for the role.';
+  if (name.length > ROLE_NAME_MAX) return `The role name can be at most ${ROLE_NAME_MAX} characters.`;
+  const taken = roles.some((r) => r.id !== role?.id && (r.label || r.name || '').trim().toLowerCase() === name.toLowerCase());
+  return taken ? 'Another role already has this name.' : null;
+}
+
+// Flatten the permissions tree into a flat list of permission objects. A
+// permission takes the module and page of the branch it is under when it
+// does not carry its own.
 function flattenTree(tree) {
   const out = [];
   for (const m of Array.isArray(tree) ? tree : []) {
     for (const pg of m.pages || []) {
-      for (const perm of pg.permissions || []) out.push(perm);
+      for (const perm of pg.permissions || []) {
+        if (perm) out.push({ ...perm, module: perm.module || m.module || '', page: perm.page || pg.page || '' });
+      }
     }
   }
   return out;
 }
 
 // Group permission objects by `page`, splitting into standard (view/edit/delete)
-// and custom buckets.
+// and custom buckets. A permission that arrives without a module or page (its
+// catalogue details are missing) is not dropped: it goes under "Other", the
+// last row, named by its label or key, so it can still be granted.
 function groupByPage(permissions) {
   const byPage = new Map();
+  const other = [];
   for (const p of permissions) {
-    if (!p?.page || !p?.key) continue;
+    if (!p?.key) continue;
+    if (!p.module || !p.page) { other.push(p); continue; }
     if (!byPage.has(p.page)) byPage.set(p.page, []);
     byPage.get(p.page).push(p);
   }
-  return Array.from(byPage.entries())
+  const groups = Array.from(byPage.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([page, items]) => {
       const standard = {};
@@ -82,6 +102,11 @@ function groupByPage(permissions) {
       custom.sort((a, b) => (a.action || '').localeCompare(b.action || ''));
       return { page, items, standard, custom };
     });
+  if (other.length) {
+    other.sort((a, b) => a.key.localeCompare(b.key));
+    groups.push({ page: '__other__', label: 'Other', other: true, items: other, standard: {}, custom: other });
+  }
+  return groups;
 }
 
 function extractRolePermissionKeys(roleObj) {
@@ -113,6 +138,11 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  // Rename: { role, value, error } while the dialog is open.
+  const [rename, setRename] = useState(null);
+  const [renaming, setRenaming] = useState(false);
+  const renamingRef = useRef(false);
+  const renameInputRef = useRef(null);
 
   const selectedRole = useMemo(
     () => roles.find((r) => r.id === selectedRoleId) || null,
@@ -214,6 +244,55 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
     }
   }
 
+  function openRename(role) {
+    setRename({ role, value: role.label || role.name || '', error: null });
+  }
+
+  function closeRename() {
+    if (!renamingRef.current) setRename(null);
+  }
+
+  // Renaming changes the role's display name only. Its key (what the system
+  // knows the role by) stays, so nobody's access changes.
+  async function saveRename() {
+    if (!rename || renamingRef.current) return;
+    const { role } = rename;
+    const name = rename.value.trim();
+    const error = roleNameError(name, role, roles);
+    if (error) { setRename((cur) => (cur ? { ...cur, error } : cur)); return; }
+    if (name === (role.label || '')) { setRename(null); return; }
+    renamingRef.current = true;
+    setRenaming(true);
+    try {
+      await updateRole(role.id, { label: name });
+      setRename(null);
+      showToast('success', 'Role renamed', `${role.label || role.name} is now called ${name}.`);
+      if (refetchRoles) await refetchRoles();
+    } catch (err) {
+      const info = extractApiError(err);
+      if (info.status === 401) { navigate('/login', { replace: true }); return; }
+      if (info.fields?.label) { setRename((cur) => (cur ? { ...cur, error: info.fields.label } : cur)); return; }
+      let msg = info.message;
+      if (info.code === 'role_is_system') msg = 'System roles cannot be renamed.';
+      else if (info.code === 'role_held_by_actor') msg = 'You cannot rename a role you hold yourself.';
+      else if (info.status === 403) msg = "You don't have access to do that.";
+      showToast('error', 'Could not rename', msg);
+    } finally {
+      renamingRef.current = false;
+      setRenaming(false);
+    }
+  }
+
+  // Focus the name when the rename dialog opens, and close it on Escape.
+  const renameOpen = !!rename;
+  useEffect(() => {
+    if (!renameOpen) return undefined;
+    const focusTimer = window.setTimeout(() => { renameInputRef.current?.focus(); renameInputRef.current?.select(); }, 0);
+    const onKey = (e) => { if (e.key === 'Escape') closeRename(); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.clearTimeout(focusTimer); window.removeEventListener('keydown', onKey); };
+  }, [renameOpen]);
+
   async function confirmDelete() {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -306,7 +385,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
           <>
             <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <h3 style={{ margin: 0, fontSize: 18 }}>
-                {selectedRole.label || selectedRole.name} — {draft?.size || 0} permissions
+                {selectedRole.label || selectedRole.name} — {draft?.size || 0} {(draft?.size || 0) === 1 ? 'permission' : 'permissions'}
               </h3>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 {isReadOnly && (
@@ -315,13 +394,22 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                 {!selectedRole.isSystem && (
                   <KebabMenu>
                     {({ close }) => (
-                      <button
-                        type="button"
-                        className="kebab-dropdown-item danger-action"
-                        onClick={() => { close(); setDeleteTarget(selectedRole); }}
-                      >
-                        <Icon className="ti ti-trash" /><span>Delete Permission</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="kebab-dropdown-item edit-action"
+                          onClick={() => { close(); openRename(selectedRole); }}
+                        >
+                          <Icon className="ti ti-pencil" /><span>Rename Role</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="kebab-dropdown-item danger-action"
+                          onClick={() => { close(); setDeleteTarget(selectedRole); }}
+                        >
+                          <Icon className="ti ti-trash" /><span>Delete Role</span>
+                        </button>
+                      </>
                     )}
                   </KebabMenu>
                 )}
@@ -353,7 +441,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                       {groups.map((g) => (
                         <tr key={g.page}>
                           <td style={tdStyle}>
-                            <span style={{ fontWeight: 600, color: '#111827' }}>{formatPageLabel(g.page)}</span>
+                            <span style={{ fontWeight: 600, color: '#111827' }}>{g.label || formatPageLabel(g.page)}</span>
                           </td>
                           {STANDARD_ACTIONS.map((action) => {
                             const perm = g.standard[action];
@@ -398,7 +486,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                                         style={{ margin: 0, verticalAlign: 'middle' }}
                                       />
                                       <span style={{ lineHeight: 1, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                        {formatActionLabel(perm.action) || perm.key}
+                                        {g.other ? (perm.label || perm.key) : (formatActionLabel(perm.action) || perm.key)}
                                         {perm.is_high_risk && (
                                           <Icon className="fa fa-exclamation-triangle" title="High-risk action" style={{ color: '#b45309', fontSize: 11 }} />
                                         )}
@@ -434,6 +522,51 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
           </div>
         )}
       </section>
+
+      {/* ── Rename ───────────────────────────────────────────────────── */}
+      <div className={`legacy-modal-backdrop ${rename ? 'active' : ''}`} onClick={closeRename}>
+        <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" aria-labelledby="rename-role-title" onClick={(e) => e.stopPropagation()}>
+          <div className="legacy-modal-header">
+            <h3 id="rename-role-title"><Icon className="ti ti-pencil" /> Rename Role</h3>
+            <button type="button" className="legacy-modal-close" onClick={closeRename} disabled={renaming} aria-label="Close">
+              <Icon className="ti ti-close" />
+            </button>
+          </div>
+          <form className="form-modal" noValidate onSubmit={(e) => { e.preventDefault(); saveRename(); }}>
+            <div className="legacy-modal-body">
+              <label className="field-cell">
+                <div className={`float-field ${rename?.error ? 'has-error' : ''}`}>
+                  <input
+                    ref={renameInputRef}
+                    type="text"
+                    className="float-control"
+                    placeholder=" "
+                    maxLength={ROLE_NAME_MAX + 1}
+                    value={rename?.value || ''}
+                    aria-invalid={rename?.error ? 'true' : undefined}
+                    data-testid="rename-role-input"
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      // A message already shown follows the typing; none appears before the first save.
+                      setRename((cur) => (cur ? { ...cur, value, error: cur.error ? roleNameError(value, cur.role, roles) : null } : cur));
+                    }}
+                  />
+                  <span className="float-label">Role name <span className="req">*</span></span>
+                </div>
+                {rename?.error
+                  ? <span className="field-error" role="alert">{rename.error}</span>
+                  : <span className="field-hint">Changes the name shown across the console. Users with this role keep it, with the same permissions.</span>}
+              </label>
+            </div>
+            <div className="legacy-modal-footer">
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={closeRename} disabled={renaming}>Cancel</button>
+              <button type="submit" className="legacy-btn legacy-btn-success" disabled={renaming}>
+                <Icon className="ti ti-check" /> {renaming ? 'Saving…' : 'Rename'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
 
       {/* ── Delete confirm ───────────────────────────────────────────── */}
       <div className={`legacy-modal-backdrop ${deleteTarget ? 'active' : ''}`} onClick={() => !deleting && setDeleteTarget(null)}>

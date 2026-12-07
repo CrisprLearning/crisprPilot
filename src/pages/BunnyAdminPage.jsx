@@ -3,6 +3,7 @@ import ToastRegion from '../components/ToastRegion';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import VideoPreview from '../components/VideoPreview';
 import { confirmDialog, promptDialog } from '../components/DialogHost';
 import { apiErrorMessage } from '../lib/api';
 import { PERMS } from '../lib/permissions';
@@ -20,6 +21,7 @@ import {
   updateHostedVideo,
   uploadVideo,
 } from '../lib/bunnyStreamApi';
+import { formatInstitute } from '../lib/instituteTime';
 
 // Video hosting (Bunny Stream) through /api/admin/video-hosting: the library's
 // totals, its collections (shown as folders) and its videos. Files upload from
@@ -64,12 +66,24 @@ function formatBytes(bytes) {
 
 function formatDate(iso, options = { month: 'short', day: 'numeric', year: 'numeric' }) {
   const date = iso ? new Date(iso) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('en-US', options) : '—';
+  return date && !Number.isNaN(date.getTime()) ? formatInstitute(date.getTime(), options) : '—';
 }
 
 function titleFromFile(file) {
   return file.name.replace(/\.[^.]+$/, '') || file.name;
 }
+
+const VIDEO_FILE_NAME = /\.(mp4|mov|mkv|webm|avi|m4v|ts|wmv|flv|mpe?g)$/i;
+
+// Why a chosen file cannot be uploaded, or '' when it can.
+function uploadRefusal(file) {
+  if (!(file.type.startsWith('video/') || VIDEO_FILE_NAME.test(file.name))) return 'it is not a video file';
+  if (file.size === 0) return 'the file is empty';
+  return '';
+}
+
+// The value of the Move dialog's "No folder" choice.
+const NO_FOLDER = 'none';
 
 // ── Modals ───────────────────────────────────────────────────────────────────
 
@@ -92,9 +106,9 @@ function VideoDetailsModal({ video, folderName, onClose }) {
           <button type="button" className="ba-modal-close" aria-label="Close" onClick={onClose}><Icon className="ti ti-close" /></button>
         </div>
         <div className="ba-modal-body">
-          {video.thumbnailUrl && (
-            <img src={video.thumbnailUrl} alt="" style={{ width: '100%', borderRadius: '8px', background: '#000', display: 'block', marginBottom: '20px' }} />
-          )}
+          <div style={{ marginBottom: '20px' }}>
+            <VideoPreview sourceKey={video.id} title={video.title} />
+          </div>
           <div style={{ padding: '15px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
               {facts.map(([label, value]) => (
@@ -114,6 +128,8 @@ function VideoDetailsModal({ video, folderName, onClose }) {
 function MoveVideoModal({ video, folders, saving, onClose, onMove }) {
   const [target, setTarget] = useState('');
   const options = folders.filter((f) => f.id !== video.collectionId);
+  // A video that is in a folder can also be taken out of every folder.
+  const canLeaveFolder = !!video.collectionId;
   return (
     <div className="crispr-modal-backdrop active" onClick={saving ? undefined : onClose}>
       <div className="crispr-modal-dialog" style={{ maxWidth: '500px' }} onClick={(e) => e.stopPropagation()}>
@@ -121,15 +137,16 @@ function MoveVideoModal({ video, folders, saving, onClose, onMove }) {
           <h3><Icon className="ti ti-folder" /> Move Video</h3>
           <button type="button" className="crispr-modal-close" aria-label="Close" disabled={saving} onClick={onClose}><Icon className="ti ti-close" /></button>
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); if (target) onMove(target); }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (target) onMove(target === NO_FOLDER ? null : target); }}>
           <div className="crispr-modal-body">
             <div className="form-group">
               <label>Move “{video.title}” to <span className="required">*</span></label>
-              {options.length === 0 ? (
-                <p style={{ color: '#64748b', fontSize: '14px', margin: 0 }}>There is no other folder to move this video to.</p>
+              {options.length === 0 && !canLeaveFolder ? (
+                <p style={{ color: '#64748b', fontSize: '14px', margin: 0 }}>There is no folder to move this video to.</p>
               ) : (
                 <Select value={target} onChange={(e) => setTarget(e.target.value)}>
                   <option value="">Select folder</option>
+                  {canLeaveFolder && <option value={NO_FOLDER}>No folder</option>}
                   {options.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                 </Select>
               )}
@@ -152,6 +169,7 @@ function MoveVideoModal({ video, folders, saving, onClose, onMove }) {
 function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
   const [folder, setFolder] = useState(initialFolder || '');
   const [files, setFiles] = useState([]);
+  const [skipped, setSkipped] = useState([]); // [{ name, reason }] of the last pick
   const [running, setRunning] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef(null);
@@ -161,7 +179,10 @@ function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
   useEffect(() => () => abortRef.current?.abort(), []);
 
   function addFiles(list) {
-    const picked = Array.from(list || []).filter((f) => f.size > 0 && (f.type.startsWith('video/') || /\.(mp4|mov|mkv|webm|avi|m4v|ts|wmv|flv|mpe?g)$/i.test(f.name)));
+    const chosen = Array.from(list || []);
+    const picked = chosen.filter((f) => !uploadRefusal(f));
+    // A file that cannot be uploaded is named, with the reason, instead of vanishing.
+    setSkipped(chosen.filter((f) => uploadRefusal(f)).map((f) => ({ name: f.name, reason: uploadRefusal(f) })));
     setFiles((prev) => [...prev, ...picked.map((file) => ({ key: nextKey.current++, file, state: 'queued', sent: 0, error: '' }))]);
   }
 
@@ -233,6 +254,15 @@ function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
             </button>
             <input ref={fileInputRef} type="file" accept="video/*" multiple style={{ display: 'none' }} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </div>
+
+          {skipped.length > 0 && (
+            <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '13px' }}>
+              {skipped.map((item, index) => (
+                <div key={`${item.name}-${index}`} style={{ overflowWrap: 'anywhere' }}>“{item.name}” was not added: {item.reason}.</div>
+              ))}
+              <div style={{ color: '#7f1d1d', marginTop: skipped.length > 0 ? '4px' : 0 }}>Only video files (MP4, MOV, MKV, WebM and similar) can be uploaded.</div>
+            </div>
+          )}
 
           {files.length > 0 && (
             <div className="ba-upload-list">
@@ -447,7 +477,7 @@ export default function BunnyAdminPage() {
     setMoving(true);
     try {
       await updateHostedVideo(moveVideo.id, { collectionId });
-      showToast('success', 'Moved', `"${moveVideo.title}" moved to ${folderName(collectionId)}.`);
+      showToast('success', 'Moved', collectionId ? `"${moveVideo.title}" moved to ${folderName(collectionId)}.` : `"${moveVideo.title}" is no longer in a folder.`);
       setMoveVideo(null);
       setReloadKey((k) => k + 1);
       loadFolders();

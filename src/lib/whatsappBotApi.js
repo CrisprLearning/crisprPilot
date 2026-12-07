@@ -22,9 +22,11 @@
 //           sub-menu. parentId 0 is the main menu; `listed: false` is a
 //           shortcut in no menu, reached only by its keywords.
 // resource: { id, title, type, url, fileName, active, usedBy, updatedAt }
-// admin:    { id, name, mobile, mobileDisplay, role, active, updatedAt }
-// log row:  { id, mobile, mobileDisplay, name, pool, direction, kind,
+// admin:    { id, name, mobile, countryCode, nationalNumber, mobileDisplay, role, active, updatedAt }
+//           (sent as { name, countryCode, mobile, role, active }: the code and the national number)
+// log row:  { id, mobile, countryCode, nationalNumber, mobileDisplay, name, pool, direction, kind,
 //             messageType, body, status, error, at }   // at: epoch seconds
+// `mobile` is the WhatsApp id (code and number in one run); show it from its parts.
 
 import { api } from './api';
 

@@ -1,0 +1,85 @@
+/* Commerce → Reconciliation: the few rules this screen adds on top of the
+   shared table, drawer and report styles (styles/app.css, OrdersPage.css,
+   RefundPanels.css, ExpensesPage.css). Scoped under .recon-page, and
+   .rc-drawer for its drawers. */
+
+.recon-page .orders-stats-row.rc-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+/* Six money figures do not fit one row: three to a row keeps every amount inside its card. */
+.recon-page .orders-stats-row.rc-stats.rc-stats-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 700px) { .recon-page .orders-stats-row.rc-stats.rc-stats-three { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+.recon-page .rc-stats .stat-icon.indigo { background: #e7e9fd; color: #4f46e5; }
+.recon-page .rc-stats .stat-icon.teal { background: #e7f5f7; color: #006073; }
+.recon-page .rc-stats .stat-icon.green { background: #d4edda; color: #155724; }
+.recon-page .rc-stats .stat-icon.orange { background: #fff3cd; color: #856404; }
+.recon-page .rc-stats .stat-icon.red { background: #fee2e2; color: #b91c1c; }
+
+.recon-page .rc-table td, .rc-drawer .rc-table td { vertical-align: top; }
+.commerce-reports-page.recon-page .rc-table td { white-space: normal; }
+.commerce-reports-page.recon-page .rc-table td.crp-num,
+.commerce-reports-page.recon-page .rc-table td.rc-nowrap,
+.commerce-reports-page.recon-page .rc-table td.actions-column { white-space: nowrap; }
+.recon-page .rc-table .profile-subtext, .rc-drawer .rc-table .profile-subtext { white-space: normal; }
+.recon-page .rc-table td.crp-num .profile-subtext { white-space: nowrap; }
+.recon-page .rc-table .rf-row-actions { flex-wrap: nowrap; }
+.rc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+.rc-cap { text-transform: capitalize; }
+.recon-page .rc-nowrap { white-space: nowrap; }
+.recon-page .rc-row-issue td:first-child { box-shadow: inset 3px 0 0 #dc2626; }
+.recon-page .rc-late { color: #b91c1c; font-weight: 600; }
+.recon-page .rc-diff { color: #b91c1c; }
+.recon-page .rc-link { padding: 0; border: none; background: none; color: #006073; font-weight: 600; cursor: pointer; text-align: left; }
+.recon-page .rc-link:hover { text-decoration: underline; }
+.recon-page .rc-section-title, .rc-drawer .rc-section-title { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; font-size: 14px; font-weight: 700; color: #12333b; }
+.rc-drawer .rc-section-title { margin: 6px 0 0; }
+
+/* GST export. */
+.recon-page .rc-gst-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; padding: 14px 16px; border: 1px solid #d7e5e8; border-radius: 10px; background: #f7fbfc; }
+.recon-page .rc-gst-centre { min-width: 200px; }
+/* The month picker is drawn like the date pickers of the shared date filter (OrdersPage.css .co-date-filter). */
+.recon-page .co-date-filter input[type="month"] { border: none; outline: none; background: transparent; font: inherit; color: #16353c; min-width: 118px; }
+.recon-page .rc-gst-error { margin: 0 0 14px; }
+.recon-page .rc-gst-warnings { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; }
+.recon-page .rc-gst-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.recon-page .rc-gst-sheets { padding: 14px 16px; border: 1px solid #d7e5e8; border-radius: 10px; background: #fff; }
+.recon-page .rc-gst-sheets .rc-section-title { margin-top: 0; }
+.recon-page .rc-gst-sheets ol, .recon-page .rc-gaps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; color: #3d5a61; }
+@media (max-width: 900px) { .recon-page .rc-gst-columns { grid-template-columns: 1fr; } }
+
+/* The drawers. */
+.legacy-modal-backdrop.is-drawer.rc-drawer-wide .legacy-modal-dialog { width: min(980px, 96vw); max-width: 96vw; }
+.rc-drawer .rc-summary-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rc-drawer .rc-bank-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rc-drawer .rc-bank-row .legacy-btn { margin-left: auto; }
+.rc-drawer .legacy-modal-body > * { flex-shrink: 0; }
+.rc-drawer .rc-lines-wrap { overflow-x: auto; border: 1px solid #d7e5e8; border-radius: 10px; }
+.rc-drawer .rc-lines-table { margin: 0; font-size: 13px; }
+.rc-drawer .rc-lines-table .rf-row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.rc-drawer .rc-lines-table .rf-row-actions .legacy-btn { padding: 4px 9px; font-size: 12px; }
+.rc-drawer .rf-mine { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #e7f5f7; color: #00505f; font-size: 11px; font-weight: 700; }
+.rc-drawer .rf-readonly { font-size: 12px; color: #59757b; }
+.rc-drawer .rc-state-line { margin-top: 4px; }
+.rc-drawer .rc-events { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #12333b; }
+.rc-drawer .rc-events li { padding: 8px 12px; border-left: 3px solid #b9d5da; background: #f7fbfc; border-radius: 0 8px 8px 0; }
+.rc-drawer .rc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
+.rc-drawer .rc-seg { display: flex; }
+.rc-drawer .rc-toggle { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; color: #12333b; cursor: pointer; }
+.rc-drawer .rc-toggle input { margin-top: 3px; }
+.rc-drawer .rc-file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rc-drawer .rc-file-row .rf-count { align-self: center; }
+.rc-drawer .rc-file-name { font-size: 13px; color: #12333b; overflow-wrap: anywhere; }
+.rc-drawer .rc-map { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.rc-drawer .rc-map-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.rc-drawer .rc-map-label { font-size: 12.5px; font-weight: 600; color: #12333b; }
+.rc-drawer .rc-map-label small { margin-left: 6px; font-weight: 400; color: #59757b; }
+.rc-drawer .rc-map-label .req { color: #b91c1c; }
+.rc-drawer .rc-map-sample { min-height: 15px; font-size: 11.5px; color: #59757b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-drawer .rc-row-errors ul { margin: 6px 0 0; padding-left: 18px; }
+.rc-drawer .rc-pick-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.rc-drawer .rc-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 12px; border: 1px solid #d7e5e8; border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
+.rc-drawer .rc-pick:hover:not(:disabled) { border-color: #006073; }
+.rc-drawer .rc-pick.is-on { border-color: #006073; background: #e7f5f7; box-shadow: inset 0 0 0 1px #006073; }
+.rc-drawer .rc-pick:disabled { opacity: 0.55; cursor: not-allowed; }
+.rc-drawer .rc-pick-main { display: flex; flex-direction: column; min-width: 0; font-size: 13px; color: #12333b; }
+.rc-drawer .rc-pick-main small, .rc-drawer .rc-pick-amount small { font-size: 11.5px; font-weight: 400; color: #59757b; overflow-wrap: anywhere; }
+.rc-drawer .rc-pick-amount { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; font-weight: 700; color: #12333b; white-space: nowrap; }
+@media (max-width: 700px) { .rc-drawer .rc-summary-4, .rc-drawer .rc-map, .rc-drawer .rc-grid { grid-template-columns: 1fr; } }

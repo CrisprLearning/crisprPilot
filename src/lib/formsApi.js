@@ -19,11 +19,13 @@ export async function listForms(config) {
 
 // Submissions, newest first: of one form (formId), of one mobile across forms
 // (mobile), or matching a name or mobile (search). Resolves with
-// { rows: [{ id, formId, formTitle, name, mobile, submittedAt, student: null | { id, name } }], total, lastPage }.
-export async function listSubmissions({ formId, mobile, search, page = 1, perPage = 20 } = {}, config) {
+// { rows: [{ id, formId, formTitle, name, countryCode, mobile, submittedAt, student: null | { id, name } }], total, lastPage }.
+export async function listSubmissions({ formId, mobile, countryCode, search, page = 1, perPage = 20 } = {}, config) {
   const params = { page, perPage };
   if (formId) params.formId = formId;
   if (mobile) params.mobile = mobile;
+  // The number's country code beside it (the institute's when left out).
+  if (mobile && countryCode) params.countryCode = countryCode;
   if (search) params.search = search;
   const { data } = await api.get(`${BASE}/submissions`, { ...config, params });
   return { rows: data?.data || [], total: data?.meta?.total || 0, lastPage: data?.meta?.last_page || 1 };
@@ -58,19 +60,21 @@ export async function listRecipients(formId, { search, status = 'all', page = 1,
 // mobile number, student ID, email or candidate key:
 // [{ studentId, name, mobile, email, candidateKey, shared, submitted }].
 // studentId is null for someone who submitted from a number no student has;
-// mobile is null for a student with no 10-digit number, who has no forms.
+// countryCode and mobile are null for a student whose number is not a mobile
+// number of its country, who has no forms.
 export async function searchFormCandidates(search, config) {
   const { data } = await api.get(`${BASE}/candidates`, { ...config, params: { search } });
   return data?.data || [];
 }
 
-// The forms one mobile number was sent or has submitted, the latest first:
+// The forms one mobile number (with its countryCode) was sent or has submitted, the latest first:
 // { person: { name, mobile, student: null | { id, name } },
 //   forms: [{ formId, formTitle, sharedAt, setName, submitted, submissionId, submittedAt }] }
 // sharedAt is null for a form submitted without being shared from here.
-export async function getCandidateForms(mobile, config) {
-  const { data } = await api.get(`${BASE}/candidates/forms`, { ...config, params: { mobile } });
-  return { person: data.data?.person || { name: '', mobile, student: null }, forms: data.data?.forms || [] };
+export async function getCandidateForms(mobile, config, countryCode) {
+  const params = countryCode ? { mobile, countryCode } : { mobile };
+  const { data } = await api.get(`${BASE}/candidates/forms`, { ...config, params });
+  return { person: data.data?.person || { name: '', countryCode: countryCode || null, mobile, student: null }, forms: data.data?.forms || [] };
 }
 
 // Form sets: [{ id, name, formIds, forms: [{ id, title }], audiences, updatedAt }]
@@ -95,7 +99,7 @@ export async function deleteFormSet(id) {
 
 // People of one audience, searched on the server by name, email or mobile
 // (first 25): [{ id, name, detail, mobile }]. `mobile` is null for someone
-// with no 10-digit number, who cannot be sent a form.
+// whose number is not a mobile number of its country, who cannot be sent a form.
 export async function searchFormPeople({ type, search }, config) {
   const params = { type };
   if (search) params.search = search;

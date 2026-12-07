@@ -97,7 +97,8 @@ const CSP = [
   // video.bunnycdn.com: Bunny Admin uploads go from the browser straight to the video host.
   "connect-src 'self' https://crisprtech.app http://127.0.0.1:3004 https://*.b-cdn.net https://video.bunnycdn.com blob: data:",
   "worker-src 'self' blob:",
-  "frame-src 'self' blob:",
+  // iframe.mediadelivery.net: the video host's player (components/VideoPreview).
+  "frame-src 'self' blob: https://iframe.mediadelivery.net",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

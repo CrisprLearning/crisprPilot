@@ -5,7 +5,7 @@
 //                              sortBy (name | joined), order (ASC | DESC), filterBy (expertSubject contains)
 //   GET  /instructor/profile   ?id=
 //   GET  /instructor/metadata  → { subjects: [...], total }
-//   POST /instructor/add       multipart: name*, brief*, mobile*, expertSubject*, email,
+//   POST /instructor/add       multipart: name*, brief*, countryCode, mobile*, expertSubject*, email,
 //                              qualifications, experienceYears, status, photo
 //   POST /instructor/update    ?id=  multipart: any of the fields above
 //   DELETE /instructor/{id}    (instructors.delete) soft delete
@@ -16,7 +16,7 @@
 //   GET  /mentor/profile       ?id=
 //   GET  /mentor/metadata      → { specialisations: [...] }
 //   GET  /mentor/get-mapped-candidates  ?id=  page, size, searchKey
-//   POST /mentor/add           multipart: name*, brief*, mobile*, specialisation*, almaMater*,
+//   POST /mentor/add           multipart: name*, brief*, countryCode, mobile*, specialisation*, almaMater*,
 //                              graduationYear*, email, adminUserId, status, photo
 //   POST /mentor/update        ?id=  multipart: any of the fields above
 //   DELETE /mentor/{id}        (mentors.delete) soft delete → { unmappedStudents }
@@ -26,6 +26,8 @@
 //
 // Success bodies are { status: "success", data, meta: { page, size, total, totalPages } }.
 // Failures reject with the standard error body (see api.js apiError).
+// A profile's mobile goes out and comes back with its code beside it: `countryCode` ("+91")
+// and `mobile` (the national number); a bad number is a 422 on `mobile` (or `countryCode`).
 
 import { api } from './api';
 
@@ -53,9 +55,11 @@ function toFormData(fields, photo) {
   return form;
 }
 
-function listParams({ page = 1, size = 10, searchKey = '', sortBy = 'name', order = 'ASC', filterBy = '' } = {}) {
+// status: 'active' | 'inactive' narrows the mentor list; '' lists both.
+function listParams({ page = 1, size = 10, searchKey = '', sortBy = 'name', order = 'ASC', filterBy = '', status = '' } = {}) {
   const params = { page, size, sortBy, order };
   if (searchKey) params.searchKey = searchKey;
+  if (status) params.status = status;
   if (filterBy) params.filterBy = filterBy;
   return params;
 }
@@ -149,7 +153,8 @@ export async function searchCandidates({ searchKey = '', page = 1, size = 20 } =
 }
 
 // One page of the students mapped to a mentor. Rows are registered_candidates
-// columns (id, name, email, registeredMobile, communicationMobile, …) plus
+// columns (id, name, email, registeredMobile + registeredMobileCountryCode,
+// communicationMobile + communicationMobileCountryCode, …) plus
 // statusText, mappingSession, prepJourneyType and prepJourneyYear.
 export async function listMentorMappedCandidates(mentorId, { page = 1, size = 10, searchKey = '' } = {}) {
   const params = { id: mentorId, page, size };

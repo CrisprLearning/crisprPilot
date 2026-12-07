@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiError, apiFieldErrors } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import {
@@ -10,7 +11,6 @@ import {
   deletePayoutEntry,
   getInstructorLedger,
   listInstructorPayouts,
-  recordInstructorPayment,
   recordInstructorWork,
   updatePayoutEntry,
 } from '../lib/instructorPayoutsApi';
@@ -21,8 +21,10 @@ import { confirmDialog } from '../components/DialogHost';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
+import { BankStatusPill, PayoutInitiateDrawer, PayoutStatusPill, payoutBlocker } from '../components/PayoutPanels';
 import './InstructorPayoutsPage.css';
-import { formatMoney, moneyTimes, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, moneyTimes, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { instituteToday } from '../lib/instituteTime';
 
 // What each instructor has earned, been paid and is owed. Every figure comes
 // from the API (lib/instructorPayoutsApi.js); the list is searched and paged
@@ -32,8 +34,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const LEDGER_PAGE_SIZE = 20;
 const STATUS_LABEL = { settled: 'Settled', partial: 'Partial', unpaid: 'Unpaid' };
 
-// Every amount of the payouts API is in paise (src/lib/money.js).
-const money = (paise) => formatMoney(paise ?? 0);
+// Every amount of the payouts API is in minor units, with its row's `currency` (src/lib/money.js).
+const money = (minor, currency) => formatMoney(minor ?? 0, { currency });
 
 // 'YYYY-MM-DD' -> '5 Oct 2026'
 function formatDate(iso) {
@@ -43,8 +45,7 @@ function formatDate(iso) {
 }
 
 function todayIso() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return instituteToday();
 }
 
 // "Kiran Nair (Demo)" -> "KN": a bracketed tag is not part of the name.
@@ -98,12 +99,12 @@ function EntryFormModal({ mode, instructor, entry, onClose, onSaved, onStale }) 
     ? {
       description: entry?.description || '',
       hours: entry ? String(entry.hours) : '',
-      // Typed in rupees (up to two decimals), sent in paise.
-      hourlyRate: entry ? paiseToRupeesInput(entry.hourlyRate) : '',
+      // Typed in major units (the currency's decimals at most), sent in minor units.
+      hourlyRate: entry ? paiseToRupeesInput(entry.hourlyRate, { currency: entry.currency }) : '',
       entryDate: entry?.entryDate || today,
     }
     : {
-      amount: entry ? paiseToRupeesInput(entry.amount) : '',
+      amount: entry ? paiseToRupeesInput(entry.amount, { currency: entry.currency }) : '',
       paymentMethod: entry?.paymentMethod || PAYMENT_METHODS[0],
       paymentReference: entry?.paymentReference || '',
       // The API writes "Payment via <method>" when no note is given: keep the note empty then.
@@ -186,7 +187,8 @@ function EntryFormModal({ mode, instructor, entry, onClose, onSaved, onStale }) 
       let result;
       if (entry) result = await updatePayoutEntry(entry.id, fields);
       else if (isWork) result = await recordInstructorWork(instructor.id, fields, { idempotencyKey });
-      else result = await recordInstructorPayment(instructor.id, fields, { idempotencyKey });
+      // A new payment is never recorded from this form: a payout is initiated and approved (PayoutInitiateDrawer).
+      else return;
       onSaved(result, { mode, edited: Boolean(entry) });
     } catch (error) {
       const { code, message, extra } = apiError(error, isWork ? 'Could not record the hours.' : 'Could not record the payment.');
@@ -245,8 +247,8 @@ function EntryFormModal({ mode, instructor, entry, onClose, onSaved, onStale }) 
                 </label>
                 <label className="field-cell">
                   <div className={`float-field float-always ${errors.hourlyRate ? 'has-error' : ''}`}>
-                    <input type="number" className="float-control" placeholder="e.g. 1000" min="0.01" step="0.01" max={paiseToRupeesInput(RATE_MAX)} value={form.hourlyRate} disabled={saving} onChange={(event) => setField('hourlyRate', event.target.value)} />
-                    <span className="float-label">Rate / hr (₹) <span className="ip-req">*</span></span>
+                    <input type="number" className="float-control" placeholder="e.g. 1000" min="0" step="any" max={paiseToRupeesInput(RATE_MAX)} value={form.hourlyRate} disabled={saving} onChange={(event) => setField('hourlyRate', event.target.value)} />
+                    <span className="float-label">Rate / hr ({currencySymbol()}) <span className="ip-req">*</span></span>
                   </div>
                   <FieldError>{errors.hourlyRate}</FieldError>
                 </label>
@@ -262,8 +264,8 @@ function EntryFormModal({ mode, instructor, entry, onClose, onSaved, onStale }) 
               <div className="ip-form-grid">
                 <label className="field-cell">
                   <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
-                    <input type="number" className="float-control" placeholder="e.g. 5000" min="0.01" step="0.01" max={paiseToRupeesInput(payable)} value={form.amount} disabled={saving} autoFocus onChange={(event) => setField('amount', event.target.value)} />
-                    <span className="float-label">Amount (₹) <span className="ip-req">*</span></span>
+                    <input type="number" className="float-control" placeholder="e.g. 5000" min="0" step="any" max={paiseToRupeesInput(payable)} value={form.amount} disabled={saving} autoFocus onChange={(event) => setField('amount', event.target.value)} />
+                    <span className="float-label">Amount ({currencySymbol()}) <span className="ip-req">*</span></span>
                   </div>
                   <FieldError>{errors.amount}</FieldError>
                   {!errors.amount && amountPaise > 0 && amountPaise < payable && (
@@ -367,8 +369,8 @@ function LedgerDrawer({ instructorId, fallbackName, refreshKey, canManage, canPa
     const confirmed = await confirmDialog({
       title: isWork ? 'Delete Hours' : 'Delete Payment',
       message: isWork
-        ? `Delete "${entry.description}" (${hoursLabel(entry.hours)}, ${money(entry.amount)}) from ${formatDate(entry.entryDate)}? ${instructor.name} will be owed ${money(entry.amount)} less.`
-        : `Delete the payment of ${money(entry.amount)} from ${formatDate(entry.entryDate)}? ${instructor.name} will be owed ${money(entry.amount)} more.`,
+        ? `Delete "${entry.description}" (${hoursLabel(entry.hours)}, ${money(entry.amount, entry.currency)}) from ${formatDate(entry.entryDate)}? ${instructor.name} will be owed ${money(entry.amount, entry.currency)} less.`
+        : `Delete the payment of ${money(entry.amount, entry.currency)} from ${formatDate(entry.entryDate)}? ${instructor.name} will be owed ${money(entry.amount, entry.currency)} more.`,
       confirmLabel: 'Delete',
       danger: true,
     });
@@ -386,7 +388,8 @@ function LedgerDrawer({ instructorId, fallbackName, refreshKey, canManage, canPa
     }
   }
 
-  const canChange = (entry) => (entry.type === 'WORK' ? canManage : canPay);
+  // A payment written by an approved payout request is that request's record: it is not edited or deleted here.
+  const canChange = (entry) => (entry.type === 'WORK' ? canManage : canPay && !entry.payoutRequestId);
   const showActions = canManage || canPay;
 
   return (
@@ -419,15 +422,15 @@ function LedgerDrawer({ instructorId, fallbackName, refreshKey, canManage, canPa
               <div className="ip-ledger-totals">
                 <div className="ip-card">
                   <span className="ip-card-label">Total earnings</span>
-                  <span className="ip-card-value ip-num">{money(instructor.totalEarned)}</span>
+                  <span className="ip-card-value ip-num">{money(instructor.totalEarned, instructor.currency)}</span>
                 </div>
                 <div className="ip-card is-paid">
                   <span className="ip-card-label">Total paid out</span>
-                  <span className="ip-card-value ip-num">{money(instructor.totalPaid)}</span>
+                  <span className="ip-card-value ip-num">{money(instructor.totalPaid, instructor.currency)}</span>
                 </div>
                 <div className={`ip-card ${instructor.balanceDue > 0 ? 'is-due' : ''}`}>
                   <span className="ip-card-label">Current balance due</span>
-                  <span className="ip-card-value ip-num">{money(instructor.balanceDue)}</span>
+                  <span className="ip-card-value ip-num">{money(instructor.balanceDue, instructor.currency)}</span>
                 </div>
               </div>
 
@@ -459,7 +462,7 @@ function LedgerDrawer({ instructorId, fallbackName, refreshKey, canManage, canPa
                           const isPayment = entry.type === 'PAYMENT';
                           const sub = isPayment
                             ? [entry.paymentMethod, entry.paymentReference].filter(Boolean).join(' · ')
-                            : `@ ${money(entry.hourlyRate)} / hr`;
+                            : `@ ${money(entry.hourlyRate, entry.currency)} / hr`;
                           return (
                             <tr key={entry.id} className={isPayment ? 'is-payment' : ''}>
                               <td className="ip-date">{formatDate(entry.entryDate)}</td>
@@ -471,13 +474,13 @@ function LedgerDrawer({ instructorId, fallbackName, refreshKey, canManage, canPa
                                 {sub && <span className="ip-desc-sub">{sub}</span>}
                               </td>
                               <td>{isPayment ? '—' : hoursLabel(entry.hours)}</td>
-                              <td className="ip-right ip-num">{isPayment ? '−' : '+'} {money(entry.amount)}</td>
+                              <td className="ip-right ip-num">{isPayment ? '−' : '+'} {money(entry.amount, entry.currency)}</td>
                               <td className="ip-center">
                                 {isPayment
                                   ? <span className="ip-status payment">Payment</span>
-                                  : <span className={`ip-status ${entry.status}`} title={entry.status === 'partial' ? `${money(entry.settledAmount)} of ${money(entry.amount)} paid` : undefined}>{STATUS_LABEL[entry.status] || entry.status}</span>}
+                                  : <span className={`ip-status ${entry.status}`} title={entry.status === 'partial' ? `${money(entry.settledAmount, entry.currency)} of ${money(entry.amount, entry.currency)} paid` : undefined}>{STATUS_LABEL[entry.status] || entry.status}</span>}
                               </td>
-                              <td className="ip-right ip-num">{money(entry.balanceAfter)}</td>
+                              <td className="ip-right ip-num">{money(entry.balanceAfter, entry.currency)}</td>
                               {showActions && (
                                 <td className="ip-right">
                                   {canChange(entry) && (
@@ -522,17 +525,16 @@ function LedgerDrawer({ instructorId, fallbackName, refreshKey, canManage, canPa
               <Icon className="ti ti-time" /> Record Hours
             </button>
           )}
-          {canPay && (
-            <button
-              type="button"
-              className="legacy-btn legacy-btn-success"
-              disabled={!instructor || Boolean(loadError) || instructor.balanceDue <= 0}
-              title={instructor && instructor.balanceDue <= 0 ? 'Nothing is due to this instructor' : undefined}
-              onClick={() => onOpenForm('payment', instructor, null)}
-            >
-              <Icon className="ti ti-plus" /> Record New Payment
-            </button>
-          )}
+          {/* Anyone who opens the page initiates a payout; a designated approver pays it. */}
+          <button
+            type="button"
+            className="legacy-btn legacy-btn-success"
+            disabled={!instructor || Boolean(loadError) || instructor.balanceDue <= 0}
+            title={instructor && instructor.balanceDue <= 0 ? 'Nothing is due to this instructor' : undefined}
+            onClick={() => onOpenForm('payment', instructor, null)}
+          >
+            <Icon className="ti ti-money" /> Initiate a Payout
+          </button>
         </div>
       </div>
     </div>
@@ -561,6 +563,7 @@ export default function InstructorPayoutsPage() {
   const [ledgerFor, setLedgerFor] = useState(null); // { id, name }
   const [ledgerRefreshKey, setLedgerRefreshKey] = useState(0);
   const [form, setForm] = useState(null); // { mode: 'work' | 'payment', instructor, entry }
+  const [initiateFor, setInitiateFor] = useState(null); // the instructor a payout is being initiated for
 
   const [toasts, setToasts] = useState([]);
   const toastIdRef = useRef(0);
@@ -619,6 +622,11 @@ export default function InstructorPayoutsPage() {
 
   const openForm = (mode, instructor, entry = null) => {
     setActiveKebabId(null);
+    // A new payment is a payout to initiate; the form is for hours and for correcting an old payment.
+    if (mode === 'payment' && !entry) {
+      setInitiateFor(instructor);
+      return;
+    }
     setForm({ mode, instructor, entry });
   };
 
@@ -632,9 +640,9 @@ export default function InstructorPayoutsPage() {
     const { entry, instructor } = result;
     setForm(null);
     if (mode === 'work') {
-      showToast('success', edited ? 'Hours Updated' : 'Hours Recorded', `${hoursLabel(entry.hours)} (${money(entry.amount)}) for ${instructor.name}. Balance due: ${money(instructor.balanceDue)}.`);
+      showToast('success', edited ? 'Hours Updated' : 'Hours Recorded', `${hoursLabel(entry.hours)} (${money(entry.amount, entry.currency)}) for ${instructor.name}. Balance due: ${money(instructor.balanceDue, instructor.currency)}.`);
     } else {
-      showToast('success', edited ? 'Payment Updated' : 'Payment Recorded', `${money(entry.amount)} paid to ${instructor.name}. Balance due: ${money(instructor.balanceDue)}.`);
+      showToast('success', edited ? 'Payment Updated' : 'Payment Recorded', `${money(entry.amount, entry.currency)} paid to ${instructor.name}. Balance due: ${money(instructor.balanceDue, instructor.currency)}.`);
     }
     refresh();
   }
@@ -642,7 +650,7 @@ export default function InstructorPayoutsPage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const startIndex = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endIndex = Math.min(currentPage * pageSize, total);
-  const columnCount = 5;
+  const columnCount = 6;
 
   return (
     <section className="instructor-payouts-page data-table-page">
@@ -656,14 +664,15 @@ export default function InstructorPayoutsPage() {
             <p>Track payments made and pending settlements for instructors.</p>
           </div>
         </div>
+        <Link to="/payout-requests" className="page-action-button" style={{ textDecoration: 'none' }}><Icon className="ti ti-agenda" /> Payout Requests</Link>
       </div>
 
       {!loadError && (
         <div className="ip-summary">
           {[
-            { key: 'due', label: 'Balance due', value: summary && money(summary.balanceDue), sub: summary && `${summary.instructorsWithDue} of ${summary.instructors} ${summary.instructors === 1 ? 'instructor' : 'instructors'} owed`, tone: summary && summary.balanceDue > 0 ? 'is-due' : '' },
-            { key: 'earned', label: 'Total earnings', value: summary && money(summary.totalEarned), sub: 'Hours recorded, all instructors', tone: '' },
-            { key: 'paid', label: 'Total paid out', value: summary && money(summary.totalPaid), sub: 'Payments recorded', tone: 'is-paid' },
+            { key: 'due', label: 'Balance due', value: summary && money(summary.balanceDue, summary.currency), sub: summary && `${summary.instructorsWithDue} of ${summary.instructors} ${summary.instructors === 1 ? 'instructor' : 'instructors'} owed`, tone: summary && summary.balanceDue > 0 ? 'is-due' : '' },
+            { key: 'earned', label: 'Total earnings', value: summary && money(summary.totalEarned, summary.currency), sub: 'Hours recorded, all instructors', tone: '' },
+            { key: 'paid', label: 'Total paid out', value: summary && money(summary.totalPaid, summary.currency), sub: 'Payments recorded', tone: 'is-paid' },
             { key: 'count', label: 'Instructors', value: summary && String(summary.instructors), sub: 'Active and inactive', tone: '' },
           ].map((card) => (
             <div key={card.key} className={`ip-card ${card.tone}`}>
@@ -697,6 +706,7 @@ export default function InstructorPayoutsPage() {
                 <th>Total Earnings</th>
                 <th>Total Paid</th>
                 <th>Balance Due</th>
+                <th>Bank &amp; Payout</th>
                 <th style={{ textAlign: 'center', width: '100px' }}>Actions</th>
               </tr>
             </thead>
@@ -726,9 +736,19 @@ export default function InstructorPayoutsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="ip-num ip-earned">{money(instructor.totalEarned)}</td>
-                    <td className="ip-num ip-paid">{money(instructor.totalPaid)}</td>
+                    <td className="ip-num ip-earned">{money(instructor.totalEarned, instructor.currency)}</td>
+                    <td className="ip-num ip-paid">{money(instructor.totalPaid, instructor.currency)}</td>
                     <td><BalancePill value={instructor.balanceDue} /></td>
+                    <td>
+                      <BankStatusPill status={instructor.bankAccount?.status} />
+                      {instructor.bankAccount ? <div className="ip-subject">A/c ••••{instructor.bankAccount.accountLast4}</div> : null}
+                      {instructor.payoutRequest ? (
+                        <div style={{ marginTop: 4 }} title={`Payout #${instructor.payoutRequest.id}`}>
+                          <PayoutStatusPill status={instructor.payoutRequest.status} />
+                          <div className="ip-subject">{money(instructor.payoutRequest.amount, instructor.payoutRequest.currency)} · <Link to="/payout-requests">#{instructor.payoutRequest.id}</Link></div>
+                        </div>
+                      ) : null}
+                    </td>
                     <td style={{ textAlign: 'center' }}>
                       <div className="kebab-menu-container">
                         <button type="button" className="kebab-button" aria-label={`Actions for ${instructor.name}`} onClick={() => setActiveKebabId((current) => (current === instructor.id ? null : instructor.id))}>
@@ -743,18 +763,16 @@ export default function InstructorPayoutsPage() {
                               <Icon className="ti ti-time" /> Record Hours
                             </button>
                           )}
-                          {canPay && (
-                            <button
-                              type="button"
-                              className="kebab-dropdown-item"
-                              disabled={instructor.balanceDue <= 0}
-                              title={instructor.balanceDue <= 0 ? 'Nothing is due to this instructor' : undefined}
-                              style={instructor.balanceDue <= 0 ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                              onClick={() => openForm('payment', instructor)}
-                            >
-                              <Icon className="ti ti-money" /> Record Payment
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className="kebab-dropdown-item"
+                            disabled={Boolean(payoutBlocker(instructor))}
+                            title={payoutBlocker(instructor) || undefined}
+                            style={payoutBlocker(instructor) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                            onClick={() => openForm('payment', instructor)}
+                          >
+                            <Icon className="ti ti-money" /> Initiate a Payout
+                          </button>
                         </div>
                       </div>
                     </td>
@@ -825,6 +843,20 @@ export default function InstructorPayoutsPage() {
           onOpenForm={openForm}
           onChanged={refresh}
           showToast={showToast}
+        />
+      )}
+
+      {initiateFor && (
+        <PayoutInitiateDrawer
+          key={initiateFor.id}
+          instructor={initiateFor}
+          onClose={() => setInitiateFor(null)}
+          onStale={refresh}
+          onInitiated={(request) => {
+            setInitiateFor(null);
+            showToast('success', 'Payout Initiated', `${money(request.amount, request.currency)} to ${request.instructor?.name} · payout #${request.id} is waiting for a designated approver.`);
+            refresh();
+          }}
         />
       )}
 

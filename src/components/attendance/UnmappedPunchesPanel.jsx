@@ -4,6 +4,8 @@ import Select from '../Select';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { apiError } from '../../lib/api';
 import { applyUnmappedPunch, listUnmappedPunches } from '../../lib/attendanceMappingApi';
+import { formatInstitute } from '../../lib/instituteTime';
+import { instituteLocale } from '../../lib/localisation';
 
 const REASONS = {
   unknown_key: ['Unknown key', 'This biometric ID is not mapped to anyone.'],
@@ -18,18 +20,16 @@ const SIZE = 20;
 function formatDay(date) {
   if (!date) return '—';
   const [year, month, day] = date.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', weekday: 'short' });
+  return new Date(year, month - 1, day).toLocaleDateString(instituteLocale(), { day: '2-digit', month: 'short', year: 'numeric', weekday: 'short' });
 }
 
-// Punch times are shown in India time, the timezone attendance is decided in.
+// Punch times are shown on the institute's clock, the timezone attendance is decided in.
 function formatTime(epochMs) {
-  if (!epochMs) return '—';
-  return new Date(Number(epochMs)).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+  return formatInstitute(epochMs, { hour: '2-digit', minute: '2-digit' }) || '—';
 }
 
 function formatDateTime(epochMs) {
-  if (!epochMs) return '—';
-  return new Date(Number(epochMs)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return formatInstitute(epochMs, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) || '—';
 }
 
 /**

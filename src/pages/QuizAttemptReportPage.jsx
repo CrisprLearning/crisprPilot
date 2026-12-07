@@ -4,16 +4,20 @@ import ToastRegion from '../components/ToastRegion';
 import RankPosterFlow from '../components/RankPosterDesigner';
 import {
   findQuiz, forceEvaluateQuizAttempts, listAllQuizAttempts, listAllStudentBatches,
-  listCandidateIdsInBatches, quizError,
+  listCandidateIdsInBatches, listQuizInstances, quizError,
 } from '../lib/quizApi';
+import { formatWindow } from '../components/QuizInstancePanels';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import './QuizAttemptReportScope.css';
+import { formatInstitute } from '../lib/instituteTime';
+import { instituteInputToDate } from '../lib/instituteTime';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function formatDateTime(value) {
   if (!value) return '-';
   const d = new Date(value);
-  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatInstitute(d.getTime(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '-';
 }
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -163,9 +167,15 @@ export default function QuizAttemptReportPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const quizId = new URLSearchParams(location.search).get('quiz') || '';
+  // Which sitting the report is for: an instance id, 'none' (attempts outside
+  // any instance) or '' for every attempt. null until the report has loaded.
+  const instanceParam = new URLSearchParams(location.search).get('instance');
 
   const [quiz, setQuiz] = useState(null);
   const [attempts, setAttempts] = useState([]);
+  const [instances, setInstances] = useState(null);
+  const [scopeInstance, setScopeInstance] = useState(null);
+  const [scopeBatchIds, setScopeBatchIds] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [toasts, setToasts] = useState([]);
@@ -175,6 +185,30 @@ export default function QuizAttemptReportPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [dateRangeNote, setDateRangeNote] = useState({ type: '', text: '' });
+
+  // The range never ends before it starts: a later From moves To along, and
+  // a To before From is not taken.
+  function changeDateFrom(value) {
+    setDateFrom(value);
+    setCurrentPage(1);
+    if (value && dateTo && dateTo < value) {
+      setDateTo(value);
+      setDateRangeNote({ type: 'info', text: 'To was moved forward to match the new From, so the range stays valid.' });
+    } else {
+      setDateRangeNote({ type: '', text: '' });
+    }
+  }
+
+  function changeDateTo(value) {
+    if (value && dateFrom && value < dateFrom) {
+      setDateRangeNote({ type: 'error', text: `To cannot be earlier than From (${formatDateTimeLabel(dateFrom)}). The filter was not changed.` });
+      return;
+    }
+    setDateTo(value);
+    setCurrentPage(1);
+    setDateRangeNote({ type: '', text: '' });
+  }
   const [selectedCourseFilter, setSelectedCourseFilter] = useState('');
   const [selectedBatchFilters, setSelectedBatchFilters] = useState([]);
 
@@ -217,7 +251,7 @@ export default function QuizAttemptReportPage() {
     setIsLoading(true);
     setLoadError('');
     try {
-      const [quizRow, attemptRows] = await Promise.all([findQuiz(quizId), listAllQuizAttempts(quizId)]);
+      const [quizRow, attemptRows, overview] = await Promise.all([findQuiz(quizId), listAllQuizAttempts(quizId), listQuizInstances(quizId)]);
       if (!quizRow) {
         setQuiz(null);
         setAttempts([]);
@@ -226,6 +260,18 @@ export default function QuizAttemptReportPage() {
       }
       setQuiz(quizRow);
       setAttempts(attemptRows);
+      setInstances(overview);
+      // Each instance is ranked on its own, so the report opens on one: the
+      // instance asked for, else the first that has attempts. "All attempts"
+      // stays a click away.
+      setScopeInstance((current) => {
+        if (current !== null) return current;
+        const known = (id) => id === 'none' || overview.instances.some((instance) => String(instance.id) === id);
+        if (instanceParam !== null) return known(instanceParam) ? instanceParam : '';
+        const attempted = overview.instances.filter((instance) => instance.attempts > 0);
+        const scopes = attempted.length + (overview.unassigned.attempts > 0 ? 1 : 0);
+        return scopes > 1 && attempted.length ? String(attempted[0].id) : '';
+      });
     } catch (err) {
       const message = quizError(err).message;
       setQuiz(null);
@@ -235,9 +281,55 @@ export default function QuizAttemptReportPage() {
     } finally {
       setIsLoading(false);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quizId, showToast]);
 
   useEffect(() => { loadReport(); }, [loadReport]);
+
+  function changeScope(instance) {
+    setScopeInstance(instance);
+    setScopeBatchIds([]);
+    setCurrentPage(1);
+    navigate(`/quiz-attempt-report?quiz=${quizId}${instance ? `&instance=${instance}` : ''}`, { replace: true });
+  }
+
+  function toggleScopeBatch(batchId) {
+    setScopeBatchIds((current) => (current.includes(batchId) ? current.filter((id) => id !== batchId) : [...current, batchId]));
+    setCurrentPage(1);
+  }
+
+  const scopedInstance = useMemo(
+    () => (instances?.instances || []).find((instance) => String(instance.id) === scopeInstance) || null,
+    [instances, scopeInstance],
+  );
+  // The batches of the instance in view, one chip each (a batch on it twice shows once).
+  const scopeBatches = useMemo(() => {
+    const byId = new Map();
+    (scopedInstance?.batches || []).forEach((batch) => {
+      if (!batch.batchId) return;
+      const seen = byId.get(batch.batchId);
+      if (seen) seen.windows.push(batch);
+      else byId.set(batch.batchId, { id: batch.batchId, name: batch.batchName, attempts: batch.attempts, windows: [batch] });
+    });
+    return [...byId.values()];
+  }, [scopedInstance]);
+
+  // The attempts of the sitting in view. Ranks, the average and the exports
+  // are worked out over these, so each instance has its own rank list, and
+  // picking batches ranks those batches among themselves.
+  const scopedAttempts = useMemo(() => attempts.filter((a) => {
+    if (scopeInstance === 'none') return a.instanceId == null;
+    if (scopeInstance && String(a.instanceId) !== scopeInstance) return false;
+    if (scopeInstance && scopeBatchIds.length && !scopeBatchIds.includes(a.batchId)) return false;
+    return true;
+  }), [attempts, scopeInstance, scopeBatchIds]);
+
+  const scopeLabel = scopeInstance === 'none'
+    ? 'Other attempts'
+    : scopedInstance
+      ? `${scopedInstance.label}${scopeBatchIds.length ? ` (${scopeBatches.filter((b) => scopeBatchIds.includes(b.id)).map((b) => b.name).join(' + ')})` : ''}`
+      : '';
+  const reportTitle = `${quiz?.title || ''}${scopeLabel ? ` — ${scopeLabel}` : ''}`;
 
   const loadBatches = useCallback(async () => {
     setBatchesError('');
@@ -312,18 +404,18 @@ export default function QuizAttemptReportPage() {
         : '-',
     });
     const ranked = [];
-    attempts
+    scopedAttempts
       .filter((a) => a.status === 'completed')
       .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
       .forEach((a, i) => {
         const prev = ranked[i - 1];
         ranked.push({ ...withResult(a), rank: prev && prev.score === a.score ? prev.rank : i + 1 });
       });
-    const inProgress = attempts
+    const inProgress = scopedAttempts
       .filter((a) => a.status !== 'completed')
       .map((a) => ({ ...a, rank: '-', percentage: null, timeTaken: '-' }));
     return [...ranked, ...inProgress];
-  }, [attempts, maxMarks]);
+  }, [scopedAttempts, maxMarks]);
 
   const batchFilterActive = Boolean(selectedCourseFilter || selectedBatchFilters.length);
 
@@ -335,8 +427,8 @@ export default function QuizAttemptReportPage() {
       // can be said to match.
       next = batchMemberIds ? next.filter((r) => batchMemberIds.has(String(r.studentId))) : [];
     }
-    if (dateFrom) next = next.filter((r) => r.startedAt && r.startedAt >= new Date(dateFrom).getTime());
-    if (dateTo) next = next.filter((r) => r.startedAt && r.startedAt <= new Date(dateTo).getTime());
+    if (dateFrom) next = next.filter((r) => r.startedAt && r.startedAt >= (instituteInputToDate(dateFrom)?.getTime() ?? 0));
+    if (dateTo) next = next.filter((r) => r.startedAt && r.startedAt <= (instituteInputToDate(dateTo)?.getTime() ?? Infinity));
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       next = next.filter((r) =>
@@ -381,7 +473,7 @@ export default function QuizAttemptReportPage() {
   const hasModalFilters = modalFilterCount > 0;
 
   function clearFilters() {
-    setSearchQuery(''); setStatusFilter('all'); setDateFrom(''); setDateTo('');
+    setSearchQuery(''); setStatusFilter('all'); setDateFrom(''); setDateTo(''); setDateRangeNote({ type: '', text: '' });
     setSelectedCourseFilter(''); setSelectedBatchFilters([]); setCurrentPage(1);
   }
 
@@ -442,7 +534,7 @@ export default function QuizAttemptReportPage() {
       `<tr>${cols.map((c) => `<td>${esc(cellValue(r, c.key))}</td>`).join('')}</tr>`
     )).join('');
 
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(quiz?.title)} — Rank List</title>
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(reportTitle)} — Rank List</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Arial, sans-serif; color: #16353c; margin: 32px; }
@@ -454,8 +546,8 @@ export default function QuizAttemptReportPage() {
   tbody tr:nth-child(even) { background: #f4f9fa; }
   @media print { body { margin: 12mm; } }
 </style></head><body>
-  <h1>${esc(quiz?.title)} — Rank List</h1>
-  <div class="meta">${rankListRows.length} record(s) · Generated ${new Date().toLocaleString('en-IN')}</div>
+  <h1>${esc(reportTitle)} — Rank List</h1>
+  <div class="meta">${rankListRows.length} record(s) · Generated ${formatInstitute(Date.now())}</div>
   <table><thead><tr>${headRow}</tr></thead><tbody>${bodyRows}</tbody></table>
   <script>window.onload = function () { window.print(); };</script>
 </body></html>`;
@@ -580,6 +672,64 @@ export default function QuizAttemptReportPage() {
           </div>
         </div>
       </div>
+
+      {/* ── Which sitting: instance tabs, then the batches of the instance ── */}
+      {instances && (instances.instances.length > 0) ? (
+        <div className="qar-scope" data-testid="quiz-report-scope">
+          <div className="qar-scope-tabs" role="tablist" aria-label="Quiz instance">
+            {instances.instances.map((instance) => (
+              <button
+                key={instance.id}
+                type="button"
+                role="tab"
+                aria-selected={scopeInstance === String(instance.id)}
+                className={`qar-scope-tab${scopeInstance === String(instance.id) ? ' active' : ''}`}
+                onClick={() => changeScope(String(instance.id))}
+              >
+                {instance.label} <span className="qar-scope-count">{instance.attempts}</span>
+              </button>
+            ))}
+            {instances.unassigned.attempts > 0 ? (
+              <button type="button" role="tab" aria-selected={scopeInstance === 'none'} className={`qar-scope-tab${scopeInstance === 'none' ? ' active' : ''}`} onClick={() => changeScope('none')} title="Attempts made outside any instance: through a course, or before the quiz was put on batches">
+                Other attempts <span className="qar-scope-count">{instances.unassigned.attempts}</span>
+              </button>
+            ) : null}
+            <button type="button" role="tab" aria-selected={scopeInstance === ''} className={`qar-scope-tab${scopeInstance === '' ? ' active' : ''}`} onClick={() => changeScope('')}>
+              All attempts <span className="qar-scope-count">{attempts.length}</span>
+            </button>
+          </div>
+
+          {scopedInstance ? (
+            <div className="qar-scope-batches">
+              <span className="qar-scope-label">Batches</span>
+              <button type="button" className={`qar-scope-chip${scopeBatchIds.length === 0 ? ' active' : ''}`} aria-pressed={scopeBatchIds.length === 0} onClick={() => { setScopeBatchIds([]); setCurrentPage(1); }}>
+                All <span className="qar-scope-count">{scopedInstance.attempts}</span>
+              </button>
+              {scopeBatches.map((batch) => (
+                <button
+                  key={batch.id}
+                  type="button"
+                  className={`qar-scope-chip${scopeBatchIds.includes(batch.id) ? ' active' : ''}`}
+                  aria-pressed={scopeBatchIds.includes(batch.id)}
+                  title={batch.windows.map((w) => (w.removed ? 'No longer on this instance' : formatWindow(w.startAt, w.endAt))).join(' · ')}
+                  onClick={() => toggleScopeBatch(batch.id)}
+                >
+                  {batch.name} <span className="qar-scope-count">{batch.attempts}</span>
+                </button>
+              ))}
+              <span className="qar-scope-hint">
+                {scopeBatchIds.length
+                  ? 'Ranks and the average are among the batches picked.'
+                  : `Ranks and the average are for ${scopedInstance.label} only.`}
+              </span>
+            </div>
+          ) : scopeInstance === '' && instances.instances.length + (instances.unassigned.attempts > 0 ? 1 : 0) > 1 ? (
+            <div className="qar-scope-batches">
+              <span className="qar-scope-hint">Every attempt on this quiz, ranked together across its instances. Pick an instance for its own rank list.</span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* ── Filter Bar (standard) ── */}
       <div className="filter-bar">
@@ -772,7 +922,7 @@ export default function QuizAttemptReportPage() {
         open={showPosterFlow}
         rankings={rankListRows}
         maxMarks={maxMarks}
-        title={quiz?.title || ''}
+        title={reportTitle}
         hasActiveFilters={hasActiveFilters}
         onClose={() => setShowPosterFlow(false)}
         onExported={(how) => showToast('success', how === 'copy' ? 'Poster Copied' : 'Poster Downloaded', how === 'copy' ? 'The poster image is on your clipboard.' : 'The poster PNG has been saved.')}
@@ -810,19 +960,24 @@ export default function QuizAttemptReportPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input type="datetime-local" className="float-control" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setCurrentPage(1); }} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
+                      <input type="datetime-local" className="float-control" value={dateFrom} onChange={(e) => changeDateFrom(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
                       <span className="float-label">From Date &amp; Time</span>
                       <span className={`date-display ${!dateFrom ? 'is-empty' : ''}`}>{dateFrom ? formatDateTimeLabel(dateFrom) : 'Set Date & Time'}</span>
                     </div>
                   </label>
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input type="datetime-local" className="float-control" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setCurrentPage(1); }} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
+                      <input type="datetime-local" className="float-control" value={dateTo} min={dateFrom || undefined} aria-invalid={dateRangeNote.type === 'error'} onChange={(e) => changeDateTo(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
                       <span className="float-label">To Date &amp; Time</span>
                       <span className={`date-display ${!dateTo ? 'is-empty' : ''}`}>{dateTo ? formatDateTimeLabel(dateTo) : 'Set Date & Time'}</span>
                     </div>
                   </label>
                 </div>
+                {dateRangeNote.text ? (
+                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? '#b42318' : '#6c757d' }}>
+                    {dateRangeNote.text}
+                  </p>
+                ) : null}
               </div>
 
               <div className="asset-form-section">

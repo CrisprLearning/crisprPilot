@@ -19,8 +19,11 @@ import { RevokedAccessWarning, accessStateOf, formatAccessDay } from '../compone
 import BatchTeachersModal from '../components/batch/BatchTeachersModal';
 import { BatchTimingsView } from '../components/batch/BatchTimingsEditor';
 import BatchTimingsModal from '../components/batch/BatchTimingsModal';
+import BatchCoverageSummary from '../components/coverage/BatchCoverageSummary';
 import './BatchManagementPage.css';
 import './BatchDetailPage.css';
+import { formatPhone, telHref } from '../lib/phone';
+import { formatInstitute, instituteDay, instituteToday } from '../lib/instituteTime';
 
 // The page of one batch (/batch-detail?id=): who is in it, what they have
 // access to, how they attend and perform, who teaches it and what was done
@@ -43,38 +46,39 @@ const DAY = 86400000;
 
 const dash = (value, suffix = '') => (value === null || value === undefined ? '—' : `${value}${suffix}`);
 
-function toDate(value) {
-  if (!value) return null;
-  const date = typeof value === 'number' ? new Date(value < 10000000000 ? value * 1000 : value) : new Date(`${value}T00:00:00`);
+// A calendar day YYYY-MM-DD as the Date of its UTC midnight, so it is written as that same day.
+function calendarDay(day) {
+  const date = new Date(`${day}T00:00:00Z`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-// Epoch seconds or milliseconds, or YYYY-MM-DD, as "23 Jun 2026".
-function formatDate(value) {
-  const date = toDate(value);
-  return date ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+// Epoch seconds or milliseconds (on the institute's calendar), or YYYY-MM-DD, as "23 Jun 2026".
+function formatDate(value, options = { day: 'numeric', month: 'short', year: 'numeric' }) {
+  if (!value) return '—';
+  if (typeof value === 'number') return formatInstitute(value, options, 'en-GB') || '—';
+  const date = calendarDay(value);
+  return date ? date.toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' }) : '—';
 }
 
 function formatTime(seconds) {
-  return seconds ? new Date(seconds * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  return seconds ? formatInstitute(seconds, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, 'en-GB') : '';
 }
 
 function formatDateTime(seconds) {
   return seconds ? `${formatDate(seconds)}, ${formatTime(seconds)}` : '—';
 }
 
-// "Today", "Yesterday" or the date, for the activity timeline.
+// "Today", "Yesterday" or the date (on the institute's calendar), for the activity timeline.
 function dayLabel(seconds) {
-  const date = new Date(seconds * 1000);
-  const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOf(new Date()) - startOf(date)) / DAY);
+  const days = Math.round((calendarDay(instituteToday()) - calendarDay(instituteDay(seconds))) / DAY);
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  return date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return formatDate(seconds, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+// A calendarDay() Date back as YYYY-MM-DD.
 function inputDate(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return date.toISOString().slice(0, 10);
 }
 
 function percentTone(percent) {
@@ -706,14 +710,15 @@ const ATTENDANCE_SORTS = {
   lastPresentOn: (student) => student.lastPresentOn,
 };
 
+// `today` is calendarDay(instituteToday()): the presets are days of the institute's calendar.
 function attendancePresets(today) {
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
   const lastMonthEnd = new Date(monthStart.getTime() - DAY);
   return [
     { id: '7', label: 'Last 7 days', from: inputDate(new Date(today.getTime() - 6 * DAY)), to: inputDate(today) },
     { id: '30', label: 'Last 30 days', from: inputDate(new Date(today.getTime() - 29 * DAY)), to: inputDate(today) },
     { id: 'month', label: 'This month', from: inputDate(monthStart), to: inputDate(today) },
-    { id: 'lastMonth', label: 'Last month', from: inputDate(new Date(lastMonthEnd.getFullYear(), lastMonthEnd.getMonth(), 1)), to: inputDate(lastMonthEnd) },
+    { id: 'lastMonth', label: 'Last month', from: inputDate(new Date(Date.UTC(lastMonthEnd.getUTCFullYear(), lastMonthEnd.getUTCMonth(), 1))), to: inputDate(lastMonthEnd) },
   ];
 }
 
@@ -727,12 +732,12 @@ function DailyChart({ days: allDays }) {
       <div className="bd-card-title">Day by day <span>share of tracked students present on each class day</span></div>
       <div className="bd-daily-bars">
         {days.map((day) => {
-          const date = toDate(day.date);
-          const label = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+          const date = typeof day.date === 'number' ? calendarDay(instituteDay(day.date)) : calendarDay(day.date);
+          const label = date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
           return (
             <div key={day.date} className="bd-daily-col" title={`${label}: ${day.present} present, ${day.absent} absent${day.percent === null ? '' : ` (${day.percent}%)`}`}>
               <div className="bd-daily-track"><div className={`bd-daily-bar tone-${percentTone(day.percent)}`} style={{ height: `${day.percent ?? 0}%` }} /></div>
-              {days.length <= 31 ? <span>{date.getDate()}</span> : null}
+              {days.length <= 31 ? <span>{date.getUTCDate()}</span> : null}
             </div>
           );
         })}
@@ -744,7 +749,7 @@ function DailyChart({ days: allDays }) {
 
 function AttendanceTab({ batch, onPopupBlocked }) {
   const navigate = useNavigate();
-  const today = useMemo(() => new Date(), []);
+  const today = useMemo(() => calendarDay(instituteToday()), []);
   const presets = useMemo(() => attendancePresets(today), [today]);
   const [from, setFrom] = useState(presets[1].from);
   const [to, setTo] = useState(presets[1].to);
@@ -1084,7 +1089,7 @@ function TeachersTab({ batch, canEdit, onManage }) {
                 <div className="bd-teacher-name">{teacher.name}</div>
                 <span className={`bd-chip ${teacher.type === 'mentor' ? 'is-quiz' : 'is-exam'}`}>{teacher.type === 'mentor' ? 'Mentor' : 'Instructor'}</span>
                 <div className="bd-teacher-contact">
-                  {teacher.mobile ? <a href={`tel:${teacher.mobile}`}><Icon className="ti ti-mobile" /> {teacher.mobile}</a> : null}
+                  {teacher.mobile ? <a href={telHref(teacher)}><Icon className="ti ti-mobile" /> {formatPhone(teacher)}</a> : null}
                   {teacher.email ? <a href={`mailto:${teacher.email}`}><Icon className="ti ti-email" /> {teacher.email}</a> : null}
                 </div>
               </div>
@@ -1420,6 +1425,8 @@ export default function BatchDetailPage() {
       </header>
 
       {blocked ? <div className="bd-banner" role="status"><Icon className="ti ti-lock" /> {blocked}</div> : null}
+
+      <BatchCoverageSummary batchId={batch.id} />
 
       <div className="bd-kpis">
         <div className="bd-card bd-kpi">

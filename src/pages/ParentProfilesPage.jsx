@@ -15,6 +15,9 @@ import Icon from '../components/Icon';
 import ParentProfileForm from '../components/ParentProfileForm';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
+import { formatPhone, telHref } from '../lib/phone';
+import { formatInstitute } from '../lib/instituteTime';
+import { instituteLocale } from '../lib/localisation';
 import './ParentProfilesPage.css';
 
 const MAX_PAGE_BUTTONS = 5;
@@ -55,16 +58,16 @@ function pageNumbers(current, total) {
 
 function formatDateTime(seconds) {
   if (!seconds) return '';
-  return new Date(seconds * 1000).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return formatInstitute(seconds, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 function formatDate(value) {
   if (!value) return '';
   const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(instituteLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-const phoneOf = (parent) => `${parent.countryCode || ''} ${parent.mobile || ''}`.trim();
+const phoneOf = (parent) => formatPhone(parent);
 const linkedOf = (parent) => (parent.students || []).filter((student) => student.linkStatus === 'linked');
 
 function StatusTag({ status }) {
@@ -515,7 +518,7 @@ function ParentDrawer({ parentId, initial, canEdit, canOpenStudent, canSearchStu
                 <div className="pp-note pp-note-warn"><Icon className="ti ti-alert" /> This account is {parent.status}, so the parent cannot sign in to the parent portal.</div>
               )}
               <dl className="pp-fields">
-                <div><dt>Mobile</dt><dd><a href={`tel:${phoneOf(parent).replace(/\s+/g, '')}`}>{phoneOf(parent)}</a></dd></div>
+                <div><dt>Mobile</dt><dd>{parent.mobile ? <a href={telHref(parent)}>{phoneOf(parent)}</a> : '—'}</dd></div>
                 <div><dt>Email</dt><dd>{parent.email ? <a href={`mailto:${parent.email}`}>{parent.email}</a> : '—'}</dd></div>
                 <div><dt>Place</dt><dd>{parent.place || '—'}</dd></div>
                 <div><dt>Last login</dt><dd>{parent.lastLoginAt ? formatDateTime(parent.lastLoginAt) : 'Never signed in'}</dd></div>
@@ -542,7 +545,7 @@ function ParentDrawer({ parentId, initial, canEdit, canOpenStudent, canSearchStu
                               <strong>
                                 {canOpenStudent ? <Link className="name-link" to={`/student-360?id=${encodeURIComponent(item.id)}`}>{item.name}</Link> : item.name}
                               </strong>
-                              <span className="pp-sub pp-block">ID: {item.id}{item.mobile ? ` · ${item.mobile}` : ''}</span>
+                              <span className="pp-sub pp-block">ID: {item.id}{item.mobile ? ` · ${formatPhone(item)}` : ''}</span>
                               {item.status !== 'active' && <span className="pp-tag pp-tone-bad">Student {item.status}</span>}
                             </td>
                             <td>{item.batches.length ? item.batches.map((batch) => batch.name).join(', ') : <span className="pp-sub">No batch</span>}</td>
@@ -694,7 +697,7 @@ function StudentTypeahead({ linkedIds, busy, onPick, parentName }) {
                 <Avatar src={student.photo} name={student.name} className="pp-result-dp" />
                 <div className="pp-result-text">
                   <div className="pp-result-name">{student.name}</div>
-                  <div className="pp-sub">ID: {student.id}{student.registeredMobile ? ` · ${student.registeredMobile}` : ''}{student.email ? ` · ${student.email}` : ''}</div>
+                  <div className="pp-sub">ID: {student.id}{student.registeredMobile ? ` · ${formatPhone(student, 'registeredMobile')}` : ''}{student.email ? ` · ${student.email}` : ''}</div>
                 </div>
                 {already ? (
                   <span className="pp-tag pp-tone-good"><Icon className="ti ti-check" /> Linked</span>

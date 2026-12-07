@@ -59,7 +59,9 @@ export async function createRole({ key, label, badge_color, permissions }) {
 
 /**
  * Update a role's label / color / permissions. Any provided `permissions`
- * REPLACES the whole set. `key` is immutable on the backend, so it's not sent.
+ * REPLACES the whole set. `key` is immutable on the backend, so it's not sent:
+ * renaming a role changes its `label` (required, at most 120 characters,
+ * unique among the roles; the API answers 422 with `fields.label` otherwise).
  * @param {number|string} id
  * @param {{ label?: string, badge_color?: string, permissions?: string[] }} patch
  */

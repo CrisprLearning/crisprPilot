@@ -8,6 +8,7 @@ import { installEscapeClose } from './lib/escapeClose';
 import './styles/app.css';
 import './styles/dataTable.css';
 import './styles/drawer.css';
+import './styles/responsive.css';
 
 installDrawerExit();
 installEscapeClose();

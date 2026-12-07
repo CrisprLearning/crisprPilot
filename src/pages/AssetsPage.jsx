@@ -17,7 +17,8 @@ import {
 import { formatDate, formatINR, isoToEpoch, rupeesToPaise, todayIso } from '../lib/assetModel';
 import { downloadQrStickerPdf, qrPdfFileName, STICKER_LAYOUT } from '../lib/assetQr';
 import { downloadCsv } from '../lib/reportExport';
-import { paiseToRupeesNumber } from '../lib/money';
+import { currencySymbol, paiseToRupeesNumber } from '../lib/money';
+import { formatInstitute, timeZoneLabel } from '../lib/instituteTime';
 import { downloadXlsx } from '../lib/xlsxExport';
 import './OrdersPage.css';
 import './AssetsPage.css';
@@ -52,11 +53,11 @@ const EXPORT_COLUMNS = [
   { label: 'Location', value: (a) => a.locationName || '' },
   { label: 'Purchase Date', value: (a) => formatDate(a.purchasedDate) },
   { label: 'Date Put to Use', value: (a) => (a.putToUseDate ? formatDate(a.putToUseDate) : '') },
-  { label: 'Value Excl. GST (₹)', value: (a) => (a.valueExclGst != null ? a.valueExclGst : ''), numeric: true, money: true },
-  { label: 'GST Amount (₹)', value: (a) => (a.gstAmount != null ? a.gstAmount : ''), numeric: true, money: true },
-  { label: 'Total Invoice Amount (₹)', value: (a) => a.totalInvoiceAmount, numeric: true, money: true },
+  { label: 'Value Excl. GST', value: (a) => (a.valueExclGst != null ? a.valueExclGst : ''), numeric: true, money: true },
+  { label: 'GST Amount', value: (a) => (a.gstAmount != null ? a.gstAmount : ''), numeric: true, money: true },
+  { label: 'Total Invoice Amount', value: (a) => a.totalInvoiceAmount, numeric: true, money: true },
   { label: 'Yearly Depreciation %', value: (a) => a.yearlyDepreciationPercentage || 0, numeric: true },
-  { label: 'Current Value (₹)', value: (a) => a.currentValue, numeric: true, money: true },
+  { label: 'Current Value', value: (a) => a.currentValue, numeric: true, money: true },
   { label: 'Current Value Basis', value: (a) => (a.currentValueIsManual ? 'Manual' : 'Calculated') },
   { label: 'Vendor', value: (a) => a.vendorName || '' },
   { label: 'Vendor GSTIN', value: (a) => a.vendorGstin || '' },
@@ -262,21 +263,23 @@ export default function AssetsPage() {
       if (!all.length) { notify('info', 'Nothing to export', 'No assets match the filters.'); return; }
       const stamp = todayIso();
       const meta = [
-        ['Assets register', `Exported ${new Date().toLocaleString('en-IN')}`],
+        ['Assets register', `Exported ${formatInstitute(Date.now())} ${timeZoneLabel()}`],
         ['Filters', describeFilters()],
       ];
+      // A money column is headed with the currency's symbol: "Current Value (₹)".
+      const label = (c) => (c.money ? `${c.label} (${currencySymbol()})` : c.label);
       if (kind === 'csv') {
         downloadCsv(`Assets_${stamp}.csv`, {
           meta,
-          // Money columns hold paise; the CSV writes them as rupees with two decimals.
-          columns: EXPORT_COLUMNS.map((c) => ({ label: c.label, money: c.money })),
+          // Money columns hold minor units; the CSV writes them as major units with the currency's decimals.
+          columns: EXPORT_COLUMNS.map((c) => ({ label: label(c), money: c.money })),
           rows: all.map((a) => EXPORT_COLUMNS.map((c) => c.value(a))),
         });
       } else {
         downloadXlsx(`Assets_${stamp}.xlsx`, {
           sheetName: 'Assets',
-          // Money cells as rupee numbers (two decimals), not paise.
-          rows: [EXPORT_COLUMNS.map((c) => c.label), ...all.map((a) => EXPORT_COLUMNS.map((c) => (c.money ? paiseToRupeesNumber(c.value(a)) : c.value(a))))],
+          // Money cells as major-unit numbers of each asset's currency, not minor units.
+          rows: [EXPORT_COLUMNS.map(label), ...all.map((a) => EXPORT_COLUMNS.map((c) => (c.money ? paiseToRupeesNumber(c.value(a), { currency: a.currency }) : c.value(a))))],
           boldRows: [0],
         });
       }
@@ -295,7 +298,7 @@ export default function AssetsPage() {
     if (typeFilter) parts.push(`Type ${ASSET_TYPES[typeFilter]}`);
     if (filters.location) parts.push(`Location ${filters.location.name}`);
     if (filters.purchasedFrom || filters.purchasedTo) parts.push(`Purchased ${filters.purchasedFrom || '…'} to ${filters.purchasedTo || '…'}`);
-    if (filters.valueMin || filters.valueMax) parts.push(`${filters.valueBasis === 'current' ? 'Current value' : 'Invoice amount'} ₹${filters.valueMin || '0'} to ₹${filters.valueMax || '∞'}`);
+    if (filters.valueMin || filters.valueMax) parts.push(`${filters.valueBasis === 'current' ? 'Current value' : 'Invoice amount'} ${currencySymbol()}${filters.valueMin || '0'} to ${filters.valueMax ? `${currencySymbol()}${filters.valueMax}` : '∞'}`);
     return parts.join('; ') || 'None';
   }
 
@@ -372,8 +375,8 @@ export default function AssetsPage() {
       <div className="orders-stats-row" aria-live="polite">
         <StatCard icon="ti-package" tone="indigo" value={stat(summary?.count)} label="Total Assets" />
         <StatCard icon="ti-check" tone="green" value={stat(summary ? `${summary.active} / ${summary.inactive}` : '')} label="Active / Inactive" />
-        <StatCard icon="ti-receipt" tone="teal" value={stat(summary ? formatINR(summary.invoiceTotal) : '')} label="Total Invoice Amount" />
-        <StatCard icon="ti-stats-down" tone="orange" value={stat(summary ? formatINR(summary.currentTotal) : '')} label="Current Value" />
+        <StatCard icon="ti-receipt" tone="teal" value={stat(summary ? formatINR(summary.invoiceTotal, { currency: summary.currency }) : '')} label="Total Invoice Amount" />
+        <StatCard icon="ti-stats-down" tone="orange" value={stat(summary ? formatINR(summary.currentTotal, { currency: summary.currency }) : '')} label="Current Value" />
       </div>
 
       <div className="filter-bar payments-filter-bar">
@@ -495,8 +498,8 @@ export default function AssetsPage() {
                     <td className="as-location">{asset.locationName || <span className="as-muted">#{asset.locationId}</span>}</td>
                     <td className="as-nowrap">{formatDate(asset.purchasedDate)}</td>
                     <td className="as-nowrap">{asset.putToUseDate ? formatDate(asset.putToUseDate) : <span className="as-muted">—</span>}</td>
-                    <td className="as-num">{formatINR(asset.totalInvoiceAmount)}</td>
-                    <td className="as-num"><strong>{formatINR(asset.currentValue)}</strong>{asset.currentValueIsManual ? <span className="as-manual" title="Entered manually">M</span> : null}</td>
+                    <td className="as-num">{formatINR(asset.totalInvoiceAmount, { currency: asset.currency })}</td>
+                    <td className="as-num"><strong>{formatINR(asset.currentValue, { currency: asset.currency })}</strong>{asset.currentValueIsManual ? <span className="as-manual" title="Current value entered manually">manual</span> : null}</td>
                     <td className="center-align"><span className={`status-pill status-${asset.active ? 'active' : 'inactive'}`}>{asset.active ? 'Active' : 'Inactive'}</span></td>
                     <td className={`center-align actions-column ${menuId === asset.id ? 'cell-active-menu' : ''}`}>
                       <div className="kebab-menu-container">
@@ -601,7 +604,7 @@ export default function AssetsPage() {
                       <label className="field-cell">
                         <div className="float-field">
                           <input className="float-control" inputMode="decimal" placeholder=" " value={filterDraft[key]} onChange={(e) => setFilterDraft((cur) => ({ ...cur, [key]: e.target.value }))} />
-                          <span className="float-label">{i === 0 ? 'Min value (₹)' : 'Max value (₹)'}</span>
+                          <span className="float-label">{i === 0 ? `Min value (${currencySymbol()})` : `Max value (${currencySymbol()})`}</span>
                         </div>
                       </label>
                     </React.Fragment>

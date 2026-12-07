@@ -242,3 +242,75 @@
   font-weight: 600;
   color: #b42318;
 }
+
+/* ── Orders needing attention ────────────────────────────────────────────────
+   Paid but not (fully) enrolled, or the voucher was already used (crispr-api
+   order.attention). A tinted row with a red badge, a stat card that filters
+   the list, and a banner with the per-item enrolment in the drawer. */
+.orders-page .orders-stats-row.has-attention-card { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1100px) {
+  .orders-page .orders-stats-row.has-attention-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.orders-page .stat-icon.gray { background: #eef2f4; color: #59757b; }
+.orders-page .stat-icon.red { background: #fee2e2; color: #b91c1c; }
+.orders-page .co-stat-button { font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.orders-page .co-stat-button:hover { border-color: #f5b5b5; }
+.orders-page .co-stat-button.is-active { border-color: #b91c1c; box-shadow: 0 0 0 2px rgba(185, 28, 28, 0.15); }
+
+.students-table tr.co-row-attention > td { background: #fff5f5; }
+.students-table tr.co-row-attention > td:first-child { box-shadow: inset 3px 0 0 #dc2626; }
+.students-table tr.co-row-attention:hover > td { background: #ffecec; }
+
+.co-attention-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: help;
+}
+td > .co-attention-badge { display: flex; width: max-content; }
+
+.co-attention {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fff5f5;
+  color: #7f1d1d;
+}
+.co-attention.is-resolved { border-color: #e0ecee; background: #f7fbfc; color: #59757b; }
+.co-attention h5 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: inherit; }
+.co-attention p { margin: 2px 0; font-size: 13px; }
+.co-attention .co-attention-meta { font-size: 12px; color: #59757b; }
+.co-attention-items { width: 100%; margin: 10px 0 4px; border-collapse: collapse; font-size: 13px; color: #16353c; }
+.co-attention-items th, .co-attention-items td { padding: 6px 8px; border-top: 1px solid #f3d0d0; text-align: left; vertical-align: top; }
+.co-attention.is-resolved .co-attention-items th, .co-attention.is-resolved .co-attention-items td { border-top-color: #e0ecee; }
+.co-attention-items th { font-size: 11.5px; font-weight: 600; color: #59757b; text-transform: uppercase; letter-spacing: 0.02em; }
+.co-attention-items .is-ok { color: #15803d; font-weight: 600; }
+.co-attention-items .is-bad { color: #b91c1c; font-weight: 600; }
+.co-attention-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
+.co-attention-actions textarea {
+  flex: 1 1 240px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #d7e5e8;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+/* A number field: its label above, the country code picker and the national number in a row (PhoneField). */
+.form-modal .co-phone { display: flex; flex-direction: column; gap: 6px; }
+.form-modal .co-phone-label { font-size: 12px; font-weight: 600; color: #52606d; }
+.form-modal .co-phone .phone-field input {
+  padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; color: #1e293b; background: #fff;
+}
+.form-modal .co-phone .phone-field input[aria-invalid] { border-color: #dc2626; }

@@ -16,6 +16,8 @@ import {
 import './OrdersPage.css';
 import './DeliveryOrdersPage.css';
 import './InventoryPage.css';
+import { instituteLocale } from '../lib/localisation';
+import { formatInstitute } from '../lib/instituteTime';
 
 // The stocked books and merchandise (crispr-api /api/admin/inventory). The
 // catalog is the wrapper that is sold; this is what is packed and counted.
@@ -28,11 +30,11 @@ const TYPE_OPTIONS = [{ value: '', label: 'All Types' }, ...INVENTORY_TYPES.map(
 const STATUS_OPTIONS = [{ value: '', label: 'All Status' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
 const PAGE_SIZES = [20, 50, 100];
 
-const count = (n) => Number(n || 0).toLocaleString('en-IN');
+const count = (n) => Number(n || 0).toLocaleString(instituteLocale());
 
 function fmtMoment(epoch) {
   if (!epoch) return '';
-  return new Date(epoch * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return formatInstitute(epoch);
 }
 
 export default function InventoryPage() {

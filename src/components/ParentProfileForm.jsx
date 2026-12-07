@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import Select from './Select';
 import { PARENT_COUNTRY_CODES, PARENT_RELATIONS, parentMobileProblem } from '../lib/parentsApi';
+import { instituteCountryCode } from '../lib/localisation';
+import { mobilePlaceholder } from '../lib/phone';
 import './StudentParentLinks.css';
 
 /**
@@ -13,7 +15,7 @@ import './StudentParentLinks.css';
  */
 export default function ParentProfileForm({ initial = {}, busy = false, error = '', submitLabel = 'Add parent', onSubmit, onCancel, note }) {
   const [name, setName] = useState(initial.name || '');
-  const [countryCode, setCountryCode] = useState(initial.countryCode || '91');
+  const [countryCode, setCountryCode] = useState(initial.countryCode || instituteCountryCode());
   const [mobile, setMobile] = useState(initial.mobile || '');
   const [relation, setRelation] = useState(initial.relation || '');
   const [problems, setProblems] = useState({});
@@ -68,7 +70,7 @@ export default function ParentProfileForm({ initial = {}, busy = false, error = 
             onChange={(event) => setMobile(event.target.value.replace(/[^\d\s]/g, ''))}
             aria-labelledby="sp-mobile-label"
             aria-invalid={!!problems.mobile}
-            placeholder={countryCode === '91' ? '10 digit mobile number' : 'Mobile number without the country code'}
+            placeholder={mobilePlaceholder(countryCode)}
           />
         </div>
         {problems.mobile

@@ -21,6 +21,8 @@ import BatchTimingsModal from '../components/batch/BatchTimingsModal';
 import Icon from '../components/Icon';
 import './BatchManagementPage.css';
 import Select from '../components/Select';
+import { instituteDay, instituteToday } from '../lib/instituteTime';
+import { instituteInputToDate } from '../lib/instituteTime';
 
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -30,15 +32,19 @@ function formatDateLong(value) {
   if (!value) return 'Not set';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Not set';
-  return `${date.getDate()} ${MONTH_LABELS[date.getMonth()]}, ${date.getFullYear()}`;
+  // The day on the institute's calendar.
+  const [year, month, day] = instituteDay(date.getTime()).split('-').map(Number);
+  return `${day} ${MONTH_LABELS[month - 1]}, ${year}`;
 }
 
 // A batch date as the YYYY-MM-DD a date input holds.
+// (A moment's day on the institute's calendar; a plain YYYY-MM-DD stays as it is.)
 function formatDateForInput(value) {
   if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return instituteDay(date.getTime());
 }
 
 // Render a YYYY-MM-DD value as e.g. "16 Jun, 2026" for display overlays.
@@ -50,7 +56,7 @@ function formatDateLabel(value) {
 }
 
 function todayForInput() {
-  return formatDateForInput(Date.now());
+  return instituteToday();
 }
 
 // The years a batch's prep journey can be set to: last year to three years
@@ -394,7 +400,8 @@ export default function BatchManagementPage() {
       return;
     }
 
-    const toEpoch = (value) => (value ? Math.floor(new Date(value).getTime() / 1000) : 0);
+    // The chosen day's midnight on the institute's clock.
+    const toEpoch = (value) => (value ? Math.floor((instituteInputToDate(`${value}T00:00`)?.getTime() ?? 0) / 1000) : 0);
     const payload = {
       name: batchDraft.batchName.trim(),
       brief: batchDraft.description || '',

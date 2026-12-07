@@ -10,6 +10,7 @@ import {
   listHolidayCenters, listHolidayDays, markHolidays, markSundays, removeHolidays,
 } from '../lib/holidaysApi';
 import './InstitutionalHolidaysPage.css';
+import { instituteToday } from '../lib/instituteTime';
 
 // Institutional Holidays (Tools): the days each centre is closed, marked on a
 // month calendar for all centres or the ones picked at the top. Attendance
@@ -26,9 +27,9 @@ const partsOf = (iso) => iso.split('-').map(Number);
 const weekdayOf = (iso) => { const [y, m, d] = partsOf(iso); return new Date(y, m - 1, d).getDay(); };
 const daysIn = (year, month) => new Date(year, month, 0).getDate();
 
+// Today on the institute's calendar.
 function todayIso() {
-  const now = new Date();
-  return isoOf(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  return instituteToday();
 }
 
 // "Fri, 25 Dec 2026"

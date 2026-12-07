@@ -12,6 +12,7 @@ import {
   MAX_URL_LENGTH,
   STATUS_OFF,
   STATUS_ON,
+  chapterOverlaps,
   chapterProblem,
   createEbook,
   dateInputToExpiry,
@@ -45,6 +46,8 @@ import Icon from '../components/Icon';
 import ToastRegion from '../components/ToastRegion';
 import './EbooksPage.css';
 import Select from '../components/Select';
+import { instituteToday } from '../lib/instituteTime';
+import { formatPhone } from '../lib/phone';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Books' },
@@ -175,7 +178,13 @@ const newChapter = (chapter = {}) => {
 
 const digitsOnly = (value) => value.replace(/\D/g, '');
 
-function BookFormModal({ book, onClose, onSaved, showToast }) {
+// What the form holds, as text, to tell whether anything was typed or changed.
+const formSnapshot = (form, chapters) => JSON.stringify([
+  form.title, form.author, form.contentURL, form.coverURL, form.pageCount, form.password,
+  chapters.map((c) => [c.title, c.startPage, c.endPage]),
+]);
+
+function BookFormModal({ book, canUploadFile, onClose, onSaved, showToast }) {
   const [form, setForm] = useState(() => ({
     title: book?.title || '',
     author: book?.author || '',
@@ -198,6 +207,37 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
   const pdfInputRef = useRef(null);
   const coverInputRef = useRef(null);
   const saving = phase !== null;
+  // Whether the page count on screen was read from the picked PDF.
+  const [pagesFromPdf, setPagesFromPdf] = useState(false);
+
+  // Closing asks first when something was typed, picked or changed. Cancel,
+  // the X, a click outside and Escape (which presses the X) all come here.
+  const initialRef = useRef(null);
+  if (initialRef.current === null) initialRef.current = formSnapshot(form, chapters);
+  const dirty = Boolean(pdfFile || coverFile || removePassword) || formSnapshot(form, chapters) !== initialRef.current;
+  const askingRef = useRef(false);
+  const requestClose = async () => {
+    if (saving || askingRef.current) return;
+    if (!dirty) { onClose(); return; }
+    askingRef.current = true;
+    const discard = await confirmDialog({
+      title: 'Discard changes?',
+      message: book
+        ? `Your changes to “${book.title}” have not been saved.`
+        : 'This book has not been saved. What you entered will be lost.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep Editing',
+      danger: true,
+    });
+    askingRef.current = false;
+    if (discard) onClose();
+  };
+
+  // The page count belongs to the PDF. With the same file as before it is the
+  // stored one; with a picked PDF it is what was read from it. It is typed
+  // only when the PDF could not be read, or for a pasted link.
+  const sameFile = Boolean(book) && !pdfFile && form.contentURL.trim() === (book.contentURL || '');
+  const pageCountLocked = sameFile || (Boolean(pdfFile) && pagesFromPdf);
 
   useEffect(() => {
     if (!coverFile) { setCoverPreview(null); return undefined; }
@@ -221,13 +261,24 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
       return;
     }
     setPdfFile(picked);
+    setPagesFromPdf(false);
     setErrors((cur) => ({ ...cur, contentURL: undefined }));
     try {
       const pages = await countPdfPages(picked);
-      if (pages > 0) setField('pageCount', String(pages));
+      if (pages > 0) {
+        setField('pageCount', String(pages));
+        setPagesFromPdf(true);
+      }
     } catch {
       // Not readable here (damaged or unusual file): the page count is typed in.
     }
+  };
+
+  const removePdf = () => {
+    setPdfFile(null);
+    setPagesFromPdf(false);
+    // Back to the book's own file, and so to its own page count.
+    if (book) setField('pageCount', book.pageCount ? String(book.pageCount) : '');
   };
 
   const pickCover = (picked) => {
@@ -256,7 +307,7 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
     if (!form.title.trim()) found.title = 'Enter a title.';
     if (!pdfFile) {
       const url = form.contentURL.trim();
-      if (!url) found.contentURL = 'Upload the PDF or paste its link.';
+      if (!url) found.contentURL = 'Upload the PDF.';
       else if (!isHttpsLink(url)) found.contentURL = 'Enter a full link starting with https://';
     }
     const pages = Number(form.pageCount);
@@ -267,6 +318,9 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
     chapters.forEach((chapter) => {
       const problem = chapterProblem(chapter, found.pageCount ? 0 : pages);
       if (problem) foundChapters[chapter.key] = problem;
+    });
+    Object.entries(chapterOverlaps(chapters)).forEach(([key, problem]) => {
+      if (!foundChapters[key]) foundChapters[key] = problem;
     });
     return { found, foundChapters };
   };
@@ -289,6 +343,7 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
         setProgress(0);
         contentURL = await uploadEbookFile(pdfFile, { onProgress: setProgress });
         setPdfFile(null);
+        setPagesFromPdf(false);
         setForm((cur) => ({ ...cur, contentURL }));
       }
       let coverURL = form.coverURL;
@@ -345,16 +400,29 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
       : 'Saving…';
 
   return (
-    <div className="legacy-modal-backdrop active is-drawer drawer-wide" onClick={() => !saving && onClose()}>
+    <div className="legacy-modal-backdrop active is-drawer drawer-wide" onClick={requestClose}>
       <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" aria-labelledby="eb-form-title" onClick={(e) => e.stopPropagation()}>
         <div className="legacy-modal-header">
           <h3 id="eb-form-title"><Icon className="ti ti-book-open" /> {book ? 'Edit Book' : 'Add Book'}</h3>
-          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={onClose} disabled={saving}>
+          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={requestClose} disabled={saving}>
             <Icon className="ti ti-close" />
           </button>
         </div>
         <form className="form-modal eb-modal-form" onSubmit={submit} noValidate>
           <div className="legacy-modal-body">
+            {book && book.fileProtected === false && (
+              <p className="eb-off-note eb-unprotected-note" role="alert">
+                <Icon className="ti ti-alert" /> This book’s PDF is not protected: anyone who has its link can open it without signing in.
+                {canUploadFile
+                  ? ' To fix it, upload the PDF again here and save. The new copy is kept in the private book storage and the public one is removed.'
+                  : ' It can be fixed by uploading the PDF again, once the technical team has set up the private book storage on this server.'}
+              </p>
+            )}
+            {!canUploadFile && (
+              <p className="eb-off-note eb-unprotected-note" role="alert">
+                <Icon className="ti ti-alert" /> Book storage is not set up on this server, so a PDF cannot be uploaded. Books are kept in a private storage that nobody can open by link; ask the technical team to set it up.
+              </p>
+            )}
             <div className="eb-composer">
               <div className="eb-cover-column">
                 <span className="eb-field-label">Cover</span>
@@ -411,7 +479,7 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
                       <Icon className="fa fa-file-pdf-o" />
                       <span className="eb-picked-name" title={pdfFile.name}>{pdfFile.name}</span>
                       <span className="eb-muted">{formatBytes(pdfFile.size)}</span>
-                      <button type="button" className="eb-link" onClick={() => setPdfFile(null)} disabled={saving}>Remove</button>
+                      <button type="button" className="eb-link" onClick={removePdf} disabled={saving}>Remove</button>
                     </div>
                   ) : (
                     <div className="eb-pdf-row">
@@ -419,13 +487,19 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
                         id="eb-content-url"
                         type="url"
                         inputMode="url"
-                        placeholder="Paste a Bunny link (https://…)"
+                        placeholder="Upload the PDF, or paste a link in the private book storage"
                         value={form.contentURL}
                         maxLength={MAX_URL_LENGTH}
                         onChange={(e) => setField('contentURL', e.target.value)}
                       />
                       <span className="eb-muted">or</span>
-                      <button type="button" className="legacy-btn legacy-btn-default" onClick={() => pdfInputRef.current?.click()} disabled={saving}>
+                      <button
+                        type="button"
+                        className="legacy-btn legacy-btn-default"
+                        onClick={() => pdfInputRef.current?.click()}
+                        disabled={saving || !canUploadFile}
+                        title={canUploadFile ? undefined : 'Book storage is not set up on this server'}
+                      >
                         <Icon className="ti ti-upload" /> Upload PDF
                       </button>
                     </div>
@@ -441,7 +515,7 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
                     ? <span className="eb-field-error">{errors.contentURL}</span>
                     : (
                       <span className="eb-field-hint">
-                        {pdfFile ? 'Uploaded when you save. ' : 'A PDF of up to 100 MB. '}
+                        {pdfFile ? 'Uploaded when you save, to the private book storage. ' : 'A PDF of up to 100 MB. A link anyone can open is not accepted. '}
                         {book ? 'A different PDF makes the app download the book again.' : ''}
                       </span>
                     )}
@@ -455,9 +529,19 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
                       inputMode="numeric"
                       value={form.pageCount}
                       maxLength={4}
+                      readOnly={pageCountLocked}
+                      aria-readonly={pageCountLocked || undefined}
+                      aria-describedby="eb-page-count-help"
                       onChange={(e) => setField('pageCount', digitsOnly(e.target.value))}
                     />
                     {errors.pageCount && <span className="eb-field-error">{errors.pageCount}</span>}
+                    <span id="eb-page-count-help" className="eb-field-hint">
+                      {pdfFile && pagesFromPdf ? 'Read from the PDF.'
+                        : pdfFile ? 'The page count could not be read from this PDF. Type it in.'
+                          : sameFile ? 'Comes from the PDF. Upload the PDF again to change it.'
+                            : 'Read from the PDF when you upload one.'}
+                      {' '}Chapters cannot go past it.
+                    </span>
                   </div>
                   <div className="eb-field">
                     <label htmlFor="eb-password">PDF password (optional)</label>
@@ -552,7 +636,7 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
             </div>
           </div>
           <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose} disabled={saving}>Cancel</button>
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={requestClose} disabled={saving}>Cancel</button>
             <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
               <Icon className="ti ti-check" /> {saving ? savingLabel : (book ? 'Save Changes' : 'Add Book')}
             </button>
@@ -565,10 +649,9 @@ function BookFormModal({ book, onClose, onSaved, showToast }) {
 
 // ── Who has a book ───────────────────────────────────────────────────
 
+// Today on the institute's calendar, YYYY-MM-DD.
 function todayInputValue() {
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return instituteToday();
 }
 
 function batchSubtitle(batch) {
@@ -597,9 +680,11 @@ function BatchesTab({ book, canEdit, batches, loading, loadError, onReload, onCh
     [allBatches, given],
   );
   const alreadyGiven = given.has(batchId);
+  // A typed date can be earlier than the picker's minimum.
+  const expiryPast = Boolean(expiryDate) && expiryDate < todayInputValue();
 
   const grant = async () => {
-    if (!batchId) return;
+    if (!batchId || expiryPast || busy) return;
     const name = allBatches.find((b) => String(b.id) === batchId)?.name || 'the batch';
     setBusy(true);
     try {
@@ -654,11 +739,19 @@ function BatchesTab({ book, canEdit, batches, loading, loadError, onReload, onCh
           </div>
           <div className="eb-field">
             <label htmlFor="eb-grant-expiry">Access ends (optional)</label>
-            <input id="eb-grant-expiry" type="date" min={todayInputValue()} value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+            <input
+              id="eb-grant-expiry"
+              type="date"
+              min={todayInputValue()}
+              value={expiryDate}
+              aria-invalid={expiryPast || undefined}
+              onChange={(e) => setExpiryDate(e.target.value)}
+            />
           </div>
-          <button type="button" className="legacy-btn legacy-btn-primary" onClick={grant} disabled={!batchId || busy}>
+          <button type="button" className="legacy-btn legacy-btn-primary" onClick={grant} disabled={!batchId || busy || expiryPast}>
             <Icon className="ti ti-plus" /> {alreadyGiven ? 'Update Access' : 'Give Book'}
           </button>
+          {expiryPast && <span className="eb-field-error eb-grant-note" role="alert">That end date has already passed. Pick today or a later date, or leave it empty for no end date.</span>}
           {pickerError && <span className="eb-field-error eb-grant-note">{pickerError}</span>}
           {!pickerError && alreadyGiven && (
             <span className="eb-field-hint eb-grant-note">This batch already has the book. Giving it again sets the end date for everyone in it.</span>
@@ -857,7 +950,7 @@ function StudentsTab({ book, canEdit, batches, onChanged, showToast }) {
                     <tr key={`${student.candidateId}-${student.batchId}`}>
                       <td>
                         <span>{student.name || `Student ${student.candidateId}`}</span>
-                        <div className="eb-subtext">{[student.email, student.mobile].filter(Boolean).join(' · ')}</div>
+                        <div className="eb-subtext">{[student.email, formatPhone(student)].filter(Boolean).join(' · ')}</div>
                       </td>
                       <td>{student.batchName || (Number(student.batchId) ? `Batch ${student.batchId}` : 'Given directly')}</td>
                       <td>
@@ -972,6 +1065,8 @@ export default function EbooksPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  // False when the server has no private storage for book PDFs.
+  const [canUploadFile, setCanUploadFile] = useState(true);
 
   const [searchInput, setSearchInput] = useState('');
   const [status, setStatus] = useState('');
@@ -1010,6 +1105,7 @@ export default function EbooksPage() {
       setBooks(items);
       setTotal(Number(meta.total) || 0);
       setTotalPages(last);
+      setCanUploadFile(meta.canUploadFile !== false);
     } catch (error) {
       if (requestRef.current !== request) return;
       setLoadError(apiError(error, 'The books could not be loaded.').message);
@@ -1053,7 +1149,7 @@ export default function EbooksPage() {
   const handleDelete = async (book) => {
     const confirmed = await confirmDialog({
       title: 'Delete book',
-      message: `“${book.title}” will be removed for everyone${book.studentCount ? `, including the ${plural(book.studentCount, 'student')} who have it` : ''}. This cannot be undone here.`,
+      message: `“${book.title}” will be removed for everyone${book.studentCount ? `, including the ${plural(book.studentCount, 'student')} who have it` : ''}, and its PDF and cover are deleted from storage. This cannot be undone.`,
       confirmLabel: 'Delete',
       confirmIcon: 'ti-trash',
       danger: true,
@@ -1081,6 +1177,8 @@ export default function EbooksPage() {
 
   const filtered = Boolean(searchKey || status);
   const clearFilters = () => { setSearchInput(''); setStatus(''); };
+  // Books whose PDF sits at an address anyone can open.
+  const unprotected = books.filter((b) => b.fileProtected === false);
 
   return (
     <section className="quiz-listing-page data-table-page eb-page">
@@ -1117,6 +1215,18 @@ export default function EbooksPage() {
           <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button>
         ) : null}
       </div>
+
+      {!loadError && !canUploadFile && (
+        <p className="eb-off-note eb-unprotected-note" role="alert">
+          <Icon className="ti ti-alert" /> Book storage is not set up on this server, so a book’s PDF cannot be uploaded. Books are kept in a private storage that nobody can open by link; ask the technical team to set it up.
+        </p>
+      )}
+      {!loadError && !loading && unprotected.length > 0 && (
+        <p className="eb-off-note eb-unprotected-note" role="alert">
+          <Icon className="ti ti-alert" /> {unprotected.length === 1 ? '1 book on this page is' : `${unprotected.length} books on this page are`} not protected: anyone who has the PDF’s link can open it without signing in ({unprotected.map((b) => `“${b.title}”`).join(', ')}).
+          {' '}To fix a book, choose Edit, upload its PDF again and save.
+        </p>
+      )}
 
       {loadError ? (
         <div className="eb-state" role="alert">
@@ -1168,6 +1278,11 @@ export default function EbooksPage() {
                             <span className="eb-book-title">{book.title}</span>
                             <div className="eb-subtext">{book.author || 'No author'}</div>
                             {book.hasPassword && <div className="eb-subtext"><Icon className="ti ti-lock" /> Password protected</div>}
+                            {book.fileProtected === false && (
+                              <div className="eb-subtext eb-unprotected" title="Anyone who has the PDF’s link can open it without signing in. Edit the book and upload its PDF again to fix it.">
+                                <Icon className="ti ti-alert" /> Not protected: the PDF can be opened by link
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -1227,6 +1342,7 @@ export default function EbooksPage() {
         <BookFormModal
           key={editing.id || 'new'}
           book={editing.id ? editing : null}
+          canUploadFile={canUploadFile}
           onClose={() => setEditing(null)}
           onSaved={handleSaved}
           showToast={showToast}

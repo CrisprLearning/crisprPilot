@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import ToastRegion from '../components/ToastRegion';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
 import {
-  DueDateModal, OrderDrawer, RecordPaymentModal, fmtDay,
+  AttentionBadge, DueDateModal, OrderDrawer, RecordPaymentModal, fmtDay,
 } from '../components/CommerceOrderPanels';
+import { RefundRequestDrawer, RefundStatusPill, canRequestRefund, paymentRefundState } from '../components/RefundPanels';
 import { apiError } from '../lib/api';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -15,7 +16,9 @@ import {
   SOURCE_LABELS, getCommerceFilters, getPaymentSummary, listPayments,
 } from '../lib/ordersApi';
 import './OrdersPage.css';
+import { hasOpenAttention } from '../lib/orderAttention';
 import { formatMoney } from '../lib/money';
+import { formatPhone } from '../lib/phone';
 
 // Every payment the API knows (crispr-api /api/admin/commerce/payments): each
 // installment of a course fee schedule, paid or still due, and the payment of
@@ -82,6 +85,7 @@ export default function PaymentsPage() {
   const [drawer, setDrawer] = useState(null); // { target, highlightPaymentId }
   const [recordTarget, setRecordTarget] = useState(null);
   const [dueTarget, setDueTarget] = useState(null);
+  const [refundTarget, setRefundTarget] = useState(null);
   const [toasts, setToasts] = useState([]);
   const toastIdRef = useRef(0);
 
@@ -194,6 +198,7 @@ export default function PaymentsPage() {
   function afterChange(title, message) {
     setRecordTarget(null);
     setDueTarget(null);
+    setRefundTarget(null);
     showToast('success', title, message);
     setReloadKey((key) => key + 1);
   }
@@ -223,12 +228,13 @@ export default function PaymentsPage() {
             <p>Every payment across orders — online checkouts, fee installments, and what is still due.</p>
           </div>
         </div>
+        <Link to="/refunds" className="page-action-button" style={{ textDecoration: 'none' }}><Icon className="ti ti-back-left" /> Refunds</Link>
       </div>
 
       <div className="orders-stats-row" title={summaryError || undefined}>
-        <StatCard icon="ti-check" tone="green" value={stat(`${formatMoney(summary?.collected)}`)} label="Collected" note={summary?.refunded > 0 ? `− ${formatMoney(summary.refunded)} refunds` : null} />
-        <StatCard icon="ti-time" tone="orange" value={stat(`${formatMoney(summary?.upcoming)}`)} label="Upcoming / Pending" />
-        <StatCard icon="ti-alert" tone="red" value={stat(`${formatMoney(summary?.overdue)}`)} label={`Overdue${summary?.overdueCount ? ` (${summary.overdueCount})` : ''}`} />
+        <StatCard icon="ti-check" tone="green" value={stat(`${formatMoney(summary?.collected, { currency: summary?.currency })}`)} label="Collected" note={summary?.refunded > 0 ? `− ${formatMoney(summary.refunded, { currency: summary?.currency })} refunds` : null} />
+        <StatCard icon="ti-time" tone="orange" value={stat(`${formatMoney(summary?.upcoming, { currency: summary?.currency })}`)} label="Upcoming / Pending" />
+        <StatCard icon="ti-alert" tone="red" value={stat(`${formatMoney(summary?.overdue, { currency: summary?.currency })}`)} label={`Overdue${summary?.overdueCount ? ` (${summary.overdueCount})` : ''}`} />
         <StatCard icon="ti-list" tone="indigo" value={stat(summary?.payments)} label="Payments listed" />
       </div>
 
@@ -307,11 +313,13 @@ export default function PaymentsPage() {
                   const m = statusMeta(p.status);
                   const isDue = p.status !== 'paid';
                   const canChange = canRecord && p.source === 'fee' && isDue;
+                  const refundState = paymentRefundState(p);
                   const open = () => setDrawer({ target: { source: p.source, id: p.orderId }, highlightPaymentId: p.id });
                   return (
-                    <tr key={key} onClick={open} className={openKebabId === key ? 'row-active-menu' : ''}>
+                    <tr key={key} onClick={open} className={[openKebabId === key ? 'row-active-menu' : '', hasOpenAttention(p) ? 'co-row-attention' : ''].filter(Boolean).join(' ')}>
                       <td>
                         <span className="order-number-link">{p.label}</span>
+                        {hasOpenAttention(p) ? <AttentionBadge attention={p.attention} labels={options.attentionReasons} /> : null}
                         {p.reference ? <div className="profile-subtext is-mono">{p.reference}</div> : null}
                         {p.invoiceNo ? <div className="profile-subtext is-mono">Invoice {p.invoiceNo}</div> : null}
                       </td>
@@ -325,7 +333,7 @@ export default function PaymentsPage() {
                         <div className="profile-cell">
                           <div className="profile-info">
                             <button type="button" className="profile-name payments-student-link" onClick={(e) => { e.stopPropagation(); setFilter('student', String(p.customer.candidateId)); }} title="Filter by this student">{p.customer.name || `Student #${p.customer.candidateId}`}</button>
-                            <div className="profile-subtext">{p.customer.email || p.customer.mobile || ''}</div>
+                            <div className="profile-subtext">{p.customer.email || formatPhone(p.customer, 'mobile') || ''}</div>
                           </div>
                         </div>
                       </td>
@@ -333,7 +341,7 @@ export default function PaymentsPage() {
                         <span className={`payments-mode is-${p.paymentMode === 'INSTALLMENTS' ? 'installments' : 'full'}`}>{p.paymentMode === 'INSTALLMENTS' ? 'Installments' : 'Full'}</span>
                         <div className="profile-subtext">{SOURCE_LABELS[p.source] || p.source}</div>
                       </td>
-                      <td><span className="order-amount">{formatMoney(p.amount)}</span></td>
+                      <td><span className="order-amount">{formatMoney(p.amount, { currency: p.currency })}</span></td>
                       <td>
                         {p.method
                           ? <span className="crispr-badge"><Icon className={`ti ${methodIcon(p.method)}`} /> {methodLabel(p.method)}</span>
@@ -344,7 +352,10 @@ export default function PaymentsPage() {
                         {isDue && p.dueOn ? <div className="profile-subtext">{p.status === 'overdue' ? 'was due' : 'due date'}</div> : null}
                         {p.late ? <div className="profile-subtext">paid late · due {fmtDay(p.dueOn)}</div> : null}
                       </td>
-                      <td><span className={`status-pill status-${m.pill} payments-status is-${m.tone}`}>{m.label}</span></td>
+                      <td>
+                        <span className={`status-pill status-${m.pill} payments-status is-${m.tone}`}>{m.label}</span>
+                        {refundState ? <span className="payments-refund-tag" title={refundState.label}><RefundStatusPill status={refundState.status} /><span className="profile-subtext" style={{ display: 'block' }}>{refundState.label}</span></span> : null}
+                      </td>
                       <td className={`actions-column ${openKebabId === key ? 'cell-active-menu' : ''}`} onClick={(e) => e.stopPropagation()}>
                         <div className="kebab-menu-container">
                           <button type="button" className="kebab-button" aria-label="Payment actions" onClick={(e) => { e.stopPropagation(); setOpenKebabId((current) => (current === key ? null : key)); }}>
@@ -352,6 +363,12 @@ export default function PaymentsPage() {
                           </button>
                           <div className={`kebab-dropdown ${openKebabId === key ? 'active' : ''}`}>
                             <button type="button" className="kebab-dropdown-item" onClick={() => { open(); setOpenKebabId(null); }}><Icon className="ti ti-wallet" /> View Order &amp; Payments</button>
+                            {canRequestRefund(p) ? (
+                              <button type="button" className="kebab-dropdown-item" onClick={() => { setRefundTarget(p); setOpenKebabId(null); }}><Icon className="ti ti-back-left" /> Request Refund</button>
+                            ) : null}
+                            {p.refundRequest || Number(p.refunded) > 0 ? (
+                              <Link className="kebab-dropdown-item" to="/refunds" onClick={() => setOpenKebabId(null)}><Icon className="ti ti-agenda" /> View Refund Requests</Link>
+                            ) : null}
                             {canChange ? (
                               <button type="button" className="kebab-dropdown-item" onClick={() => { setRecordTarget(p); setOpenKebabId(null); }}><Icon className="ti ti-check" /> Mark as Paid</button>
                             ) : null}
@@ -414,7 +431,17 @@ export default function PaymentsPage() {
           orderNumber={recordTarget.orderNumber}
           onClose={() => setRecordTarget(null)}
           onConflict={() => setReloadKey((key) => key + 1)}
-          onRecorded={(payment) => afterChange('Payment Recorded', `${formatMoney(payment.amount)} · ${payment.label} · ${payment.orderNumber}`)}
+          onRecorded={(payment) => afterChange('Payment Recorded', `${formatMoney(payment.amount, { currency: payment.currency })} · ${payment.label} · ${payment.orderNumber}`)}
+        />
+      ) : null}
+
+      {refundTarget ? (
+        <RefundRequestDrawer
+          payments={[refundTarget]}
+          orderNumber={refundTarget.orderNumber}
+          onClose={() => setRefundTarget(null)}
+          onConflict={() => setReloadKey((key) => key + 1)}
+          onRaised={(request) => afterChange('Refund Requested', `${formatMoney(request.amount, { currency: request.currency })} · request #${request.id} is waiting for a designated approver`)}
         />
       ) : null}
 

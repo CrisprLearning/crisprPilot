@@ -14,7 +14,7 @@ const BASE = '/admin/hostel-fee';
 // How a hostel fee can be paid is NOT listed here: the modes on offer are the ones switched on in
 // Settings → Payments (src/lib/paymentModes.js: useHostelFeeModes). The API checks the same list
 // and sends its codes as `ledger.modes`.
-// In paise (₹10,00,000.00), like every amount of this API.
+// In minor units (10,00,000.00 of the institute's currency), like every amount of this API.
 export const CUSTOM_INVOICE_MAX = 100000000;
 export const RECEIPT_MAX = 40;
 export const NOTE_MAX = 160;

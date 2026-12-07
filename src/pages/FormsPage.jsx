@@ -25,6 +25,8 @@ import Icon from '../components/Icon';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
+import { formatPhone, formatPhoneParts, whatsappDigits } from '../lib/phone';
+import { formatInstitute } from '../lib/instituteTime';
 import './FormsPage.css';
 
 // The forms are fixed: the public forms app (forms.crisprlearning.com) bakes
@@ -50,16 +52,12 @@ function pageNumbers(current, total) {
   return [1, '…', current - 1, current, current + 1, '…', total];
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-// Epoch seconds → "2:05 pm, 25 Nov, 2026".
+// Epoch seconds → "2:05 pm, 25 Nov, 2026" on the institute's clock.
 function formatTime(seconds) {
   if (!seconds) return '—';
-  const d = new Date(Number(seconds) * 1000);
-  if (Number.isNaN(d.getTime())) return '—';
-  const hours = d.getHours();
-  const time = `${hours % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${hours < 12 ? 'am' : 'pm'}`;
-  return `${time}, ${d.getDate()} ${MONTHS[d.getMonth()]}, ${d.getFullYear()}`;
+  const time = formatInstitute(seconds, { hour: 'numeric', minute: '2-digit' });
+  const day = formatInstitute(seconds, { day: 'numeric', month: 'short', year: 'numeric' });
+  return time ? `${time}, ${day}` : '—';
 }
 
 function plural(count, word, many = `${word}s`) {
@@ -166,10 +164,22 @@ function AnswerValue({ answer }) {
       ? <dd><img className="forms-sig" src={src} alt={`${answer.label}`} /></dd>
       : <dd>Signed</dd>;
   }
+  // A phone answer is shown with the country code answered beside it.
+  if (type === 'tel' && answer.countryCode) return <dd>{formatPhoneParts(answer.countryCode, value) || String(value)}</dd>;
   return <dd>{String(value)}</dd>;
 }
 
-function SubmissionView({ submissionId, onOpenOther }) {
+// The answers as shown: a phone answer takes its `<key>CountryCode` answer into it.
+function shownAnswers(answers) {
+  const byKey = Object.fromEntries(answers.map((answer) => [answer.key, answer]));
+  return answers
+    .filter((answer) => !(answer.type === 'countryCode' && byKey[answer.key.replace(/CountryCode$/, '')]?.type === 'tel'))
+    .map((answer) => (answer.type === 'tel' && byKey[`${answer.key}CountryCode`]?.value
+      ? { ...answer, countryCode: byKey[`${answer.key}CountryCode`].value }
+      : answer));
+}
+
+function SubmissionView({ submissionId, onOpenOther, onLoaded }) {
   const [state, setState] = useState({ status: 'loading', submission: null, others: [], error: '' });
   const [attempt, setAttempt] = useState(0);
   const [pdf, setPdf] = useState({ busy: false, error: '' });
@@ -193,10 +203,12 @@ function SubmissionView({ submissionId, onOpenOther }) {
         // The same person's other forms, matched on the mobile the link was made from.
         let others = [];
         try {
-          const all = await listSubmissions({ mobile: submission.mobile, perPage: 50 }, { signal: controller.signal });
+          const all = await listSubmissions({ mobile: submission.mobile, countryCode: submission.countryCode, perPage: 50 }, { signal: controller.signal });
           others = all.rows.filter((row) => row.id !== submission.id);
         } catch { /* the submission itself still shows */ }
-        if (!controller.signal.aborted) setState({ status: 'ready', submission, others, error: '' });
+        if (controller.signal.aborted) return;
+        setState({ status: 'ready', submission, others, error: '' });
+        onLoaded?.(submission);
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -215,7 +227,7 @@ function SubmissionView({ submissionId, onOpenOther }) {
         <div>
           <div className="forms-view-name">{submission.name || 'Unnamed'}</div>
           <div className="forms-view-sub">
-            {submission.formTitle}{submission.formVersion ? ` · v${submission.formVersion}` : ''} · Mobile {submission.mobile}
+            {submission.formTitle}{submission.formVersion ? ` · v${submission.formVersion}` : ''} · Mobile {formatPhone(submission)}
           </div>
           <div className="forms-view-sub">
             {submission.student
@@ -233,7 +245,7 @@ function SubmissionView({ submissionId, onOpenOther }) {
       {pdf.error && <div className="forms-inline-error" role="alert">{pdf.error}</div>}
 
       <dl className="forms-data-grid">
-        {submission.answers.map((answer) => (
+        {shownAnswers(submission.answers).map((answer) => (
           <React.Fragment key={answer.key}>
             <dt>{answer.label}</dt>
             <AnswerValue answer={answer} />
@@ -266,6 +278,8 @@ function SubmissionsDrawer({ form, initialSubmissionId, onClose }) {
   const [state, setState] = useState({ status: 'loading', rows: [], total: 0, lastPage: 1, error: '' });
   const [attempt, setAttempt] = useState(0);
   const [viewing, setViewing] = useState(initialSubmissionId || null);
+  // The submission on screen; "Other forms from this number" can open one of another form.
+  const [shown, setShown] = useState(null);
 
   useEffect(() => { setPage(1); }, [query, perPage]);
 
@@ -284,7 +298,7 @@ function SubmissionsDrawer({ form, initialSubmissionId, onClose }) {
   if (viewing) {
     return (
       <Drawer
-        title={`Submission — ${form.title}`}
+        title={shown && String(shown.id) === String(viewing) ? `Submission — ${shown.formTitle || form.title}` : 'Submission'}
         icon="ti ti-file"
         wide
         onClose={onClose}
@@ -297,7 +311,7 @@ function SubmissionsDrawer({ form, initialSubmissionId, onClose }) {
           </>
         )}
       >
-        <SubmissionView submissionId={viewing} onOpenOther={setViewing} />
+        <SubmissionView submissionId={viewing} onOpenOther={setViewing} onLoaded={setShown} />
       </Drawer>
     );
   }
@@ -338,7 +352,7 @@ function SubmissionsDrawer({ form, initialSubmissionId, onClose }) {
                     <td>
                       <span className="forms-title-strong">{row.name || 'Unnamed'}</span>
                       <span className="forms-sub-type">
-                        {row.mobile}{row.student ? ` · Student ID ${row.student.id}` : ' · No registered student'}
+                        {formatPhone(row)}{row.student ? ` · Student ID ${row.student.id}` : ' · No registered student'}
                       </span>
                     </td>
                     <td>{formatTime(row.submittedAt)}</td>
@@ -441,7 +455,7 @@ function RecipientsDrawer({ form, onClose, onViewSubmission, onToast }) {
                         <td>
                           <span className="forms-title-strong">{row.name || `#${row.recipientId}`}</span>
                           <span className="forms-sub-type">
-                            {AUDIENCE_META[row.recipientType]?.label || row.recipientType} · {row.mobile}{row.setName ? ` · ${row.setName}` : ''}
+                            {AUDIENCE_META[row.recipientType]?.label || row.recipientType} · {formatPhone(row)}{row.setName ? ` · ${row.setName}` : ''}
                           </span>
                         </td>
                         <td>{formatTime(row.sharedAt)}</td>
@@ -480,7 +494,7 @@ const CANDIDATE_SEARCH_MIN = 2;
 function candidateDetail(person) {
   return [
     person.studentId ? `ID ${person.studentId}` : 'No registered student',
-    person.mobile || 'No 10-digit mobile number',
+    formatPhone(person) || 'No valid mobile number',
     person.email,
   ].filter(Boolean).join(' · ');
 }
@@ -489,7 +503,7 @@ function candidateDetail(person) {
 // or with the arrow keys and Enter.
 function CandidateSearch({ picked, onPick }) {
   // Coming back from a submission mounts this again: keep the picked person's name.
-  const [text, setText] = useState(picked ? picked.name || picked.mobile : '');
+  const [text, setText] = useState(picked ? picked.name || formatPhone(picked) : '');
   const query = useDebounced(text.trim());
   const [state, setState] = useState({ status: 'idle', rows: [], error: '' });
   const [isOpen, setIsOpen] = useState(false);
@@ -523,7 +537,7 @@ function CandidateSearch({ picked, onPick }) {
 
   function pick(person) {
     if (!person?.mobile) return;
-    setText(person.name || person.mobile);
+    setText(person.name || formatPhone(person));
     setIsOpen(false);
     onPick(person);
   }
@@ -553,7 +567,7 @@ function CandidateSearch({ picked, onPick }) {
   }
 
   // What was typed still names the picked person: nothing to suggest.
-  const showsPicked = picked && text === (picked.name || picked.mobile);
+  const showsPicked = picked && text === (picked.name || formatPhone(picked));
   const open = isOpen && !showsPicked && text.trim() !== '';
   // The list on screen belongs to an earlier query while a new one is on its way.
   const waiting = !tooShort && (state.status === 'loading' || text.trim() !== query);
@@ -639,14 +653,14 @@ function CandidateTimeline({ person, onView }) {
   useEffect(() => {
     const controller = new AbortController();
     setState({ status: 'loading', person: null, forms: [], error: '' });
-    getCandidateForms(person.mobile, { signal: controller.signal })
+    getCandidateForms(person.mobile, { signal: controller.signal }, person.countryCode)
       .then((result) => setState({ status: 'ready', ...result, error: '' }))
       .catch((err) => {
         if (controller.signal.aborted) return;
         setState({ status: 'error', person: null, forms: [], error: apiError(err, 'Could not load the forms.').message });
       });
     return () => controller.abort();
-  }, [person.mobile, attempt]);
+  }, [person.mobile, person.countryCode, attempt]);
 
   if (state.status === 'loading') return <DrawerState icon="ti-reload">Loading the forms…</DrawerState>;
   if (state.status === 'error') return <DrawerState icon="ti-alert" error onRetry={() => setAttempt((n) => n + 1)}>{state.error}</DrawerState>;
@@ -661,7 +675,7 @@ function CandidateTimeline({ person, onView }) {
         <div>
           <div className="forms-view-name">{state.person.name || person.name || 'Unnamed'}</div>
           <div className="forms-view-sub">
-            {student ? `Student ID ${student.id}` : 'No registered student has this mobile number'} · Mobile {state.person.mobile}
+            {student ? `Student ID ${student.id}` : 'No registered student has this mobile number'} · Mobile {formatPhone(state.person)}
           </div>
         </div>
         <div className="forms-summary" style={{ margin: 0 }}>
@@ -721,7 +735,7 @@ function CandidateDrawer({ onClose }) {
   if (viewing) {
     return (
       <Drawer
-        title={`Submission — ${person.name || person.mobile}`}
+        title={`Submission — ${person.name || formatPhone(person)}`}
         icon="ti ti-file"
         wide
         onClose={onClose}
@@ -751,7 +765,7 @@ function CandidateDrawer({ onClose }) {
         <CandidateSearch picked={person} onPick={setPerson} />
       </div>
       {person
-        ? <CandidateTimeline key={person.mobile} person={person} onView={setViewing} />
+        ? <CandidateTimeline key={`${person.countryCode || ''}${person.mobile}`} person={person} onView={setViewing} />
         : <DrawerState icon="ti-search">Search for a candidate to see every form they were sent and what they have submitted.</DrawerState>}
     </Drawer>
   );
@@ -825,7 +839,7 @@ function DispatchDrawer({ target, onClose, onShared, onToast }) {
   }
 
   function openWhatsapp(person) {
-    const url = `https://wa.me/${encodeURIComponent(person.whatsappNumber)}?text=${encodeURIComponent(shareMessage(person))}`;
+    const url = `https://wa.me/${encodeURIComponent(person.whatsappNumber || whatsappDigits(person))}?text=${encodeURIComponent(shareMessage(person))}`;
     if (!window.open(url, '_blank', 'noopener,noreferrer')) {
       onToast('error', 'Popup Blocked', 'Allow popups to open WhatsApp.');
     }
@@ -853,7 +867,7 @@ function DispatchDrawer({ target, onClose, onShared, onToast }) {
             <div className="forms-share-top">
               <div>
                 <div className="forms-disp-name">{person.name}</div>
-                <div className="forms-disp-detail">{person.mobile}</div>
+                <div className="forms-disp-detail">{formatPhone(person)}</div>
               </div>
               <div className="forms-share-actions">
                 <button type="button" className="legacy-btn legacy-btn-default" onClick={() => copyMessage(person)}><Icon className="ti ti-files" /> Copy Message</button>
@@ -956,7 +970,7 @@ function DispatchDrawer({ target, onClose, onShared, onToast }) {
                   <span>
                     <span className="forms-disp-name">{person.name || `#${person.id}`}</span>
                     <span className="forms-disp-detail" style={{ display: 'block' }}>
-                      {[person.detail, person.mobile || 'No 10-digit mobile number, cannot be sent a form'].filter(Boolean).join(' · ')}
+                      {[person.detail, formatPhone(person) || 'No valid mobile number, cannot be sent a form'].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                 </button>
@@ -1271,7 +1285,7 @@ export default function FormsPage() {
                       <div className="empty-state" style={{ border: 'none', background: 'transparent' }}>
                         <Icon className="ti ti-clipboard" />
                         <h4>No Forms Found</h4>
-                        <p>{forms.length === 0 ? 'The API lists no forms.' : 'No forms match your search.'}</p>
+                        <p>{forms.length === 0 ? 'There are no forms yet.' : 'No forms match your search.'}</p>
                       </div>
                     </td>
                   </tr>

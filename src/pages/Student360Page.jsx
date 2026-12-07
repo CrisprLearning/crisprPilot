@@ -6,6 +6,10 @@ import ToastRegion from '../components/ToastRegion';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import StudentParentLinks from '../components/StudentParentLinks';
+import AddFollowUpTaskButton from '../components/tasks/AddFollowUpTaskButton';
+import AtRiskLine from '../components/atrisk/AtRiskLine';
+import { StudentScholarships } from '../components/ScholarshipPanels';
+import { formatPhone } from '../lib/phone';
 
 /**
  * Student 360 — a 360° performance view for a single student (?id=).
@@ -210,7 +214,7 @@ function StudentSearch({ onSelect }) {
             key: c.candidateKey,
             name: c.name,
             email: c.email,
-            phone: c.communicationMobile || c.registeredMobile || c.mobile,
+            phone: formatPhone(c, 'communicationMobile') || formatPhone(c, 'registeredMobile') || formatPhone(c, 'mobile'),
             avatar: c.photo,
           }))
         );
@@ -428,7 +432,7 @@ export default function Student360Page() {
     : null;
 
   const name = profile?.name || '—';
-  const phone = profile?.communicationMobile || profile?.registeredMobile || '';
+  const phone = formatPhone(profile, 'communicationMobile') || formatPhone(profile, 'registeredMobile');
 
   return (
     <div className="student360-page">
@@ -535,6 +539,8 @@ export default function Student360Page() {
                   <ul className="s360-contact">
                     <li><Icon className="fa fa-phone" /> {phone || '—'}</li>
                   </ul>
+                  <AddFollowUpTaskButton entity={{ type: 'student', id: Number(selectedId), label: name }} showToast={showToast} />
+                  <AtRiskLine candidateId={Number(selectedId)} />
                 </div>
                 {tiles.aspiration && (
                   <div className="s360-goal-chip">
@@ -550,6 +556,8 @@ export default function Student360Page() {
                   <StudentParentLinks key={profile.id} candidateId={profile.id} studentName={name} parents={parents} notify={showToast} />
                 </div>
               </div>
+
+              <StudentScholarships key={`scholarships-${profile.id}`} candidateId={profile.id} title="Scholarships and fee concessions" />
             </Card>
 
             {/* Performance across the latest exams */}

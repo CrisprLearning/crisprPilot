@@ -15,9 +15,21 @@ import { allScreens, NAV_GROUPS } from '../lib/legacyScreens';
 import { canAccess } from '../lib/roles';
 import { PERMS, hasAny, hasView } from '../lib/permissions';
 import { useUser } from '../lib/userStore';
+import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
 import './LandingPage.css';
 import Select from '../components/Select';
+import MyDaySection from '../components/tasks/MyDaySection';
+import DigestGlanceCard from '../components/digest/DigestGlanceCard';
+import { instituteWallDate } from '../lib/instituteTime';
+import { instituteLocale } from '../lib/localisation';
+
+// The institute's wall clock now (Settings → Localisation → timezone) as a
+// browser-local Date, so getHours(), getDate() and the calendar grid below
+// read the institute's time and calendar day, whatever the browser's zone.
+function instituteNow() {
+  return instituteWallDate();
+}
 
 function getGreeting(date) {
   const h = date.getHours();
@@ -29,11 +41,11 @@ function getGreeting(date) {
 
 export default function LandingPage() {
   const navigate = useNavigate();
-  const { user, prefs, togglePin, updateUser } = useUser() || {};
+  const { user, prefs, togglePin } = useUser() || {};
 
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => instituteNow());
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000);
+    const t = setInterval(() => setNow(instituteNow()), 60_000);
     return () => clearInterval(t);
   }, []);
 
@@ -78,6 +90,17 @@ export default function LandingPage() {
       .filter((s) => can(s.path));
   }, [pinnedPaths, can]);
 
+  // Pins to pages this user can no longer open (a permission was taken away).
+  // They still count against the pin limit, so each is listed with a way to
+  // remove it. Pins to pages the console does not have are dropped when the
+  // preferences are read (preferencesStore), so they never reach here.
+  const unavailablePins = useMemo(() => {
+    if (perms.length === 0) return [];
+    return pinnedPaths
+      .filter((path) => !can(path))
+      .map((path) => ({ path, title: allScreens.find((s) => s.path === path)?.title || path }));
+  }, [pinnedPaths, can, perms]);
+
   // A class teacher: reads her own batches (batches.own.view) and not the
   // institute-wide attendance. Her Home shows her class in place of the
   // institute-wide numbers.
@@ -93,7 +116,7 @@ export default function LandingPage() {
 
   // The last 7 days, oldest first, ending today.
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
+    const d = instituteNow();
     d.setHours(0, 0, 0, 0);
     d.setDate(d.getDate() - (6 - i));
     return d;
@@ -235,42 +258,6 @@ export default function LandingPage() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [profilePopdownOpen]);
 
-  // ── Edit Profile modal ─────────────────────────────────────────────
-  const [editOpen, setEditOpen] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editEmail, setEditEmail] = useState('');
-  const [editPhone, setEditPhone] = useState('');
-  const [editSaving, setEditSaving] = useState(false);
-
-  function openEdit() {
-    setEditName(user?.name || '');
-    setEditEmail(user?.email || '');
-    setEditPhone(user?.phone || '');
-    setEditOpen(true);
-  }
-
-  async function saveProfile() {
-    if (!editName.trim()) {
-      showToast('error', 'Validation', 'Name is required.');
-      return;
-    }
-    setEditSaving(true);
-    try {
-      const res = await updateUser({
-        name: editName.trim(),
-        email: editEmail.trim(),
-        phone: editPhone.trim(),
-      });
-      if (res?.ok === false) throw res.error || new Error('Update failed');
-      showToast('success', 'Profile Updated', 'Your details have been saved.');
-      setEditOpen(false);
-    } catch (error) {
-      showToast('error', 'Save failed', apiErrorMessage(error, 'Could not save profile.'));
-    } finally {
-      setEditSaving(false);
-    }
-  }
-
   // ── Change Password modal ──────────────────────────────────────────
   const [pwOpen, setPwOpen] = useState(false);
   const [pwCurrent, setPwCurrent] = useState('');
@@ -341,12 +328,26 @@ export default function LandingPage() {
               aria-expanded={profilePopdownOpen}
               onClick={() => setProfilePopdownOpen((o) => !o)}
             >
-              {user?.initials || 'U'}
+              <Avatar
+                cached
+                src={user?.photoUrl}
+                name={user?.name}
+                alt=""
+                className="home-avatar-photo"
+                placeholderClassName="home-avatar-initials"
+              />
             </button>
 
             {profilePopdownOpen && (
               <div className="home-popdown">
-                <div className="home-popdown-avatar">{user?.initials || 'U'}</div>
+                <Avatar
+                  cached
+                  src={user?.photoUrl}
+                  name={user?.name}
+                  alt=""
+                  className="home-popdown-avatar home-popdown-avatar--photo"
+                  placeholderClassName="home-popdown-avatar"
+                />
                 <div className="home-popdown-identity">
                   <div className="home-popdown-name">{displayName}</div>
                   {displayRole && <div className="home-popdown-role">{displayRole}</div>}
@@ -356,8 +357,9 @@ export default function LandingPage() {
                   <ProfileRow icon="ti-mobile" label="Phone" value={user?.phone} />
                 </div>
                 <div className="home-popdown-actions">
-                  <button type="button" className="home-popdown-btn" onClick={() => { setProfilePopdownOpen(false); openEdit(); }}>
-                    <Icon className="ti ti-pencil" /> Edit Profile
+                  {/* The one My Profile dialog (name and photo) lives in the shell. */}
+                  <button type="button" className="home-popdown-btn" onClick={() => { setProfilePopdownOpen(false); window.dispatchEvent(new CustomEvent('profile:open')); }}>
+                    <Icon className="ti ti-user" /> My Profile
                   </button>
                   <button type="button" className="home-popdown-btn" onClick={() => { setProfilePopdownOpen(false); openChangePassword(); }}>
                     <Icon className="ti ti-lock" /> Change Password
@@ -397,7 +399,35 @@ export default function LandingPage() {
                 <span>Pin a page from the sidebar to keep it here as a shortcut.</span>
               </div>
             )}
+            {unavailablePins.length > 0 && (
+              <div className="home-pins-unavailable">
+                <span className="home-pins-unavailable-label">
+                  {unavailablePins.length === 1
+                    ? '1 pinned page you can no longer open:'
+                    : `${unavailablePins.length} pinned pages you can no longer open:`}
+                </span>
+                {unavailablePins.map((pin) => (
+                  <span key={pin.path} className="home-pins-unavailable-chip">
+                    {pin.title}
+                    <button
+                      type="button"
+                      title="Unpin"
+                      aria-label={`Unpin ${pin.title}`}
+                      onClick={() => togglePin?.(pin.path)}
+                    >
+                      <Icon className="ti ti-close" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
+
+          {/* ── My Day: tasks, checklist and follow-ups for today ── */}
+          <MyDaySection showToast={showToast} />
+
+          {/* ── Yesterday at a glance, for those who can open the Daily Digest ── */}
+          <DigestGlanceCard />
 
           {/* ── A class teacher's own pages ── */}
           {classLinks.length > 0 && (
@@ -445,13 +475,13 @@ export default function LandingPage() {
         <aside className="home-side">
           {/* ── Date card ── */}
           <div className="home-hero">
-            <div className="home-hero-day">{now.toLocaleDateString('en-IN', { weekday: 'long' })}</div>
+            <div className="home-hero-day">{now.toLocaleDateString(instituteLocale(), { weekday: 'long' })}</div>
             <div className="home-hero-time">
               {((now.getHours() % 12) || 12)}:{String(now.getMinutes()).padStart(2, '0')}
               <span>{now.getHours() < 12 ? 'am' : 'pm'}</span>
             </div>
             <div className="home-hero-date">
-              {now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+              {now.toLocaleDateString(instituteLocale(), { day: 'numeric', month: 'long', year: 'numeric' })}
               {displayRole && <span className="home-hero-role">{displayRole}</span>}
             </div>
             {canOpenCalendar && (
@@ -484,42 +514,6 @@ export default function LandingPage() {
           )}
         </aside>
       </div>
-
-      {/* ── Edit Profile Modal ── */}
-      {editOpen && (
-        <div className="crispr-modal-backdrop active" onClick={() => !editSaving && setEditOpen(false)}>
-          <div className="crispr-modal-dialog" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
-            <div className="crispr-modal-header" style={{ background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)' }}>
-              <h3><Icon className="ti ti-pencil" /> Edit Profile</h3>
-              <button className="crispr-modal-close" onClick={() => !editSaving && setEditOpen(false)}>
-                <Icon className="ti ti-close" />
-              </button>
-            </div>
-            <div className="crispr-modal-body">
-              <div className="batch-form-grid">
-                <label className="full-span">
-                  <span>Name *</span>
-                  <input type="text" className="search-input" value={editName} onChange={(e) => setEditName(e.target.value)} />
-                </label>
-                <label className="full-span">
-                  <span>Email</span>
-                  <input type="email" className="search-input" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
-                </label>
-                <label className="full-span">
-                  <span>Phone</span>
-                  <input type="text" className="search-input" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
-                </label>
-              </div>
-            </div>
-            <div className="crispr-modal-footer">
-              <button type="button" className="btn btn-default" disabled={editSaving} onClick={() => setEditOpen(false)}>Cancel</button>
-              <button type="button" className="btn btn-primary" disabled={editSaving} onClick={saveProfile}>
-                {editSaving ? (<><Icon className="ti ti-reload" /> Saving...</>) : (<><Icon className="ti ti-check" /> Save Changes</>)}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ── Change Password Modal ── */}
       {pwOpen && (
@@ -631,7 +625,7 @@ function ActivityCard({ metrics, days, onOpen }) {
               key={i}
               type="button"
               className={`home-bar${i === active ? ' is-active' : ''}`}
-              aria-label={`${days[i].toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}: ${v} ${metric.unit}`}
+              aria-label={`${days[i].toLocaleDateString(instituteLocale(), { weekday: 'long', day: 'numeric', month: 'short' })}: ${v} ${metric.unit}`}
               onMouseEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
@@ -641,7 +635,7 @@ function ActivityCard({ metrics, days, onOpen }) {
                 {i === active && (
                   <span className={`home-bar-tip${i === 0 ? ' at-start' : i === last ? ' at-end' : ''}`}>
                     <b>{v}</b> {metric.unit}
-                    <small>{days[i].toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small>
+                    <small>{days[i].toLocaleDateString(instituteLocale(), { day: 'numeric', month: 'short', year: 'numeric' })}</small>
                   </span>
                 )}
               </span>
@@ -651,7 +645,7 @@ function ActivityCard({ metrics, days, onOpen }) {
         <div className="home-chart-days" aria-hidden="true">
           {days.map((d, i) => (
             <span key={i} className={ready && i === active ? 'is-active' : ''}>
-              {d.toLocaleDateString('en-IN', { weekday: 'short' }).slice(0, 2)}
+              {d.toLocaleDateString(instituteLocale(), { weekday: 'short' }).slice(0, 2)}
             </span>
           ))}
         </div>
@@ -675,7 +669,7 @@ function MiniCalendar({ today, onPick }) {
         <button type="button" aria-label="Previous month" onClick={() => setView(new Date(year, month - 1, 1))}>
           <Icon className="fa fa-angle-left" />
         </button>
-        <strong>{view.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</strong>
+        <strong>{view.toLocaleDateString(instituteLocale(), { month: 'long', year: 'numeric' })}</strong>
         <button type="button" aria-label="Next month" onClick={() => setView(new Date(year, month + 1, 1))}>
           <Icon className="fa fa-angle-right" />
         </button>

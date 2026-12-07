@@ -6,6 +6,7 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import {
   listMentorSessions,
   createMentorSession,
+  updateMentorSession,
   cancelMentorSession,
   goLiveMentorSession,
   endMentorSession,
@@ -17,6 +18,7 @@ import {
 import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import { formatInstitute, instituteInputToDate, timeZoneLabel, toInstituteInput } from '../lib/instituteTime';
 
 const STATUS_LABEL = {
   scheduled: 'Scheduled',
@@ -55,16 +57,22 @@ function durationToMinutes(label) {
   return total || null;
 }
 
+// An ISO time as a datetime-local input holds it: the institute's clock, to the minute.
+function toLocalInput(value) {
+  return value ? toInstituteInput(new Date(value)) : '';
+}
+
+// A datetime-local input's value (the institute's wall clock) as the moment it names; an invalid Date when empty.
+function fromLocalInput(value) {
+  return instituteInputToDate(String(value || '').slice(0, 16)) || new Date(NaN);
+}
+
+const sameIds = (a, b) => a.length === b.length && [...a].sort().join(',') === [...b].sort().join(',');
+
+// On the institute's clock: "Dec 8, 2026, 4:30 PM".
 function formatDateTime(value) {
   if (!value) return 'Instant';
-  const d = new Date(value);
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const hours = d.getHours();
-  const minutes = d.getMinutes();
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  const h12 = hours % 12 || 12;
-  const mm = String(minutes).padStart(2, '0');
-  return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${h12}:${mm} ${ampm}`;
+  return formatInstitute(new Date(value).getTime(), { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }, 'en-US') || 'Instant';
 }
 
 function getPageNumbers(currentPage, totalPages) {
@@ -195,6 +203,13 @@ function KebabMenu({ session, onAction }) {
           <Icon className="ti ti-users" /> View Participants
         </button>
 
+        {/* Only a room that has not started can be edited or moved to another time. */}
+        {session.status === 'scheduled' && (
+          <button type="button" className="kebab-dropdown-item" onClick={() => { setOpen(false); onAction(session, 'edit'); }}>
+            <Icon className="ti ti-pencil" /> Edit
+          </button>
+        )}
+
         {session.status === 'scheduled' && (
           <button type="button" className="kebab-dropdown-item" onClick={() => { setOpen(false); onAction(session, 'go-live'); }}>
             <Icon className="ti ti-microphone" /> Open Room Now
@@ -251,7 +266,9 @@ export default function MentorSessionsPage() {
 
   // Create modal + form
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingSession, setEditingSession] = useState(null); // the scheduled room being edited; null while scheduling a new one
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false); // set at once, so a second submit in the same instant is dropped
   const [formTitle, setFormTitle] = useState('');
   const [formBrief, setFormBrief] = useState('');
   const [formHostId, setFormHostId] = useState('');
@@ -361,7 +378,7 @@ export default function MentorSessionsPage() {
     } else if (actionName === 'go-live') {
       try {
         replaceSession(await goLiveMentorSession(session.id));
-        showToast('success', 'Room open', `"${session.title}" is now live on getstream.`);
+        showToast('success', 'Room open', `"${session.title}" is now live.`);
       } catch (err) {
         const e = mentorSessionError(err);
         showToast('error', isStreamError(e.code) ? 'Stream provisioning failed' : 'Could not open room', e.message);
@@ -373,6 +390,8 @@ export default function MentorSessionsPage() {
       } catch (err) {
         showToast('error', 'End failed', mentorSessionError(err).message);
       }
+    } else if (actionName === 'edit') {
+      openEdit(session);
     } else if (actionName === 'join') {
       openRoom(session);
     } else if (actionName === 'copy-link') {
@@ -384,7 +403,29 @@ export default function MentorSessionsPage() {
     }
   }
 
+  // The schedule form, filled with a scheduled room's details.
+  function openEdit(session) {
+    setEditingSession(session);
+    setFormTitle(session.title || '');
+    setFormBrief(session.brief || '');
+    setFormHostId(session.host?.id ? String(session.host.id) : '');
+    setFormCohostIds((session.cohosts || []).map((c) => String(c.id)));
+    setFormIsInstant(!!session.is_instant);
+    setFormScheduledAt(toLocalInput(session.scheduled_at));
+    setFormDuration(session.duration_label || '1h');
+    setFormRequestToJoin(session.request_to_join !== false);
+    setFormAudienceIds((session.audience_batches || []).map((b) => String(b.id)));
+    setShowCreateModal(true);
+  }
+
+  function closeForm() {
+    if (submittingRef.current) return;
+    setShowCreateModal(false);
+    setEditingSession(null);
+  }
+
   function resetForm() {
+    setEditingSession(null);
     setFormTitle('');
     setFormBrief('');
     setFormHostId('');
@@ -396,12 +437,80 @@ export default function MentorSessionsPage() {
     setFormAudienceIds([]);
   }
 
+  // Save the changes to a scheduled room: only what was changed is sent.
+  async function handleEditSubmit() {
+    const original = editingSession;
+    if (!formTitle.trim()) return showToast('error', 'Missing title', 'Please enter a title.');
+    if (!formHostId) return showToast('error', 'Missing host', 'Please select a host.');
+    if (formAudienceIds.length === 0) return showToast('error', 'Missing audience', 'Select at least one batch as the audience.');
+
+    const body = {};
+    if (formTitle.trim() !== (original.title || '')) body.title = formTitle.trim();
+    if (formBrief.trim() !== (original.brief || '')) body.brief = formBrief.trim() || null;
+    if (formHostId !== String(original.host?.id ?? '')) body.host_id = formHostId;
+    // The host cannot also be a co-host.
+    const cohostIds = formCohostIds.filter((id) => id !== formHostId);
+    if (!sameIds(cohostIds, (original.cohosts || []).map((c) => String(c.id)))) body.cohost_ids = cohostIds;
+    if (!sameIds(formAudienceIds, (original.audience_batches || []).map((b) => String(b.id)))) body.audience_batch_ids = formAudienceIds;
+    if (formDuration !== (original.duration_label || '')) {
+      body.duration_label = formDuration;
+      body.duration_minutes = durationToMinutes(formDuration);
+    }
+    if (formRequestToJoin !== (original.request_to_join !== false)) body.request_to_join = formRequestToJoin;
+    if (!original.is_instant && formScheduledAt !== toLocalInput(original.scheduled_at)) {
+      if (!formScheduledAt) return showToast('error', 'Missing schedule', 'Pick a start time.');
+      const when = fromLocalInput(formScheduledAt);
+      if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) return showToast('error', 'Start time has passed', 'Pick a start time in the future.');
+      body.scheduled_at = when.toISOString();
+    }
+    if (Object.keys(body).length === 0) {
+      setShowCreateModal(false);
+      setEditingSession(null);
+      return showToast('success', 'No changes', `"${original.title}" was left as it is.`);
+    }
+
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const updated = await updateMentorSession(original.id, body);
+      setShowCreateModal(false);
+      setEditingSession(null);
+      showToast('success', 'Session updated', `"${updated?.title || formTitle.trim()}" was saved${body.scheduled_at ? `. It now starts ${formatDateTime(updated?.scheduled_at || body.scheduled_at)}` : ''}.`);
+      // Reload so a moved room lands where the list's order puts it.
+      loadSessions();
+    } catch (err) {
+      const e = mentorSessionError(err);
+      if (isStreamError(e.code)) {
+        // The room was saved; only the audio call behind it did not follow.
+        setShowCreateModal(false);
+        setEditingSession(null);
+        showToast('error', 'Saved, but the audio room did not update', e.message);
+        loadSessions();
+      } else if (e.status === 409 || e.status === 404) {
+        setShowCreateModal(false);
+        setEditingSession(null);
+        showToast('error', 'This room can no longer be edited', e.status === 404 ? 'It was cancelled.' : 'It has already started or ended.');
+        loadSessions();
+      } else if (e.fields) {
+        showToast('error', 'Check the details', e.fields.scheduled_at ? 'Pick a start time in the future.' : (e.message || Object.values(e.fields)[0]));
+      } else {
+        showToast('error', 'Could not save', e.message);
+      }
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
   async function handleCreateSubmit(e) {
     e.preventDefault();
+    if (submittingRef.current) return;
+    if (editingSession) return handleEditSubmit();
     if (!formTitle.trim()) return showToast('error', 'Missing title', 'Please enter a title.');
     if (!formHostId) return showToast('error', 'Missing host', 'Please select a host.');
     if (!formIsInstant && !formScheduledAt) return showToast('error', 'Missing schedule', 'Pick a start time or choose "Start instantly".');
     if (formAudienceIds.length === 0) return showToast('error', 'Missing audience', 'Select at least one batch as the audience.');
+    if (!formIsInstant && !(fromLocalInput(formScheduledAt).getTime() > Date.now())) return showToast('error', 'Start time has passed', 'Pick a start time in the future.');
 
     const body = {
       title: formTitle.trim(),
@@ -410,13 +519,14 @@ export default function MentorSessionsPage() {
       cohost_ids: formCohostIds,
       mode: 'audio_room',
       is_instant: formIsInstant,
-      scheduled_at: formIsInstant ? null : new Date(formScheduledAt).toISOString(),
+      scheduled_at: formIsInstant ? null : fromLocalInput(formScheduledAt).toISOString(),
       duration_label: formDuration,
       duration_minutes: durationToMinutes(formDuration),
       request_to_join: formRequestToJoin,
       audience_batch_ids: formAudienceIds,
     };
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const created = await createMentorSession(body);
@@ -437,9 +547,18 @@ export default function MentorSessionsPage() {
         showToast('error', 'Could not schedule', e.message);
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
+
+  // The mentors the form offers: the active ones, plus the host and co-hosts the room being edited
+  // already has (one of them may have been made inactive since), so their names still show.
+  const formMentorOptions = editingSession
+    ? [...mentorOptions, ...[editingSession.host, ...(editingSession.cohosts || [])]
+      .filter((m) => m?.id && !mentorOptions.some((o) => o.id === String(m.id)))
+      .map((m) => ({ id: String(m.id), name: m.name || `Mentor ${m.id}`, detail: '' }))]
+    : mentorOptions;
 
   const hasActiveFilters = searchQuery || statusFilter;
   function clearFilters() { setSearchQuery(''); setStatusFilter(''); setCurrentPage(1); }
@@ -626,11 +745,11 @@ export default function MentorSessionsPage() {
       )}
 
       {/* ── Create Modal ── */}
-      <div className={`legacy-modal-backdrop is-drawer ${showCreateModal ? 'active' : ''}`} onClick={() => setShowCreateModal(false)}>
+      <div className={`legacy-modal-backdrop is-drawer ${showCreateModal ? 'active' : ''}`} onClick={closeForm}>
         <div className="legacy-modal-dialog legacy-large" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           <div className="legacy-modal-header">
-            <h3><Icon className="ti ti-microphone" /> Schedule Audio Room</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setShowCreateModal(false)}>
+            <h3><Icon className={`ti ${editingSession ? 'ti-pencil' : 'ti-microphone'}`} /> {editingSession ? 'Edit Audio Room' : 'Schedule Audio Room'}</h3>
+            <button type="button" className="legacy-modal-close" aria-label="Close" onClick={closeForm}>
               <Icon className="ti ti-close" />
             </button>
           </div>
@@ -663,7 +782,7 @@ export default function MentorSessionsPage() {
                     <div className="float-field float-always">
                       <Select className="float-control" value={formHostId} onChange={(e) => setFormHostId(e.target.value)}>
                         <option value="">Select a mentor…</option>
-                        {mentorOptions.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                        {formMentorOptions.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                       </Select>
                       <span className="float-label">Host <span className="req">*</span></span>
                     </div>
@@ -680,7 +799,7 @@ export default function MentorSessionsPage() {
                   <MultiSelect
                     label="Co-hosts"
                     placeholder="Add co-host mentors…"
-                    options={mentorOptions.filter((m) => m.id !== formHostId)}
+                    options={formMentorOptions.filter((m) => m.id !== formHostId)}
                     selectedIds={formCohostIds}
                     onChange={setFormCohostIds}
                     emptyHint="No more mentors"
@@ -703,11 +822,15 @@ export default function MentorSessionsPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className="float-field float-always" style={{ opacity: formIsInstant ? 0.5 : 1 }}>
-                      <input type="datetime-local" className="float-control" value={formScheduledAt} onChange={(e) => setFormScheduledAt(e.target.value)} disabled={formIsInstant} />
-                      <span className="float-label">Scheduled Start {!formIsInstant && <span className="req">*</span>}</span>
+                      <input type="datetime-local" className="float-control" value={formScheduledAt} min={toLocalInput(new Date().toISOString())} onChange={(e) => setFormScheduledAt(e.target.value)} disabled={formIsInstant} />
+                      <span className="float-label">Scheduled Start ({timeZoneLabel()}) {!formIsInstant && <span className="req">*</span>}</span>
                     </div>
+                    {editingSession && (
+                      <span className="field-hint">{formIsInstant ? 'This room was set to start instantly: open it from the row menu.' : 'Change it to move the room. Only a time in the future can be set.'}</span>
+                    )}
                   </label>
-                  <div className="field-cell field-cell-inline">
+                  {/* A room is instant or scheduled from the start: that cannot be changed on an edit. */}
+                  <div className="field-cell field-cell-inline" style={editingSession ? { display: 'none' } : undefined}>
                     <span className="static-field-label">Start instantly</span>
                     <button
                       type="button"
@@ -742,9 +865,9 @@ export default function MentorSessionsPage() {
 
             </div>
             <div className="legacy-modal-footer">
-              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowCreateModal(false)}>Cancel</button>
+              <button type="button" className="legacy-btn legacy-btn-default" disabled={submitting} onClick={closeForm}>Cancel</button>
               <button type="submit" className="legacy-btn legacy-btn-success" disabled={submitting}>
-                {submitting ? 'Saving…' : (formIsInstant ? 'Open Room Now' : 'Schedule Room')}
+                {submitting ? 'Saving…' : editingSession ? 'Save Changes' : (formIsInstant ? 'Open Room Now' : 'Schedule Room')}
               </button>
             </div>
           </form>

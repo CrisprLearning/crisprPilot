@@ -1,0 +1,26 @@
+/* Quiz attempt report: the bar that picks which sitting the report is for —
+   an instance of the quiz, then some of its batches. */
+
+.quiz-attempt-report-page .qar-scope { margin: 0 0 16px; border: 1px solid #d7e5e8; border-radius: 10px; background: #fff; overflow: hidden; }
+
+.quiz-attempt-report-page .qar-scope-tabs { display: flex; gap: 4px; padding: 8px 8px 0; background: #f7fbfc; border-bottom: 1px solid #e3eef0; overflow-x: auto; }
+.quiz-attempt-report-page .qar-scope-tab { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: none; color: #59757b; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.quiz-attempt-report-page .qar-scope-tab:hover { color: #006073; }
+.quiz-attempt-report-page .qar-scope-tab.active { background: #fff; border-color: #e3eef0; color: #006073; margin-bottom: -1px; padding-bottom: 10px; }
+
+.quiz-attempt-report-page .qar-scope-count { display: inline-block; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #e3eef0; color: #40585e; font-size: 12px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.quiz-attempt-report-page .qar-scope-tab.active .qar-scope-count,
+.quiz-attempt-report-page .qar-scope-chip.active .qar-scope-count { background: #006073; color: #fff; }
+
+.quiz-attempt-report-page .qar-scope-batches { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
+.quiz-attempt-report-page .qar-scope-label { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #59757b; }
+.quiz-attempt-report-page .qar-scope-chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border: 1px solid #c5d8dc; border-radius: 999px; background: #fff; color: #12333b; font-size: 13px; font-weight: 600; cursor: pointer; }
+.quiz-attempt-report-page .qar-scope-chip:hover { border-color: #006073; }
+.quiz-attempt-report-page .qar-scope-chip.active { border-color: #006073; background: #e7f5f7; color: #00505f; }
+.quiz-attempt-report-page .qar-scope-hint { font-size: 12px; color: #59757b; }
+.quiz-attempt-report-page .qar-scope-batches .qar-scope-hint { margin-left: auto; }
+.quiz-attempt-report-page .qar-scope-batches .qar-scope-hint:only-child { margin-left: 0; }
+
+@media (max-width: 720px) {
+  .quiz-attempt-report-page .qar-scope-batches .qar-scope-hint { margin-left: 0; flex-basis: 100%; }
+}

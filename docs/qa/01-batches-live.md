@@ -6,6 +6,103 @@ Result counts: **PASS 166, FAIL 41, BLOCKED 2, NOT RUN 7** (216 cases; several f
 29 defects: 0 Blocker, 5 Major, 16 Minor, 8 Cosmetic. The three workflows run end to end, with the failures listed under Defects.
 Most form steps were driven by scripted DOM clicks and React-safe value setters; real pointer clicks, typing, Escape, double-click and drag were used where the input method itself was under test (noted per case).
 
+## Re-test, 2 December 2026
+
+Re-ran all 43 cases that failed or were blocked on 28 Nov, against the current code (frontend `draft-react` plus uncommitted changes, backend `crispr-api` with uncommitted Schedule, LiveClass and Enrollment changes), as super admin in the built-in browser at `http://127.0.0.1:5173`, with API and database checks where the server side was the point. Almost every defect in this area is fixed. **Re-run 43: now PASS 40, still FAIL 2, BLOCKED 1, not re-run 0.** The two failures are BAT-105 (the "How they answer" figures still disagree with the Accuracy KPI, though far less than before) and BAT-247 (a published event still has no read-only detail view; it was BLOCKED before and is now recorded as a defect). BAT-143 stays blocked: the browser pane denies clipboard-write permission, and the app reports the copy failure correctly. BAT-211 could not be run literally because 2 Dec is a Wednesday. The weekend rule was checked by picking Saturday 5 Dec, which switches to the full week. Real keys were used for every Escape case, and real clicks for menus, pickers and rows.
+
+| Case | 28 Nov | 2 Dec | Notes |
+|------|--------|-------|-------|
+| BAT-003 | FAIL | PASS | Real hover then real click on the round header button: menu (Create New Batch, Class Teachers) stays open. |
+| BAT-012 | FAIL | PASS | Two scripted clicks in one tick on Create Batch: one row, `QA Batch Retest 1202` (id 94). |
+| BAT-013 | FAIL | PASS | Name `QA Batch Alpha 1128 edited`: inline "A batch named ... already exists. Choose a different name." (server 409 `batch_name_taken`). |
+| BAT-024 | FAIL | PASS | Picker on batch 94 lists 22 items, each "Course" or "Test Series"; no book or merchandise. |
+| BAT-025 | FAIL | PASS | Not offered in the UI. API `enroll-course-to-a-batch?batchId=94&courseId=38` returns 422 `catalog_type_not_linkable` ("... is merchandise"). |
+| BAT-029 | FAIL | PASS | Add Students on batch 94: "5 of 5 seats left", "Showing 1 to 10 of 356 entries", 36 pages (server-paged; no 200 cap). |
+| BAT-035 | FAIL | PASS | Batch 80, Demo People Course, Revoke on Aarav Nair: "Revoke Access" confirmation. Cancelled, so access is unchanged. |
+| BAT-041 | FAIL | PASS | `Inactive Mentor (Demo)` (mentor_profile 54, status 0) is not in the picker; API `set-batch-class-teachers` returns 422 `teacher_inactive`. |
+| BAT-056 | FAIL | PASS | Real Escape: first closes the open picker, second closes Manage Courses; also closed Add Students and Class Teachers. |
+| BAT-087 | FAIL | PASS | `/batch-detail?id=80` Performance: Aditi Menon "Not scored yet", TESTS 2, last 11 Nov; band "Not scored yet 1", "No tests yet 0". |
+| BAT-101 | FAIL | PASS | Picker options API: 32 batches (29 Active, 3 Frozen, all truly frozen); id 81 and `Demo IAT 2025 - Archived` absent. |
+| BAT-104 | FAIL | PASS | "Mean of 1 student's last five tests". |
+| BAT-105 | FAIL | FAIL | Contradiction reduced but not gone, see DEF-10 below. |
+| BAT-106 | FAIL | PASS | Aditi Menon: "2 tests · last 11 Nov", flag "Not scored yet". |
+| BAT-112 | FAIL | PASS | Real click on Aarav Nair's row opens `/student-360?id=5378` with his profile. |
+| BAT-129 | FAIL | PASS | Created webinar `QA Live Retest 1202` (YouTube not authorised, "Class created, stream not set up"); reopening Schedule Live gives empty title, host and time. |
+| BAT-134 | FAIL | PASS | Same submit was two scripted clicks in one tick: API shows one class (`01M8SK2J18Z01K2AD55C4ETYZH`). |
+| BAT-138 | FAIL | PASS | Row menu has Edit Class: title, host, audience, duration and room settings are editable; session type and mode are fixed, with an explanation. Renamed `QA Live Planner 1128` to `QA Live Planner 1128 edited` ("Class Updated"). |
+| BAT-141 | FAIL | PASS | Reschedule to 1 Nov 2026 09:00: inline "Start time must be in the future."; input `min` is now. API PATCH with a past `scheduled_at` returns 422 with the field named. |
+| BAT-143 | BLOCKED | BLOCKED | Real click on "Copy host room link": toast "Copy failed / Could not access the clipboard." `navigator.permissions` clipboard-write is `denied` in the pane. This is an environment limit, not an app fault. |
+| BAT-148 | FAIL | PASS | Create New Meeting then Create New on `QA Live Planner 1128 edited`: "Google Meet is not connected on the server, so a meeting cannot be created automatically..."; link unchanged; no success toast. |
+| BAT-149 | FAIL | PASS | Go Live Now opens a confirmation ("Start ... now? The room opens to students straight away..."). Cancelled. |
+| BAT-153 | FAIL | PASS | `QA Live Classroom 1128`: "Ran Nov 28, 2026 10:27 PM – 10:27 PM / Was scheduled for Dec 7, 2026 4:00 PM". |
+| BAT-159 | FAIL | PASS | "Test 1" shows ONGOING; the new "Other" status filter lists it. |
+| BAT-162 | FAIL | PASS | Changed design: live classes are not added to a schedule automatically. The New schedule drawer (and the calendar for schedules in view) shows "Live classes on this day" with "Add to schedule". Added `QA Live Planner 1128 edited` to `QA Retest 1202` (8 Dec) as a linked Live Stream event. It shows on the calendar, and `/schedule-list` shows "1h live". A live class on a day with no schedule is still not shown anywhere in the schedule views. |
+| BAT-170 | FAIL | PASS | Header: "Pre-configure polls and quizzes for QA Live Planner 1128 edited (starts Dec 8, 2026 9:00 AM)". With `classId=BOGUS123`: "Live class not found", and both cards are disabled. |
+| BAT-180 | FAIL | PASS | Delete on `QA quiz draft 1128`: "Delete Quiz" confirmation. Kept. |
+| BAT-181 | FAIL | PASS | Edit opens "Edit Quiz Draft"; changed the timer from 15 to 20 min, "Draft Updated", card shows "20 Minutes Timer". |
+| BAT-182 | FAIL | PASS | Dead Publish button removed; each draft says "Not shown to students yet. The host launches it from the live room while the class is live." |
+| BAT-191 | FAIL | PASS | 28–29 Nov signage schedules read "4h other", "2h 45m other" and so on, beside their event counts. |
+| BAT-194 | FAIL | PASS | From 10 Dec, To 1 Dec: "To cannot be before From.", Apply disabled, To `min` = From. |
+| BAT-200 | FAIL | PASS | Edit on the 10 Dec `QA Retest 1202`, name cleared, Save changes: "Please enter a schedule name." |
+| BAT-211 | FAIL | PASS | Today is Wednesday, so the weekend opening could not be run. Picking Sat 5 Dec switches to "Week 30 Nov – 6 Dec" (7 days). The code opens a weekend today in the full week (`weekModeFor`). |
+| BAT-224 | FAIL | PASS | Course picker lists 4 courses; Demo People Course, then Biology, then The Living World; saved `QA Recorded 1202`. Lookups API: 32 instructors, 11 test series, 19 quizzes, 4 courses. |
+| BAT-225 | FAIL | PASS | Exam picker grouped by test series; saved `QA Exam 1202` (Demo IAT Full Mock 1). |
+| BAT-226 | FAIL | PASS | Quiz picker lists 18 quizzes; saved `QA Quiz 1202` (Demo Weekly Quiz 1, new instance). |
+| BAT-230 | FAIL | PASS | Edit Event, Delete on `QA Exam 1202`: "Delete Event ... This cannot be undone." Confirmed; "Event removed". |
+| BAT-231 | FAIL | PASS | `QA Repeat 1202` on Tue 8 Dec, Mon to Fri until 10 Dec: "Added on Tue, 8 Dec 2026 and on 2 more days (2 new schedules created)". API: 8 Dec holds it; new schedules on 9 and 10 Dec. |
+| BAT-239 | FAIL | PASS | Teacher filter lists teachers with checkboxes (Akash Raj, Akhil A, ...). |
+| BAT-242 | FAIL | PASS | Duplicate 8 Dec to 9 Dec: the QA batch reads "Already in draft "QA Retest 1202" on Wed, 9 Dec 2026." and is not ticked. |
+| BAT-243 | FAIL | PASS | Target 2 Nov 2026: "Pick today or a later date. Schedules cannot be set for a past date.", Duplicate disabled, `min` today. API duplicate to 2 Nov returns 422 `past_date`. |
+| BAT-246 | FAIL | PASS | End 16:00 before start 16:15 shows "End time must be after start."; setting end 17:00 clears it at once. |
+| BAT-247 | BLOCKED | FAIL | Click on `QA Physics Lecture` in published `QA Schedule 1128`: only the toast "Read-only / This schedule is published."; no detail view (DEF-30). |
+
+### Still open
+
+- **DEF-10** (now Cosmetic, was Minor). On `/batch-performance?batchIds=80` the KPI reads "64% Accuracy, right answers of the questions asked". "How they answer", with the same wording, shows Right 47 of 70 (67%) and "Accuracy on attempted 40%". The section now explains that 50 of the 70 questions come from count-only reports, and the KPI turns out to be the mean of each student's accuracy (Aarav 64%). The page still shows three "accuracy" numbers that don't match under near-identical labels. API: `overall.accuracy 64`, `questions {asked 70, correct 47, breakdownAsked 20, accuracy 40}`.
+- **DEF-30 (new, Minor). A published schedule's event cannot be opened read-only.**
+  - Screen: `/schedules`, a published schedule.
+  - Steps: open `QA Schedule 1128` (published, 2 Dec) and click the event `QA Physics Lecture`.
+  - Expected: a read-only view of the event (type, times, instructor, venue, linked course, exam or quiz, start code).
+  - Actual: only the toast "Read-only / This schedule is published."; no detail opens. To see anything not printed on the card, an admin has to convert the schedule to a draft, which unpublishes it from students.
+  - Evidence: re-test of BAT-247, 2 Dec.
+- **DEF-26** is closed by design (live classes surface as a notice and are added on purpose). One gap remains, noted under BAT-162: a live class on a day with no schedule is not visible in the schedule views.
+
+### Data created (2 Dec)
+
+- Batch `QA Batch Retest 1202` (id 94, upcoming 15 Dec 2026 to 30 Jun 2027, IAT 2027, Offline, Crispr Classroom, 5 seats, no students, courses or teachers).
+- Live class `QA Live Retest 1202` (`01M8SK2J18Z01K2AD55C4ETYZH`, webinar, status Created, 20 Dec 2026 10:00, all registered students). It was not cancelled, to avoid any student notice.
+- Edited: live class `01M8HHERFJN2GTBVD4NJ70KVWY` renamed to `QA Live Planner 1128 edited`; its quiz draft `QA quiz draft 1128` timer changed from 15 to 20 minutes.
+- Schedules (drafts, batch 80): `QA Retest 1202` on 8 Dec (`01M8SK5JDNSVSWJ6FCDZQZYTWR`; events: Live Stream linked to the QA live class, `QA Recorded 1202`, `QA Quiz 1202` with a new instance of Demo Weekly Quiz 1, `QA Repeat 1202`), and on 9 Dec (`01M8SKAKMDVNBQ695N6H5T5E8T`) and 10 Dec (`01M8SKAKMJYVC5JSS1GZ141KDG`), each with `QA Repeat 1202`. Event `QA Exam 1202` was created and deleted.
+- Nothing was sent and no file was uploaded. Google Meet "Create New" was tried; the server refused because Meet is not connected.
+
+
+### Owner decisions and changes after the re-test (2 December 2026)
+
+| Item | Decision | Outcome |
+|---|---|---|
+| BAT-105 / DEF-10 | Fix | Accuracy is correct ÷ attempted everywhere it is called accuracy (KPI, section, each student). "Correct of all questions" is shown separately. Batch 80 now reads 40% in all three places, 67% correct of all questions. A batch whose reports do not record attempted questions shows no accuracy figure. |
+| BAT-247 / DEF-30 | Fix | Clicking an event in a published schedule opens a read-only detail view (type, time, linked item, instructor, venue, live class, batches). Events store no repeat rule, so the view says each repeated day is its own event. Not clicked in the browser. |
+
+## Second re-test, 2 December 2026
+
+Re-ran, in the built-in browser at `http://127.0.0.1:5173` as super admin with API and database checks, the two cases still failing after the first re-test, the one still blocked, and the two owner fixes built since. Both fixes hold: Batch Performance now shows one accuracy figure (40% on batch 80) in the KPI, in "How they answer" and on the student row, with "Correct of all questions" shown apart, and a published event now opens a read-only detail view. BAT-143 stays blocked by the pane's clipboard permission. **Checked 5 (3 cases, 2 owner changes; DEF-10 and DEF-30 are covered by them): PASS 4, still FAIL 0, BLOCKED 1, N/A (owner decision) 0.** No new defect.
+
+| Item | Before | Now | Notes |
+|---|---|---|---|
+| BAT-105 / DEF-10 | FAIL | PASS | `/batch-performance?batchIds=80`: KPI "40% Accuracy, right answers of the questions attempted"; How they answer: "Correct of all questions 67.1% (47 right of 70 asked)", "Attempt rate 50% of 20 questions with answers on record", "Accuracy 40%"; Aarav Nair row Accuracy 40%. API `overall.accuracy 40`, `questions.accuracy 40`, `correctPercent 67.1`. Batches 41, 42, 83 and 11 also show KPI accuracy equal to section accuracy. |
+| Owner change BAT-105 (no accuracy when attempts are not recorded) | n/a | PASS (partly verified) | Batches with no tests (e.g. 49, 2, 43) return `accuracy null` and the page shows no figure. No batch on this database has only count-only reports, so that exact case could not be exercised. |
+| BAT-247 / DEF-30 | FAIL | PASS | `/schedules`, 2 Dec column switched to `QA Schedule 1128` (published, `01M8HHQ7W1CQZTRGHA8BH4ZGNQ`) with the column's schedule picker; real click on `QA Physics Lecture` opens a dialog: Type Classroom Lecture, When Wed 2 Dec 10:00–11:00 (1h), Instructor Anil Varghese (Demo), Venue dgdg, Repeats "Each day of a repeated event is saved as its own event...", Schedule `QA Schedule 1128 · QA Batch Alpha 1128 edited`, note "This schedule is published, so its events cannot be changed here..."; only a Close button. Real Escape closes it. |
+| Owner change BAT-247 (linked item / live class fields) | n/a | PASS (partly verified) | No published event on this database links a course, exam, quiz or live class (DB query returned none), so those rows of the view were not seen. |
+| BAT-143 | BLOCKED | BLOCKED | `navigator.permissions` clipboard-write is still `denied` in the pane. Environment limit. |
+
+### Still open
+
+- Nothing new. The BAT-162 gap noted in the first re-test (a live class on a day with no schedule is not shown in the schedule views) was not re-checked and stands as recorded.
+
+### Data created (second re-test)
+
+- None. Nothing was sent, saved or deleted.
+
 ## Test cases
 
 Result legend: `PASS`, `FAIL`, `BLOCKED (reason)`, `NOT RUN (reason)`. Defect IDs refer to the Defects section.

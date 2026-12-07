@@ -68,3 +68,11 @@
   font-size: 13.5px;
   line-height: 1.45;
 }
+
+/* A number field: its label above, the country code picker and the national number in a row (PhoneField). */
+.form-modal .co-phone { display: flex; flex-direction: column; gap: 6px; }
+.form-modal .co-phone-label { font-size: 12px; font-weight: 600; color: #52606d; }
+.form-modal .co-phone .phone-field input {
+  padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; color: #1e293b; background: #fff;
+}
+.form-modal .co-phone .phone-field input[aria-invalid] { border-color: #dc2626; }

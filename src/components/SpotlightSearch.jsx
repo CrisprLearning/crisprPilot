@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useGuardedNavigate } from '../lib/leaveGuard';
 import { useUser } from '../lib/userStore';
 import { canSearchStaff, getSearchablePages, searchPages, searchPeople } from '../lib/spotlightSearch';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -48,7 +48,8 @@ const KIND_HEADINGS = {
 };
 
 export default function SpotlightSearch() {
-  const navigate = useNavigate();
+  // Asks first when the page on screen has unsaved work.
+  const navigate = useGuardedNavigate();
   const { user } = useUser() || {};
 
   // ── Floating, draggable button ───────────────────────────────────────

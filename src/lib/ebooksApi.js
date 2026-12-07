@@ -3,6 +3,7 @@
 // { data } (lists add meta); errors are the standard { error: { code, message } }.
 
 import { api } from './api';
+import { formatInstitute, instituteInputToDate } from './instituteTime';
 
 const BASE = '/admin/ebooks';
 
@@ -31,6 +32,8 @@ function clean(params) {
   return out;
 }
 
+// `meta.canUploadFile` (books list only) is false when the server has no
+// private storage for book PDFs, so an upload would be refused.
 function paged(data, page, size) {
   return {
     items: Array.isArray(data?.data) ? data.data : [],
@@ -60,11 +63,14 @@ export async function setEbookStatus(id, status) {
   return data.data;
 }
 
+// Deletes the book and removes its PDF and cover from storage.
 export async function deleteEbook(id) {
   await api.delete(`${BASE}/${id}`);
 }
 
-// Stores the PDF on Bunny and returns its URL, to save as `contentURL`.
+// Stores the PDF in the private book storage (never at a public address) and
+// returns its URL, to save as `contentURL`. Refused with a plain message when
+// that storage is not set up on the server.
 export async function uploadEbookFile(file, { onProgress } = {}) {
   const fd = new FormData();
   fd.append('file', file);
@@ -172,20 +178,18 @@ export function isExpired(expiry, now = Date.now()) {
 
 export function formatDate(epochSeconds) {
   if (!Number(epochSeconds)) return '—';
-  return new Date(Number(epochSeconds) * 1000).toLocaleDateString('en-IN', {
-    day: '2-digit', month: 'short', year: 'numeric',
-  });
+  return formatInstitute(epochSeconds, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function formatExpiry(expiry) {
   return hasNoExpiry(expiry) ? 'No end date' : formatDate(expiry);
 }
 
-// A date input's value (YYYY-MM-DD) to the last second of that day, local time.
+// A date input's value (YYYY-MM-DD) to the last second of that day on the institute's clock.
 export function dateInputToExpiry(value) {
   if (!value) return undefined;
-  const [y, m, d] = value.split('-').map(Number);
-  return Math.floor(new Date(y, m - 1, d, 23, 59, 59).getTime() / 1000);
+  const lastMinute = instituteInputToDate(`${value}T23:59`);
+  return lastMinute ? Math.floor(lastMinute.getTime() / 1000) + 59 : undefined;
 }
 
 // Reading time as hours and minutes: "2h 5m", "45m", "Under 1m".
@@ -219,6 +223,32 @@ export function chapterProblem(chapter, pageCount) {
   if (!String(chapter.title).trim()) return 'Enter a title.';
   if (!Number.isInteger(start) || start < 1) return 'The start page must be 1 or more.';
   if (!Number.isInteger(end) || end < start) return 'The end page cannot be before the start page.';
-  if (Number(pageCount) > 0 && end > Number(pageCount)) return `The book has only ${Number(pageCount)} pages.`;
+  if (Number(pageCount) > 0 && end > Number(pageCount)) {
+    const pages = Number(pageCount);
+    return `The book has only ${pages} ${pages === 1 ? 'page' : 'pages'}.`;
+  }
   return null;
+}
+
+// Chapters whose page ranges overlap: a page can be in one chapter only.
+// Returns { [chapter.key]: message } for the later chapter of each clash (by
+// start page), measured against whichever earlier chapter reaches furthest.
+// Rows that are not valid on their own are skipped; chapterProblem names those.
+// The server applies the same rule.
+export function chapterOverlaps(chapters) {
+  const rows = chapters
+    .filter((c) => chapterProblem(c, 0) === null)
+    .map((c, index) => ({ key: c.key, index, title: String(c.title).trim(), start: Number(c.startPage), end: Number(c.endPage) }))
+    .sort((a, b) => a.start - b.start || a.end - b.end || a.index - b.index);
+  const found = {};
+  let previous = null;
+  rows.forEach((row) => {
+    if (previous && row.start <= previous.end) {
+      found[row.key] = previous.start === previous.end
+        ? `Overlaps “${previous.title}” (page ${previous.start}). A page can be in one chapter only.`
+        : `Overlaps “${previous.title}” (pages ${previous.start} to ${previous.end}). A page can be in one chapter only.`;
+    }
+    if (!previous || row.end > previous.end) previous = row;
+  });
+  return found;
 }

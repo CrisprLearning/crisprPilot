@@ -1,6 +1,7 @@
 import { api } from './api';
 import { listLocations } from './locationsApi';
 import { normalizeBatch, CATALOG_TYPE_LABELS } from './batchModel';
+import { formatPhone } from './phone';
 
 // The Batch Management screen's calls to crispr-api (/admin/enrollment/*, see
 // crispr-api docs/BATCHES_API.md). Every method resolves with data shaped by
@@ -21,7 +22,8 @@ function toMember(row) {
     candidateKey: row.candidateKey || null,
     name: row.name || 'Unnamed',
     email: row.email || '',
-    mobile: row.mobile || '',
+    // "+91 9876543210": the number with its country code, as shown and searched.
+    mobile: formatPhone(row, 'mobile'),
     addedOn: row.addedOn || null,
     // Per course: { courseId, status: 'active' | 'expired' | 'revoked' | 'none', expiry }.
     access: row.access || [],
@@ -39,7 +41,8 @@ function toStudent(row) {
     candidateKey: row.candidateKey || null,
     name: row.name || 'Unnamed',
     email: row.email || '',
-    mobile: row.communicationMobile || row.registeredMobile || row.mobile || '',
+    // "+91 9876543210": the student's preferred number with its country code.
+    mobile: formatPhone(row, 'mobile') || formatPhone(row, 'communicationMobile') || formatPhone(row, 'registeredMobile'),
   };
 }
 
@@ -48,7 +51,9 @@ function toTeachers(rows, type) {
     type,
     id: row.id,
     name: row.name || 'Unnamed',
-    mobile: row.mobile || row.phone || null,
+    // The national number and its code ("+91"); show with formatPhone / telHref.
+    countryCode: row.countryCode || null,
+    mobile: row.mobile || null,
     email: row.email || null,
     photo: row.photo || row.photoUrl || row.image || null,
     active: row.active !== false,

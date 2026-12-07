@@ -57,6 +57,12 @@ export const PERMS = {
   CLASS_NOTES_EDIT: 'classNotes.edit',
   EBOOKS_VIEW: 'ebooks.view',
   EBOOKS_EDIT: 'ebooks.edit',
+  DPP_VIEW: 'dpp.view',
+  DPP_EDIT: 'dpp.edit',
+  SYLLABUS_COVERAGE_VIEW: 'syllabusCoverage.view',
+  SYLLABUS_COVERAGE_MANAGE: 'syllabusCoverage.manage',
+  SYLLABUS_COVERAGE_OWN_VIEW: 'syllabusCoverage.own.view', // a class teacher's own batches
+  SYLLABUS_COVERAGE_OWN_MANAGE: 'syllabusCoverage.own.manage',
 
   // People
   STUDENTS_VIEW: 'students.view',
@@ -100,6 +106,19 @@ export const PERMS = {
   HOSTEL_FEE_PAYMENTS_RECORD: 'hostelFee.payments.record',
   HOSTEL_FEE_INVOICES_ISSUE: 'hostelFee.invoices.issue',
   HOSTEL_FEE_OWN_VIEW: 'hostelFee.own.view', // a class teacher: the hostel fees of their own class, read-only
+  EXPENSES_VIEW: 'expenses.view',
+  EXPENSES_MANAGE: 'expenses.manage', // expenses, vendor bills and their payments, vendors, categories
+  EXPENSES_PETTY_CASH_MANAGE: 'expenses.pettyCash.manage',
+  EXPENSES_PROFIT_VIEW: 'expenses.profit.view',
+  RECONCILIATION_VIEW: 'reconciliation.view',
+  RECONCILIATION_MANAGE: 'reconciliation.manage', // fetch and upload settlements, link, resolve, ignore, bank credit
+  GST_EXPORT: 'gst.export', // the GST register for the accountant
+  SCHOLARSHIPS_VIEW: 'scholarships.view',
+  SCHOLARSHIPS_REQUEST: 'scholarships.request',
+  SCHOLARSHIPS_APPROVE: 'scholarships.approve', // also the schemes; deciding a request needs the user to be designated too
+  REFERRALS_VIEW: 'referrals.view',
+  REFERRALS_MANAGE: 'referrals.manage',
+  REFERRALS_REWARDS_PAY: 'referrals.rewards.pay',
   CATALOG_VIEW: 'catalog.view',
   CATALOG_EDIT: 'catalog.edit',
 
@@ -174,6 +193,27 @@ export const PERMS = {
   LIBRARY_DELETE: 'library.delete',
   HOLIDAYS_VIEW: 'holidays.view',
   HOLIDAYS_EDIT: 'holidays.edit',
+  TASKS_VIEW: 'tasks.view',
+  TASKS_ASSIGN: 'tasks.assign',
+  TASKS_MANAGE: 'tasks.manage',
+  DIGEST_VIEW: 'digest.view',
+  DIGEST_MANAGE: 'digest.manage',
+  AT_RISK_VIEW: 'atRisk.view',
+  AT_RISK_MANAGE: 'atRisk.manage',
+  AT_RISK_OWN_VIEW: 'atRisk.own.view',
+  AT_RISK_OWN_ACT: 'atRisk.own.act',
+  STAFF_VIEW: 'staff.view',
+  STAFF_MANAGE: 'staff.manage',
+  STAFF_ATTENDANCE_VIEW: 'staffAttendance.view',
+  STAFF_ATTENDANCE_MANAGE: 'staffAttendance.manage',
+  STAFF_LEAVE_VIEW: 'staffLeave.view',
+  STAFF_LEAVE_REQUEST: 'staffLeave.request', // apply for one's own leave: every role holds it
+  STAFF_LEAVE_MANAGE: 'staffLeave.manage',
+  STAFF_LEAVE_APPROVE: 'staffLeave.approve',
+  PAYROLL_VIEW: 'payroll.view', // also shows salary structures on Staff
+  PAYROLL_MANAGE: 'payroll.manage', // prepare runs, set salary structures
+  PAYROLL_APPROVE: 'payroll.approve', // with a designation under Payroll, Approvers
+  PAYROLL_PAY: 'payroll.pay',
   SETTINGS_VIEW: 'settings.view',
   SETTINGS_EDIT: 'settings.edit',
 
@@ -195,7 +235,8 @@ export const PERMISSION_META = {
     PERMS.ORDERS_REFUND, PERMS.ORDERS_CREATE, PERMS.PAYMENTS_RECORD, PERMS.HOSTEL_FEE_INVOICES_ISSUE, PERMS.LEADS_EXPORT, PERMS.BROADCAST_SEND,
     PERMS.WEB_CONTENT_CODES_REVOKE, PERMS.FEEDBACK_EXPORT, PERMS.SURVEYS_RECALL,
     PERMS.SURVEYS_RESPONSES_EXPORT, PERMS.ATTENDANCE_EXPORT, PERMS.ENROLLMENTS_EXPORT, PERMS.ASSETS_EXPORT,
-    PERMS.PAYOUTS_PAY,
+    PERMS.PAYOUTS_PAY, PERMS.PAYROLL_APPROVE, PERMS.PAYROLL_PAY,
+    PERMS.SCHOLARSHIPS_APPROVE, PERMS.REFERRALS_REWARDS_PAY,
     PERMS.LIBRARY_DELETE,
     PERMS.SETTINGS_EDIT,
   ]),

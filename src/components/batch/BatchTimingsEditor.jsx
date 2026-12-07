@@ -1,6 +1,8 @@
 import React, { useId } from 'react';
 import { TIMING_DAYS, formatClock } from '../../lib/batchModel';
 import './BatchTimings.css';
+import { timeZoneLabel } from '../../lib/instituteTime';
+import { instituteLocale } from '../../lib/localisation';
 
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -86,7 +88,7 @@ export default function BatchTimingsEditor({ value, onChange, errors = {}, disab
           The time by which a student must punch in on a class day. Until then a student without a punch shows as “Not punched in yet”;
           after it they are Absent, and a punch after it is still an absence (the late punch time is kept).
           {value?.attendanceCutoff ? ` With ${formatClock(value.attendanceCutoff)}, a punch at ${formatClock(value.attendanceCutoff)} is on time and one a minute later is not.` : ''}
-          {' '}Used for offline batches; times are India time.
+          {' '}Used for offline batches; times are the institute's clock ({timeZoneLabel()}).
         </span>
       </div>
     </div>
@@ -96,7 +98,7 @@ export default function BatchTimingsEditor({ value, onChange, errors = {}, disab
 function formatDay(date) {
   if (!date) return '';
   const [year, month, day] = date.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(year, month - 1, day).toLocaleDateString(instituteLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** The saved timings, read-only: the week's timetable and the cutoff. `timings` is a normalised batch.timings. */

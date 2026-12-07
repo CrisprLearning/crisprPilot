@@ -30,6 +30,8 @@ import {
 import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import { formatPhone } from '../lib/phone';
+import ScheduleChapterTag from '../components/coverage/ScheduleChapterTag';
 
 const DAY_START_HOUR = 7;
 const DAY_END_HOUR = 23;
@@ -50,7 +52,8 @@ const PAST_DATE_MESSAGE = 'Pick today or a later date. Schedules cannot be set f
 export default function SchedulesPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const today = useMemo(() => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; }, []);
+  // The institute's today (Settings → Localisation), as a browser-local midnight for the calendar grid.
+  const today = useMemo(() => parseKey(todayKey()), []);
 
   const schedules = useSchedules();
   const lookups = useLookups();
@@ -85,6 +88,8 @@ export default function SchedulesPage() {
   const [dayPopover, setDayPopover] = useState(null);
   const [scheduleModal, setScheduleModal] = useState(null);
   const [eventModal, setEventModal] = useState(null);
+  // A published schedule's event, shown read-only: { scheduleId, event }.
+  const [eventView, setEventView] = useState(null);
   const [publishModal, setPublishModal] = useState(null);
   const [duplicateModal, setDuplicateModal] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -555,7 +560,8 @@ export default function SchedulesPage() {
       ? schedules.find((s) => s.id === scheduleId)
       : focusedSchedule;
     if (!target) return;
-    if (target.published) return showToast('info', 'Read-only', 'This schedule is published.');
+    // A published schedule is read-only: show the event's details without edit controls.
+    if (target.published) return setEventView({ scheduleId: target.id, event: ev });
     setEventModal({ mode: 'edit', scheduleId: target.id, event: ev });
   }
 
@@ -569,17 +575,21 @@ export default function SchedulesPage() {
     if (!target) return;
     const { id, title, type, start, end, recurrence,
             instructor = '', venue = '', examId = '', examSeriesId = '', quizId = '',
+            quizInstanceId, quizStartKey,
             courseId = '', moduleId = '', chapterId = '' } = payload;
     if (!title.trim()) return showToast('error', 'Title required', 'Please enter a title.');
     if (end <= start) return showToast('error', 'Invalid time', 'End must be after start.');
 
     const evCore = { title, type, start, end, instructor, venue, examId, examSeriesId, quizId, courseId, moduleId, chapterId };
+    // An online quiz names the quiz instance it opens to this schedule's batches.
+    if (type === 'ONLINE_QUIZ') Object.assign(evCore, { quizInstanceId: quizInstanceId || null, quizStartKey: quizInstanceId ? (quizStartKey || null) : null });
 
     if (id) {
       try {
         await updateEventInSchedule(target.id, { id, ...evCore });
         showToast('success', 'Event updated', title);
         setEventModal(null);
+        if (evCore.quizInstanceId === 'new') loadLookups({ force: true }).catch(() => {});
       } catch (e) {
         toastApiError(e, 'Update failed');
       }
@@ -610,6 +620,7 @@ export default function SchedulesPage() {
         if (res.skipped_partial) msg += ` ${plural(res.skipped_partial, 'day', 'days')} skipped: the batches are split across schedules there.`;
         showToast('success', others ? 'Recurring event added' : 'Event added', msg);
         setEventModal(null);
+        if (evCore.quizInstanceId === 'new') loadLookups({ force: true }).catch(() => {});
       } catch (e) {
         toastApiError(e, 'Recurrence failed');
       }
@@ -618,8 +629,10 @@ export default function SchedulesPage() {
 
     try {
       await addEventToSchedule(target.id, evCore);
-      showToast('success', 'Event added', title);
+      showToast('success', 'Event added', type === 'ONLINE_QUIZ' && evCore.quizInstanceId ? `${title}: the quiz opens to this schedule's batches at that time.` : title);
       setEventModal(null);
+      // A new quiz instance joins the list the editor picks from.
+      if (evCore.quizInstanceId === 'new') loadLookups({ force: true }).catch(() => {});
     } catch (e) {
       toastApiError(e, 'Add failed');
     }
@@ -1014,6 +1027,13 @@ export default function SchedulesPage() {
           onClose={() => setEventModal(null)}
           onSave={saveEvent}
           onDelete={deleteEvent}
+        />
+      )}
+      {eventView && schedules.find((s) => s.id === eventView.scheduleId) && (
+        <EventDetailModal
+          event={eventView.event}
+          schedule={schedules.find((s) => s.id === eventView.scheduleId)}
+          onClose={() => setEventView(null)}
         />
       )}
       {publishModal && (
@@ -2264,7 +2284,13 @@ function eventDetailParts(ev) {
     }
     case 'ONLINE_QUIZ': {
       const ref = findQuizRef(ev.quizId);
-      return ref ? [{ text: ref.quizName }] : [];
+      if (!ref) return [];
+      // The instance the event opens to the schedule's batches, and its start code.
+      const instance = ev.quizInstanceId ? (ref.instances || []).find((i) => String(i.id) === String(ev.quizInstanceId)) : null;
+      return [
+        { text: ref.quizName },
+        ...(ev.quizInstanceId ? [{ text: `${instance?.label || 'Quiz instance'}${ev.quizStartKey ? ` · start code ${ev.quizStartKey}` : ''}` }] : []),
+      ];
     }
     case 'RECORDED_LECTURE': {
       const ref = findChapterRef(ev.courseId, ev.moduleId, ev.chapterId);
@@ -3080,7 +3106,7 @@ function InstructorPicker({ value, onChange, placeholder = 'Search instructor…
             </div>
           )}
           {!loading && results.map((item) => {
-            const mobile = item.mobile || item.phone || item.mobileNumber || item.phone_number || item.contactNumber || '';
+            const mobile = formatPhone(item, ['mobile', 'phone'].find((key) => item[key]) || 'mobile');
             return (
               <button
                 key={item.id || item.name}
@@ -3181,6 +3207,10 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
   const [examId, setExamId] = useState(ev?.examId || '');
   const [examSeriesId, setExamSeriesId] = useState(ev?.examSeriesId || '');
   const [quizId, setQuizId] = useState(ev?.quizId || '');
+  // The quiz instance the event opens to this schedule's batches: an id,
+  // 'new', or '' for a timetable entry that opens nothing.
+  const [quizInstanceId, setQuizInstanceId] = useState(ev ? (ev.quizInstanceId ? String(ev.quizInstanceId) : '') : 'new');
+  const [quizStartKey, setQuizStartKey] = useState(ev?.quizStartKey || '');
   const [courseId, setCourseId] = useState(ev?.courseId || '');
   const [moduleId, setModuleId] = useState(ev?.moduleId || '');
   const [chapterId, setChapterId] = useState(ev?.chapterId || '');
@@ -3212,6 +3242,7 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
         break;
       case 'ONLINE_QUIZ':
         if (!quizId) return 'Pick a quiz.';
+        if (quizInstanceId && quizStartKey && !/^\d{6}$/.test(quizStartKey)) return 'The exam start code must be exactly 6 digits.';
         break;
       case 'DISCUSSION':
         if (!venue) return 'Pick a venue for the discussion.';
@@ -3231,6 +3262,7 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
     return {
       id: ev?.id, title, type,
       instructor, venue, examId, examSeriesId: type === 'ONLINE_EXAM' ? examSeriesId : '', quizId, courseId, moduleId, chapterId,
+      quizInstanceId: quizInstanceId === 'new' ? 'new' : (Number(quizInstanceId) || null), quizStartKey,
       start: clampMin(inputToMinutes(startInput)),
       end:   clampMin(inputToMinutes(endInput)),
       recurrence: editing ? null : { enabled: recurEnabled, days: recurDays, until: recurUntil },
@@ -3242,7 +3274,7 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
   useEffect(() => {
     if (formError) setFormError(validate());
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, type, startInput, endInput, instructor, venue, examId, quizId, courseId, moduleId, chapterId]);
+  }, [title, type, startInput, endInput, instructor, venue, examId, quizId, quizInstanceId, quizStartKey, courseId, moduleId, chapterId]);
 
   function submit(e) {
     e.preventDefault();
@@ -3323,8 +3355,8 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
 
         <TypeSpecificFields
           type={type}
-          state={{ instructor, venue, examId, examSeriesId, quizId, courseId, moduleId, chapterId }}
-          setState={{ setInstructor, setVenue, setExamId, setExamSeriesId, setQuizId, setCourseId, setModuleId, setChapterId }}
+          state={{ instructor, venue, examId, examSeriesId, quizId, quizInstanceId, quizStartKey, courseId, moduleId, chapterId }}
+          setState={{ setInstructor, setVenue, setExamId, setExamSeriesId, setQuizId, setQuizInstanceId, setQuizStartKey, setCourseId, setModuleId, setChapterId }}
         />
 
         {!editing && (
@@ -3379,8 +3411,8 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
 
 // Renders the right set of inputs for each event type.
 function TypeSpecificFields({ type, state, setState }) {
-  const { instructor, venue, examId, examSeriesId, quizId, courseId, moduleId, chapterId } = state;
-  const { setInstructor, setVenue, setExamId, setExamSeriesId, setQuizId, setCourseId, setModuleId, setChapterId } = setState;
+  const { instructor, venue, examId, examSeriesId, quizId, quizInstanceId, quizStartKey, courseId, moduleId, chapterId } = state;
+  const { setInstructor, setVenue, setExamId, setExamSeriesId, setQuizId, setQuizInstanceId, setQuizStartKey, setCourseId, setModuleId, setChapterId } = setState;
   const lookups = useLookups();
   const instructorPool = lookups.instructors || [];
   const venuePool = lookups.venues || [];
@@ -3390,6 +3422,7 @@ function TypeSpecificFields({ type, state, setState }) {
 
   if (type === 'CLASSROOM_LECTURE') {
     return (
+      <>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <Field label="Instructor">
           <InstructorPicker value={instructor || ''} onChange={setInstructor} placeholder="Search instructor…" />
@@ -3398,6 +3431,8 @@ function TypeSpecificFields({ type, state, setState }) {
           <VenueSelect value={venue || ''} onChange={setVenue} />
         </Field>
       </div>
+      <ScheduleChapterTag courses={coursePool} courseId={courseId} moduleId={moduleId} chapterId={chapterId} setCourseId={setCourseId} setModuleId={setModuleId} setChapterId={setChapterId} />
+      </>
     );
   }
   if (type === 'OFFLINE_EXAM' || type === 'DISCUSSION') {
@@ -3409,9 +3444,12 @@ function TypeSpecificFields({ type, state, setState }) {
   }
   if (type === 'LIVE_STREAM') {
     return (
+      <>
       <Field label="Host">
         <InstructorPicker value={instructor || ''} onChange={setInstructor} placeholder="Search host…" />
       </Field>
+      <ScheduleChapterTag courses={coursePool} courseId={courseId} moduleId={moduleId} chapterId={chapterId} setCourseId={setCourseId} setModuleId={setModuleId} setChapterId={setChapterId} />
+      </>
     );
   }
   if (type === 'ONLINE_EXAM') {
@@ -3441,12 +3479,53 @@ function TypeSpecificFields({ type, state, setState }) {
   }
   if (type === 'ONLINE_QUIZ') {
     return (
-      <Field label="Quiz">
-        <Select value={quizId || ''} onChange={(e) => setQuizId(e.target.value)} style={selStyle}>
-          <option value="">— Pick a quiz —</option>
-          {quizPool.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
-        </Select>
-      </Field>
+      <>
+        <Field label="Quiz">
+          <Select value={quizId || ''} onChange={(e) => { setQuizId(e.target.value); setQuizInstanceId('new'); }} style={selStyle}>
+            <option value="">— Pick a quiz —</option>
+            {quizPool.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
+          </Select>
+        </Field>
+        {quizId ? (
+          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 12, alignItems: 'start' }}>
+            <Field label="Quiz instance">
+              <Select value={quizInstanceId} onChange={(e) => setQuizInstanceId(e.target.value)} style={selStyle} aria-label="Quiz instance">
+                <option value="new">New instance (its own rank list)</option>
+                {(quizPool.find((q) => String(q.id) === String(quizId))?.instances || []).map((i) => (
+                  <option key={i.id} value={String(i.id)}>{i.label}</option>
+                ))}
+                <option value="">Timetable entry only (does not open the quiz)</option>
+              </Select>
+            </Field>
+            {quizInstanceId ? (
+              <Field label="Exam start code (optional)">
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text" inputMode="numeric" maxLength={6} placeholder="No code" aria-label="Exam start code"
+                    value={quizStartKey}
+                    onChange={(e) => setQuizStartKey(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    style={{ ...inputStyle, letterSpacing: '.08em' }}
+                  />
+                  <button
+                    type="button" title="Generate a code" aria-label="Generate a code"
+                    onClick={() => setQuizStartKey(String(window.crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0'))}
+                    style={{ border: '1px solid var(--line)', borderRadius: 8, background: '#fff', padding: '0 10px', cursor: 'pointer', color: 'var(--ink)' }}
+                  >
+                    <Icon className="ti ti-reload" />
+                  </button>
+                </div>
+              </Field>
+            ) : null}
+          </div>
+        ) : null}
+        {quizId ? (
+          <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, marginTop: -4 }}>
+            {quizInstanceId
+              ? 'This opens the quiz to this schedule’s batches from the start to the end time on this day; their students enter the start code (when one is set) to begin. Batches of one instance are ranked together.'
+              : 'Students will see this on their timetable, but the quiz opens for a batch only where it was added to that batch from the Quiz Listing.'}
+          </div>
+        ) : null}
+      </>
     );
   }
   if (type === 'RECORDED_LECTURE') {
@@ -3640,6 +3719,53 @@ function DuplicateModal({ state, allSchedules, onClose, onConfirm }) {
           />
         </div>
       </form>
+    </Modal>
+  );
+}
+
+// Read-only view of an event in a published schedule: what, when, the linked
+// item, instructor, venue and live class. Editing goes through unpublishing.
+function EventDetailModal({ event: ev, schedule, onClose }) {
+  const meta = EVENT_TYPES[ev.type] || { label: ev.type };
+  let linked = null;
+  if (ev.type === 'ONLINE_EXAM') {
+    const ref = findExamRef(ev.examId, ev.examSeriesId);
+    linked = ref ? `${ref.seriesName} · ${ref.examName}` : (ev.examId ? `Exam #${ev.examId} (not in the current list)` : null);
+  } else if (ev.type === 'ONLINE_QUIZ') {
+    const ref = findQuizRef(ev.quizId);
+    const instance = ref && ev.quizInstanceId ? (ref.instances || []).find((i) => String(i.id) === String(ev.quizInstanceId)) : null;
+    linked = ref ? ref.quizName : (ev.quizId ? `Quiz #${ev.quizId} (not in the current list)` : null);
+    if (linked && ev.quizInstanceId) linked += ` · ${instance?.label || 'Quiz instance'}`;
+  } else if (ev.type === 'RECORDED_LECTURE') {
+    const ref = findChapterRef(ev.courseId, ev.moduleId, ev.chapterId);
+    linked = ref ? `${ref.courseName} → ${ref.moduleName} → ${ref.chapterName}` : (ev.chapterId ? 'A chapter that is not in the current course list' : null);
+  }
+  const minutes = Math.max(0, (ev.end ?? 0) - (ev.start ?? 0));
+  const rows = [
+    ['Type', meta.label],
+    ['When', `${prettyDate(schedule.date)} · ${minutesToLabel(ev.start)} – ${minutesToLabel(ev.end)}${minutes ? ` (${fmtCompactDuration(minutes)})` : ''}`],
+    ['Linked item', linked],
+    ['Start code', ev.type === 'ONLINE_QUIZ' && ev.quizInstanceId ? (ev.quizStartKey || 'None') : null],
+    [ev.type === 'LIVE_STREAM' ? 'Host' : 'Instructor', ev.instructor || null],
+    ['Venue', ev.venue || null],
+    ['Live class', ev.liveClassId ? `Linked to live class #${ev.liveClassId}` : null],
+    ['Repeats', 'Each day of a repeated event is saved as its own event, so no repeat rule is kept'],
+    ['Schedule', `${schedule.name}${schedule.batches.length ? ` · ${schedule.batches.map((b) => b.name).join(', ')}` : ''}`],
+  ].filter(([, value]) => value);
+  return (
+    <Modal title={ev.title || meta.label} icon="ti-eye" onClose={onClose} maxWidth={520}
+      footer={<button type="button" onClick={onClose} style={btnGhost}>Close</button>}>
+      <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(96px, auto) 1fr', gap: '10px 16px', margin: 0, fontSize: 14 }}>
+        {rows.map(([label, value]) => (
+          <React.Fragment key={label}>
+            <dt style={{ color: 'var(--muted)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 600, paddingTop: 2 }}>{label}</dt>
+            <dd style={{ margin: 0, color: 'var(--ink)', overflowWrap: 'anywhere' }}>{value}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+      <p style={{ margin: '16px 0 0', fontSize: 13, color: 'var(--muted)' }}>
+        <Icon className="ti ti-lock" /> This schedule is published, so its events cannot be changed here. Unpublish the schedule to edit them.
+      </p>
     </Modal>
   );
 }

@@ -13,15 +13,17 @@ export const ROLES = {
     badgeColor: '#006073',
     paths: [
       '/landing',
-      '/candidate-profile', '/candidate-detail',
-      '/inventory', '/orders', '/delivery-orders', '/payments', '/hostel-fee', '/commerce-reports',
-      '/courses-list', '/course-view', '/course-management', '/catalog', '/video-content', '/bunny-admin', '/class-notes', '/ebooks', '/batch-performance',
+      '/candidate-profile', '/candidate-detail', '/at-risk',
+      '/inventory', '/orders', '/delivery-orders', '/payments', '/refunds', '/payout-requests', '/hostel-fee', '/commerce-reports', '/expenses', '/reconciliation', '/scholarships', '/referrals',
+      '/courses-list', '/course-view', '/course-management', '/catalog', '/video-content', '/bunny-admin', '/class-notes', '/ebooks', '/audio-recall', '/daily-practice', '/batch-performance',
       '/quiz-listing', '/quiz-creation', '/quiz-attempt-report', '/recap-tests', '/question-bank', '/practice-questions',
       '/exam-listing', '/exam-creation-wizard', '/exam-attempt-report', '/test-series-list',
       '/mentor-profiles', '/mentor-sessions', '/instructor-portfolio',
+      '/staff', '/staff-attendance', '/staff-leave', '/payroll',
       '/leads-management', '/batch', '/batch-detail', '/admission-workflow',
       '/residences',
       '/leave-tracker', '/enrollments',
+      '/syllabus-coverage',
       '/offline-attendance',
       '/assets', '/library', '/login-attempts', '/email-templates', '/digital-signage',
       '/settings',
@@ -33,11 +35,13 @@ export const ROLES = {
     paths: [
       '/landing',
       '/courses-list', '/course-view', '/course-management', '/catalog',
-      '/video-content', '/bunny-admin', '/class-notes', '/ebooks',
+      '/video-content', '/bunny-admin', '/class-notes', '/ebooks', '/audio-recall', '/daily-practice',
       '/question-bank', '/practice-questions',
       '/quiz-listing', '/quiz-creation', '/quiz-attempt-report', '/recap-tests',
       '/exam-listing', '/exam-creation-wizard', '/exam-attempt-report',
       '/test-series-list',
+      '/syllabus-coverage',
+      '/staff-leave',
     ],
   },
   instructor: {
@@ -48,12 +52,13 @@ export const ROLES = {
       '/courses-list', '/course-view', '/batch-performance',
       '/quiz-listing', '/quiz-attempt-report',
       '/exam-listing', '/exam-attempt-report',
+      '/staff-leave',
     ],
   },
   librarian: {
     label: 'Librarian',
     badgeColor: '#b45309',
-    paths: ['/landing', '/library'],
+    paths: ['/landing', '/library', '/staff-leave'],
   },
   mentor: {
     label: 'Mentor',
@@ -63,10 +68,16 @@ export const ROLES = {
       '/candidate-profile', '/candidate-detail',
       '/mentor-profiles', '/mentor-sessions',
       '/batch-performance',
+      // The at-risk flags of their class and the ones assigned to them (atRisk.own.view).
+      '/at-risk',
       // The batches they are a class teacher of (batches.own.view).
       '/batch', '/batch-detail',
       // Their class's attendance, and notifying absentees' parents.
       '/offline-attendance',
+      // The syllabus coverage of their own class (syllabusCoverage.own.view).
+      '/syllabus-coverage',
+      // Their own leave (staffLeave.request).
+      '/staff-leave',
     ],
   },
 };

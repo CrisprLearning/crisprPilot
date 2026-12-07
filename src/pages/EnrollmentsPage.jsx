@@ -16,6 +16,8 @@ import Icon from '../components/Icon';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
+import { formatPhone } from '../lib/phone';
+import { instituteLocale } from '../lib/localisation';
 import './EnrollmentsPage.css';
 
 // Every enrollment across all courses: who has which course, at what access
@@ -45,7 +47,7 @@ function formatDate(iso) {
 }
 
 function plural(count, noun) {
-  return `${count.toLocaleString('en-IN')} ${noun}${count === 1 ? '' : 's'}`;
+  return `${count.toLocaleString(instituteLocale())} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 // Standard 7-slot pagination window with '…' ellipsis, shared across pages.
@@ -70,7 +72,7 @@ function Pagination({ page, pageSize, total, totalPages, onPage, onPageSize }) {
   return (
     <div className="pagination-container">
       <div className="pagination-info">
-        <span>Showing {(start + 1).toLocaleString('en-IN')} to {Math.min(start + pageSize, total).toLocaleString('en-IN')} of {total.toLocaleString('en-IN')} entries</span>
+        <span>Showing {(start + 1).toLocaleString(instituteLocale())} to {Math.min(start + pageSize, total).toLocaleString(instituteLocale())} of {total.toLocaleString(instituteLocale())} entries</span>
         <Select className="page-size-select" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
           {[10, 20, 50, 100].map((s) => <option key={s} value={s}>Show {s}</option>)}
         </Select>
@@ -342,7 +344,7 @@ export default function EnrollmentsPage() {
                       <a className="en-student-link" href={`/candidate-detail?id=${row.student.id}`} target="_blank" rel="noopener noreferrer" title="Open the student's profile">
                         {row.student.name}
                       </a>
-                      <div className="en-sub">ID {row.student.id}{row.student.mobile ? ` · ${row.student.mobile}` : ''}</div>
+                      <div className="en-sub">ID {row.student.id}{row.student.mobile ? ` · ${formatPhone(row.student)}` : ''}</div>
                     </td>
                     <td>
                       <div className="en-course">{row.course.title}</div>

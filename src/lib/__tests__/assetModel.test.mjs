@@ -26,8 +26,11 @@ test('rupees and paise convert both ways', () => {
   assert.equal(paiseToRupees(null), '');
 });
 
-test('dates round-trip through epoch seconds at local midnight', () => {
+test('dates round-trip through epoch seconds at midnight on the institute\'s calendar', () => {
   assert.equal(epochToIso(isoToEpoch('2026-11-27')), '2026-11-27');
+  // The institute's zone (the default, Asia/Kolkata, until settings say otherwise), not the browser's.
+  assert.equal(isoToEpoch('2026-11-27'), Date.UTC(2026, 10, 26, 18, 30) / 1000);
+  assert.equal(epochToIso(Date.UTC(2026, 10, 26, 19, 0) / 1000), '2026-11-27');
   assert.equal(isoToEpoch('27/11/2026'), null);
   assert.equal(epochToIso(0), '');
 });
@@ -87,4 +90,12 @@ test('an asset from the API fills the edit form, including one saved before the 
   assert.equal(d.locationLabel, 'Calicut');
   assert.equal(d.status, 0);
   assert.equal(draftToPayload(d).id, 7);
+});
+
+test('a manual current value may equal the total invoice amount but not exceed it', () => {
+  const draft = (currentValue) => filled({ valueExclGst: '10000', gstAmount: '1800', manualCurrent: true, currentValue });
+  assert.equal(validateDraft(draft('11800')).currentValue, undefined);
+  assert.equal(validateDraft(draft('5000')).currentValue, undefined);
+  assert.equal(validateDraft(draft('11800.01')).currentValue, 'The current value cannot be more than the total invoice amount (₹11,800.00).');
+  assert.ok(validateDraft(draft('99999')).currentValue);
 });

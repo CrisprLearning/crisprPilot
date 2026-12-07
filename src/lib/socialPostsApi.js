@@ -1,4 +1,5 @@
 import { api } from './api';
+import { formatInstitute } from './instituteTime';
 
 const BASE = '/admin/social-posts';
 
@@ -99,7 +100,5 @@ export function formatPostAge(epochSeconds, now = Date.now()) {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
   if (seconds < 7 * 86400) return `${Math.floor(seconds / 86400)}d`;
-  return new Date(Number(epochSeconds) * 1000).toLocaleDateString('en-IN', {
-    day: 'numeric', month: 'short', year: 'numeric',
-  });
+  return formatInstitute(Number(epochSeconds), { day: 'numeric', month: 'short', year: 'numeric' });
 }

@@ -1,56 +1,70 @@
-// Pure helpers for the Assets screen: rupees ↔ paise, dates ↔ epoch seconds,
+// Pure helpers for the Assets screen: major ↔ minor units, dates ↔ epoch seconds,
 // the depreciation suggestion, and the Add / Edit form's draft, checks and
 // payload. No React or network here, so it is unit tested
 // (src/lib/__tests__/assetModel.test.mjs).
 
 import { formatMoney, paiseToRupeesInput, rupeesToPaise as moneyRupeesToPaise } from './money.js';
+import { instituteDay, instituteDateFormat } from './instituteTime.js';
+import { instituteTimeZone } from './localisation.js';
 
 const YEAR_SECONDS = 31557600; // same average year as the API
 
 export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
-// Money goes through the one shared module (src/lib/money.js): paise in, text
-// with the rupee sign and always two decimals out. These names are kept for
-// the Assets screens that already import them.
-export function formatINR(paise) {
-  return formatMoney(paise);
+// Money goes through the one shared module (src/lib/money.js): minor units in,
+// text with the currency's symbol and decimals out. `currency` is the asset's
+// own; left out, the institute's (what the form is typed in). The names are
+// kept for the Assets screens that already import them.
+export function formatINR(minor, { currency } = {}) {
+  return formatMoney(minor, { currency });
 }
 
-// "1,234.50" or "1234.5" → 123450; empty, not an amount, or more than two decimals → null.
-export function rupeesToPaise(value) {
-  return moneyRupeesToPaise(value);
+// "1,234.50" or "1234.5" → 123450 (INR); empty, not an amount, or more decimals than the currency has → null.
+export function rupeesToPaise(value, { currency } = {}) {
+  return moneyRupeesToPaise(value, { currency });
 }
 
-// 123450 → "1234.50", for pre-filling a rupee field; nothing → "".
-export function paiseToRupees(paise) {
-  return paiseToRupeesInput(paise);
+// 123450 → "1234.50" (INR), for pre-filling an amount field; nothing → "".
+export function paiseToRupees(minor, { currency } = {}) {
+  return paiseToRupeesInput(minor, { currency });
 }
 
-// 'YYYY-MM-DD' ↔ epoch seconds at local midnight (the console runs in IST).
+// How far the institute's clock is ahead of UTC at a moment, in seconds.
+function zoneOffset(seconds) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: instituteTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(seconds * 1000)).map((part) => [part.type, part.value]));
+  const wall = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second)) / 1000;
+  return wall - seconds;
+}
+
+// 'YYYY-MM-DD' ↔ epoch seconds at midnight on the institute's calendar
+// (Settings → Localisation timezone), whatever the browser's own zone.
 export function isoToEpoch(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
   if (!m) return null;
-  return Math.floor(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() / 1000);
+  const utcMidnight = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 1000;
+  // Twice, so a day whose midnight is near an offset change still lands on it.
+  const first = utcMidnight - zoneOffset(utcMidnight);
+  return utcMidnight - zoneOffset(first);
 }
 
 export function epochToIso(seconds) {
   const n = Number(seconds);
   if (!Number.isFinite(n) || n <= 0) return '';
-  const d = new Date(n * 1000);
-  const pad = (v) => String(v).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return instituteDay(n);
 }
 
 export function formatDate(seconds) {
   const n = Number(seconds);
   if (!Number.isFinite(n) || n <= 0) return '—';
-  return new Date(n * 1000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return instituteDateFormat({ day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(n * 1000));
 }
 
 export function formatDateTime(seconds) {
   const n = Number(seconds);
   if (!Number.isFinite(n) || n <= 0) return '—';
-  return new Date(n * 1000).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return instituteDateFormat({ day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(n * 1000));
 }
 
 export function todayIso(now = new Date()) {
@@ -120,7 +134,7 @@ export function assetToDraft(asset) {
   };
 }
 
-// Total, original and suggested current value of a draft, in paise.
+// Total, original and suggested current value of a draft, in minor units.
 export function draftValues(draft, now = Date.now() / 1000) {
   const excl = rupeesToPaise(draft.valueExclGst);
   const gst = rupeesToPaise(draft.gstAmount);
@@ -159,6 +173,11 @@ export function validateDraft(draft) {
   if (draft.manualCurrent) {
     const cur = rupeesToPaise(draft.currentValue);
     if (cur === null || cur < 0) errors.currentValue = 'Enter the current value, or switch back to the calculated one.';
+    // An asset is never worth more than was paid for it. Equal is allowed
+    // (an asset that has not lost any value yet).
+    else if (excl !== null && gst !== null && excl >= 0 && gst >= 0 && cur > excl + gst) {
+      errors.currentValue = `The current value cannot be more than the total invoice amount (${formatMoney(excl + gst)}).`;
+    }
   }
 
   if (!String(draft.vendorName || '').trim()) errors.vendorName = 'Vendor name is required.';

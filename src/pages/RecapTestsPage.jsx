@@ -12,6 +12,7 @@ import {
   deleteRecapTest, formatTimer, getRecapTest, listRecapTests, saveRecapTest, uploadRecapTestImage,
 } from '../lib/recapTestsApi';
 import './RecapTestsPage.css';
+import { formatInstitute } from '../lib/instituteTime';
 
 const MAX_TITLE = 160;
 const MAX_BRIEF = 500;
@@ -22,7 +23,7 @@ const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
 function formatDate(epochSeconds) {
   const n = Number(epochSeconds);
   if (!n) return '—';
-  return new Date(n * 1000).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatInstitute(n, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function schemeLabel(id) {

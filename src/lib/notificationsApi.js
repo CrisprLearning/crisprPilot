@@ -47,9 +47,19 @@ export async function listCampaigns({ page = 1, perPage = 25, type } = {}) {
   return data;
 }
 
-export async function createCampaign(payload) {
-  const { data } = await api.post(ADMIN_BASE, payload);
+// `idempotencyKey` (optional): a repeat with the same key is answered with the
+// first response instead of creating a second campaign.
+export async function createCampaign(payload, { idempotencyKey } = {}) {
+  const { data } = await api.post(ADMIN_BASE, payload, idempotencyKey ? { idempotencyKey } : undefined);
   return data;
+}
+
+// The emails a campaign would send, from the same payload as createCampaign:
+// { emails, audience, limit, previews: [{ userId, to: { name, email }, subject, html }] }.
+// `previews` covers the first `limit` recipients that have an email address.
+export async function previewCampaignEmails(payload) {
+  const { data } = await api.post(`${ADMIN_BASE}/email-preview`, payload);
+  return data?.data;
 }
 
 export async function getCampaign(uuid) {

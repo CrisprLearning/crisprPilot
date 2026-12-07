@@ -8,57 +8,92 @@ import { api } from './api';
 //
 // A video row:
 //   { videoId, videoDisplayKey, titleCode, titleName, durationInSeconds,
-//     classificationLevel1 (the "chapter" number),
-//     classificationLevel2 (the "module" number),
+//     classificationLevel1 (the subject's number), subjectName,
+//     classificationLevel2 (the chapter's number within the subject), chapterName,
 //     instructorId, instructorName, status (1 = active),
-//     sourceDirectory, sourceKey (where the file lives in the video host),
+//     sourceDirectory, sourceKey (the video host's library id and the
+//     video's id in it), thumbnailUrl ('' when there is none to show),
 //     createdBy, createdOn, lastUpdatedBy, lastUpdatedOn }
+//
+// subjectName and chapterName come from the syllabus; a number it has no
+// name for reads "Subject 7" / "Chapter 12".
 //
 // The video host's own folders and files are a separate API: see
 // bunnyStreamApi.js (the Bunny Admin page).
 
 const BASE = '/admin/video-library';
 
-// The video host's CDN, when the build is configured with one. A video's
-// thumbnail then lives at https://<host>/<sourceKey>/thumbnail.jpg.
-const CDN_HOSTNAME = import.meta.env?.VITE_BUNNY_CDN_HOSTNAME || '';
+// The thumbnail of each video the API has listed, by source key. The API
+// builds the URL from the server's own video host settings.
+const thumbnails = new Map();
 
+// A listed video's thumbnail URL, by its source key ('' when not known).
 export function videoThumbnailUrl(sourceKey) {
-  return sourceKey && CDN_HOSTNAME ? `https://${CDN_HOSTNAME}/${sourceKey}/thumbnail.jpg` : '';
+  return (sourceKey && thumbnails.get(String(sourceKey))) || '';
 }
 
 // GET /list-videos?page=&size=(1..100)&sortBy=title|duration|created&order=ASC|DESC
-//       &searchKey=&chapter=&module=&instructorId=
+//       &searchKey=&subject=&chapterNumber=&instructorId=
 // Only active videos. searchKey matches part of the title, or a video id.
+// subject is classificationLevel1 and chapterNumber classificationLevel2.
 // → { items, meta: { page, size, total, totalPages, sortBy, order } }
 export async function listVideos({
-  page = 1, size = 10, sortBy = 'title', order = 'ASC', searchKey = '', chapter = '', module = '', instructorId = '',
+  page = 1, size = 10, sortBy = 'title', order = 'ASC', searchKey = '', subject = '', chapterNumber = '', instructorId = '',
 } = {}, config = {}) {
   const params = { page, size, sortBy, order };
   if (searchKey) params.searchKey = searchKey;
-  if (chapter !== '' && chapter != null) params.chapter = chapter;
-  if (module !== '' && module != null) params.module = module;
+  if (subject !== '' && subject != null) params.subject = subject;
+  if (chapterNumber !== '' && chapterNumber != null) params.chapterNumber = chapterNumber;
   if (instructorId !== '' && instructorId != null) params.instructorId = instructorId;
   const { data } = await api.get(`${BASE}/list-videos`, { ...config, params });
+  const items = Array.isArray(data?.data) ? data.data : [];
+  items.forEach((video) => {
+    if (video?.sourceKey && video.thumbnailUrl) thumbnails.set(String(video.sourceKey), video.thumbnailUrl);
+  });
   return {
-    items: Array.isArray(data?.data) ? data.data : [],
+    items,
     meta: data?.meta || { page, size, total: 0, totalPages: 0 },
   };
 }
 
 // GET /list-videos-metadata → what the list can be filtered by, from the
-// active videos: { instructors: [{ id, name }], chapters: [{ id, name }],
-// modules: [{ id, name }], summary: { totalVideos, totalInstructors,
-// totalChapters, totalModules, totalDuration } }
+// active videos, and the names for the add and edit forms:
+//   instructors     [{ id, name }]
+//   subjects        [{ id, name }] the subjects in use
+//   chapterNumbers  [{ subjectId, number, name, named }] the subject and
+//                   chapter pairs in use (named: false when the syllabus has
+//                   no name for it and name is "Chapter N")
+//   classification  [{ id, name, chapters: [{ number, name }] }] every subject
+//                   and chapter the syllabus names
+//   videoHost       { libraryId } what a new video's source directory must be
+//   summary         { totalVideos, totalInstructors, totalChapters,
+//                     totalModules, totalDuration }
 export async function getVideoFilters() {
   const { data } = await api.get(`${BASE}/list-videos-metadata`);
   const d = data?.data || {};
   return {
     instructors: Array.isArray(d.instructors) ? d.instructors : [],
-    chapters: Array.isArray(d.chapters) ? d.chapters : [],
-    modules: Array.isArray(d.modules) ? d.modules : [],
+    subjects: Array.isArray(d.subjects) ? d.subjects : [],
+    chapterNumbers: Array.isArray(d.chapterNumbers) ? d.chapterNumbers : [],
+    classification: Array.isArray(d.classification) ? d.classification : [],
+    videoHost: d.videoHost || { libraryId: '' },
     summary: d.summary || null,
   };
+}
+
+// GET /playback?id= | ?displayKey= | ?sourceKey= → what a player needs for
+// one video (permission: any of videos.view, videos.edit, courses.view,
+// courses.edit, videoHosting.view):
+//   { sourceKey, onHost, playable, status, encodeProgress, title,
+//     durationSeconds, embedUrl, playbackUrl, thumbnailUrl, expiresAt }
+// onHost is false when the video host does not hold the video (still HTTP
+// 200). embedUrl is the host's player for an iframe and playbackUrl the HLS
+// playlist; both are '' until the video is encoded (status "finished"), and
+// are signed and expire at expiresAt when the server has a key.
+// Use components/VideoPreview to show it.
+export async function getVideoPlayback(query, config = {}) {
+  const { data } = await api.get(`${BASE}/playback`, { ...config, params: query });
+  return data?.data || null;
 }
 
 // GET /get-video-by-id?id= → the video row
@@ -70,7 +105,9 @@ export async function getVideoById(id) {
 // POST /add-video-content-bulk — body: up to 500 of
 //   { titleName (≤ 80), titleCode, classificationLevel1, classificationLevel2,
 //     sourceKey, sourceDirectory, instructorId, durationInSeconds? }
-// (every number must be > 0). One bad video does not stop the rest.
+// (every number must be > 0). One bad video does not stop the rest. A video
+// is refused when the video host does not hold it: sourceDirectory has to be
+// the host's library id and sourceKey a video in it that has a file.
 // → { meta: { total, processed, failed },
 //     results: [{ index, status: "success"|"failed", videoId?, videoDisplayKey?, error? }] }
 export async function addVideos(videos) {
@@ -84,6 +121,7 @@ export async function addVideos(videos) {
 // POST /update-video-content?id= — body: only the fields to change, any of
 //   titleName, titleCode, classificationLevel1, classificationLevel2,
 //   instructorId, durationInSeconds, status, sourceKey, sourceDirectory
+// (a new sourceKey or sourceDirectory is checked against the video host)
 export async function updateVideo(id, changes) {
   const { data } = await api.post(`${BASE}/update-video-content`, changes, { params: { id } });
   return data;

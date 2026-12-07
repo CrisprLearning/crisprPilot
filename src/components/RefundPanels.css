@@ -1,0 +1,80 @@
+/* Refund request drawers (RefundPanels.jsx), the Refunds page and the
+   Designated Users drawer. Scoped under .rf-drawer / .refunds-page. */
+
+.rf-drawer .legacy-modal-body { display: flex; flex-direction: column; gap: 16px; }
+
+.rf-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; margin: 0; padding: 14px 16px; border: 1px solid #d7e5e8; border-radius: 10px; background: #f7fbfc; }
+.rf-summary div { min-width: 0; }
+.rf-summary dt { margin: 0 0 2px; font-size: 12px; color: #59757b; }
+.rf-summary dd { margin: 0; font-size: 14px; font-weight: 600; color: #12333b; overflow-wrap: anywhere; }
+.rf-summary dd small { display: block; font-size: 12px; font-weight: 400; color: #59757b; }
+.rf-summary .rf-amount { font-size: 20px; font-variant-numeric: tabular-nums; }
+.rf-summary .is-wide { grid-column: 1 / -1; }
+
+.rf-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 8px; background: #e7f5f7; color: #00505f; font-size: 13px; line-height: 1.5; }
+.rf-note.is-warning { background: #fff3cd; color: #856404; }
+.rf-note.is-error { background: #fdecec; color: #991b1b; }
+.rf-note.is-good { background: #d9f2e3; color: #166534; }
+
+.rf-choice { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; }
+.rf-choice legend { padding: 0; margin: 0 0 6px; font-size: 13px; font-weight: 700; color: #12333b; }
+.rf-choice label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #d7e5e8; border-radius: 8px; font-size: 14px; color: #12333b; cursor: pointer; }
+.rf-choice label.is-on { border-color: #006073; background: #f2fafb; }
+.rf-choice label.is-off { opacity: 0.6; cursor: not-allowed; }
+.rf-choice input { width: 16px; height: 16px; margin-top: 2px; flex: none; }
+.rf-choice small { display: block; font-size: 12px; color: #59757b; }
+
+.rf-field { display: flex; flex-direction: column; gap: 4px; }
+.rf-field textarea.float-control { min-height: 84px; resize: vertical; padding-top: 18px; }
+.rf-count { align-self: flex-end; font-size: 11.5px; color: #59757b; }
+
+.rf-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.rf-pill.is-pending { background: #fff3cd; color: #856404; }
+.rf-pill.is-processing { background: #e0f2f7; color: #0e7490; }
+.rf-pill.is-refunded { background: #d9f2e3; color: #166534; }
+.rf-pill.is-rejected { background: #fee2e2; color: #b91c1c; }
+.rf-pill.is-revoked { background: #eef1f2; color: #4b5d62; }
+
+.payments-refund-tag { display: block; margin-top: 4px; }
+
+/* Refunds page */
+.refunds-page .rf-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.refunds-page .rf-tab { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid #d7e5e8; border-radius: 999px; background: #fff; color: #12333b; font-size: 13px; font-weight: 600; cursor: pointer; }
+.refunds-page .rf-tab.is-on { border-color: #006073; background: #006073; color: #fff; }
+.refunds-page .rf-tab span { min-width: 20px; padding: 0 6px; border-radius: 999px; background: rgba(0, 96, 115, 0.1); font-size: 12px; text-align: center; }
+.refunds-page .rf-tab.is-on span { background: rgba(255, 255, 255, 0.22); }
+.refunds-page .rf-banner { margin: 0 0 14px; }
+.refunds-page .rf-reason { max-width: 260px; font-size: 13px; color: #12333b; overflow-wrap: anywhere; }
+.refunds-page .rf-row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.refunds-page .rf-row-actions .legacy-btn { padding: 5px 10px; font-size: 12.5px; }
+.refunds-page .rf-readonly { font-size: 12px; color: #59757b; }
+.refunds-page .rf-mine { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #e7f5f7; color: #00505f; font-size: 11px; font-weight: 700; }
+.refunds-page .rf-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #12333b; cursor: pointer; white-space: nowrap; }
+
+/* Designated Users drawer */
+.rf-users { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rf-users li label { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid #d7e5e8; border-radius: 8px; cursor: pointer; }
+.rf-users li label.is-on { border-color: #006073; background: #f2fafb; }
+.rf-users li label.is-off { cursor: not-allowed; background: #f7f8f8; }
+.rf-users input { width: 16px; height: 16px; flex: none; }
+.rf-user-main { flex: 1 1 auto; min-width: 0; }
+.rf-user-main strong { display: block; font-size: 14px; color: #12333b; }
+.rf-user-main small { display: block; font-size: 12px; color: #59757b; overflow-wrap: anywhere; }
+.rf-user-roles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.rf-user-roles span { padding: 1px 8px; border-radius: 999px; background: #eef1f2; color: #4b5d62; font-size: 11px; font-weight: 700; }
+.rf-user-warn { color: #856404 !important; }
+.rf-section-title { margin: 0; font-size: 13px; font-weight: 700; color: #12333b; }
+
+@media (max-width: 560px) {
+  .rf-summary { grid-template-columns: 1fr; }
+}
+
+/* A drawer whose body is not a form passes the height through like one. */
+.rf-drawer > .legacy-modal-dialog > div.rf-drawer-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.rf-summary dd.is-mono, .rf-summary small.is-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* Designated Users: one tab for each list of approvers. */
+.rf-kind-tabs { display: flex; gap: 0; flex-shrink: 0; padding: 0 20px; border-bottom: 1px solid #d7e5e8; background: #f7fbfc; }
+.rf-kind-tab { display: inline-flex; align-items: center; gap: 6px; padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: #59757b; font-size: 13px; font-weight: 700; cursor: pointer; }
+.rf-kind-tab.is-on { color: #006073; border-bottom-color: #006073; }
+.rf-kind-tab:disabled { opacity: 0.5; cursor: not-allowed; }

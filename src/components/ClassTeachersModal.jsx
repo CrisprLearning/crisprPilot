@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import Avatar from './Avatar';
 import Icon from './Icon';
 import { teacherKey } from '../lib/batchModel';
+import { formatPhone, telHref } from '../lib/phone';
 
 // Who is a class teacher of which active batch, one row per teacher (a batch
 // with several class teachers appears under each), with the active batches
@@ -28,7 +29,7 @@ export default function ClassTeachersModal({ open, onClose, batches, isLoading, 
     const query = search.trim().toLowerCase();
     if (!query) return teachers;
     return teachers.filter((teacher) =>
-      [teacher.name, teacher.mobile, teacher.email, ...teacher.batches.map((batch) => batch.batchName)]
+      [teacher.name, formatPhone(teacher), teacher.email, ...teacher.batches.map((batch) => batch.batchName)]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query)),
     );
@@ -108,7 +109,7 @@ export default function ClassTeachersModal({ open, onClose, batches, isLoading, 
                           <td>
                             {teacher.mobile || teacher.email ? (
                               <>
-                                {teacher.mobile && <div><a href={`tel:${teacher.mobile}`}>{teacher.mobile}</a></div>}
+                                {teacher.mobile && <div><a href={telHref(teacher)}>{formatPhone(teacher)}</a></div>}
                                 {teacher.email && <div className="ct-teacher-role">{teacher.email}</div>}
                               </>
                             ) : (

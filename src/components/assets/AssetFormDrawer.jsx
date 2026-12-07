@@ -7,9 +7,12 @@ import {
   ASSET_TYPE_OPTIONS, IMAGE_MAX_BYTES, PAYMENT_MODE_OPTIONS, addAsset, updateAsset, uploadImage, uploadInvoice, validateInvoiceFile,
 } from '../../lib/assetsApi';
 import {
-  assetToDraft, draftToPayload, draftValues, formatINR, newDraft, paiseToRupees, validateDraft,
+  assetToDraft, draftToPayload, draftValues, newDraft, paiseToRupees, validateDraft,
 } from '../../lib/assetModel';
 import { compressImage } from '../../lib/imageCompress';
+import useSubmitOnce from '../../lib/useSubmitOnce';
+import { currencySymbol, formatMoney } from '../../lib/money';
+import { currencyInfo, instituteLocale } from '../../lib/localisation';
 
 function openDatePicker(event) {
   if (event.type === 'keydown') {
@@ -22,7 +25,7 @@ function openDatePicker(event) {
 function isoLabel(iso) {
   if (!iso) return '';
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString(instituteLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 function Field({ label, required, error, hint, children, full }) {
@@ -81,7 +84,10 @@ export default function AssetFormDrawer({ asset, canUploadInvoice, onClose, onSa
   const [image, setImage] = useState(null); // { blob, fileName, previewUrl, originalBytes, compressed }
   const [imageBusy, setImageBusy] = useState(false);
   const [invoice, setInvoice] = useState(null);
+  const submitOnce = useSubmitOnce();
 
+  // The asset's own currency when editing; a new asset is in the institute's.
+  const currency = asset?.currency;
   const values = useMemo(() => draftValues(draft), [draft]);
 
   function change(field, value) {
@@ -130,17 +136,25 @@ export default function AssetFormDrawer({ asset, canUploadInvoice, onClose, onSa
       notify('info', 'Check the form', 'Fix the highlighted fields to save.');
       return;
     }
+    // A ref guard (useSubmitOnce): two clicks in the same tick both see
+    // `saving` as false, but only the first one gets through.
+    submitOnce(save);
+  }
+
+  async function save(idempotencyKey) {
     setSaving(true);
     let saved;
     try {
       const payload = draftToPayload(draft);
-      saved = isEditing ? await updateAsset(payload) : await addAsset(payload);
+      saved = isEditing ? await updateAsset(payload, { idempotencyKey }) : await addAsset(payload, { idempotencyKey });
     } catch (error) {
       const fields = apiFieldErrors(error);
+      // The API names the manual value `currentValueOverride`; the form calls it `currentValue`.
+      if (fields.currentValueOverride && !fields.currentValue) { fields.currentValue = fields.currentValueOverride; delete fields.currentValueOverride; }
       if (Object.keys(fields).length) setErrors(fields);
       notify('error', 'Could not save', apiErrorMessage(error, 'The asset was not saved.'));
       setSaving(false);
-      return;
+      throw error;
     }
 
     const problems = [];
@@ -161,7 +175,7 @@ export default function AssetFormDrawer({ asset, canUploadInvoice, onClose, onSa
   }
 
   const close = () => { if (!saving) onClose(); };
-  const totalLabel = values.excl === null && values.gst === null ? '—' : formatINR(values.total, { exact: true });
+  const totalLabel = values.excl === null && values.gst === null ? '—' : formatMoney(values.total, { currency });
   const pctSet = String(draft.yearlyDepreciationPercentage || '').trim() !== '' && Number(draft.yearlyDepreciationPercentage) > 0;
 
   return (
@@ -224,8 +238,8 @@ export default function AssetFormDrawer({ asset, canUploadInvoice, onClose, onSa
             <div className="asset-form-section">
               <div className="asset-form-section-title"><Icon className="ti ti-money" /> Value &amp; Tax</div>
               <div className="asset-form-grid">
-                <TextField draft={draft} field="valueExclGst" label="Purchase Value Excl. GST (₹)" required error={errors.valueExclGst} inputMode="decimal" onChange={change} />
-                <TextField draft={draft} field="gstAmount" label="GST Amount (₹)" required error={errors.gstAmount} inputMode="decimal" hint="Enter 0 if no GST" onChange={change} />
+                <TextField draft={draft} field="valueExclGst" label={`Purchase Value Excl. GST (${currencySymbol(currency)})`} required error={errors.valueExclGst} inputMode="decimal" onChange={change} />
+                <TextField draft={draft} field="gstAmount" label={`GST Amount (${currencySymbol(currency)})`} required error={errors.gstAmount} inputMode="decimal" hint="Enter 0 if no GST" onChange={change} />
                 <div className="as-calc full-span" aria-live="polite">
                   <div>
                     <span>Total Invoice Amount</span>
@@ -255,16 +269,16 @@ export default function AssetFormDrawer({ asset, canUploadInvoice, onClose, onSa
                     {draft.manualCurrent ? (
                       <>
                         <div className={`float-field ${errors.currentValue ? 'has-error' : ''}`}>
-                          <input className="float-control" placeholder=" " inputMode="decimal" value={draft.currentValue} onChange={(e) => change('currentValue', e.target.value)} aria-label="Current value in rupees" />
-                          <span className="float-label">Current Value (₹)</span>
+                          <input className="float-control" placeholder=" " inputMode="decimal" value={draft.currentValue} onChange={(e) => change('currentValue', e.target.value)} aria-label={`Current value in ${currencyInfo(currency).name}`} />
+                          <span className="float-label">Current Value ({currencySymbol(currency)})</span>
                         </div>
                         {errors.currentValue ? <span className="field-error">{errors.currentValue}</span> : (
-                          <span className="as-hint">Calculated would be {formatINR(values.suggested)}. <button type="button" className="as-link" onClick={() => change('currentValue', paiseToRupees(values.suggested))}>Use it</button></span>
+                          <span className="as-hint">Calculated would be {formatMoney(values.suggested, { currency })}. <button type="button" className="as-link" onClick={() => change('currentValue', paiseToRupees(values.suggested, { currency }))}>Use it</button></span>
                         )}
                       </>
                     ) : (
                       <>
-                        <strong>{values.total ? formatINR(values.suggested) : '—'}</strong>
+                        <strong>{values.total ? formatMoney(values.suggested, { currency }) : '—'}</strong>
                         <span className="as-hint">{pctSet ? `Original − (Original × ${draft.yearlyDepreciationPercentage}% × years since put to use)` : 'Same as the original value (no depreciation entered)'}</span>
                       </>
                     )}

@@ -5,7 +5,8 @@ import { apiErrorMessage } from '../../lib/api';
 import {
   ASSET_TYPES, IMAGE_MAX_BYTES, PAYMENT_MODES, getAsset, removeInvoice, setAssetStatus, uploadImage, uploadInvoice, validateInvoiceFile,
 } from '../../lib/assetsApi';
-import { formatDate, formatDateTime, formatINR } from '../../lib/assetModel';
+import { formatDate, formatDateTime } from '../../lib/assetModel';
+import { formatMoney } from '../../lib/money';
 import { compressImage } from '../../lib/imageCompress';
 import { downloadQrPng, downloadQrStickerPdf, qrSvg } from '../../lib/assetQr';
 
@@ -199,10 +200,10 @@ export default function AssetDetailDrawer({ assetId, can, onClose, onEdit, onCha
                     <span className="batch-course-badge">{asset.typeLabel || ASSET_TYPES[asset.type] || 'No type'}</span>
                   </div>
                   <div className="as-value-cards">
-                    <div><span>Total Invoice Amount</span><strong>{formatINR(asset.totalInvoiceAmount, { exact: true })}</strong></div>
+                    <div><span>Total Invoice Amount</span><strong>{formatMoney(asset.totalInvoiceAmount, { currency: asset.currency })}</strong></div>
                     <div className="is-current">
                       <span>Current Value {asset.currentValueIsManual ? <em>manual</em> : null}</span>
-                      <strong>{formatINR(asset.currentValue, { exact: true })}</strong>
+                      <strong>{formatMoney(asset.currentValue, { currency: asset.currency })}</strong>
                     </div>
                   </div>
                   <p className="as-detail-where"><Icon className="ti ti-location-pin" /> {asset.locationName || `Location #${asset.locationId}`}</p>
@@ -249,14 +250,14 @@ export default function AssetDetailDrawer({ assetId, can, onClose, onEdit, onCha
               <section className="as-card">
                 <h4><Icon className="ti ti-money" /> Value &amp; Tax</h4>
                 <dl className="as-dl">
-                  <Detail label="Purchase Value Excl. GST">{asset.valueExclGst != null ? formatINR(asset.valueExclGst, { exact: true }) : null}</Detail>
-                  <Detail label="GST Amount">{asset.gstAmount != null ? formatINR(asset.gstAmount, { exact: true }) : null}</Detail>
-                  <Detail label="Total Invoice Amount">{formatINR(asset.totalInvoiceAmount, { exact: true })}</Detail>
-                  <Detail label="Original Invoice Value">{formatINR(asset.valueOriginal, { exact: true })}</Detail>
+                  <Detail label="Purchase Value Excl. GST">{asset.valueExclGst != null ? formatMoney(asset.valueExclGst, { currency: asset.currency }) : null}</Detail>
+                  <Detail label="GST Amount">{asset.gstAmount != null ? formatMoney(asset.gstAmount, { currency: asset.currency }) : null}</Detail>
+                  <Detail label="Total Invoice Amount">{formatMoney(asset.totalInvoiceAmount, { currency: asset.currency })}</Detail>
+                  <Detail label="Original Invoice Value">{formatMoney(asset.valueOriginal, { currency: asset.currency })}</Detail>
                   <Detail label="Yearly Depreciation">{asset.yearlyDepreciationPercentage ? `${asset.yearlyDepreciationPercentage}% a year` : 'None'}</Detail>
                   <Detail label="Current Value">
-                    {formatINR(asset.currentValue, { exact: true })}
-                    {asset.currentValueIsManual ? <span className="as-hint"> · entered manually (calculated {formatINR(asset.depreciatedValue)})</span> : <span className="as-hint"> · calculated</span>}
+                    {formatMoney(asset.currentValue, { currency: asset.currency })}
+                    {asset.currentValueIsManual ? <span className="as-hint"> · entered manually (calculated {formatMoney(asset.depreciatedValue, { currency: asset.currency })})</span> : <span className="as-hint"> · calculated</span>}
                   </Detail>
                 </dl>
               </section>
@@ -304,7 +305,7 @@ export default function AssetDetailDrawer({ assetId, can, onClose, onEdit, onCha
                         <li key={`${v.url}-${v.uploadedAt}`}>
                           <span>{v.fileName || 'Invoice.pdf'}</span>
                           <span className="as-hint">{formatDateTime(v.uploadedAt)}{v.uploadedByName ? ` · ${v.uploadedByName}` : ''}</span>
-                          {v.url ? <a href={v.url} target="_blank" rel="noopener noreferrer">Open</a> : null}
+                          {v.url && !v.removed ? <a href={v.url} target="_blank" rel="noopener noreferrer">Open</a> : <span className="as-hint">File removed</span>}
                         </li>
                       ))}
                     </ul>

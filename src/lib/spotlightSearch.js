@@ -1,8 +1,11 @@
 // Spotlight search data layer.
 //
 // Two sources:
-//   1. Pages — every protected screen the current user may open (filtered by
-//      the same role / permission rules the sidebar uses).
+//   1. Pages — every page the current user may open: the protected screens
+//      (filtered by the same role / permission rules the sidebar uses) and,
+//      for a super admin, the super-admin pages of the profile menu. Both
+//      lists are the ones App.jsx builds its routes from (legacyScreens.js),
+//      so a page that is routed is a page that can be found.
 //   2. People — students, staff (admin accounts), mentors and teachers
 //      (instructors), searched by name / mobile against the existing list
 //      endpoints. Each hit links to the matching profile page via `?id=`.
@@ -13,33 +16,41 @@
 
 import { api } from './api';
 import { listUsers } from './userAccountsApi';
-import { protectedScreens } from './legacyScreens';
+import { protectedScreens, superAdminScreens } from './legacyScreens';
 import { canAccess, isSuperAdmin } from './roles';
-import { has as permHas } from './permissions';
+// hasView: a screen may accept any one of several view permissions.
+import { hasView as permHas } from './permissions';
+import { formatPhone } from './phone';
 
 export const SPOTLIGHT_PAGE_SIZE = 5;
 export const SPOTLIGHT_MAX_PAGES = 8;
 
-// Mirrors SuperAdminRoute: super admins (or identity not yet loaded) may open
-// /user-accounts, so staff search is offered to them only.
-export function canSearchStaff(user) {
+// Mirrors SuperAdminRoute (App.jsx): super admins, or anyone while their
+// identity has not loaded yet, may open the super-admin pages.
+export function canOpenSuperAdminPages(user) {
   const roles = Array.isArray(user?.roles) ? user.roles : [];
   const perms = Array.isArray(user?.permissions) ? user.permissions : [];
   if (roles.length === 0 && perms.length === 0) return true;
   return isSuperAdmin(user) || perms.includes('*');
 }
 
+// Staff results open /user-accounts, a super-admin page.
+export const canSearchStaff = canOpenSuperAdminPages;
+
 // ── Pages ──────────────────────────────────────────────────────────────────
+// Every page the user may open, and none they may not: what ProtectedRoute
+// and SuperAdminRoute would let through.
 export function getSearchablePages(user) {
   const role = user?.role || 'super_admin';
   const permissions = user?.permissions;
-  return protectedScreens.filter((s) => {
+  const pages = protectedScreens.filter((s) => {
     if (!canAccess(role, s.path)) return false;
     if (s.viewPermission && Array.isArray(permissions) && permissions.length > 0) {
       return permHas(permissions, s.viewPermission);
     }
     return true;
   });
+  return canOpenSuperAdminPages(user) ? [...pages, ...superAdminScreens] : pages;
 }
 
 function scorePage(page, q) {
@@ -76,8 +87,10 @@ export function searchPages(pages, query) {
 }
 
 // ── People ─────────────────────────────────────────────────────────────────
+// "+91 9876543210": the person's number with its own country code.
 function pickMobile(u) {
-  return u.mobile || u.phone || u.registeredMobile || u.communicationMobile || '';
+  const key = ['mobile', 'phone', 'registeredMobile', 'communicationMobile'].find((k) => u[k]);
+  return key ? formatPhone(u, key) : '';
 }
 
 const PEOPLE_SOURCES = [

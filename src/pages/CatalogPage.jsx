@@ -4,7 +4,8 @@ import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import { apiErrorMessage, newIdempotencyKey } from '../lib/api';
 import { addCatalogItem, getNextCatalogCode, listAllCatalog, paiseToRupees, rupeesToPaise, updateCatalogItem } from '../lib/catalogApi';
-import { formatMoney } from '../lib/money';
+import { currencySymbol, formatMoney, rupeesInputError } from '../lib/money';
+import { instituteLocale } from '../lib/localisation';
 import { activeOnly, useSettings } from '../lib/settingsStore';
 import { chargeInputError, chargeInputToStored, chargeMode, chargeStoredToInput, chargeValueText, priceBreakdown } from '../lib/catalogCharges';
 import { listAllBundles } from '../lib/courseApi';
@@ -31,7 +32,7 @@ const catalogType = (value) => CATALOG_TYPES.find((type) => type.value === Strin
 // instalments on, the item is saved with two plans: "Full Payment" and
 // "Installments" (a registration fee paid at checkout, then instalments due a
 // number of days before or after the date of joining — the day of purchase —
-// or the course's date of commencement). Amounts are saved in paise.
+// or the course's date of commencement). Amounts are saved in minor units.
 const DUE_REFERENCES = [
   { value: 'DOJ', label: 'date of joining' },
   { value: 'DOC', label: 'date of commencement' },
@@ -120,7 +121,7 @@ const fromDateInput = (yyyymmdd) => {
 };
 
 // A catalog row as the API sends it → the shape this page renders. Prices
-// arrive in paise and are shown in rupees. `typeValue` is '' for a type this
+// arrive in minor units of the row's `currency` and are shown in major units. `typeValue` is '' for a type this
 // page does not know; such a row keeps its type when edited.
 function toItem(row) {
   const known = catalogType(row.type);
@@ -133,7 +134,8 @@ function toItem(row) {
     type,
     typeValue: known ? known.value : '',
     status: Number(row.status) === 1 ? 1 : 0,
-    // Paise, for showing and comparing; and the rupee text the edit form starts from.
+    // Minor units, for showing and comparing; and the text the edit form starts from.
+    currency: row.currency || '',
     originalPaise: Number(row.originalPrice) || 0,
     sellingPaise: Number(row.sellingPrice) || 0,
     originalPrice: paiseToRupees(row.originalPrice),
@@ -151,7 +153,7 @@ function toItem(row) {
     inventoryStock: row.inventoryStock ?? null,
     ...plansToForm(row.paymentPlan),
     // The taxes and extras the item carries (its own snapshot of each charge),
-    // with the value as the text of its form field: a percentage or rupees.
+    // with the value as the text of its form field: a percentage or an amount.
     charges: (Array.isArray(row.taxDetails) ? row.taxDetails : []).map((charge) => ({
       code: String(charge.code), label: charge.label || String(charge.code), type: charge.type === 'TAX' ? 'TAX' : 'EXTRA',
       mode: chargeMode(charge.mode), value: Number(charge.value), valueText: chargeStoredToInput(charge.mode, Number(charge.value)), carried: true,
@@ -259,7 +261,7 @@ export default function CatalogPage() {
   const discountPercentage = (original, selling) => (!original || !selling || original <= selling ? 0 : Math.round(((original - selling) / original) * 100));
   const getDiscountPercentage = (item) => discountPercentage(item.originalPaise, item.sellingPaise);
 
-  // The prices typed in the form, in paise (null while one is not an amount).
+  // The prices typed in the form, in minor units (null while one is not an amount).
   const formOriginalPaise = rupeesToPaise(newCatalog.originalPrice);
   const formSellingPaise = rupeesToPaise(newCatalog.sellingPrice);
   const calculateDiscountPercentageForNew = () => discountPercentage(formOriginalPaise, formSellingPaise);
@@ -447,7 +449,7 @@ export default function CatalogPage() {
       const title = String(newCatalog.title || '').trim();
       const code = String(newCatalog.code || '').trim();
       const brief = String(newCatalog.brief || '').trim();
-      // Typed in rupees, sent in paise.
+      // Typed in major units of the institute's currency, sent in minor units.
       const original = rupeesToPaise(newCatalog.originalPrice);
       const selling = rupeesToPaise(newCatalog.sellingPrice);
       const missing = [
@@ -459,7 +461,7 @@ export default function CatalogPage() {
           return;
       }
       if (original === null || selling === null) {
-          showToast('error', 'Validation Error', 'Prices must be amounts in rupees with at most two decimals.');
+          showToast('error', 'Validation Error', rupeesInputError(original === null ? newCatalog.originalPrice : newCatalog.sellingPrice, original === null ? 'Original price' : 'Selling price'));
           return;
       }
       if (!(original > 0) || !(selling > 0)) {
@@ -490,8 +492,8 @@ export default function CatalogPage() {
           mapping = { examSeriesId: Number(newCatalog.examSeriesId) || 0 };
       }
 
-      // Taxes & extras: each value typed as a percentage or in rupees, stored as
-      // whole hundredths of a percent or whole paise. An empty list removes them.
+      // Taxes & extras: each value typed as a percentage or an amount, stored as
+      // whole hundredths of a percent or whole minor units. An empty list removes them.
       const taxDetails = [];
       for (const charge of newCatalog.charges || []) {
           const problem = chargeInputError(charge.mode, charge.valueText, charge.label);
@@ -856,7 +858,7 @@ export default function CatalogPage() {
                             <div className="cat-catalog-meta">{item.code} • {item.type}</div>
                             {item.inventoryItemName ? (
                                <div className={`cat-catalog-stock ${Number(item.inventoryStock) > 0 ? '' : 'is-out'}`} title="What it ships from inventory">
-                                  <Icon className="ti ti-archive" /> {item.inventoryItemName}{item.inventoryVariantName ? ` (${item.inventoryVariantName})` : ''} · {Number(item.inventoryStock) > 0 ? `${Number(item.inventoryStock).toLocaleString('en-IN')} in stock` : 'Out of stock'}
+                                  <Icon className="ti ti-archive" /> {item.inventoryItemName}{item.inventoryVariantName ? ` (${item.inventoryVariantName})` : ''} · {Number(item.inventoryStock) > 0 ? `${Number(item.inventoryStock).toLocaleString(instituteLocale())} in stock` : 'Out of stock'}
                                </div>
                             ) : null}
                             {catalogType(item.typeValue)?.product && !item.inventoryItemName ? (
@@ -865,9 +867,9 @@ export default function CatalogPage() {
                          </div>
                          <div className="cat-catalog-price-section">
                             {item.originalPaise > item.sellingPaise && (
-                               <span className="cat-catalog-price-original">{formatMoney(item.originalPaise)}</span>
+                               <span className="cat-catalog-price-original">{formatMoney(item.originalPaise, { currency: item.currency })}</span>
                             )}
-                            <span className="cat-catalog-price-selling">{formatMoney(item.sellingPaise)}</span>
+                            <span className="cat-catalog-price-selling">{formatMoney(item.sellingPaise, { currency: item.currency })}</span>
                             {item.originalPaise > item.sellingPaise && (
                                <span className="cat-catalog-discount-badge">{getDiscountPercentage(item)}% OFF</span>
                             )}
@@ -1007,7 +1009,7 @@ export default function CatalogPage() {
                                  {newCatalog.examSeriesId && !mapOptions.series.some((series) => String(series.id) === String(newCatalog.examSeriesId)) ? <option value={newCatalog.examSeriesId}>Series #{newCatalog.examSeriesId}</option> : null}
                                  {mapOptions.series.map((series) => (
                                     <option key={series.id} value={series.id}>
-                                       {series.displayKey || `Series #${series.id}`} · {series.examCount} {Number(series.examCount) === 1 ? 'exam' : 'exams'}{series.products?.length ? ` · sold as ${series.products.map((product) => product.code).join(', ')}` : ''}
+                                       {series.name || series.displayKey || `Series #${series.id}`} · {series.examCount} {Number(series.examCount) === 1 ? 'exam' : 'exams'}{series.products?.length ? ` · sold as ${series.products.map((product) => product.code).join(', ')}` : ''}
                                     </option>
                                  ))}
                               </Select>
@@ -1026,7 +1028,7 @@ export default function CatalogPage() {
                               <div className="float-field float-always">
                                  <Select className="float-control" value={newCatalog.inventoryItemId || ''} onChange={e => setNewCatalog({ ...newCatalog, inventoryItemId: e.target.value, inventoryVariantId: '' })}>
                                     <option value="">Not mapped to inventory</option>
-                                    {choices.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {Number(entry.stock).toLocaleString('en-IN')} in stock{entry.status === 'inactive' ? ' (inactive)' : ''}</option>)}
+                                    {choices.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {Number(entry.stock).toLocaleString(instituteLocale())} in stock{entry.status === 'inactive' ? ' (inactive)' : ''}</option>)}
                                  </Select>
                                  <span className="float-label">Inventory Item</span>
                               </div>
@@ -1037,7 +1039,7 @@ export default function CatalogPage() {
                               <div className="float-field float-always">
                                  <Select className="float-control" value={newCatalog.inventoryVariantId || ''} onChange={e => setNewCatalog({ ...newCatalog, inventoryVariantId: e.target.value })}>
                                     <option value="">Choose…</option>
-                                    {stocked.variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.name} · {Number(variant.stock).toLocaleString('en-IN')} in stock</option>)}
+                                    {stocked.variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.name} · {Number(variant.stock).toLocaleString(instituteLocale())} in stock</option>)}
                                  </Select>
                                  <span className="float-label">{stocked.variantLabel || 'Variant'} <span className="req">*</span></span>
                               </div>
@@ -1080,14 +1082,14 @@ export default function CatalogPage() {
                      <div className="asset-form-grid config-grid">
                         <label className="field-cell">
                            <div className="float-field">
-                              <input type="number" className="float-control" placeholder=" " min="0" step="0.01" value={newCatalog.originalPrice ?? ''} onChange={e => setNewCatalog({ ...newCatalog, originalPrice: e.target.value })} />
-                              <span className="float-label">Original Price (₹) <span className="req">*</span></span>
+                              <input type="number" className="float-control" placeholder=" " min="0" step="any" value={newCatalog.originalPrice ?? ''} onChange={e => setNewCatalog({ ...newCatalog, originalPrice: e.target.value })} />
+                              <span className="float-label">Original Price ({currencySymbol()}) <span className="req">*</span></span>
                            </div>
                         </label>
                         <label className="field-cell">
                            <div className="float-field">
-                              <input type="number" className="float-control" placeholder=" " min="0" step="0.01" value={newCatalog.sellingPrice ?? ''} onChange={e => setNewCatalog({ ...newCatalog, sellingPrice: e.target.value })} />
-                              <span className="float-label">Selling Price (₹) <span className="req">*</span></span>
+                              <input type="number" className="float-control" placeholder=" " min="0" step="any" value={newCatalog.sellingPrice ?? ''} onChange={e => setNewCatalog({ ...newCatalog, sellingPrice: e.target.value })} />
+                              <span className="float-label">Selling Price ({currencySymbol()}) <span className="req">*</span></span>
                            </div>
                         </label>
                         <label className="field-cell">
@@ -1136,8 +1138,8 @@ export default function CatalogPage() {
                               </div>
                               <label className="field-cell">
                                  <div className="float-field">
-                                    <input type="text" inputMode="decimal" className="float-control" placeholder=" " value={charge.valueText} onChange={e => setChargeValue(charge.code, e.target.value)} aria-label={`${charge.label} ${percent ? 'percentage' : 'amount in rupees'}`} />
-                                    <span className="float-label">{percent ? 'Rate (%)' : 'Amount (₹)'}</span>
+                                    <input type="text" inputMode="decimal" className="float-control" placeholder=" " value={charge.valueText} onChange={e => setChargeValue(charge.code, e.target.value)} aria-label={`${charge.label} ${percent ? 'percentage' : 'amount'}`} />
+                                    <span className="float-label">{percent ? 'Rate (%)' : `Amount (${currencySymbol()})`}</span>
                                  </div>
                               </label>
                               <div className="cat-charge-amount">{line ? formatMoney(line.amount) : '—'}</div>
@@ -1222,8 +1224,8 @@ export default function CatalogPage() {
                         <div className="asset-form-grid config-grid" style={{ marginTop: '14px' }}>
                            <label className="field-cell">
                               <div className="float-field">
-                                 <input type="number" className="float-control" placeholder=" " min="0" step="0.01" value={newCatalog.registrationFee ?? ''} onChange={e => setNewCatalog({ ...newCatalog, registrationFee: e.target.value })} />
-                                 <span className="float-label">Registration Fee (₹) <span className="req">*</span></span>
+                                 <input type="number" className="float-control" placeholder=" " min="0" step="any" value={newCatalog.registrationFee ?? ''} onChange={e => setNewCatalog({ ...newCatalog, registrationFee: e.target.value })} />
+                                 <span className="float-label">Registration Fee ({currencySymbol()}) <span className="req">*</span></span>
                               </div>
                               <span className="field-hint">Paid at checkout.</span>
                            </label>
@@ -1239,8 +1241,8 @@ export default function CatalogPage() {
                            </label>
                            <label className="field-cell">
                               <div className="float-field">
-                                 <input type="number" className="float-control" placeholder=" " min="0" step="0.01" value={row.amount} onChange={e => setInstalment(index, { amount: e.target.value })} />
-                                 <span className="float-label">Amount (₹) <span className="req">*</span></span>
+                                 <input type="number" className="float-control" placeholder=" " min="0" step="any" value={row.amount} onChange={e => setInstalment(index, { amount: e.target.value })} />
+                                 <span className="float-label">Amount ({currencySymbol()}) <span className="req">*</span></span>
                               </div>
                            </label>
                            <label className="field-cell">

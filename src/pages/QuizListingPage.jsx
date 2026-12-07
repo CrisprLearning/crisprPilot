@@ -1,26 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
-import { Can } from '../lib/userStore';
+import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
-import {
-  getQuizAttemptStats, listAllStudentBatches, listQuizAttempts, listQuizzes, quizError,
-} from '../lib/quizApi';
+import { listQuizzes, quizError, setQuizStatus } from '../lib/quizApi';
+import { alertDialog, confirmDialog } from '../components/DialogHost';
+import { AddToBatchDrawer, QuizInstancesDrawer, formatWindow } from '../components/QuizInstancePanels';
+import QuizLiveMonitor from '../components/QuizLiveMonitor';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { formatInstitute } from '../lib/instituteTime';
 
 function formatDate(timestamp) {
   if (!timestamp) return '—';
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-function formatDateTime(value) {
-  if (!value) return 'Not set';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Not set';
-  return `${date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })} ${date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
+  return formatInstitute(date.getTime(), { year: 'numeric', month: 'short', day: 'numeric' }) || '—';
 }
 
 function show(value, suffix = '') {
@@ -54,11 +49,18 @@ function useDebounced(value, delay = 350) {
 
 export default function QuizListingPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const canEdit = usePermission().can(PERMS.QUIZZES_EDIT);
   const [quizzes, setQuizzes] = useState([]);
   const [totalItems, setTotalItems] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [quizSearchQuery, setQuizSearchQuery] = useState('');
+  // '' (all) | 'published' | 'draft'
+  const [statusFilter, setStatusFilter] = useState('');
+  // The quiz whose status is being changed (a second click waits for the first).
+  const [statusBusyId, setStatusBusyId] = useState(null);
+  const statusBusyRef = useRef(false);
   // Columns the API can sort by: title | questions | duration | createdAt.
   const [sortColumn, setSortColumn] = useState('createdAt');
   const [sortReverse, setSortReverse] = useState(true);
@@ -66,7 +68,12 @@ export default function QuizListingPage() {
   const [pageSize, setPageSize] = useState(10);
   const [activeKebabId, setActiveKebabId] = useState(null);
   const [selectedQuiz, setSelectedQuiz] = useState(null);
-  const [attemptsQuiz, setAttemptsQuiz] = useState(null);
+  // The quiz whose instances (batches and attempts) are open, and the quiz
+  // being added to a batch schedule: { quiz, instanceId }.
+  const [instancesQuiz, setInstancesQuiz] = useState(null);
+  const [addingTo, setAddingTo] = useState(null);
+  // The quiz whose live monitoring screen is open.
+  const [liveQuiz, setLiveQuiz] = useState(null);
   const [toasts, setToasts] = useState([]);
   const kebabRef = useRef(null);
   const toastIdRef = useRef(0);
@@ -88,11 +95,15 @@ export default function QuizListingPage() {
     window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5000);
   }, []);
 
-  const loadQuizzes = useCallback(async () => {
+  // `silent` re-reads the page in the background (no skeleton, no error
+  // toast): it keeps the "Quiz Going On" badges current.
+  const loadQuizzes = useCallback(async (silent = false) => {
     const request = requestRef.current + 1;
     requestRef.current = request;
-    setIsLoading(true);
-    setLoadError('');
+    if (!silent) {
+      setIsLoading(true);
+      setLoadError('');
+    }
     try {
       const result = await listQuizzes({
         page: currentPage,
@@ -100,12 +111,13 @@ export default function QuizListingPage() {
         searchKey,
         sortBy: sortColumn,
         sortOrder: sortReverse ? 'desc' : 'asc',
+        status: statusFilter,
       });
       if (requestRef.current !== request) return;
       setQuizzes(result.rows);
       setTotalItems(result.total);
     } catch (err) {
-      if (requestRef.current !== request) return;
+      if (requestRef.current !== request || silent) return;
       const message = quizError(err).message;
       setQuizzes([]);
       setTotalItems(0);
@@ -114,12 +126,65 @@ export default function QuizListingPage() {
     } finally {
       if (requestRef.current === request) setIsLoading(false);
     }
-  }, [currentPage, pageSize, searchKey, sortColumn, sortReverse, showToast]);
+  }, [currentPage, pageSize, searchKey, sortColumn, sortReverse, statusFilter, showToast]);
 
   useEffect(() => { loadQuizzes(); }, [loadQuizzes]);
 
-  // A new search starts from the first page.
-  useEffect(() => { setCurrentPage(1); }, [searchKey]);
+  // A quiz starts and ends while the page is open: look again every 30 seconds.
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (!document.hidden) loadQuizzes(true); }, 30000);
+    return () => window.clearInterval(timer);
+  }, [loadQuizzes]);
+
+  // A new search or status filter starts from the first page.
+  useEffect(() => { setCurrentPage(1); }, [searchKey, statusFilter]);
+
+  function editQuiz(quiz) {
+    setActiveKebabId(null);
+    if (!quiz.editable) {
+      alertDialog({ title: 'This Quiz Cannot Be Edited', message: quiz.editBlockedReason || 'This quiz can no longer be edited.' });
+      return;
+    }
+    navigate(`/quiz-creation?edit=${quiz.id}`);
+  }
+
+  // Move a published quiz to Draft (students stop seeing it), or publish a draft again.
+  async function changeStatus(quiz) {
+    setActiveKebabId(null);
+    if (statusBusyRef.current) return;
+    const toDraft = quiz.status === 'PUBLISHED';
+    const confirmed = await confirmDialog(toDraft ? {
+      title: 'Move to Draft',
+      message: `Move "${quiz.title}" to Draft? Students will no longer see it or be able to start it. Results they already have stay as they are. You can publish it again later.`,
+      confirmLabel: 'Move to Draft',
+      confirmIcon: 'ti-eye-off',
+      danger: true,
+      defaultCancel: true,
+    } : {
+      title: 'Publish Quiz',
+      message: `Publish "${quiz.title}"? Students of the batches it is added to can then see and take it.`,
+      confirmLabel: 'Publish',
+      confirmIcon: 'ti-share',
+    });
+    if (!confirmed) return;
+    statusBusyRef.current = true;
+    setStatusBusyId(quiz.id);
+    try {
+      const result = await setQuizStatus(quiz.id, toDraft ? 'DRAFT' : 'PUBLISHED');
+      showToast('success', toDraft ? 'Moved to Draft' : 'Published', result.message);
+      await loadQuizzes(true);
+    } catch (err) {
+      const e = quizError(err);
+      if (e.code === 'quiz_has_upcoming_sittings' || e.code === 'quiz_in_progress') {
+        await alertDialog({ title: 'The Quiz Stays Published', message: e.message });
+      } else {
+        showToast('error', 'Could not change the status', e.message);
+      }
+    } finally {
+      statusBusyRef.current = false;
+      setStatusBusyId(null);
+    }
+  }
 
   function handleSort(column) {
     setCurrentPage(1);
@@ -131,15 +196,40 @@ export default function QuizListingPage() {
     setSortReverse(false);
   }
 
-  function viewReport(quiz) {
-    navigate(`/quiz-attempt-report?quiz=${quiz.id}`);
+  function viewReport(quiz, instanceId) {
+    navigate(`/quiz-attempt-report?quiz=${quiz.id}${instanceId ? `&instance=${instanceId}` : ''}`);
+  }
+
+  // A quiz that was just created arrives as ?addToBatch=<id>: it is not on
+  // any batch yet, so the next step is offered at once.
+  const pendingAddId = new URLSearchParams(location.search).get('addToBatch');
+  useEffect(() => {
+    if (!pendingAddId || isLoading) return;
+    const quiz = quizzes.find((q) => String(q.id) === pendingAddId);
+    if (quiz && canEdit) setAddingTo({ quiz, instanceId: null });
+    navigate('/quiz-listing', { replace: true });
+  }, [pendingAddId, isLoading, quizzes, canEdit, navigate]);
+
+  // What a quiz's batches came to after a change in a drawer.
+  function applyInstances(quizId, overview) {
+    const live = overview.instances.flatMap((instance) => instance.batches.filter((batch) => !batch.removed));
+    const students = overview.instances.reduce((sum, instance) => sum + instance.students, 0) + overview.unassigned.students;
+    setQuizzes((current) => current.map((q) => (q.id === quizId ? {
+      ...q,
+      openToAll: overview.quiz.openToAll,
+      instancesCount: overview.instances.length,
+      batchesCount: new Set(live.map((batch) => batch.batchId)).size,
+      startAt: live.length && live.every((batch) => batch.startAt) ? Math.min(...live.map((batch) => batch.startAt)) : null,
+      endAt: live.length && live.every((batch) => batch.endAt) ? Math.max(...live.map((batch) => batch.endAt)) : null,
+      attemptsCount: students || q.attemptsCount,
+    } : q)));
   }
 
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const page = Math.min(currentPage, totalPages);
   const startIndex = totalItems === 0 ? 0 : (page - 1) * pageSize;
   const paginationPages = getPageNumbers(page, totalPages);
-  const hasSearch = Boolean(quizSearchQuery.trim());
+  const hasSearch = Boolean(quizSearchQuery.trim()) || Boolean(statusFilter);
 
   return (
     <section className="quiz-listing-page data-table-page">
@@ -172,6 +262,11 @@ export default function QuizListingPage() {
               onChange={(event) => setQuizSearchQuery(event.target.value)}
             />
           </div>
+          <Select className="filter-select" aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">All statuses</option>
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+          </Select>
         </div>
       ) : null}
 
@@ -180,7 +275,7 @@ export default function QuizListingPage() {
           <Icon className="ti ti-alert" />
           <h4>Could not load quizzes</h4>
           <p>{loadError}</p>
-          <button type="button" className="page-action-button" style={{ marginTop: 16 }} onClick={loadQuizzes}>
+          <button type="button" className="page-action-button" style={{ marginTop: 16 }} onClick={() => loadQuizzes()}>
             <Icon className="ti ti-reload" /> Retry
           </button>
         </div>
@@ -201,7 +296,7 @@ export default function QuizListingPage() {
                 </th>
                 <th>Max Marks</th>
                 <th className={`sortable ${sortColumn === 'schedule' ? 'active' : ''}`} onClick={() => handleSort('schedule')}>
-                  Schedule <Icon className={`sort-icon ti ${sortIcon('schedule', sortColumn, sortReverse)}`} />
+                  Batches &amp; Schedule <Icon className={`sort-icon ti ${sortIcon('schedule', sortColumn, sortReverse)}`} />
                 </th>
                 <th>Attempts</th>
                 <th className={`sortable ${sortColumn === 'createdAt' ? 'active' : ''}`} onClick={() => handleSort('createdAt')}>
@@ -229,20 +324,44 @@ export default function QuizListingPage() {
                     {quiz.description ? <div className="quiz-description-cell">{quiz.description.slice(0, 50)}{quiz.description.length > 50 ? '...' : ''}</div> : null}
                   </td>
                   <td>
-                    <span className={`badge-status ${quiz.active ? 'badge-published' : 'badge-draft'}`}>
-                      {quiz.active ? 'published' : 'inactive'}
+                    <span className={`badge-status ${quiz.status === 'PUBLISHED' ? 'badge-published' : 'badge-draft'}`}>
+                      {quiz.status === 'PUBLISHED' ? 'published' : 'draft'}
                     </span>
                   </td>
                   <td>{show(quiz.totalQuestions)}</td>
                   <td>{show(quiz.duration, ' min')}</td>
                   <td>{show(quiz.maximumMarks)}</td>
                   <td className="schedule-cell">
-                    <div>Start: {formatDateTime(quiz.startAt)}</div>
-                    <div>End: {formatDateTime(quiz.endAt)}</div>
+                    {quiz.liveNow ? (
+                      <button type="button" className="quiz-live-badge" onClick={() => setLiveQuiz(quiz)} title="Open the live monitoring screen" data-testid={`quiz-live-${quiz.id}`}>
+                        <span className="quiz-live-dot" /> Quiz Going On
+                        {quiz.writingCount ? <small>· {quiz.writingCount} writing</small> : null}
+                      </button>
+                    ) : null}
+                    {quiz.batchesCount > 0 ? (
+                      <>
+                        <button type="button" className="attempts-link" onClick={() => setInstancesQuiz(quiz)}>
+                          {quiz.batchesCount} Batch{quiz.batchesCount > 1 ? 'es' : ''}
+                          {quiz.instancesCount > 1 ? ` · ${quiz.instancesCount} instances` : ''}
+                        </button>
+                        <div>{formatWindow(quiz.startAt, quiz.endAt)}</div>
+                      </>
+                    ) : quiz.status !== 'PUBLISHED' ? (
+                      <span className="muted-table-text">Draft: publish it to add it to a batch</span>
+                    ) : quiz.openToAll ? (
+                      <span className="muted-table-text">Open to all students</span>
+                    ) : (
+                      <Can permission={PERMS.QUIZZES_EDIT} fallback={<span className="muted-table-text">Not on any batch</span>}>
+                        <button type="button" className="attempts-link" onClick={() => setAddingTo({ quiz, instanceId: null })}>
+                          <Icon className="ti ti-plus" /> Add to a batch
+                        </button>
+                        <div>Not on any batch yet</div>
+                      </Can>
+                    )}
                   </td>
                   <td>
                     {quiz.attemptsCount ? (
-                      <button type="button" className="attempts-link" onClick={() => setAttemptsQuiz(quiz)}>
+                      <button type="button" className="attempts-link" onClick={() => setInstancesQuiz(quiz)}>
                         {quiz.attemptsCount} Student{quiz.attemptsCount > 1 ? 's' : ''}
                       </button>
                     ) : (
@@ -267,6 +386,55 @@ export default function QuizListingPage() {
                           <Icon className="ti ti-eye" />
                           <span>View Details</span>
                         </button>
+                        <Can permission={PERMS.QUIZZES_EDIT}>
+                          <button
+                            type="button"
+                            className="kebab-dropdown-item view-action"
+                            disabled={!quiz.editable}
+                            title={quiz.editable ? 'Edit the quiz' : quiz.editBlockedReason}
+                            data-testid={`quiz-edit-${quiz.id}`}
+                            onClick={() => editQuiz(quiz)}
+                          >
+                            <Icon className="ti ti-pencil" />
+                            <span>
+                              Edit Quiz
+                              {!quiz.editable ? <small className="kebab-item-reason">{quiz.editBlockedReason}</small> : null}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="kebab-dropdown-item view-action"
+                            disabled={quiz.status !== 'PUBLISHED'}
+                            title={quiz.status !== 'PUBLISHED' ? 'Publish the quiz before adding it to a batch.' : undefined}
+                            onClick={() => { setAddingTo({ quiz, instanceId: null }); setActiveKebabId(null); }}
+                          >
+                            <Icon className="ti ti-calendar" />
+                            <span>
+                              Add to Batch Schedule
+                              {quiz.status !== 'PUBLISHED' ? <small className="kebab-item-reason">Publish the quiz first.</small> : null}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`kebab-dropdown-item ${quiz.status === 'PUBLISHED' ? 'draft-action' : 'enable-action'}`}
+                            disabled={statusBusyId === quiz.id}
+                            data-testid={`quiz-status-${quiz.id}`}
+                            onClick={() => changeStatus(quiz)}
+                          >
+                            <Icon className={`ti ${quiz.status === 'PUBLISHED' ? 'ti-eye-off' : 'ti-share'}`} />
+                            <span>{quiz.status === 'PUBLISHED' ? 'Move to Draft' : 'Publish'}</span>
+                          </button>
+                        </Can>
+                        <button type="button" className="kebab-dropdown-item view-action" onClick={() => { setInstancesQuiz(quiz); setActiveKebabId(null); }}>
+                          <Icon className="ti ti-layers" />
+                          <span>View Attempts</span>
+                        </button>
+                        {quiz.liveNow ? (
+                          <button type="button" className="kebab-dropdown-item view-action" onClick={() => { setLiveQuiz(quiz); setActiveKebabId(null); }}>
+                            <Icon className="ti ti-eye" />
+                            <span>Live Monitor</span>
+                          </button>
+                        ) : null}
                         {quiz.attemptsCount ? (
                           <button type="button" className="kebab-dropdown-item report-action" onClick={() => viewReport(quiz)}>
                             <Icon className="ti ti-bar-chart" />
@@ -318,7 +486,7 @@ export default function QuizListingPage() {
         <div className="empty-state">
           <Icon className="ti ti-clipboard" />
           <h4>No Quizzes Found</h4>
-          <p>{hasSearch ? 'No quizzes match your search.' : "You haven't created any quizzes yet."}</p>
+          <p>{hasSearch ? 'No quizzes match your search and filter.' : "You haven't created any quizzes yet."}</p>
         </div>
       )}
 
@@ -326,32 +494,39 @@ export default function QuizListingPage() {
         <QuizDetailsModal quiz={selectedQuiz} onClose={() => setSelectedQuiz(null)} />
       ) : null}
 
-      {attemptsQuiz ? (
-        <AttemptsModal quiz={attemptsQuiz} onClose={() => setAttemptsQuiz(null)} />
+      {instancesQuiz ? (
+        <QuizInstancesDrawer
+          quiz={instancesQuiz}
+          canEdit={canEdit}
+          showToast={showToast}
+          onClose={() => setInstancesQuiz(null)}
+          onAdd={(instanceId) => setAddingTo({ quiz: instancesQuiz, instanceId })}
+          onViewReport={(instanceId) => viewReport(instancesQuiz, instanceId)}
+          onChanged={(overview) => applyInstances(instancesQuiz.id, overview)}
+        />
+      ) : null}
+
+      {liveQuiz ? <QuizLiveMonitor quiz={liveQuiz} onClose={() => setLiveQuiz(null)} /> : null}
+
+      {addingTo ? (
+        <AddToBatchDrawer
+          quiz={addingTo.quiz}
+          instanceId={addingTo.instanceId}
+          showToast={showToast}
+          onClose={() => setAddingTo(null)}
+          onAdded={(overview) => {
+            applyInstances(addingTo.quiz.id, overview);
+            // The drawer underneath (when it is open) reads the instances again.
+            setInstancesQuiz((current) => (current ? { ...current, reloadKey: (current.reloadKey || 0) + 1 } : current));
+            setAddingTo(null);
+          }}
+        />
       ) : null}
     </section>
   );
 }
 
 function QuizDetailsModal({ quiz, onClose }) {
-  // Batch names for the ids the quiz is limited to: null while loading,
-  // an error string in `batchError` if the batch list could not be read.
-  const [batchNames, setBatchNames] = useState(quiz.batchIds.length ? null : []);
-  const [batchError, setBatchError] = useState('');
-
-  useEffect(() => {
-    if (!quiz.batchIds.length) return undefined;
-    let cancelled = false;
-    listAllStudentBatches()
-      .then((batches) => {
-        if (cancelled) return;
-        const byId = new Map(batches.map((b) => [b.id, b.name]));
-        setBatchNames(quiz.batchIds.map((id) => byId.get(id) || `Batch ${id}`));
-      })
-      .catch((err) => { if (!cancelled) setBatchError(quizError(err).message); });
-    return () => { cancelled = true; };
-  }, [quiz]);
-
   return (
     <div className="crispr-modal-backdrop active" role="presentation" onClick={onClose}>
       <div className="crispr-modal-dialog" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
@@ -372,29 +547,21 @@ function QuizDetailsModal({ quiz, onClose }) {
             <InfoItem label="Duration" value={show(quiz.duration, ' minutes')} />
             <InfoItem label="Maximum Marks" value={show(quiz.maximumMarks, ' marks')} />
             <InfoItem label="Multiple Attempts" value={quiz.multipleAttemptsAllowed ? 'Allowed' : 'Not allowed'} />
-            <InfoItem label="Start Date & Time" value={formatDateTime(quiz.startAt)} />
-            <InfoItem label="End Date & Time" value={formatDateTime(quiz.endAt)} />
+            <InfoItem
+              label="Available to"
+              value={quiz.batchesCount > 0
+                ? `${quiz.batchesCount} batch${quiz.batchesCount > 1 ? 'es' : ''} in ${quiz.instancesCount} instance${quiz.instancesCount > 1 ? 's' : ''}`
+                : quiz.openToAll ? 'All students' : 'No batch yet'}
+            />
+            <InfoItem label="Open" value={quiz.batchesCount > 0 ? formatWindow(quiz.startAt, quiz.endAt) : '—'} className="date-value" />
             <div className="info-item">
               <div className="info-label">Status</div>
               <div className="info-value">
-                <span className={`badge-status ${quiz.active ? 'badge-published' : 'badge-draft'}`}>{quiz.active ? 'published' : 'inactive'}</span>
+                <span className={`badge-status ${quiz.status === 'PUBLISHED' ? 'badge-published' : 'badge-draft'}`}>{quiz.status === 'PUBLISHED' ? 'published' : 'draft'}</span>
               </div>
             </div>
             <InfoItem label="Unique ID" value={show(quiz.uniqueID)} className="url-value" />
-          </div>
-          <div className="selected-batches">
-            <div className="info-label">Limited to Batches</div>
-            <div className="batch-pill-row">
-              {batchError ? (
-                <span className="muted-table-text">Could not load batch names: {batchError}</span>
-              ) : batchNames === null ? (
-                <span className="muted-table-text">Loading…</span>
-              ) : batchNames.length === 0 ? (
-                <span className="muted-table-text">Not limited to specific batches</span>
-              ) : (
-                batchNames.map((name, index) => <span key={`${name}-${index}`} className="batch-pill">{name}</span>)
-              )}
-            </div>
+            <InfoItem label="Editing" value={quiz.editable ? 'Can be edited (no attempts, no sitting started)' : quiz.editBlockedReason} />
           </div>
         </div>
         <div className="crispr-modal-footer">
@@ -410,173 +577,6 @@ function InfoItem({ label, value, className = '' }) {
     <div className="info-item">
       <div className="info-label">{label}</div>
       <div className={`info-value ${className}`}>{value}</div>
-    </div>
-  );
-}
-
-const ATTEMPTS_PAGE_SIZE = 5;
-
-function AttemptsModal({ quiz, onClose }) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [page, setPage] = useState(1);
-  const [attempts, setAttempts] = useState([]);
-  const [totalAttempts, setTotalAttempts] = useState(0);
-  const [stats, setStats] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
-  const searchKey = useDebounced(searchQuery.trim());
-
-  useEffect(() => { setPage(1); }, [searchKey]);
-
-  useEffect(() => {
-    let cancelled = false;
-    getQuizAttemptStats(quiz.id)
-      .then((next) => { if (!cancelled) setStats(next); })
-      .catch(() => { if (!cancelled) setStats(null); });
-    return () => { cancelled = true; };
-  }, [quiz.id, reloadKey]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setIsLoading(true);
-    setLoadError('');
-    listQuizAttempts(quiz.id, { page, size: ATTEMPTS_PAGE_SIZE, searchKey, sortBy: 'time', sortOrder: 'desc' })
-      .then((result) => {
-        if (cancelled) return;
-        setAttempts(result.rows);
-        setTotalAttempts(result.total);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setAttempts([]);
-        setTotalAttempts(0);
-        setLoadError(quizError(err).message);
-      })
-      .finally(() => { if (!cancelled) setIsLoading(false); });
-    return () => { cancelled = true; };
-  }, [quiz.id, page, searchKey, reloadKey]);
-
-  const totalPages = Math.max(1, Math.ceil(totalAttempts / ATTEMPTS_PAGE_SIZE));
-  const startIndex = (page - 1) * ATTEMPTS_PAGE_SIZE;
-
-  return (
-    <div className="crispr-modal-backdrop active" role="presentation" onClick={onClose}>
-      <div className="crispr-modal-dialog attempts-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-        <div className="crispr-modal-header">
-          <h3><Icon className="ti ti-user" /> Quiz Attempts: {quiz.title}</h3>
-          <button type="button" className="crispr-modal-close" onClick={onClose}><Icon className="ti ti-close" /></button>
-        </div>
-        <div className="crispr-modal-body">
-          <div className="attempt-stats-row">
-            <AttemptStat label="Total Attempts" value={stats ? stats.total : '—'} />
-            <AttemptStat label="Completed" value={stats ? stats.completed : '—'} tone="completed" />
-            <AttemptStat label="In Progress" value={stats ? stats.pending : '—'} tone="progress" />
-          </div>
-          <div className="attempt-search">
-            <input
-              type="text"
-              className="search-input"
-              placeholder="Search by student name or email..."
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
-          </div>
-          {loadError ? (
-            <div className="attempts-empty-state">
-              <Icon className="ti ti-alert" />
-              <p>{loadError}</p>
-              <button type="button" className="page-action-button" onClick={() => setReloadKey((key) => key + 1)}>
-                <Icon className="ti ti-reload" /> Retry
-              </button>
-            </div>
-          ) : isLoading ? (
-            <div className="attempts-empty-state">
-              <Icon className="ti ti-reload" />
-              <p>Loading attempts…</p>
-            </div>
-          ) : totalAttempts > 0 ? (
-            <>
-              <div className="students-table-container attempts-table-container">
-                <table className="students-table attempts-table">
-                  <thead>
-                    <tr>
-                      <th>Student Name</th>
-                      <th>Status</th>
-                      <th>Score</th>
-                      <th>Started At</th>
-                      <th>Completed At</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {attempts.map((attempt) => (
-                      <tr key={attempt.id}>
-                        <td>
-                          <strong>{attempt.studentName || '—'}</strong>
-                          {attempt.rollNumber ? <div className="attempt-id">ID: {attempt.rollNumber}</div> : null}
-                        </td>
-                        <td>
-                          <span className={`attempt-status ${attempt.status === 'completed' ? 'is-completed' : 'is-progress'}`}>
-                            <span className="attempt-status-dot" />
-                            {attempt.status === 'completed' ? 'Completed' : 'In Progress'}
-                          </span>
-                        </td>
-                        <td>
-                          {attempt.status === 'completed' && attempt.score != null ? (
-                            <span className="score-badge">
-                              {attempt.score}{quiz.maximumMarks ? `/${quiz.maximumMarks}` : ''}
-                              {quiz.maximumMarks ? <span> ({Math.round((attempt.score / quiz.maximumMarks) * 100)}%)</span> : null}
-                            </span>
-                          ) : (
-                            <span className="muted-table-text">-</span>
-                          )}
-                        </td>
-                        <td className="attempt-date">{attempt.startedAt ? formatDateTime(attempt.startedAt) : '—'}</td>
-                        <td className="attempt-date">{attempt.completedAt ? formatDateTime(attempt.completedAt) : <span className="muted-table-text">-</span>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="pagination-container attempts-pagination">
-                <div className="pagination-info">
-                  Showing {startIndex + 1} to {Math.min(startIndex + attempts.length, totalAttempts)} of {totalAttempts} attempts
-                </div>
-                <div className="pagination-controls">
-                  <button type="button" className="pagination-btn" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
-                    <Icon className="ti ti-angle-left" /> Previous
-                  </button>
-                  {getPageNumbers(page, totalPages).map((pageNumber) => (
-                    <button key={pageNumber} type="button" className={`pagination-btn ${pageNumber === page ? 'active' : ''}`} onClick={() => setPage(pageNumber)}>
-                      {pageNumber}
-                    </button>
-                  ))}
-                  <button type="button" className="pagination-btn" disabled={page >= totalPages} onClick={() => setPage((current) => Math.min(totalPages, current + 1))}>
-                    Next <Icon className="ti ti-angle-right" />
-                  </button>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="attempts-empty-state">
-              <Icon className="ti ti-search" />
-              <p>{searchKey ? 'No attempts found matching your search.' : 'No attempts on this quiz yet.'}</p>
-            </div>
-          )}
-        </div>
-        <div className="legacy-modal-footer">
-          <button type="button" className="legacy-btn legacy-btn-success" onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AttemptStat({ label, value, tone = '' }) {
-  return (
-    <div className={`attempt-stat ${tone}`}>
-      <div>{label}</div>
-      <strong>{value}</strong>
     </div>
   );
 }

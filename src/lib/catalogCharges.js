@@ -2,21 +2,21 @@
 // App\Modules\Catalog\Support\CatalogCharges defines them. ONE value rule:
 //
 //   PERCENTAGE  value = whole HUNDREDTHS OF A PERCENT (1800 = 18%, 525 = 5.25%),
-//               charged on the price after any discount, half up to the paisa
-//   FLAT        value = whole PAISE (5000 = ₹50.00), added once per order line
-//               of the item, whatever the quantity
+//               charged on the price after any discount, half up to the minor unit
+//   FLAT        value = whole MINOR UNITS of the item's currency (5000 = ₹50.00
+//               for INR), added once per order line of the item, whatever the quantity
 //
 // Prices are tax-exclusive: charges are added on top of the selling price.
-// Staff type a percentage ("5", "5.25") or rupees ("50", "49.50"); this module
+// Staff type a percentage ("5", "5.25") or an amount ("50", "49.50"); this module
 // is the only place that turns that text into the stored integer and back.
 // Everything here is pure (no React, no API) and unit tested.
 
-import { formatMoney, moneyBasisPoints, paiseToRupeesInput, rupeesToPaise } from './money.js';
+import { formatMoney, moneyBasisPoints, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from './money.js';
 
 export const PERCENTAGE = 'PERCENTAGE';
 export const FLAT = 'FLAT';
 export const PERCENTAGE_MAX = 10000; // 100%
-export const FLAT_MAX = 100000000;   // ₹10,00,000.00
+export const FLAT_MAX = 100000000;   // minor units (₹10,00,000.00 for INR)
 
 // "FIXED" is how older rows spelled a flat charge.
 export const chargeMode = (mode) => (String(mode || '').toUpperCase() === PERCENTAGE ? PERCENTAGE : FLAT);
@@ -39,39 +39,41 @@ export function storedToPercentInput(stored) {
   return `${Math.floor(n / 100)}${fraction}`;
 }
 
+// `currency` (a flat charge's): the item's, else the institute's.
+
 /** What staff typed for a charge of the mode, as the stored integer; null when it cannot be read. */
-export function chargeInputToStored(mode, input) {
-  return chargeMode(mode) === PERCENTAGE ? percentInputToStored(input) : rupeesToPaise(input);
+export function chargeInputToStored(mode, input, { currency } = {}) {
+  return chargeMode(mode) === PERCENTAGE ? percentInputToStored(input) : rupeesToPaise(input, { currency });
 }
 
 /** The stored value of a charge as the text of its form field. */
-export function chargeStoredToInput(mode, stored) {
-  return chargeMode(mode) === PERCENTAGE ? storedToPercentInput(stored) : paiseToRupeesInput(stored);
+export function chargeStoredToInput(mode, stored, { currency } = {}) {
+  return chargeMode(mode) === PERCENTAGE ? storedToPercentInput(stored) : paiseToRupeesInput(stored, { currency });
 }
 
 /** Why a charge's typed value cannot be saved; '' when it can. */
-export function chargeInputError(mode, input, label = 'The value') {
+export function chargeInputError(mode, input, label = 'The value', { currency } = {}) {
   const percent = chargeMode(mode) === PERCENTAGE;
   if (String(input ?? '').trim() === '') return `${label} is required.`;
-  const stored = chargeInputToStored(mode, input);
+  const stored = chargeInputToStored(mode, input, { currency });
   if (stored === null) {
     return percent
       ? `${label} must be a percentage with at most two decimals, like 5 or 5.25.`
-      : `${label} must be an amount in rupees with at most two decimals, like 50 or 49.50.`;
+      : rupeesInputError(input, label, { currency });
   }
   if (percent && stored > PERCENTAGE_MAX) return `${label} cannot be more than 100%.`;
-  if (!percent && stored > FLAT_MAX) return `${label} cannot be more than ${formatMoney(FLAT_MAX)}.`;
+  if (!percent && stored > FLAT_MAX) return `${label} cannot be more than ${formatMoney(FLAT_MAX, { currency })}.`;
   return '';
 }
 
 /** "18%" / "5.25%" / "₹50.00": a charge's rate as people read it. */
-export function chargeValueText(mode, stored) {
-  return chargeMode(mode) === PERCENTAGE ? `${storedToPercentInput(stored)}%` : formatMoney(stored);
+export function chargeValueText(mode, stored, { currency } = {}) {
+  return chargeMode(mode) === PERCENTAGE ? `${storedToPercentInput(stored)}%` : formatMoney(stored, { currency });
 }
 
 /**
  * What one charge adds to ONE unit sold on its own at the selling price, in
- * paise: the API's CatalogCharges::amount with no discount. null when the
+ * minor units: the API's CatalogCharges::amount with no discount. null when the
  * price or the value is not a whole number.
  */
 export function chargeAmount(charge, sellingPaise) {

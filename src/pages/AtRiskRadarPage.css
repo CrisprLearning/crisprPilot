@@ -1,0 +1,43 @@
+/* People → At-Risk Radar */
+.at-risk-page .arr-tabs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
+.at-risk-page .arr-tabs-row .rf-tabs { margin: 0; }
+.at-risk-page .arr-last-run { font-size: 12.5px; color: var(--muted); }
+
+/* Summary cards: the shared stat-card, five across, each one a filter (as on Hostel Fees). */
+.at-risk-page .orders-stats-row.arr-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.at-risk-page .arr-stat { gap: 14px; padding: 16px; color: inherit; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.at-risk-page .arr-stat:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.at-risk-page .arr-stat.selected { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand), 0 4px 14px rgba(0, 0, 0, 0.08); }
+.at-risk-page .arr-stat .stat-info { min-width: 0; display: flex; flex-direction: column; }
+.at-risk-page .arr-stat-value { color: #1e293b; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.at-risk-page .arr-stat-label { margin-top: 4px; color: #64748b; font-size: 12px; }
+.at-risk-page .arr-stat-sub { margin-top: 2px; color: #94a3b8; font-size: 12px; line-height: 1.3; }
+
+.at-risk-page .arr-filter-bar { flex-wrap: wrap; }
+.at-risk-page .arr-table th.arr-signal-col, .at-risk-page .arr-table td.arr-signal-col { text-align: center; padding-left: 6px; padding-right: 6px; }
+.at-risk-page .arr-table tbody tr { cursor: pointer; }
+.at-risk-page .arr-name-cell { display: flex; flex-direction: column; gap: 2px; width: 220px; max-width: 220px; }
+.at-risk-page .arr-name-cell strong { font-size: 13.5px; color: #1e293b; font-weight: 600; }
+.at-risk-page .arr-name-cell small { font-size: 11.5px; color: #64748b; }
+.at-risk-page .arr-name-cell strong, .at-risk-page .arr-name-cell small,
+.at-risk-page .arr-reason-cell > span, .at-risk-page .arr-owner-cell > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-risk-page .arr-risk-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.at-risk-page .arr-reason-cell { width: 240px; max-width: 240px; font-size: 12.5px; color: #334155; line-height: 1.4; }
+.at-risk-page .arr-reason-cell small { display: block; color: #94a3b8; font-size: 11.5px; }
+.at-risk-page .arr-owner-cell { max-width: 150px; font-size: 12.5px; color: #334155; }
+.at-risk-page .arr-owner-cell .is-none { color: #b45309; font-weight: 600; }
+.at-risk-page .arr-status-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.at-risk-page .arr-status-cell small { font-size: 11.5px; color: #64748b; white-space: nowrap; }
+.at-risk-page .arr-status-cell small.is-due { color: #b91c1c; font-weight: 600; }
+.at-risk-page .arr-foot-note { margin: 12px 2px 0; font-size: 12px; color: var(--muted); }
+
+/* Nine filters: keep them in wrapping rows on a tablet instead of the one-column stack of the Orders pages. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .at-risk-page.orders-page .filter-bar.arr-filter-bar { flex-direction: row; align-items: center; }
+}
+@media (max-width: 1180px) {
+  .at-risk-page .orders-stats-row.arr-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .at-risk-page .orders-stats-row.arr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

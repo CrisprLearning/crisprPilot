@@ -113,7 +113,7 @@ export const getStudentCourseProgress = (candidateId, config) => read('course-pr
 export const getStudentProgressReports = (candidateId, config) => read('progress-reports', candidateId, config);
 
 // → [{ orderId, orderNumber, catalogId, courseName, orderDate, paymentMode,
-//      totalAmount, payments: [{ id, installmentNo, label, amount, dueOn, paidOn,
+//      totalAmount, currency, payments: [{ id, installmentNo, label, amount, dueOn, paidOn,
 //      status, method, reference, invoiceNo, note, late }] }]
 export const getStudentCoursePayments = (candidateId, config) => read('course-payments', candidateId, config);
 
@@ -128,10 +128,11 @@ export async function getCandidateEnrollments(candidateId, config = {}) {
   return Array.isArray(data?.data) ? data.data : [];
 }
 
-// 'YYYY-MM-DD' → UNIX seconds at local noon (null when there is no date).
+// 'YYYY-MM-DD' (a day of the institute's calendar) → UNIX seconds at noon UTC, which the
+// institute's clock shows as that same day (null when there is no date).
 function dateToSec(value) {
   if (!value) return null;
-  const ms = new Date(`${String(value).slice(0, 10)}T12:00:00`).getTime();
+  const ms = new Date(`${String(value).slice(0, 10)}T12:00:00Z`).getTime();
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
@@ -148,7 +149,8 @@ export function toOrdersAndPayments(coursePayments) {
       catalogId: order.catalogId ?? null,
       paymentMode: mode,
       orderDate: dateToSec(order.orderDate),
-      totalAmount: Number(order.totalAmount) || 0,
+      totalAmount: Number(order.totalAmount) || 0, // minor units of `currency`
+      currency: order.currency || null,
       item: { title: order.courseName || '—' },
     });
     (order.payments || []).forEach((p) => {
@@ -159,6 +161,7 @@ export function toOrdersAndPayments(coursePayments) {
         installmentNo: p.installmentNo,
         label: p.label,
         amount: Number(p.amount) || 0,
+        currency: p.currency || order.currency || null,
         dueDate: dateToSec(p.dueOn),
         paidAt: dateToSec(p.paidOn),
         status: p.status,

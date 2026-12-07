@@ -14,6 +14,79 @@ How the tests were driven: page reads and most clicks were scripted in the page 
 hidden); real mouse double-clicks and real Escape key presses were used where the input method matters.
 Where a result depends on that, the Notes column says so.
 
+## Re-test, 2 December 2026
+
+Verdict: every fix listed in the Defects section holds. All 21 cases that failed or were blocked on 28 Nov were re-run in the
+built-in browser (own tab, real Escape key presses and a real click for Copy address), against the local API and database, as
+super admin. **Re-run 21: now PASS 18, still FAIL 0, BLOCKED 2, N/A (owner decision) 1, not re-run 0.** The two blocked
+cases remain blocked for the same reasons as before: one is outbound and one needs a clipboard. One new cosmetic defect (DEF-17).
+Money shows with two decimals everywhere it was checked, and the Payments report reconciles with the database to the paisa.
+
+| Case | 28 Nov | 2 Dec | Notes |
+|---|---|---|---|
+| COM-012 | FAIL | PASS | Two `.click()` in one tick on "Create Catalog Item" sent one `POST /catalog/add`; one row (catalog id 45, QADBL1202, 10000 / 9000 paise) |
+| COM-020 | FAIL | PASS | Inactive card has class `is-inactive`, an "INACTIVE" badge, grey card (`rgb(241,245,249)` against white) and muted title text |
+| COM-029 | FAIL | PASS | Edit Catalog Item drawer (QA Item Workbook 1128 edited) closes on a real Escape |
+| COM-047 | FAIL | PASS | Added variant "QA XL" (0 stock) to QA Tee 1128, trash icon: dialog "Remove "QA XL"?" advises keeping it, focus on "Keep It"; "Remove Anyway" removed it and toasted "Variant Removed" |
+| COM-056 | FAIL | PASS | Add Inventory Item drawer closes on a real Escape |
+| COM-065 | FAIL | PASS | Orders search "QANEFT1128B" lists order 8000217 |
+| COM-073 | FAIL | PASS | CB001 (4 in stock) qty 5: line says "Only 4 in stock; 5 ordered…", a summary warning above the buttons, and Create asks "More Ordered Than In Stock" (Go Back / Create As Back-Order). Went back; nothing sent |
+| COM-074 | FAIL | PASS | CB001 × 1: Final ₹399.50. CR00072: ₹65.00 + SGST ₹0.01 + CGST ₹0.01 + Processing Fee ₹0.00 = Final ₹65.02 (form only, not saved) |
+| COM-086 | FAIL | PASS | New order 8000223 (₹90, Pending). Two `.click()` in one tick on "Record Part Payment" ₹40 UPI: one POST, one row (payment id 21, 4000 paise). Also two identical concurrent `curl` POSTs to the API: both 200, one row (id 22) |
+| COM-095 | FAIL | PASS | Order drawer of 8000216 closes on a real Escape |
+| COM-098 | FAIL | PASS | Search "8000216" gives one row (Online ₹25,000.00 PAID) |
+| COM-103 | FAIL | PASS | Payments search "QANEFT1128B" lists only that manual payment (8000217, ₹100.00 Bank Transfer) |
+| COM-113 | BLOCKED | BLOCKED (outbound) | Not opened this time: generating and emailing a payment link is outbound, and opening the share dialog was refused by the session's safety check. Not run |
+| COM-117 | FAIL | PASS | Installment 3 of order 76: line, stored PDF and viewer PDF all say INV/26-27/00009. Fresh payment: installment 4 (payment 86) ₹2,000 Cash QACASH1202 got INV/26-27/00015 on the line, in `candidate_payments.invoiceNo`, in `candidate_order_documents` id 34, on the stored PDF and on the viewer PDF (receipt RCP/26-27/00020 on both). No duplicate number in `candidate_order_documents` |
+| COM-129 | FAIL | PASS | "Hand delivery" is not in the saved courier list (Settings `delivery.couriers`; all couriers but "Other" require tracking). DTDC with no tracking was refused in the form (no request). "Other" + "QA Hand delivery" + no tracking dispatched demo order 8000196 (`deliveryCourier` "QA Hand delivery", code OTHER, tracking null, stock 5 → 4). See DEF-17 for a leftover message |
+| COM-138 | BLOCKED | BLOCKED (environment) | Real click on Copy address: toast "Could Not Copy… copy it by hand". The test pane denies clipboard access (`NotAllowedError`); the page uses `navigator.clipboard.writeText` only |
+| COM-139 | FAIL | PASS | Dispatch dialog of 8000196 closes on a real Escape |
+| COM-144 | FAIL | PASS | Menu reads "A one-off charge for one student"; dialog says "One invoice for one student of a hostel" |
+| COM-152 | FAIL | N/A (owner decision) | DEF-05 was left as is by the owner. Still shows only the last payment: Dinesh Kumar (Demo), Sep 2026 (invoice 471, receipts 73 Cash ₹5,000 and 74 UPI ₹5,000) shows only "MODE UPI" |
+| COM-162 | FAIL | PASS | Payments report, This FY: Online ₹1,54,884.00 + Fee Schedules ₹3,11,898.00 + Manual Orders ₹49,665.08 = Received ₹5,16,447.08; 29 + 19 + 20 = 68 payments. DB manual sum for the FY: 4966508 paise in 20 rows. Refunded ₹619.00 and Net Received shown |
+| COM-178 | FAIL | PASS | Payout Ledger of Manoj Kurian (Demo) closes on a real Escape |
+
+Still open
+- DEF-05 (Hostel Fees, part payments): left as is by the owner; COM-152 marked N/A.
+- No other defect behind a re-run case is still open.
+- **DEF-17 · Cosmetic · Delivery Orders (Dispatch dialog). New.** A tracking-number error stays on screen after the courier is changed to one that does not need a number.
+  Steps: Mark Dispatched on an order, choose DTDC, leave tracking empty, click Mark as Dispatched (error "Enter the tracking number: DTDC gives one for every consignment."), then switch the courier to "Other".
+  Expected: the error goes away, because the tracking number is now "(optional)". Actual: the DTDC error stays under "Tracking number (optional)" until the dialog is submitted. Submitting works (order 8000196 dispatched without tracking).
+  Evidence: dialog text after the switch: "Other / Who is carrying it (optional) / Tracking number (optional) / Enter the tracking number: DTDC gives one for every consignment."
+
+Data created (2 Dec)
+- Catalog id 45 "QA Double Submit 1202" (QADBL1202, Course, ₹100 / ₹90, unmapped), disabled again at the end.
+- Order 8000223 (Liya George (Demo), QA Double Submit 1202, ₹90.00, note "QA re-test 1202 double submit"): payments id 21 ₹40.00 UPI QAUPI1202A and id 22 ₹0.10 UPI QAUPI1202B (the API takes paise; `curl` sent 10). ₹49.90 still pending; invoice and receipt documents not viewed.
+- Fee order 76 (Jithin Paul (Demo)): installment 4 (payment 86, created by the 28 Nov run) paid ₹2,000.00 Cash QACASH1202, invoice INV/26-27/00015 and receipt RCP/26-27/00020 stored on the Bunny test zone (`invoices/2026/fee-86-….pdf`). Order 76 is now fully paid.
+- Inventory: variant "QA XL" added to QA Tee 1128 and removed again.
+- Delivery: demo order 8000196 moved Processing → Dispatched (courier Other "QA Hand delivery", no tracking); Demo Crispr Hoodie M 5 → 4.
+- Side note: the 28 Nov hostel rows (custom invoice ₹350, Dec 2026 invoices 411 to 413 and receipts 32, 33) are no longer in the database; the hostel tables were re-seeded on 30 Nov (`hostel-demo-seeder`, 37 invoices).
+
+
+### Changes after the re-test (2 December 2026)
+
+| Item | Outcome |
+|---|---|
+| DEF-17 | Changing the courier clears the tracking-number and weight errors (dispatch dialog and order drawer). |
+
+## Second re-test, 2 December 2026
+
+Verdict: the one item built after the first re-test (DEF-17) now passes in both places it appears. It was walked in the
+browser (own tab, real clicks on the courier list and the submit button) on demo order 8000198 (Processing), stopping
+before any dispatch. The weight error was not seen because none of the saved couriers books a shipment (every submit
+button read "Mark as Dispatched", not "Book and Dispatch"). **Checked 1: PASS 1, still FAIL 0, BLOCKED 0, N/A (owner decision) 0.**
+
+| Item | Before | Now | Notes |
+|---|---|---|---|
+| DEF-17 (Delivery Orders, Dispatch dialog) | FAIL (new, Cosmetic) | PASS | Order 8000198 > Mark Dispatched > DTDC, tracking empty > Mark as Dispatched: "Enter the tracking number: DTDC gives one for every consignment." Switched the courier to Other: the dialog reads "Courier * / Other / Who is carrying it (optional) / Tracking number (optional)" with no error. Closed with Escape; nothing sent |
+| DEF-17 (Orders, order drawer) | not checked | PASS | Orders search "8000198" > row > drawer > Mark Dispatched > DTDC, empty tracking > Mark as Dispatched: same error under "Tracking number *". Switched to Other: form reads "Courier * / Other / Who is carrying it (optional) / Tracking number (optional)", no error. Cancelled; Delivery Orders still shows Processing 2 (8000198 unchanged) |
+
+Still open
+- Nothing new. DEF-05 stays N/A (owner decision) as recorded above.
+
+Data created (second re-test)
+- None. Order 8000198 was not dispatched (form cancelled in both places).
+
 ## Test cases
 
 ### Catalog (`/catalog`)

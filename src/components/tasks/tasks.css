@@ -1,0 +1,162 @@
+/* Tasks: the pieces shared by the Tasks screen, the task drawer, the checklist
+   drawer and "My Day" on Home. Everything is prefixed tk-. */
+
+/* --- Pills and chips ------------------------------------------------------ */
+/* A task's status is drawn with the shared rf-pill (RefundPanels.css); only its four colours are set here. */
+.tk-status { background: #eef1f2; color: #4b5d62; }
+.tk-status.is-open { background: #e0f2f7; color: #0e7490; }
+.tk-status.is-progress { background: #fff3cd; color: #856404; }
+.tk-status.is-done { background: #d9f2e3; color: #166534; }
+.tk-status.is-cancelled { background: #eef1f2; color: #4b5d62; }
+
+.tk-priority { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: #59757b; white-space: nowrap; }
+.tk-priority::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #94a3b8; }
+.tk-priority.is-low::before { background: #cbd5e1; }
+.tk-priority.is-high { color: #b45309; }
+.tk-priority.is-high::before { background: #f59e0b; }
+.tk-priority.is-urgent { color: #b91c1c; }
+.tk-priority.is-urgent::before { background: #b42318; }
+
+.tk-due { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #59757b; white-space: nowrap; }
+.tk-due.is-today { color: #00505f; font-weight: 600; }
+.tk-due.is-overdue { color: #b91c1c; font-weight: 600; }
+
+.tk-entity { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 10px; border: 1px solid #d7e5e8; border-radius: 999px; background: #f7fbfc; color: #00505f; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; font-family: inherit; }
+.tk-entity > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-entity:hover { background: #e7f5f7; border-color: #9fc7cf; }
+.tk-entity.is-missing { color: #64748b; background: #f8fafc; border-style: dashed; cursor: default; }
+
+/* --- Drawer body ---------------------------------------------------------- */
+.tk-drawer .legacy-modal-body { display: flex; flex-direction: column; gap: 16px; }
+.tk-drawer .tk-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tk-drawer .tk-row.is-three { grid-template-columns: 1.3fr 1fr 1fr; }
+.tk-drawer textarea.float-control { min-height: 84px; }
+.tk-field-error { font-size: 12px; color: #dc2626; }
+.tk-hint { font-size: 12px; color: #64748b; margin: 0; }
+.tk-drawer .float-label .req { color: #dc2626; font-weight: 700; }
+
+.tk-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 8px; background: #e7f5f7; color: #00505f; font-size: 13px; line-height: 1.5; }
+.tk-note.is-warning { background: #fff3cd; color: #856404; }
+.tk-note.is-error { background: #fdecec; color: #991b1b; }
+
+/* Section headings are the shared asset-form-section-title; the body's own gap spaces them. */
+.tk-drawer .asset-form-section-title { margin: 6px 0 0; }
+
+.tk-summary { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid #d7e5e8; border-radius: 10px; background: #f7fbfc; }
+.tk-summary h4 { margin: 0; font-size: 16px; font-weight: 700; color: #1e293b; line-height: 1.35; }
+.tk-summary p { margin: 0; font-size: 13.5px; color: #475569; white-space: pre-wrap; line-height: 1.55; }
+.tk-summary-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.tk-who { font-size: 12.5px; color: #64748b; }
+.tk-who strong { color: #334155; font-weight: 600; }
+
+/* Status switch: one shared legacy-btn per status, the current one in the primary colour. */
+.tk-status-switch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tk-status-switch .legacy-btn { justify-content: center; padding: 8px 6px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tk-status-switch .legacy-btn-default:hover:not(:disabled) { border-color: #006073; color: #006073; }
+.tk-drawer .tk-status-switch .legacy-btn.is-on:disabled { opacity: 1; cursor: default; }
+
+/* Entity picker. */
+.tk-picker { display: flex; flex-direction: column; gap: 8px; }
+.tk-picker-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 10px; }
+.tk-picker-chosen { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #d7e5e8; border-radius: 8px; background: #f7fbfc; }
+.tk-picker-chosen > div { min-width: 0; display: flex; flex-direction: column; }
+.tk-picker-chosen strong { font-size: 13.5px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-picker-chosen small { font-size: 11.5px; color: #64748b; }
+.tk-link-btn { border: none; background: none; padding: 0; color: #006073; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tk-link-btn:hover { text-decoration: underline; }
+.tk-link-btn.is-danger { color: #b91c1c; }
+.tk-picker-results { display: flex; flex-direction: column; border: 1px solid #d7e5e8; border-radius: 8px; overflow: hidden; }
+.tk-picker-option { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; border: none; border-bottom: 1px solid #f1f5f9; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+.tk-picker-option:last-child { border-bottom: none; }
+.tk-picker-option:hover, .tk-picker-option:focus-visible { background: #f1f8f9; outline: none; }
+.tk-picker-results strong { font-size: 13.5px; font-weight: 600; color: #1e293b; }
+.tk-picker-results small { font-size: 11.5px; color: #64748b; }
+.tk-picker-empty { padding: 10px 12px; font-size: 12.5px; color: #59757b; border: 1px dashed #d7e5e8; border-radius: 8px; }
+
+/* Comments and the activity log. */
+.tk-events { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.tk-event { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: #64748b; line-height: 1.5; }
+.tk-event > i, .tk-event > .tk-event-dot { flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #eef2f6; color: #64748b; font-size: 11px; }
+.tk-event strong { color: #334155; font-weight: 600; }
+.tk-event time { display: block; font-size: 11px; color: #94a3b8; }
+/* Comments read like the support thread's bubbles: white, the writer's own in light teal. */
+.tk-event.is-comment .tk-event-body { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #d7e5e8; border-radius: 12px; background: #fff; color: #16353c; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-event.is-comment.is-mine .tk-event-body { background: #e3f3f6; border-color: #c4e3e9; }
+.tk-event.is-comment .tk-event-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 2px; font-size: 11.5px; color: #64748b; }
+.tk-comment-box { display: flex; gap: 8px; align-items: flex-end; }
+.tk-comment-box .float-field { flex: 1; }
+.tk-drawer .form-modal .tk-comment-box textarea.float-control { min-height: 44px; height: 44px; }
+
+.tk-footer-left { margin-right: auto; }
+
+/* Checklist templates drawer. */
+.tk-templates { display: flex; flex-direction: column; gap: 8px; }
+.tk-template { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #d7e5e8; border-radius: 8px; background: #fff; }
+.tk-template.is-off { background: #f8fafc; }
+.tk-template.is-off .tk-template-text strong { color: #94a3b8; }
+.tk-template-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tk-template-text strong { font-size: 13.5px; color: #1e293b; }
+.tk-template-text small { font-size: 12px; color: #64748b; }
+.tk-template-actions { display: flex; gap: 12px; flex: none; }
+.tk-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-days .legacy-btn { min-width: 48px; justify-content: center; font-weight: 600; }
+.tk-check-line { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: #334155; cursor: pointer; }
+.tk-template-form { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px; border: 1px solid #d7e5e8; border-radius: 10px; background: #f7fbfc; }
+.tk-template-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Tick box used by My Day and the list view. */
+.tk-tick { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1.6px solid #94a3b8; border-radius: 6px; background: #fff; color: transparent; font-size: 11px; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
+.tk-tick:hover:not(:disabled) { border-color: #006073; }
+.tk-tick.is-on { border-color: #16a34a; background: #16a34a; color: #fff; }
+.tk-tick:disabled { opacity: 0.6; cursor: default; }
+
+/* --- My Day (Home) ---------------------------------------------------------
+   A section of Home: the head, card, list rows, icon tiles, pills and chevrons
+   are Home's own (pages/LandingPage.css). Only what My Day adds is here, in
+   Home's colours (the --h-* variables of .home-page). */
+.tk-myday-head-actions { display: inline-flex; align-items: center; gap: 16px; }
+.tk-myday-open { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--h-teal, #006073); font-size: 13.5px; font-weight: 600; cursor: pointer; transition: gap 0.2s ease; }
+.tk-myday-open:hover, .tk-myday-open:focus-visible { gap: 12px; outline: none; }
+.tk-myday-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.tk-myday-counts .home-pill b { font-weight: 700; color: var(--h-ink, #17232b); }
+.tk-myday-counts .home-pill.is-bad b, .tk-myday-counts .home-pill.is-good b { color: inherit; }
+.tk-myday-group { margin: 18px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--h-muted, #7b858c); }
+.home-list.tk-myday-list { margin: 0; padding: 0; list-style: none; gap: 2px; }
+.home-list-row.tk-myday-row { cursor: default; gap: 14px; padding-top: 8px; padding-bottom: 8px; }
+.tk-myday-row.is-done .tk-myday-title { color: var(--h-faint, #a9b1b6); text-decoration: line-through; }
+/* The tile or tick box at the start of a row: one width, so the titles line up. */
+.tk-myday-row .tk-myday-lead { flex: none; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+.tk-myday-row .home-icon { border-radius: 12px; font-size: 16px; }
+.tk-myday-text { border: 0; background: none; padding: 0; text-align: left; color: inherit; }
+button.tk-myday-text { cursor: pointer; }
+button.tk-myday-text:hover .tk-myday-title, button.tk-myday-text:focus-visible .tk-myday-title { color: var(--h-teal, #006073); }
+button.tk-myday-text:focus-visible { outline: none; }
+.tk-myday-title, .tk-myday-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-myday-side { flex: none; display: inline-flex; align-items: center; gap: 10px; }
+.tk-myday-side .tk-myday-due { padding: 5px 11px; }
+.tk-myday-row:hover .home-chevron { background: var(--h-amber, #ffb706); }
+.tk-myday-empty { margin: 0; padding: 10px 0 2px; font-size: 14px; color: var(--h-muted, #7b858c); }
+.tk-myday-quick { display: flex; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--h-line, #eeeeea); }
+.tk-myday-quick input { flex: 1; min-width: 0; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--h-chip, #f3f3ef); color: var(--h-ink, #17232b); font: inherit; font-size: 14px; transition: box-shadow 0.2s ease; }
+.tk-myday-quick input::placeholder { color: var(--h-faint, #a9b1b6); }
+.tk-myday-quick input:focus { outline: none; box-shadow: 0 0 0 2px rgba(0, 96, 115, 0.18); }
+.tk-myday-quick button { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--h-amber, #ffb706); color: var(--h-deep, #0c2d35); font-size: 14px; font-weight: 700; cursor: pointer; transition: transform 0.2s ease, background 0.2s ease; }
+.tk-myday-quick button:hover:not(:disabled) { background: #ffc531; transform: translateY(-2px); }
+.tk-myday-quick button:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 640px) {
+  .tk-myday-title, .tk-myday-sub { white-space: normal; }
+  .tk-myday-side .tk-priority { display: none; }
+}
+
+/* "Add follow-up task" button dropped into other screens: the shared
+   legacy-btn, in the compact size of the buttons it sits beside. */
+.legacy-btn.tk-followup-btn { padding: 5px 10px; font-size: 12.5px; white-space: nowrap; }
+.legacy-btn.tk-followup-btn:hover { border-color: #006073; color: #006073; }
+
+@media (max-width: 640px) {
+  .tk-drawer .tk-row, .tk-drawer .tk-row.is-three, .tk-picker-row { grid-template-columns: minmax(0, 1fr); }
+  .tk-status-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* In the Student 360 header the button sits under the contact line. */
+.s360-hero-id .tk-followup-btn { margin-top: 8px; }

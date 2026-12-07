@@ -1,17 +1,23 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useLeaveGuard } from '../lib/leaveGuard';
 import ToastRegion from '../components/ToastRegion';
 import { confirmDialog } from '../components/DialogHost';
-import { EXAM_MARKS_CORRECT, EXAM_MARKS_WRONG, EXAM_TITLE_MAX, createExam, examError, getExam, updateExam } from '../lib/examApi';
+import {
+  EXAM_MARKING_PRESETS, EXAM_MARKS_CORRECT_DEFAULT, EXAM_MARKS_CORRECT_MAX, EXAM_MARKS_WRONG_DEFAULT, EXAM_MARKS_WRONG_MAX,
+  EXAM_STATUS_ACTIVE, EXAM_STATUS_DRAFT, EXAM_TITLE_MAX,
+  createExam, examError, examMarking, getExam, markingLabel, markingProblem, updateExam,
+} from '../lib/examApi';
 import { SUBJECTS, getQuestion, listAllQuestions, questionBankError } from '../lib/questionBankApi';
 import Select from '../components/Select';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-// The exam engine scores every exam the same way; it is not configurable.
-const MARKING_LABEL = `+${EXAM_MARKS_CORRECT} / −${Math.abs(EXAM_MARKS_WRONG)}`;
-
 const LEVELS = ['Easy', 'Medium', 'Hard'];
+
+// Shown wherever a control is switched off on an attempted exam.
+const LOCK_REASON = 'Locked: students have attempted this exam, so its sections and questions cannot be changed.';
+const MARKING_LOCK_REASON = 'Locked: students have attempted this exam, so its marking scheme cannot be changed.';
 const LEVEL_COLOR = { Easy: '#15803d', Medium: '#b45309', Hard: '#b42318' };
 
 const STEPS = [
@@ -35,6 +41,51 @@ function blankSection(order) {
   };
 }
 
+// Section names are compared trimmed and whatever the case, as the API does.
+function nameKey(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+// What the admin can change, as one string: two equal strings mean nothing
+// is unsaved. A section's filters and its id are not part of the exam.
+function formSnapshot(form) {
+  return JSON.stringify({
+    title: form.title,
+    brief: form.brief,
+    specialTerms: form.specialTerms,
+    challengeQuestionAllowed: Number(form.challengeQuestionAllowed),
+    switchSectionsAllowed: Number(form.switchSectionsAllowed),
+    marksCorrect: String(form.marksCorrect),
+    marksWrong: String(form.marksWrong),
+    sections: form.sections.map((sec) => [sec.name, Number(sec.duration), Number(sec.totalQuestions), sec.questions.map((q) => q.qi)]),
+  });
+}
+
+// The API joins everything it refuses with "; ": one line for each.
+function errorLines(message) {
+  return String(message || '').split(/;\s+/).map((line) => line.trim()).filter(Boolean);
+}
+
+// "12,15 are not verified questions" (the API's refusal) as a question to the admin.
+function unverifiedQuestion(message, action) {
+  const ids = (String(message).match(/^([\d,\s]+) are not verified questions$/)?.[1] || '').split(',').map((id) => id.trim()).filter(Boolean);
+  if (ids.length === 0) return `Some questions are not verified yet. ${action} the exam anyway?`;
+  if (ids.length === 1) return `Question ${ids[0]} is not verified yet. ${action} the exam anyway?`;
+  const shown = ids.slice(0, 10).join(', ');
+  return `${ids.length} questions are not verified yet (${shown}${ids.length > 10 ? ` and ${ids.length - 10} more` : ''}). ${action} the exam anyway?`;
+}
+
+const BLANK_EXAM = {
+  title: '', brief: '', specialTerms: '',
+  challengeQuestionAllowed: 1,
+  switchSectionsAllowed: 1,
+  // The marking scheme; marksWrong is kept as the marks deducted (0 or more)
+  // while editing and sent to the API as 0 or less.
+  marksCorrect: EXAM_MARKS_CORRECT_DEFAULT,
+  marksWrong: -EXAM_MARKS_WRONG_DEFAULT,
+  sections: [],
+};
+
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 // An exam read from the API (GET /exams/{id}) as the wizard's form. Each
@@ -47,6 +98,8 @@ function examToForm(detail) {
     specialTerms: detail.terms || '',
     challengeQuestionAllowed: Number(detail.challengeQuestionAllowed) ? 1 : 0,
     switchSectionsAllowed: Number(detail.switchSectionsAllowed) ? 1 : 0,
+    marksCorrect: examMarking(detail).correct,
+    marksWrong: -examMarking(detail).wrong,
     sections: (detail.sectionsData || []).map((section, index) => {
       const { order, name, duration, totalQuestions, questions, ...extra } = section;
       const stored = Array.isArray(questions) ? questions : [];
@@ -62,6 +115,50 @@ function examToForm(detail) {
       };
     }),
   };
+}
+
+// The marking scheme: a preset or a custom pair. `deducted` is the marks lost
+// for a wrong answer, as a number of 0 or more.
+function MarkingSchemeField({ correct, deducted, error, locked, onChange }) {
+  const labelStyle = { fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' };
+  const preset = EXAM_MARKING_PRESETS.find((p) => String(p.correct) === String(correct) && String(-p.wrong) === String(deducted));
+  return (
+    <div style={{ display: 'grid', gap: 8, marginBottom: 16 }} title={locked ? MARKING_LOCK_REASON : undefined}>
+      <span style={labelStyle}>Marking Scheme</span>
+      <div className="action-row" role="radiogroup" aria-label="Marking scheme presets" style={{ flexWrap: 'wrap', gap: 8 }}>
+        {EXAM_MARKING_PRESETS.map((p) => {
+          const selected = preset === p;
+          return (
+            <button key={`${p.correct}/${p.wrong}`} type="button" role="radio" aria-checked={selected} disabled={locked}
+              className={selected ? 'primary-button' : 'ghost-button'} style={{ padding: '6px 12px' }}
+              onClick={() => onChange(p.correct, -p.wrong)}>
+              {markingLabel(p.correct, p.wrong)}
+            </button>
+          );
+        })}
+        <span className="muted-copy" style={{ fontSize: '0.8rem', alignSelf: 'center' }}>{preset ? '' : 'Custom'}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <label style={{ display: 'grid', gap: 4 }}>
+          <span className="muted-copy" style={{ fontSize: '0.78rem' }}>Marks for a correct answer</span>
+          <input className="search-input" type="number" inputMode="numeric" min={1} max={EXAM_MARKS_CORRECT_MAX} step={1} value={correct} disabled={locked}
+            onChange={(e) => onChange(e.target.value, deducted)} />
+        </label>
+        <label style={{ display: 'grid', gap: 4 }}>
+          <span className="muted-copy" style={{ fontSize: '0.78rem' }}>Marks deducted for a wrong answer</span>
+          <input className="search-input" type="number" inputMode="numeric" min={0} max={EXAM_MARKS_WRONG_MAX} step={1} value={deducted} disabled={locked}
+            onChange={(e) => onChange(correct, e.target.value)} />
+        </label>
+      </div>
+      {error && <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.8rem' }}>{error}</span>}
+      <span className="muted-copy" style={{ fontSize: '0.78rem' }}>
+        {locked ? `${MARKING_LOCK_REASON} ` : ''}
+        An unanswered question scores 0. Every question type is marked all or nothing: an answer that matches the answer key exactly
+        (all the correct options of a multiple-correct question, the exact value of a numeric one) earns the marks for a correct answer;
+        any other answer loses the marks deducted. Scores, maximum marks and every report use this exam's scheme.
+      </span>
+    </div>
+  );
 }
 
 function Toggle({ checked, onChange, label }) {
@@ -158,13 +255,14 @@ export default function ExamCreationWizardPage() {
   const [step, setStep]     = useState(1);
   const [toasts, setToasts] = useState([]);
   const [publishing, setPublishing] = useState(false);
+  // State alone lets two clicks in one tick through: the ref is the lock.
+  const publishingRef = useRef(false);
+  // What the API refused on the last save, one line each.
+  const [saveErrors, setSaveErrors] = useState([]);
 
-  const [exam, setExam] = useState({
-    title: '', brief: '', specialTerms: '',
-    challengeQuestionAllowed: 1,
-    switchSectionsAllowed: 1,
-    sections: [],
-  });
+  const [exam, setExam] = useState(BLANK_EXAM);
+  // The form as last loaded or saved: anything different is unsaved.
+  const [baseline, setBaseline] = useState(() => formSnapshot(BLANK_EXAM));
 
   // The question bank (rows without images): { id, displayKey, subject,
   // chapter, level, verified, … }.
@@ -201,7 +299,29 @@ export default function ExamCreationWizardPage() {
 
   const selectedSection = exam.sections.find((s) => s.id === selectedSectionId) || exam.sections[0] || null;
 
-  const maxMarks = totalQuestions * EXAM_MARKS_CORRECT;
+  // Unsaved work: a changed exam, or a section being typed into the form.
+  const dirty = formSnapshot(exam) !== baseline || (!sectionsLocked && !editingSectionId && draft.name.trim() !== '');
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+
+  // Another section already using the name being typed.
+  const draftNameTaken = draft.name.trim() !== ''
+    && exam.sections.some((sec) => sec.id !== editingSectionId && nameKey(sec.name) === nameKey(draft.name));
+
+  // Question id → the section holding it: a question is used once in an exam.
+  const sectionOfQuestion = useMemo(() => {
+    const map = new Map();
+    exam.sections.forEach((sec) => sec.questions.forEach((q) => { if (!map.has(q.qi)) map.set(q.qi, sec); }));
+    return map;
+  }, [exam.sections]);
+
+  // The scheme as the API takes it, and what is wrong with it ('' when fine).
+  const marksCorrect = Number(exam.marksCorrect);
+  const marksWrong = -Number(exam.marksWrong);
+  const markingError = markingProblem(exam.marksCorrect, String(exam.marksWrong).trim() === '' ? '' : marksWrong);
+  const marksPerQuestion = markingError ? 0 : marksCorrect;
+  const maxMarks = totalQuestions * marksPerQuestion;
+  const isDraft = isEdit && Number(original?.status) === EXAM_STATUS_DRAFT;
 
   const bankById = useMemo(() => new Map(bank.map((q) => [q.id, q])), [bank]);
 
@@ -264,6 +384,7 @@ export default function ExamCreationWizardPage() {
         const form = examToForm(detail);
         setOriginal(detail);
         setExam(form);
+        setBaseline(formSnapshot(form));
         setSelId(form.sections[0]?.id || null);
         setEditingId(null);
         setDraft(blankSection(form.sections.length + 1));
@@ -276,6 +397,55 @@ export default function ExamCreationWizardPage() {
       });
     return () => controller.abort();
   }, [editId, examReloadKey]);
+
+  // ── Unsaved changes ────────────────────────────────────────────────────────
+
+  const confirmDiscard = useCallback(() => confirmDialog({
+    title: 'Discard unsaved changes?',
+    message: 'This exam has changes that are not saved. If you leave now they are lost.',
+    confirmLabel: 'Discard Changes',
+    cancelLabel: 'Keep Editing',
+    danger: true,
+    defaultCancel: true,
+  }), []);
+
+  // Leave the wizard, asking first when there is unsaved work.
+  const leaveTo = useCallback(async (to) => {
+    if (dirtyRef.current && !(await confirmDiscard())) return;
+    dirtyRef.current = false;
+    navigate(to);
+  }, [confirmDiscard, navigate]);
+
+  // The browser's Back and Forward buttons, and navigation started by the
+  // shell (Spotlight search, the logo, the profile menu), ask first too.
+  const releaseDirty = useCallback(() => { dirtyRef.current = false; }, []);
+  useLeaveGuard(dirty, confirmDiscard, releaseDirty);
+
+  // Closing or reloading the tab asks first (the browser's own prompt).
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  // A link to another screen (the sidebar, the header) asks first too. The
+  // click is caught before the router sees it and replayed once confirmed.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const onClick = (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest?.('a[href]');
+      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+      event.preventDefault();
+      event.stopPropagation();
+      leaveTo(`${url.pathname}${url.search}${url.hash}`);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [dirty, leaveTo]);
 
   function setExamField(field, value) {
     setExam((p) => ({ ...p, [field]: value }));
@@ -292,13 +462,15 @@ export default function ExamCreationWizardPage() {
   // The API refuses a section with fewer than 2 questions or no duration.
   function validDraft() {
     if (!draft.name.trim()) { toast('error', 'Missing Name', 'Provide a section name.'); return false; }
+    // Shown under the field as well.
+    if (draftNameTaken) { toast('error', 'Name Already Used', `Another section is already called "${draft.name.trim()}".`); return false; }
     if (!(Number(draft.totalQuestions) >= 2)) { toast('error', 'Too Few Questions', 'A section needs at least 2 questions.'); return false; }
     if (!(Number(draft.duration) > 0)) { toast('error', 'Missing Duration', 'Give the section a duration in minutes.'); return false; }
     return true;
   }
 
   function addSection() {
-    if (!validDraft()) return;
+    if (sectionsLocked || !validDraft()) return;
     const newSec = {
       ...draft,
       id: `s-${Date.now()}-${Math.random()}`,
@@ -314,7 +486,7 @@ export default function ExamCreationWizardPage() {
   }
 
   function saveEditedSection() {
-    if (!validDraft()) return;
+    if (sectionsLocked || !validDraft()) return;
     const total = Number(draft.totalQuestions);
     updateSection(editingSectionId, () => ({
       ...draft,
@@ -330,6 +502,7 @@ export default function ExamCreationWizardPage() {
   }
 
   function startEdit(sec) {
+    if (sectionsLocked) return;
     setEditingId(sec.id);
     setDraft({ ...sec });
   }
@@ -339,7 +512,21 @@ export default function ExamCreationWizardPage() {
     setDraft(blankSection(exam.sections.length + 1));
   }
 
-  function removeSection(id) {
+  async function removeSection(id) {
+    if (sectionsLocked) return;
+    const section = exam.sections.find((s) => s.id === id);
+    if (!section) return;
+    // Its picked questions go with it.
+    const picked = section.questions.length;
+    if (picked > 0) {
+      const proceed = await confirmDialog({
+        title: 'Remove Section',
+        message: `Remove the section "${section.name}"? The ${picked === 1 ? '1 question' : `${picked} questions`} picked for it will be removed with it.`,
+        confirmLabel: 'Remove Section',
+        danger: true,
+      });
+      if (!proceed) return;
+    }
     setExam((p) => {
       const secs = p.sections.filter((s) => s.id !== id).map((s, i) => ({ ...s, order: i + 1 }));
       return { ...p, sections: secs };
@@ -349,6 +536,7 @@ export default function ExamCreationWizardPage() {
   }
 
   function moveSection(id, dir) {
+    if (sectionsLocked) return;
     setExam((p) => {
       const arr = [...p.sections];
       const idx = arr.findIndex((s) => s.id === id);
@@ -362,8 +550,13 @@ export default function ExamCreationWizardPage() {
   // ── Question selection ─────────────────────────────────────────────────────
 
   function toggleQuestion(q) {
-    if (!selectedSection) return;
+    if (!selectedSection || sectionsLocked) return;
     const already = selectedSection.questions.some((x) => x.qi === q.id);
+    const holder = sectionOfQuestion.get(q.id);
+    if (!already && holder && holder.id !== selectedSection.id) {
+      toast('error', 'Already Used', `Question #${q.id} is already in section "${holder.name}". A question can be used only once in an exam.`);
+      return;
+    }
     updateSelected((sec) => {
       if (already) {
         return { ...sec, questions: sec.questions.filter((x) => x.qi !== q.id).map((x, i) => ({ ...x, o: i + 1 })) };
@@ -377,7 +570,7 @@ export default function ExamCreationWizardPage() {
   }
 
   function randomSelect() {
-    if (!selectedSection) return;
+    if (!selectedSection || sectionsLocked) return;
     const remaining = Number(selectedSection.totalQuestions) - selectedSection.questions.length;
     if (remaining <= 0) { toast('info', 'Already Full', 'Section already has all required questions.'); return; }
     setRandomConfig([
@@ -389,7 +582,7 @@ export default function ExamCreationWizardPage() {
   }
 
   function applyRandomSelect() {
-    if (!selectedSection) return;
+    if (!selectedSection || sectionsLocked) return;
     const remaining = Number(selectedSection.totalQuestions) - selectedSection.questions.length;
     const totalRequested = randomConfig.reduce((s, row) => s + (Number(row.count) || 0), 0);
 
@@ -399,7 +592,8 @@ export default function ExamCreationWizardPage() {
       return;
     }
 
-    const already = new Set(selectedSection.questions.map((x) => x.qi));
+    // Questions any section already holds are left out, not only this one's.
+    const already = new Set(sectionOfQuestion.keys());
     const batchPicked = new Set();
     const picks = [];
     const warnings = [];
@@ -441,29 +635,51 @@ export default function ExamCreationWizardPage() {
   }
 
   function clearSection() {
+    if (sectionsLocked) return;
     updateSelected((sec) => ({ ...sec, questions: [] }));
   }
 
   // ── Validation ─────────────────────────────────────────────────────────────
 
-  function isStep1Valid() { return exam.title.trim().length > 0; }
+  function isStep1Valid() { return exam.title.trim().length > 0 && !markingError; }
   function isStep2Valid() { return exam.sections.length > 0; }
   function isStep3Valid() { return exam.sections.length > 0 && exam.sections.every((s) => s.questions.length === Number(s.totalQuestions)); }
-  function isExamReady()  { return isStep1Valid() && isStep2Valid() && isStep3Valid(); }
+  // An attempted exam keeps its sections as they are stored: only step 1 can be wrong.
+  function isExamReady()  { return isStep1Valid() && (sectionsLocked || (isStep2Valid() && isStep3Valid())); }
 
   function tryNext() {
-    if (step === 1 && !isStep1Valid()) { toast('error', 'Incomplete', 'Please enter an exam title.'); return; }
-    if (step === 2 && !isStep2Valid()) { toast('error', 'No Sections', 'Add at least one section.'); return; }
-    if (step === 3 && !isStep3Valid()) { toast('error', 'Incomplete', 'Fill all sections before proceeding.'); return; }
+    if (step === 1 && !isStep1Valid()) { toast('error', 'Incomplete', markingError || 'Please enter an exam title.'); return; }
+    if (!sectionsLocked && step === 2 && !isStep2Valid()) { toast('error', 'No Sections', 'Add at least one section.'); return; }
+    if (!sectionsLocked && step === 3 && !isStep3Valid()) { toast('error', 'Incomplete', 'Fill all sections before proceeding.'); return; }
     setStep((s) => Math.min(4, s + 1));
   }
 
-  // ── Publish ────────────────────────────────────────────────────────────────
+  // ── Publish / save ─────────────────────────────────────────────────────────
 
-  async function publishExam() {
-    if (publishing || (isEdit && !original)) return;
-    if (!isExamReady()) { toast('error', 'Incomplete Exam', 'Complete all steps before publishing.'); return; }
-    const payload = {
+  // `status`: EXAM_STATUS_ACTIVE publishes, EXAM_STATUS_DRAFT saves a draft
+  // students do not see; null (editing an exam that is not a draft) keeps the
+  // exam's status as it is.
+  async function publishExam(status) {
+    if (publishingRef.current || (isEdit && !original)) return;
+    const asDraft = status === EXAM_STATUS_DRAFT;
+    if (!isExamReady()) { toast('error', 'Incomplete Exam', markingError || `Complete all steps before ${asDraft ? 'saving' : 'publishing'}.`); return; }
+    const sent = formSnapshot(exam);
+    const scheme = { marksCorrect, marksWrong, ...(status === null ? {} : { status }) };
+    const payload = sectionsLocked ? {
+      // The API refuses any change to an attempted exam's sections, so they
+      // go back exactly as it stored them, with the totals it holds.
+      title: exam.title.trim(),
+      brief: exam.brief,
+      terms: exam.specialTerms,
+      duration: Number(original.duration),
+      totalQuestions: Number(original.totalQuestions),
+      numberOfSections: Number(original.numberOfSections),
+      challengeQuestionAllowed: Number(exam.challengeQuestionAllowed),
+      switchSectionsAllowed: Number(exam.switchSectionsAllowed),
+      markingSchemeOverall: Number(original.markingSchemeOverall),
+      ...scheme,
+      sectionsData: original.sectionsData || [],
+    } : {
       title: exam.title.trim(),
       brief: exam.brief,
       terms: exam.specialTerms,
@@ -475,6 +691,7 @@ export default function ExamCreationWizardPage() {
       challengeQuestionAllowed: Number(exam.challengeQuestionAllowed),
       switchSectionsAllowed: Number(exam.switchSectionsAllowed),
       markingSchemeOverall: isEdit ? Number(original.markingSchemeOverall) : 1,
+      ...scheme,
       sectionsData: exam.sections.map((s) => ({
         ...(s.extra || {}),
         order: s.order,
@@ -485,8 +702,11 @@ export default function ExamCreationWizardPage() {
       })),
     };
     const save = (options) => (isEdit ? updateExam(editId, payload, options) : createExam(payload, options));
+    const verb = asDraft ? 'Save' : (isEdit && status === null ? 'Save' : 'Publish');
 
+    publishingRef.current = true;
     setPublishing(true);
+    setSaveErrors([]);
     try {
       try {
         await save();
@@ -496,17 +716,25 @@ export default function ExamCreationWizardPage() {
         if (!/are not verified questions/.test(e.message)) throw err;
         const proceed = await confirmDialog({
           title: 'Unverified Questions',
-          message: `${e.message}. ${isEdit ? 'Save' : 'Publish'} the exam anyway?`,
-          confirmLabel: isEdit ? 'Save Anyway' : 'Publish Anyway',
+          message: unverifiedQuestion(e.message, verb),
+          confirmLabel: `${verb} Anyway`,
         });
         if (!proceed) return;
         await save({ skipVerification: true });
       }
-      toast('success', isEdit ? 'Saved' : 'Published', exam.title);
+      // Saved: nothing is unsaved any more, so leaving does not ask.
+      setBaseline(sent);
+      dirtyRef.current = false;
+      toast('success', asDraft ? 'Saved as draft' : (verb === 'Publish' ? 'Published' : 'Saved'), exam.title);
       setTimeout(() => navigate('/exam-listing'), 800);
     } catch (err) {
-      toast('error', isEdit ? 'Save failed' : 'Publish failed', examError(err).message);
+      const e = examError(err);
+      const lines = errorLines(e.message);
+      // A refused exam (422) says what to fix, one sentence each: they stay on the page.
+      if (e.status === 422) setSaveErrors(lines);
+      toast('error', verb === 'Publish' ? 'Publish failed' : 'Save failed', lines.length > 1 ? `${lines.length} things need fixing. They are listed on the Summary step.` : e.message);
     } finally {
+      publishingRef.current = false;
       setPublishing(false);
     }
   }
@@ -519,28 +747,34 @@ export default function ExamCreationWizardPage() {
         <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
           <label style={{ display: 'grid', gap: 6 }}>
             <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Section Name *</span>
-            <input className="search-input" placeholder="e.g. Physics" value={draft.name}
+            <input className="search-input" placeholder="e.g. Physics" value={draft.name} disabled={sectionsLocked}
+              aria-invalid={draftNameTaken} style={draftNameTaken ? { borderColor: 'var(--danger)' } : undefined}
               onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))} />
+            {draftNameTaken && (
+              <span role="alert" style={{ color: 'var(--danger)', fontSize: '0.78rem' }}>
+                Another section is already called "{draft.name.trim()}". Give each section its own name.
+              </span>
+            )}
           </label>
           <label style={{ display: 'grid', gap: 6 }}>
             <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Duration (min) *</span>
-            <input className="search-input" type="number" min="1" value={draft.duration}
+            <input className="search-input" type="number" min="1" value={draft.duration} disabled={sectionsLocked}
               onChange={(e) => setDraft((p) => ({ ...p, duration: e.target.value }))} />
           </label>
           <label style={{ display: 'grid', gap: 6 }}>
             <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Total Questions *</span>
-            <input className="search-input" type="number" min="2" value={draft.totalQuestions}
+            <input className="search-input" type="number" min="2" value={draft.totalQuestions} disabled={sectionsLocked}
               onChange={(e) => setDraft((p) => ({ ...p, totalQuestions: e.target.value }))} />
           </label>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           {isEditing ? (
             <>
-              <button className="primary-button" type="button" onClick={saveEditedSection} style={{ flex: 1 }}>Save Changes</button>
+              <button className="primary-button" type="button" onClick={saveEditedSection} disabled={sectionsLocked || draftNameTaken} style={{ flex: 1 }}>Save Changes</button>
               <button className="ghost-button" type="button" onClick={cancelEdit}>Cancel</button>
             </>
           ) : (
-            <button className="primary-button" type="button" onClick={addSection} style={{ flex: 1 }}>
+            <button className="primary-button" type="button" onClick={addSection} disabled={sectionsLocked || draftNameTaken} style={{ flex: 1 }}>
               + Add Section
             </button>
           )}
@@ -589,7 +823,7 @@ export default function ExamCreationWizardPage() {
           <p className="eyebrow">Exam Creation Wizard</p>
           <h3 style={{ margin: '4px 0 0' }}>{isEdit ? `Edit Exam${original ? ` #${original.id}` : ''}` : 'Create New Exam'}</h3>
         </div>
-        <button className="ghost-button" type="button" onClick={() => navigate('/exam-listing')}>← Back to Exams</button>
+        <button className="ghost-button" type="button" onClick={() => leaveTo('/exam-listing')}>← Back to Exams</button>
       </div>
 
       {sectionsLocked && (
@@ -632,13 +866,13 @@ export default function ExamCreationWizardPage() {
           <div className="detail-panel">
             <h4 style={{ marginTop: 0 }}>Exam Configuration</h4>
 
-            <div style={{ display: 'grid', gap: 6, marginBottom: 16 }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase' }}>Marking Scheme</span>
-              <strong>{MARKING_LABEL}</strong>
-              <span className="muted-copy" style={{ fontSize: '0.78rem' }}>
-                Every exam is scored +{EXAM_MARKS_CORRECT} for a correct answer and {EXAM_MARKS_WRONG} for a wrong one; this is fixed by the exam engine.
-              </span>
-            </div>
+            <MarkingSchemeField
+              correct={exam.marksCorrect}
+              deducted={exam.marksWrong}
+              error={markingError}
+              locked={sectionsLocked}
+              onChange={(correct, deducted) => setExam((prev) => ({ ...prev, marksCorrect: correct, marksWrong: deducted }))}
+            />
 
             <Toggle
               label="Question Challenge Allowed"
@@ -664,6 +898,11 @@ export default function ExamCreationWizardPage() {
       {/* ════════════════════ STEP 2 – SECTIONS ════════════════════ */}
       {step === 2 && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+          {sectionsLocked && (
+            <p className="muted-copy" role="note" style={{ gridColumn: '1 / -1', margin: 0, padding: '10px 14px', background: '#fff7ed', border: '1px solid #fcd34d', borderRadius: 10, color: '#92400e', fontSize: '0.85rem' }}>
+              🔒 {LOCK_REASON}
+            </p>
+          )}
           {/* Sections list */}
           <div className="detail-panel" style={{ alignSelf: 'start' }}>
             <h4 style={{ marginTop: 0 }}>Sections ({exam.sections.length})</h4>
@@ -695,10 +934,10 @@ export default function ExamCreationWizardPage() {
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                    <button className="table-button" type="button" title="Move up"    onClick={() => moveSection(sec.id, -1)} style={{ padding: '4px 8px' }}>↑</button>
-                    <button className="table-button" type="button" title="Move down"  onClick={() => moveSection(sec.id,  1)} style={{ padding: '4px 8px' }}>↓</button>
-                    <button className="ghost-button compact" type="button"            onClick={() => { setSelId(sec.id); startEdit(sec); }}>Edit</button>
-                    <button className="table-button danger"  type="button"            onClick={() => removeSection(sec.id)}>✕</button>
+                    <button className="table-button" type="button" title={sectionsLocked ? LOCK_REASON : 'Move up'}   disabled={sectionsLocked} onClick={() => moveSection(sec.id, -1)} style={{ padding: '4px 8px' }}>↑</button>
+                    <button className="table-button" type="button" title={sectionsLocked ? LOCK_REASON : 'Move down'} disabled={sectionsLocked} onClick={() => moveSection(sec.id,  1)} style={{ padding: '4px 8px' }}>↓</button>
+                    <button className="ghost-button compact" type="button" title={sectionsLocked ? LOCK_REASON : undefined} disabled={sectionsLocked} onClick={() => { setSelId(sec.id); startEdit(sec); }}>Edit</button>
+                    <button className="table-button danger"  type="button" title={sectionsLocked ? LOCK_REASON : 'Remove section'} aria-label={`Remove section ${sec.name}`} disabled={sectionsLocked} onClick={() => removeSection(sec.id)}>✕</button>
                   </div>
                 </div>
               </div>
@@ -724,6 +963,11 @@ export default function ExamCreationWizardPage() {
       {/* ════════════════════ STEP 3 – QUESTIONS ════════════════════ */}
       {step === 3 && (
         <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 20 }}>
+          {sectionsLocked && (
+            <p className="muted-copy" role="note" style={{ gridColumn: '1 / -1', margin: 0, padding: '10px 14px', background: '#fff7ed', border: '1px solid #fcd34d', borderRadius: 10, color: '#92400e', fontSize: '0.85rem' }}>
+              🔒 {LOCK_REASON}
+            </p>
+          )}
           {/* Section tabs */}
           <div className="detail-panel" style={{ alignSelf: 'start' }}>
             <h4 style={{ marginTop: 0, marginBottom: 12 }}>Sections</h4>
@@ -769,11 +1013,11 @@ export default function ExamCreationWizardPage() {
                     </span>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button className="ghost-button compact" type="button" onClick={randomSelect}>
+                    <button className="ghost-button compact" type="button" onClick={randomSelect} disabled={sectionsLocked} title={sectionsLocked ? LOCK_REASON : undefined}>
                       🎲 Random Select
                     </button>
                     {selectedSection.questions.length > 0 && (
-                      <button className="table-button danger" type="button" onClick={clearSection}>Clear</button>
+                      <button className="table-button danger" type="button" onClick={clearSection} disabled={sectionsLocked} title={sectionsLocked ? LOCK_REASON : undefined}>Clear</button>
                     )}
                   </div>
                 </div>
@@ -785,8 +1029,10 @@ export default function ExamCreationWizardPage() {
                       return (
                         <span key={q.qi} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 999, background: 'var(--brand)', color: 'white', fontSize: '0.78rem', fontWeight: 600 }}>
                           Q{q.o}: #{q.qi}
-                          <button type="button" onClick={() => toggleQuestion({ id: q.qi })}
-                            style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer', padding: 0, lineHeight: 1, marginLeft: 2 }}>×</button>
+                          {!sectionsLocked && (
+                            <button type="button" aria-label={`Remove question ${q.qi}`} onClick={() => toggleQuestion({ id: q.qi })}
+                              style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer', padding: 0, lineHeight: 1, marginLeft: 2 }}>×</button>
+                          )}
                         </span>
                       );
                     })}
@@ -839,13 +1085,20 @@ export default function ExamCreationWizardPage() {
                       {filteredQuestions.map((q) => {
                         const checked = selectedSection.questions.some((x) => x.qi === q.id);
                         const full    = !checked && selectedSection.questions.length >= Number(selectedSection.totalQuestions);
+                        // A question another section holds cannot be picked again.
+                        const holder  = checked ? null : sectionOfQuestion.get(q.id) || null;
+                        const blocked = full || sectionsLocked || Boolean(holder);
                         return (
-                          <tr key={q.id} style={{ background: checked ? '#f0fdf4' : undefined, opacity: full ? 0.45 : 1 }}>
+                          <tr key={q.id} style={{ background: checked ? '#f0fdf4' : undefined, opacity: full || holder ? 0.55 : 1 }}>
                             <td>
-                              <input type="checkbox" checked={checked} disabled={full}
-                                onChange={() => toggleQuestion(q)} style={{ width: 16, height: 16, cursor: full ? 'not-allowed' : 'pointer' }} />
+                              <input type="checkbox" checked={checked} disabled={blocked}
+                                title={sectionsLocked ? LOCK_REASON : holder ? `Already in section "${holder.name}"` : undefined}
+                                onChange={() => toggleQuestion(q)} style={{ width: 16, height: 16, cursor: blocked ? 'not-allowed' : 'pointer' }} />
                             </td>
-                            <td><strong>#{q.id}</strong></td>
+                            <td>
+                              <strong>#{q.id}</strong>
+                              {holder && <div style={{ fontSize: '0.75rem', color: '#92400e', fontWeight: 600 }}>In section {holder.name}</div>}
+                            </td>
                             <td>{q.subject || '—'}</td>
                             <td>{q.chapter || '—'}</td>
                             <td>{q.level ? <span className="status-pill" style={{ background: LEVEL_COLOR[q.level] }}>{q.level}</span> : '—'}</td>
@@ -875,7 +1128,7 @@ export default function ExamCreationWizardPage() {
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 {[
-                  { label: 'Marking Scheme', value: MARKING_LABEL },
+                  { label: 'Marking Scheme', value: markingError ? '—' : markingLabel(marksCorrect, marksWrong) },
                   { label: 'Challenge',      value: exam.challengeQuestionAllowed ? 'Allowed' : 'Disabled' },
                   { label: 'Switching',      value: exam.switchSectionsAllowed    ? 'Allowed' : 'Locked'   },
                 ].map((item) => (
@@ -891,7 +1144,7 @@ export default function ExamCreationWizardPage() {
           {/* Section cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
             {exam.sections.map((sec) => {
-              const secMax = sec.questions.length * EXAM_MARKS_CORRECT;
+              const secMax = sec.questions.length * marksPerQuestion;
               return (
                 <div key={sec.id} className="detail-panel" style={{ borderTop: '3px solid var(--brand)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -929,6 +1182,16 @@ export default function ExamCreationWizardPage() {
             </div>
           </div>
 
+          {/* What the API refused on the last save */}
+          {saveErrors.length > 0 && (
+            <div className="info-banner" role="alert" style={{ background: '#fef2f2', borderColor: '#fca5a5', color: '#991b1b' }}>
+              <strong>The exam was not saved. Fix {saveErrors.length === 1 ? 'this' : 'these'} and try again:</strong>
+              <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+                {saveErrors.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            </div>
+          )}
+
           {/* Readiness */}
           {!isExamReady() && (
             <div className="info-banner" style={{ background: '#fff7ed', borderColor: '#fcd34d', color: '#92400e' }}>
@@ -961,9 +1224,21 @@ export default function ExamCreationWizardPage() {
           )}
         </div>
         <div className="action-row">
-          {step === 4 && (
-            <button className="primary-button" type="button" onClick={publishExam} disabled={publishing}>
-              {isEdit ? (publishing ? 'Saving…' : 'Save Changes') : (publishing ? 'Publishing…' : '🚀 Publish Exam')}
+          {/* A new exam or a draft: save as a draft (hidden from students) or publish. */}
+          {step === 4 && (!isEdit || isDraft) && (
+            <>
+              <button className="ghost-button" type="button" onClick={() => publishExam(EXAM_STATUS_DRAFT)} disabled={publishing}
+                title="Students do not see a draft. Publish it from here or from the exam listing when it is ready.">
+                {publishing ? 'Saving…' : (isDraft ? 'Save Draft' : 'Save as Draft')}
+              </button>
+              <button className="primary-button" type="button" onClick={() => publishExam(EXAM_STATUS_ACTIVE)} disabled={publishing}>
+                {publishing ? 'Publishing…' : (isDraft ? 'Save and Publish' : '🚀 Publish Exam')}
+              </button>
+            </>
+          )}
+          {step === 4 && isEdit && !isDraft && (
+            <button className="primary-button" type="button" onClick={() => publishExam(null)} disabled={publishing}>
+              {publishing ? 'Saving…' : 'Save Changes'}
             </button>
           )}
         </div>

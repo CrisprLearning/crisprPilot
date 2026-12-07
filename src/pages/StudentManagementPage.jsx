@@ -18,6 +18,8 @@ import { PERMS } from '../lib/permissions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import { formatMoney } from '../lib/money';
+import { formatPhone } from '../lib/phone';
+import { formatInstitute, instituteToday } from '../lib/instituteTime';
 
 // A candidate/list row is the stored registered_candidates row plus
 // statusText ('Active' | 'Inactive' | 'Blocked') and the enrollment counts.
@@ -28,7 +30,8 @@ function normalizeCandidate(candidate) {
     candidateKey: candidate.candidateKey || candidate.id,
     name: candidate.name || '—',
     email: candidate.email || '',
-    mobile: candidate.registeredMobile || candidate.communicationMobile || '',
+    // "+91 9876543210": the registered number (else the communication one) with its country code.
+    mobile: formatPhone(candidate, 'registeredMobile') || formatPhone(candidate, 'communicationMobile'),
     avatar: candidate.photo || null,
     status: String(candidate.statusText || '').toLowerCase(),
     blocked: Number(candidate.blocked) === 1,
@@ -37,6 +40,18 @@ function normalizeCandidate(candidate) {
     totalCourseEnrollments: Number(candidate.totalCourseEnrollments) || 0,
     totalTestSeriesEnrollments: Number(candidate.totalTestSeriesEnrollments) || 0,
   };
+}
+
+// "2 Courses · 1 Test Series": both kinds, as the enrollments window lists them.
+// Rule shared with the window: suspended enrollments are not counted (expired
+// ones are); the window lists them apart, marked SUSPENDED.
+function enrollmentCountLabel(student) {
+  const courses = student.totalCourseEnrollments;
+  const series = student.totalTestSeriesEnrollments;
+  const parts = [];
+  if (courses > 0 || series === 0) parts.push(`${courses} Course${courses !== 1 ? 's' : ''}`);
+  if (series > 0) parts.push(`${series} Test Series`);
+  return parts.join(' · ');
 }
 
 // An enrollment row of get-course-enrollments-for-given-candidate.
@@ -57,12 +72,12 @@ function normalizeEnrollment(row) {
 
 function formatDateFromSeconds(timestamp) {
   if (!timestamp) return '—';
-  return new Date(timestamp * 1000).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatInstitute(timestamp, { year: 'numeric', month: 'short', day: 'numeric' }) || '—';
 }
 
-// 'ACTIVE' | 'EXPIRING SOON' | 'EXPIRED' | 'INACTIVE' for an enrollment.
+// 'ACTIVE' | 'EXPIRING SOON' | 'EXPIRED' | 'SUSPENDED' for an enrollment.
 function getEnrollmentStatus(enrollment) {
-  if (!enrollment.isActive) return 'INACTIVE';
+  if (!enrollment.isActive) return 'SUSPENDED';
   if (!enrollment.validUntil) return 'ACTIVE';
   const daysRemaining = Math.ceil((enrollment.validUntil - Date.now() / 1000) / 86400);
   if (daysRemaining < 0) return 'EXPIRED';
@@ -73,7 +88,7 @@ function getEnrollmentStatus(enrollment) {
 function getValidityClass(status) {
   if (status === 'ACTIVE') return 'validity-active';
   if (status === 'EXPIRING SOON') return 'validity-expiring';
-  if (status === 'EXPIRED' || status === 'INACTIVE') return 'validity-expired';
+  if (status === 'EXPIRED' || status === 'SUSPENDED') return 'validity-expired';
   return '';
 }
 
@@ -81,10 +96,15 @@ function getDaysRemaining(validUntil) {
   return Math.abs(Math.ceil((validUntil - Date.now() / 1000) / 86400));
 }
 
-// Catalog prices are stored in paise.
-const formatPrice = (paise) => formatMoney(paise);
+// Catalog prices are in the currency's minor unit, in the course's own `currency`.
+const formatPrice = (minor, currency) => formatMoney(minor, { currency });
 
 // yyyy-mm-dd (date input) to the dd-mm-yyyy the enrollment API reads.
+// Today on the institute's calendar, in the YYYY-MM-DD form a date input uses.
+function todayInput() {
+  return instituteToday();
+}
+
 function toApiDate(value) {
   const [year, month, day] = String(value || '').split('-');
   return year && month && day ? `${day}-${month}-${year}` : '';
@@ -135,6 +155,10 @@ export default function StudentManagementPage() {
   const [enrollments, setEnrollments] = useState([]);
   const [isEnrollmentsLoading, setIsEnrollmentsLoading] = useState(false);
   const [enrollmentsError, setEnrollmentsError] = useState('');
+  // Counted as on the Students list: suspended enrollments are shown, last, but not counted.
+  const countedEnrollments = enrollments.filter((row) => row.isActive).length;
+  const suspendedEnrollments = enrollments.length - countedEnrollments;
+  const orderedEnrollments = [...enrollments.filter((row) => row.isActive), ...enrollments.filter((row) => !row.isActive)];
   const [catalogItems, setCatalogItems] = useState([]);
   const [isCatalogLoading, setIsCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState('');
@@ -346,6 +370,7 @@ export default function StudentManagementPage() {
     const errors = {};
     if (!enrollDraft.accessLevel) errors.accessLevel = 'Select an access level.';
     if (enrollDraft.accessLevel === 'Premium' && !enrollDraft.expiry) errors.expiry = 'Premium access needs an expiry date.';
+    if (enrollDraft.expiry && enrollDraft.expiry < todayInput()) errors.expiry = 'The expiry date cannot be in the past.';
     if (!enrollDraft.prepJourneyType) errors.prepJourneyType = 'Select a prep journey type.';
     if (!(Number(enrollDraft.prepJourneyYear) > 0)) errors.prepJourneyYear = 'Enter the prep journey year.';
     if (Object.keys(errors).length > 0) {
@@ -569,12 +594,13 @@ export default function StudentManagementPage() {
                   <td>
                     <span
                       className="courses-badge clickable"
+                      title="Suspended enrollments are not counted"
                       onClick={(event) => {
                         event.stopPropagation();
                         openStudentCourses(student);
                       }}
                     >
-                      {student.totalCourseEnrollments} Course{student.totalCourseEnrollments !== 1 ? 's' : ''}
+                      {enrollmentCountLabel(student)}
                     </span>
                   </td>
                   <td>
@@ -687,9 +713,12 @@ export default function StudentManagementPage() {
                   <div className="legacy-candidate-name">{selectedStudentForCourses.name}</div>
                   <div className="legacy-candidate-email">{selectedStudentForCourses.email}</div>
                 </div>
-                <div className="legacy-candidate-total">
-                  <div>{isEnrollmentsLoading || enrollmentsError ? '—' : enrollments.length}</div>
-                  <span>Total Enrollments</span>
+                <div className="legacy-candidate-total" title="Suspended enrollments are not counted, as on the Students list">
+                  <div>{isEnrollmentsLoading || enrollmentsError ? '—' : countedEnrollments}</div>
+                  <span>{countedEnrollments === 1 ? 'Enrollment' : 'Enrollments'}</span>
+                  {!isEnrollmentsLoading && !enrollmentsError && suspendedEnrollments > 0 ? (
+                    <span>+ {suspendedEnrollments} suspended</span>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -717,7 +746,7 @@ export default function StudentManagementPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {enrollments.map((course) => {
+                  {orderedEnrollments.map((course) => {
                     const status = getEnrollmentStatus(course);
                     return (
                       <tr key={course.enrollmentId}>
@@ -803,7 +832,7 @@ export default function StudentManagementPage() {
                     </label>
                     <label className="field-cell">
                       <div className={`float-field float-always ${enrollErrors.expiry ? 'has-error' : ''}`}>
-                        <input type="date" className="float-control" value={enrollDraft.expiry} onChange={(event) => updateEnrollDraft('expiry', event.target.value)} />
+                        <input type="date" className="float-control" min={todayInput()} value={enrollDraft.expiry} onChange={(event) => updateEnrollDraft('expiry', event.target.value)} />
                         <span className="float-label">Active Till {enrollDraft.accessLevel === 'Premium' ? <span className="req">*</span> : null}</span>
                       </div>
                       {enrollErrors.expiry
@@ -895,7 +924,7 @@ export default function StudentManagementPage() {
                               </td>
                               <td>{course.code}</td>
                               <td style={{ textAlign: 'center' }}>
-                                <strong style={{ color: '#006073' }}>{formatPrice(course.sellingPrice)}</strong>
+                                <strong style={{ color: '#006073' }}>{formatPrice(course.sellingPrice, course.currency)}</strong>
                               </td>
                               <td style={{ textAlign: 'center' }}>
                                 <span className="legacy-inline-active">{course.statusText}</span>

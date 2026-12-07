@@ -15,6 +15,9 @@ import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { formatInstitute, instituteToday } from '../lib/instituteTime';
+import { instituteInputToDate } from '../lib/instituteTime';
+import { formatPhone } from '../lib/phone';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
 
@@ -50,9 +53,7 @@ function formatTimestamp(value) {
     ? new Date(num < 1e11 ? num * 1000 : num)
     : new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
-  const date = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const time = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-  return `${date} ${time}`;
+  return formatInstitute(d.getTime(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' ');
 }
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -78,13 +79,16 @@ function openDatePicker(event) {
   }
 }
 
-// Convert a "yyyy-mm-dd" date to the end-of-day (23:59:59.999) epoch in IST.
-// The explicit +05:30 offset makes this independent of the browser's timezone.
-function endOfDayIstEpoch(value) {
+// Convert a "yyyy-mm-dd" date to the end-of-day (23:59:59.999) epoch on the
+// institute's clock, whatever the browser's timezone.
+function endOfDayInstituteEpoch(value) {
   if (!value) return undefined;
-  const ts = new Date(`${value}T23:59:59.999+05:30`).getTime();
-  return Number.isNaN(ts) ? undefined : ts;
+  const lastMinute = instituteInputToDate(`${value}T23:59`);
+  return lastMinute ? lastMinute.getTime() + 59999 : undefined;
 }
+
+// A Biometric ID is digits only (the server enforces the same rule).
+const BIOMETRIC_ID_RE = /^\d+$/;
 
 function getPageNumbers(currentPage, totalPages) {
   const out = [];
@@ -677,7 +681,7 @@ async function searchUsers(userType, q) {
       displayId: c.candidateKey || c.id,
       candidateKey: c.candidateKey || null,
       name: c.name || 'Unknown',
-      sub: c.mobile || c.registeredMobile || c.communicationMobile || '',
+      sub: formatPhone(c, ['mobile', 'registeredMobile', 'communicationMobile'].find((key) => c[key]) || 'mobile'),
     }));
   }
   const list = userType === '2' ? listInstructors : listMentors;
@@ -686,7 +690,7 @@ async function searchUsers(userType, q) {
     userId: p.id,
     displayId: p.id,
     name: p.name || 'Unknown',
-    sub: p.mobile || p.phone || p.email || '',
+    sub: formatPhone(p, p.mobile ? 'mobile' : 'phone') || p.email || '',
   }));
 }
 
@@ -784,8 +788,11 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
 
   const numericUserId = Number(isStaff ? staffUserId : selected?.userId);
   const hasNumericUser = Number.isInteger(numericUserId) && numericUserId > 0;
-  const expiryOk = expiryMode === 'never' || !!accessExpiryAt;
-  const canSubmit = !!key.trim() && hasNumericUser && !!locationId && expiryOk && !submitting;
+  const minExpiryDate = instituteToday();
+  const expiryInPast = expiryMode === 'date' && !!accessExpiryAt && accessExpiryAt < minExpiryDate;
+  const expiryOk = expiryMode === 'never' || (!!accessExpiryAt && !expiryInPast);
+  const keyNotDigits = !!key.trim() && !BIOMETRIC_ID_RE.test(key.trim());
+  const canSubmit = !!key.trim() && !keyNotDigits && hasNumericUser && !!locationId && expiryOk && !submitting;
 
   function submit() {
     onSubmit({
@@ -794,8 +801,8 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
       userType: Number(userType),
       locationId: Number(locationId),
       batchId: isStudent && batchId ? Number(batchId) : undefined,
-      // Backend expects the access to lapse at the end of the chosen day (IST); omitted = never expires.
-      accessExpiryAt: expiryMode === 'date' ? endOfDayIstEpoch(accessExpiryAt) : undefined,
+      // Backend expects the access to lapse at the end of the chosen day (the institute's clock); omitted = never expires.
+      accessExpiryAt: expiryMode === 'date' ? endOfDayInstituteEpoch(accessExpiryAt) : undefined,
     });
   }
 
@@ -956,6 +963,8 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
                   <div className="float-field">
                     <input
                       type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
                       className="float-control"
                       placeholder=" "
                       value={key}
@@ -965,7 +974,9 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
                   </div>
                   {keyError
                     ? <span style={fieldErrStyle}>{keyError}</span>
-                    : <span className="field-hint">The ID enrolled on the biometric device, e.g. 10001.</span>}
+                    : keyNotDigits
+                      ? <span style={fieldErrStyle}>Use digits only, for example 10001.</span>
+                      : <span className="field-hint">Digits only: the ID enrolled on the biometric device, e.g. 10001.</span>}
                 </label>
               </div>
             </div>
@@ -983,13 +994,14 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
                   </div>
                 </label>
 
-                {/* Access expiry — date only; expires at end of day (IST) */}
+                {/* Access expiry — date only; expires at end of day (the institute's clock) */}
                 {expiryMode === 'date' && (
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
                       <input
                         type="date"
                         className="float-control"
+                        min={minExpiryDate}
                         value={accessExpiryAt}
                         onChange={(e) => setAccessExpiryAt(e.target.value)}
                         onClick={openDatePicker}
@@ -1000,6 +1012,7 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
                         {accessExpiryAt ? formatDateLabel(accessExpiryAt) : 'Set a Date'}
                       </span>
                     </div>
+                    {expiryInPast && <span style={fieldErrStyle}>The expiry date cannot be in the past.</span>}
                   </label>
                 )}
               </div>

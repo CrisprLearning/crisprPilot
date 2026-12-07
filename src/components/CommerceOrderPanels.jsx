@@ -6,24 +6,32 @@ import OrderPaymentsCard from './OrderPaymentsCard';
 import { AmountModal, MergeModal, PaymentHistoryModal } from './InstallmentPanels';
 import PaymentLinkDrawer from './PaymentLinkDrawer';
 import OrderDocumentsModal from './OrderDocumentsModal';
-import { CancelOrderModal, EditManualOrderModal, ManualPaymentModal, OrderHistoryModal, RefundOrderModal } from './OrderActionPanels';
-import CourierFields, { courierFormErrors, courierFormOf, willBook } from './CourierFields';
+import { CancelOrderModal, EditManualOrderModal, ManualPaymentModal, OrderHistoryModal } from './OrderActionPanels';
+import { RefundRequestDrawer, canRequestRefund } from './RefundPanels';
+import CourierFields, { courierFormErrors, courierFormOf, errorsAfterCourierEdit, willBook } from './CourierFields';
 import { dispatchPayload } from '../lib/couriers';
 import { useSettings } from '../lib/settingsStore';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import { apiError, apiFieldErrors } from '../lib/api';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
-import { methodLabel } from '../lib/paymentsModel';
+import { formatDay, methodLabel } from '../lib/paymentsModel';
 import { useOrderModes } from '../lib/paymentModes';
 import { escapeHtml } from '../lib/html';
 import {
   DELIVERY_NEXT, INVOICE_MAX, NOTE_MAX, REFERENCE_MAX, SOURCE_LABELS,
   deliveryStatusMeta, getOrder, itemTypeLabel, orderHasProduct, orderStatusMeta, recordPayment, toCardOrder,
   ORDER_TYPE_LABELS, isClosedOrder, orderLifecycleMeta, updateOrderDelivery, updatePaymentDueDate,
+  retryOrderEnrollment, resolveOrderAttention,
 } from '../lib/ordersApi';
 import '../pages/OrdersPage.css';
-import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToDecimal, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { instituteDay, instituteToday } from '../lib/instituteTime';
+import { formatPhone } from '../lib/phone';
+import { StudentScholarships } from './ScholarshipPanels';
+import {
+  ENROLLMENT_SOURCE_LABELS, attentionLabel, enrollmentReasonLabel, failedEnrollmentItems, hasOpenAttention,
+} from '../lib/orderAttention';
 
 // The order drawer and the two forms that change a fee installment, shared by
 // the Orders and Payments pages. Everything shown comes from the API.
@@ -31,21 +39,13 @@ import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from
 
 // 'YYYY-MM-DD' → '5 Oct 2026' without shifting the day across time zones.
 export function fmtDay(day) {
-  if (!day) return '—';
-  const [y, m, d] = String(day).slice(0, 10).split('-').map(Number);
-  if (!y || !m || !d) return '—';
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatDay(day);
 }
 
-// Epoch seconds → the day it was in India, as fmtDay shows days.
+// Epoch seconds → the institute's calendar day it fell on, as fmtDay shows days.
 function fmtEpochDay(seconds) {
   if (!seconds) return '';
-  return fmtDay(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Number(seconds) * 1000)));
-}
-
-// Today's date in India, where the API's days are counted.
-export function todayInIndia() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  return fmtDay(instituteDay(seconds));
 }
 
 // The taxes and charges of an online order, one line each; when the order
@@ -89,11 +89,13 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
   const canCreate = can(PERMS.ORDERS_CREATE);
   const canRefund = can(PERMS.ORDERS_REFUND);
   // Whoever can create a manual order can follow it through: take a later
-  // payment on it, cancel it and record its refund. An online order's cancel
-  // and refund need orders.refund.
+  // payment on it and cancel it. An online order's cancel needs orders.refund.
+  // A refund is never made here: anyone who sees the order asks for one, and
+  // a designated approver decides it on the Refunds page.
   const isManual = order?.source === 'manual';
   const mayPay = canRecord || (isManual && canCreate);
   const mayCancelOrRefund = canRefund || (isManual && canCreate);
+  const refundablePayments = (order?.payments || []).filter(canRequestRefund);
 
   const load = useCallback(async (signal) => {
     setLoading(true);
@@ -179,6 +181,19 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
                   </span>
                 </div>
 
+                {order.source === 'online' && (order.attention?.reason || order.enrollment?.items?.length) ? (
+                  <AttentionPanel
+                    order={order}
+                    canAct={canRecord || canCreate}
+                    showToast={showToast}
+                    onUpdated={(updated) => {
+                      if (updated) setOrder(updated); else load();
+                      onChanged?.();
+                    }}
+                    onStale={() => { load(); onChanged?.(); }}
+                  />
+                ) : null}
+
                 {order.note || order.batches?.length || order.cancelledAt || order.refund ? (
                   <div className="co-order-facts">
                     {order.batches?.length ? <p><Icon className="ti ti-user" /> Batch: <strong>{order.batches.join(', ')}</strong></p> : null}
@@ -187,10 +202,10 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
                     {/* Every refund as it was recorded; an order can be refunded in parts. */}
                     {(order.refunds?.length ? order.refunds : (order.refund ? [order.refund] : [])).map((refund, index) => (
                       <p key={refund.id || index} className="is-bad">
-                        <Icon className="ti ti-back-left" /> Refund of {formatMoney(refund.amount)} recorded{refund.mode ? ` by ${methodLabel(refund.mode)}` : ''}{refund.at ? ` on ${fmtEpochDay(refund.at)}` : ''}{refund.by?.name ? ` by ${refund.by.name}` : ''}{refund.note ? `: ${refund.note}` : ''}
+                        <Icon className="ti ti-back-left" /> Refund of {formatMoney(refund.amount, { currency: refund.currency || order.currency })} recorded{refund.mode ? ` by ${methodLabel(refund.mode)}` : ''}{refund.at ? ` on ${fmtEpochDay(refund.at)}` : ''}{refund.by?.name ? ` by ${refund.by.name}` : ''}{refund.note ? `: ${refund.note}` : ''}
                       </p>
                     ))}
-                    {order.refunds?.length > 1 ? <p className="is-bad"><Icon className="ti ti-back-left" /> {formatMoney(order.refunded)} refunded in all, of {formatMoney(order.paid)} paid.</p> : null}
+                    {order.refunds?.length > 1 ? <p className="is-bad"><Icon className="ti ti-back-left" /> {formatMoney(order.refunded, { currency: order.currency })} refunded in all, of {formatMoney(order.paid, { currency: order.currency })} paid.</p> : null}
                   </div>
                 ) : null}
 
@@ -204,7 +219,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
                           <h5>{item.title}</h5>
                           <div>{[item.code ? `Code: ${item.code}` : '', item.type ? `Type: ${itemTypeLabel(item.type)}` : '', item.quantity > 1 ? `Qty: ${item.quantity}` : ''].filter(Boolean).join(' | ')}</div>
                         </div>
-                        <div className="order-item-price"><strong>{formatMoney(item.amount)}</strong></div>
+                        <div className="order-item-price"><strong>{formatMoney(item.amount, { currency: item.currency || order.currency })}</strong></div>
                       </div>
                     ))}
                   </div>
@@ -213,7 +228,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
                       <h5>Customer Details</h5>
                       {order.customer.name ? <p><Icon className="ti ti-user" /> {order.customer.name}</p> : null}
                       {order.customer.email ? <p><Icon className="ti ti-email" /> {order.customer.email}</p> : null}
-                      {order.customer.mobile ? <p><Icon className="ti ti-mobile" /> {order.customer.mobile}</p> : null}
+                      {order.customer.mobile ? <p><Icon className="ti ti-mobile" /> {formatPhone(order.customer, 'mobile')}</p> : null}
                       <p><Icon className="ti ti-id-badge" /> Student ID: {order.customer.candidateId}</p>
                       {!hasProduct && billingLine ? <p><Icon className="ti ti-location-pin" /> {billingLine}</p> : null}
                     </div>
@@ -227,7 +242,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
                           <>
                             <p><strong>{billing.name || order.customer.name || `Student #${order.customer.candidateId}`}</strong></p>
                             <p>{billingLine}</p>
-                            {billing.mobile || order.customer.mobile ? <p><Icon className="ti ti-mobile" /> {billing.mobile || order.customer.mobile}</p> : null}
+                            {billing.mobile || order.customer.mobile ? <p><Icon className="ti ti-mobile" /> {billing.mobile ? formatPhone(billing, 'mobile') : formatPhone(order.customer, 'mobile')}</p> : null}
                           </>
                         ) : (
                           <p>This order has no billing address to deliver to.</p>
@@ -250,18 +265,22 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
                       </div>
                     ) : null}
                     <div className="order-summary">
-                      <div className="summary-row"><span>Subtotal</span><span>{formatMoney(order.subtotal)}</span></div>
-                      {order.discount > 0 ? <div className="summary-row discount"><span>Discount{order.voucherCode ? ` (${order.voucherCode})` : ''}</span><span>-{formatMoney(order.discount)}</span></div> : null}
-                      {chargeLines(order).map((line) => <div key={line.label} className="summary-row"><span>{line.label}</span><span>{formatMoney(line.amount)}</span></div>)}
-                      <div className="summary-row total"><span>Total</span><span>{formatMoney(order.total)}</span></div>
-                      <div className="summary-row discount"><span>Paid</span><span>{formatMoney(order.paid)}</span></div>
-                      {order.refunded > 0 ? <div className="summary-row outstanding"><span>Refunded</span><span>-{formatMoney(order.refunded)}</span></div> : null}
-                      {order.refunded > 0 ? <div className="summary-row total"><span>Net received</span><span>{formatMoney(order.received)}</span></div> : null}
+                      <div className="summary-row"><span>Subtotal</span><span>{formatMoney(order.subtotal, { currency: order.currency })}</span></div>
+                      {order.discount > 0 ? <div className="summary-row discount"><span>{order.discountNote || 'Discount'}{order.voucherCode ? ` (${order.voucherCode})` : ''}</span><span>-{formatMoney(order.discount, { currency: order.currency })}</span></div> : null}
+                      {chargeLines(order).map((line) => <div key={line.label} className="summary-row"><span>{line.label}</span><span>{formatMoney(line.amount, { currency: order.currency })}</span></div>)}
+                      <div className="summary-row total"><span>Total</span><span>{formatMoney(order.total, { currency: order.currency })}</span></div>
+                      <div className="summary-row discount"><span>Paid</span><span>{formatMoney(order.paid, { currency: order.currency })}</span></div>
+                      {order.refunded > 0 ? <div className="summary-row outstanding"><span>Refunded</span><span>-{formatMoney(order.refunded, { currency: order.currency })}</span></div> : null}
+                      {order.refunded > 0 ? <div className="summary-row total"><span>Net received</span><span>{formatMoney(order.received, { currency: order.currency })}</span></div> : null}
                       {/* Nothing is outstanding on a cancelled or refunded order (the API sends 0 for it). */}
-                      {order.outstanding > 0 ? <div className="summary-row outstanding"><span>{order.source === 'online' ? 'Not paid' : 'Outstanding'}</span><span>{formatMoney(order.outstanding)}</span></div> : null}
+                      {order.outstanding > 0 ? <div className="summary-row outstanding"><span>{order.source === 'online' ? 'Not paid' : 'Outstanding'}</span><span>{formatMoney(order.outstanding, { currency: order.currency })}</span></div> : null}
                     </div>
                   </aside>
                 </div>
+
+                {order.source === 'fee' && order.customer?.candidateId ? (
+                  <StudentScholarships candidateId={order.customer.candidateId} orderNumber={order.orderNumber} title="Scholarships on this order" />
+                ) : null}
 
                 {order.source === 'online' && (order.gatewayOrderId || order.gatewayPaymentId) ? (
                   <p className="co-gateway">
@@ -275,7 +294,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
                   <p className="co-note"><Icon className="ti ti-info-alt" /> {isClosedOrder(order)
                     ? 'Nothing was received on this order before it was cancelled, so nothing is owed on it.'
                     : (order.source === 'manual'
-                      ? <>Nothing has been received on this order yet: {formatMoney(order.outstanding)} is pending. Use “Mark as Paid” when it comes in.</>
+                      ? <>Nothing has been received on this order yet: {formatMoney(order.outstanding, { currency: order.currency })} is pending. Use “Mark as Paid” when it comes in.</>
                       : 'This checkout was opened but no payment was completed, so there is nothing to collect on it.')}</p>
                 ) : (
                   <OrderPaymentsCard
@@ -285,7 +304,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
                     highlightPaymentId={highlightPaymentId}
                     renderPaymentActions={(p) => {
                       // A fee paid by installments is invoiced installment by installment: each one that is paid or has fallen due has its own invoice.
-                      const ownInvoice = canInvoice && p.source === 'fee' && order.paymentMode === 'INSTALLMENTS' && (p.status === 'paid' || (p.dueOn && p.dueOn <= todayInIndia()))
+                      const ownInvoice = canInvoice && p.source === 'fee' && order.paymentMode === 'INSTALLMENTS' && (p.status === 'paid' || (p.dueOn && p.dueOn <= instituteToday()))
                         ? <button type="button" className="opc-link" onClick={() => setDocumentsOpen({ key: `invoice-fee-${p.id}` })}><Icon className="ti ti-file-text" /> View invoice</button>
                         : null;
                       // Every completed payment has its own receipt.
@@ -322,7 +341,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
           <div className="crispr-modal-footer">
             {order ? <button type="button" className="legacy-btn legacy-btn-default" style={{ marginRight: 'auto' }} onClick={() => setOrderAction('history')}><Icon className="ti ti-agenda" /> Audit Log</button> : null}
             {order?.actions?.cancel && mayCancelOrRefund ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setOrderAction('cancel')}><Icon className="ti ti-close" /> Cancel Order</button> : null}
-            {order?.actions?.refund && mayCancelOrRefund ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setOrderAction('refund')}><Icon className="ti ti-back-left" /> Refund</button> : null}
+            {refundablePayments.length > 0 ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setOrderAction('refund')}><Icon className="ti ti-back-left" /> Request Refund</button> : null}
             {order?.actions?.edit && canCreate ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setOrderAction('edit')}><Icon className="ti ti-pencil" /> Edit</button> : null}
             {order?.actions?.markPaid && mayPay ? <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setOrderAction('pay')}><Icon className="ti ti-check" /> Mark as Paid</button> : null}
             <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Close</button>
@@ -340,7 +359,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
           onClose={() => setRecordTarget(null)}
           onConflict={() => { load(); onChanged?.(); }}
           later={unpaid.filter((entry) => entry.id !== recordTarget.id && entry.installmentNo > recordTarget.installmentNo)}
-          onRecorded={(payment) => afterChange(payment, 'Payment Recorded', `${formatMoney(payment.amount)} · ${payment.label} · ${order.orderNumber}`)}
+          onRecorded={(payment) => afterChange(payment, 'Payment Recorded', `${formatMoney(payment.amount, { currency: payment.currency || order.currency })} · ${payment.label} · ${order.orderNumber}`)}
         />
       ) : null}
       {amountTarget && order ? (
@@ -349,7 +368,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
           orderNumber={order.orderNumber}
           onClose={() => setAmountTarget(null)}
           onConflict={() => { load(); onChanged?.(); }}
-          onSaved={(payment) => afterChange(payment, 'Amount Changed', `${payment.label} · now ${formatMoney(payment.amount)}`)}
+          onSaved={(payment) => afterChange(payment, 'Amount Changed', `${payment.label} · now ${formatMoney(payment.amount, { currency: payment.currency || order.currency })}`)}
         />
       ) : null}
       {mergeTarget && order ? (
@@ -359,7 +378,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
           orderNumber={order.orderNumber}
           onClose={() => setMergeTarget(null)}
           onConflict={() => { load(); onChanged?.(); }}
-          onSaved={(payment) => afterChange(payment, 'Installments Merged', `${payment.label} · now ${formatMoney(payment.amount)}`)}
+          onSaved={(payment) => afterChange(payment, 'Installments Merged', `${payment.label} · now ${formatMoney(payment.amount, { currency: payment.currency || order.currency })}`)}
         />
       ) : null}
       {linkTarget && order ? (
@@ -383,7 +402,7 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
           order={order}
           onClose={() => setOrderAction(null)}
           onConflict={() => { load(); onChanged?.(); }}
-          onSaved={(updated, amount) => afterChange(updated, 'Payment Recorded', `${formatMoney(amount)} · order ${order.orderNumber}`)}
+          onSaved={(updated, amount) => afterChange(updated, 'Payment Recorded', `${formatMoney(amount, { currency: order.currency })} · order ${order.orderNumber}`)}
         />
       ) : null}
       {orderAction === 'edit' && order ? (
@@ -404,11 +423,12 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
         />
       ) : null}
       {orderAction === 'refund' && order ? (
-        <RefundOrderModal
-          order={order}
+        <RefundRequestDrawer
+          payments={refundablePayments.map((payment) => ({ ...payment, customer: payment.customer || order.customer }))}
+          orderNumber={order.orderNumber}
           onClose={() => setOrderAction(null)}
           onConflict={() => { load(); onChanged?.(); }}
-          onSaved={(updated, amount) => afterChange(updated, 'Refund Recorded', `${formatMoney(amount)} · order ${order.orderNumber} is now ${orderLifecycleMeta(updated.orderStatus).label} · no money was moved by this`)}
+          onRaised={(request) => { afterChange(null, 'Refund Requested', `${formatMoney(request.amount, { currency: request.currency || order.currency })} · request #${request.id} is waiting for a designated approver`); load(); }}
         />
       ) : null}
       {orderAction === 'history' && order ? <OrderHistoryModal order={order} onClose={() => setOrderAction(null)} /> : null}
@@ -438,6 +458,110 @@ export function OrderDrawer({ target, highlightPaymentId, onClose, onChanged, sh
  * onUpdated(order) gets the order the API answers with; onStale() is called
  * when the API says this order has nothing to deliver any more.
  */
+// The red badge of an order that needs attention; the API's message is its tooltip.
+export function AttentionBadge({ attention, labels }) {
+  if (!attention?.reason) return null;
+  return (
+    <span className="co-attention-badge" title={attention.message || undefined}>
+      <Icon className="ti ti-alert" /> {attentionLabel(attention.reason, labels)}
+    </span>
+  );
+}
+
+// Why an online order needs attention (paid, not enrolled; voucher already used…), what
+// was enrolled item by item, and the two things staff can do: try the enrolment again
+// (after fixing the catalogue item) or mark it handled with a note.
+function AttentionPanel({ order, canAct, showToast, onUpdated, onStale }) {
+  const attention = order.attention;
+  const open = hasOpenAttention(order);
+  const items = order.enrollment?.items || [];
+  const failed = failedEnrollmentItems(order);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+
+  async function run(kind) {
+    if (busy) return;
+    setBusy(kind);
+    try {
+      const updated = kind === 'retry' ? await retryOrderEnrollment(order.id) : await resolveOrderAttention(order.id, note.trim());
+      setNote('');
+      if (kind === 'retry') {
+        const stillFailed = failedEnrollmentItems(updated);
+        showToast?.(stillFailed.length ? 'error' : 'success', 'Enrolment Retried', stillFailed.length
+          ? `Still not enrolled: ${stillFailed.map((item) => item.title || item.itemId).join(', ')}.`
+          : 'Every item on this order is now enrolled.');
+      } else {
+        showToast?.('success', 'Marked Resolved', `Order #${order.orderNumber} no longer needs attention.`);
+      }
+      onUpdated?.(updated);
+    } catch (err) {
+      const { message, status } = apiError(err, kind === 'retry' ? 'Could not retry the enrolment.' : 'Could not mark this resolved.');
+      showToast?.('error', kind === 'retry' ? 'Retry Failed' : 'Not Resolved', message);
+      if (status === 409 || status === 422) onStale?.();
+    } finally {
+      setBusy('');
+    }
+  }
+
+  return (
+    <div className={`co-attention ${open ? '' : 'is-resolved'}`} role={open ? 'alert' : undefined}>
+      {attention?.reason ? (
+        <>
+          <h5><Icon className={`ti ${open ? 'ti-alert' : 'ti-check'}`} /> {open ? 'Needs attention: ' : ''}{attentionLabel(attention.reason)}</h5>
+          {attention.message ? <p>{attention.message}</p> : null}
+          {attention.at ? <p className="co-attention-meta">Flagged on {fmtEpochDay(attention.at)}</p> : null}
+          {!open ? (
+            <p className="co-attention-meta">
+              Resolved{attention.resolvedBy ? ` by ${attention.resolvedBy.name || `admin #${attention.resolvedBy.id}`}` : ''}{attention.resolvedAt ? ` on ${fmtEpochDay(attention.resolvedAt)}` : ''}{attention.note ? `: ${attention.note}` : ''}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <h5><Icon className="ti ti-check" /> Enrolment</h5>
+      )}
+
+      {items.length ? (
+        <>
+          <table className="co-attention-items">
+            <thead><tr><th>Item</th><th>Enrolment</th></tr></thead>
+            <tbody>
+              {items.map((item, index) => (
+                <tr key={`${item.itemId || 'item'}-${index}`}>
+                  <td>{item.title || item.itemId}{item.itemId && item.title ? <span className="co-cell-sub">{item.itemId}</span> : null}</td>
+                  <td>
+                    {item.enrolled
+                      ? <span className="is-ok"><Icon className="ti ti-check" /> Enrolled</span>
+                      : <><span className="is-bad"><Icon className="ti ti-close" /> Not enrolled</span>{item.reason ? <span className="co-cell-sub">{enrollmentReasonLabel(item.reason)}</span> : null}</>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {order.enrollment?.source || order.enrollment?.at ? (
+            <p className="co-attention-meta">
+              Recorded{order.enrollment.source ? ` from ${ENROLLMENT_SOURCE_LABELS[order.enrollment.source] || order.enrollment.source}` : ''}{order.enrollment.at ? ` on ${fmtEpochDay(order.enrollment.at)}` : ''}.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {open && canAct ? (
+        <div className="co-attention-actions">
+          {failed.length ? (
+            <button type="button" className="legacy-btn legacy-btn-default" disabled={Boolean(busy)} onClick={() => run('retry')} title="Fix the catalogue item (status, validity) first, then try again">
+              <Icon className={`ti ti-reload ${busy === 'retry' ? 'co-spin' : ''}`} /> Retry enrolment
+            </button>
+          ) : null}
+          <textarea value={note} maxLength={240} placeholder="Note (optional): what was done, e.g. refunded or enrolled by hand" onChange={(event) => setNote(event.target.value)} aria-label="Resolution note" />
+          <button type="button" className="legacy-btn legacy-btn-primary" disabled={Boolean(busy)} onClick={() => run('resolve')}>
+            <Icon className={`ti ${busy === 'resolve' ? 'ti-reload co-spin' : 'ti-check'}`} /> Mark resolved
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function DeliveryStatus({ order, canDeliver, showToast, onUpdated, onStale }) {
   const delivery = order.delivery;
   const settings = useSettings();
@@ -448,7 +572,7 @@ function DeliveryStatus({ order, canDeliver, showToast, onUpdated, onStale }) {
 
   const setField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field === 'code' ? 'courierCode' : field === 'weight' ? 'weightGrams' : field]: '', courier: '', form: '' }));
+    setErrors((current) => errorsAfterCourierEdit(current, field));
   };
   // Already dispatched, the form only corrects the courier details: nothing is booked.
   const moving = delivery.status !== 'despatched';
@@ -512,7 +636,7 @@ function DeliveryStatus({ order, canDeliver, showToast, onUpdated, onStale }) {
           {[
             delivery.courier ? <span key="courier">Courier: <strong>{delivery.courier}</strong></span> : null,
             delivery.trackingNumber ? <span key="tracking">Tracking no.: <strong>{delivery.trackingNumber}</strong></span> : null,
-            delivery.callbackCost !== null && delivery.callbackCost !== undefined ? <span key="cost">Call-back cost: <strong>{formatMoney(delivery.callbackCost)}</strong></span> : null,
+            delivery.callbackCost !== null && delivery.callbackCost !== undefined ? <span key="cost">Call-back cost: <strong>{formatMoney(delivery.callbackCost, { currency: delivery.currency || order.currency })}</strong></span> : null,
             delivery.callbackNote ? <span key="note">{delivery.callbackNote}</span> : null,
             delivery.stockReduced ? <span key="stock">Out of inventory</span> : null,
             updatedOn ? <span key="updated">Updated {updatedOn}</span> : null,
@@ -569,10 +693,11 @@ function DeliveryStatus({ order, canDeliver, showToast, onUpdated, onStale }) {
 export function RecordPaymentModal({ payment, orderNumber, later = [], onClose, onRecorded, onConflict }) {
   // The payment modes switched on in Settings → Payments.
   const methods = useOrderModes();
-  const today = todayInIndia();
-  // Amounts are paise; the field is typed in rupees (up to two decimals).
+  const today = instituteToday();
+  // Amounts are minor units of the payment's currency; the field is typed in major units (up to the currency's decimals).
+  const currency = { currency: payment.currency };
   const full = Number(payment.amount) || 0;
-  const [form, setForm] = useState({ paidOn: today, method: '', reference: '', invoiceNo: payment.invoiceNo || '', note: '', amount: paiseToRupeesInput(full), remainder: later.length > 0 ? 'next' : 'new', remainderDueOn: '' });
+  const [form, setForm] = useState({ paidOn: today, method: '', reference: '', invoiceNo: payment.invoiceNo || '', note: '', amount: paiseToRupeesInput(full, currency), remainder: later.length > 0 ? 'next' : 'new', remainderDueOn: '' });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   // One request at a time and one Idempotency-Key while this form is open: a second click in the
@@ -594,10 +719,10 @@ export function RecordPaymentModal({ payment, orderNumber, later = [], onClose, 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.paidOn)) next.paidOn = 'Enter the date the payment was received.';
     else if (form.paidOn > today) next.paidOn = 'Payment date cannot be in the future.';
     if (!form.method) next.method = 'Choose how it was paid.';
-    const received = rupeesToPaise(form.amount);
-    if (received === null) next.amount = rupeesInputError(form.amount, 'Amount received');
+    const received = rupeesToPaise(form.amount, currency);
+    if (received === null) next.amount = rupeesInputError(form.amount, 'Amount received', currency);
     else if (received <= 0) next.amount = 'Enter the amount received.';
-    else if (received > full) next.amount = `That is more than the installment (${formatMoney(full)}).`;
+    else if (received > full) next.amount = `That is more than the installment (${formatMoney(full, { currency: payment.currency })}).`;
     const part = !next.amount && received < full;
     if (part && form.remainder === 'new') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(form.remainderDueOn)) next.remainderDueOn = 'Enter when the rest is due.';
@@ -626,7 +751,7 @@ export function RecordPaymentModal({ payment, orderNumber, later = [], onClose, 
     }
   }
 
-  const typed = rupeesToPaise(form.amount);
+  const typed = rupeesToPaise(form.amount, currency);
   const isPart = typed !== null && typed > 0 && typed < full;
 
   return (
@@ -641,23 +766,23 @@ export function RecordPaymentModal({ payment, orderNumber, later = [], onClose, 
             <div className="asset-form-section">
               <div className="asset-form-section-title"><Icon className="ti ti-wallet" /> {payment.label}</div>
               <p className="field-static-label">
-                Record what was received against <strong>{formatMoney(payment.amount)}</strong> on order <strong>{orderNumber}</strong>
+                Record what was received against <strong>{formatMoney(payment.amount, { currency: payment.currency })}</strong> on order <strong>{orderNumber}</strong>
                 {payment.dueOn ? <> (due {fmtDay(payment.dueOn)})</> : null}. For cash and other offline payments.
               </p>
               <div className="asset-form-grid">
                 <label className="field-cell full-span">
                   <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
-                    <input type="number" className="float-control" min="0.01" max={paiseToRupeesInput(full)} step="0.01" inputMode="decimal" value={form.amount} onChange={(event) => setField('amount', event.target.value)} />
-                    <span className="float-label">Amount Received (₹) <span className="req">*</span></span>
+                    <input type="number" className="float-control" min={paiseToDecimal(1, currency)} max={paiseToRupeesInput(full, currency)} step={paiseToDecimal(1, currency)} inputMode="decimal" value={form.amount} onChange={(event) => setField('amount', event.target.value)} />
+                    <span className="float-label">Amount Received ({currencySymbol(payment.currency)}) <span className="req">*</span></span>
                   </div>
                   <FieldError>{errors.amount}</FieldError>
                 </label>
                 {isPart ? (
                   <div className="field-cell full-span co-part-payment">
-                    <p className="field-static-label"><strong>{formatMoney(full - typed)}</strong> is left unpaid on this installment. Where should it go?</p>
+                    <p className="field-static-label"><strong>{formatMoney(full - typed, { currency: payment.currency })}</strong> is left unpaid on this installment. Where should it go?</p>
                     <label className="co-radio">
                       <input type="radio" name="remainder" checked={form.remainder === 'next'} disabled={later.length === 0} onChange={() => setField('remainder', 'next')} />
-                      <span>{later.length > 0 ? <>Add it to the next installment: <strong>{later[0].label}</strong> ({formatMoney(later[0].amount)} → {formatMoney(Number(later[0].amount) + full - typed)}{later[0].dueOn ? `, due ${fmtDay(later[0].dueOn)}` : ''})</> : 'Add it to the next installment (this order has no later unpaid installment)'}</span>
+                      <span>{later.length > 0 ? <>Add it to the next installment: <strong>{later[0].label}</strong> ({formatMoney(later[0].amount, { currency: later[0].currency || payment.currency })} → {formatMoney(Number(later[0].amount) + full - typed, { currency: later[0].currency || payment.currency })}{later[0].dueOn ? `, due ${fmtDay(later[0].dueOn)}` : ''})</> : 'Add it to the next installment (this order has no later unpaid installment)'}</span>
                     </label>
                     <label className="co-radio">
                       <input type="radio" name="remainder" checked={form.remainder === 'new'} onChange={() => setField('remainder', 'new')} />
@@ -729,7 +854,7 @@ export function RecordPaymentModal({ payment, orderNumber, later = [], onClose, 
 // ── Move the due date of an unpaid installment ───────────────────────────────
 
 export function DueDateModal({ payment, orderNumber, onClose, onSaved, onConflict }) {
-  const today = todayInIndia();
+  const today = instituteToday();
   const [dueOn, setDueOn] = useState(payment.dueOn && payment.dueOn >= today ? payment.dueOn : today);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -762,7 +887,7 @@ export function DueDateModal({ payment, orderNumber, onClose, onSaved, onConflic
             <div className="asset-form-section">
               <div className="asset-form-section-title"><Icon className="ti ti-wallet" /> {payment.label}</div>
               <p className="field-static-label">
-                <strong>{formatMoney(payment.amount)}</strong> on order <strong>{orderNumber}</strong>
+                <strong>{formatMoney(payment.amount, { currency: payment.currency })}</strong> on order <strong>{orderNumber}</strong>
                 {payment.dueOn ? <>, currently due {fmtDay(payment.dueOn)}</> : null}.
               </p>
               <div className="asset-form-grid">
@@ -793,7 +918,7 @@ function invoiceParts(order) {
   return {
     name: billing.name || order.customer.name || `Student #${order.customer.candidateId}`,
     email: billing.email || order.customer.email || '',
-    mobile: billing.mobile || order.customer.mobile || '',
+    mobile: billing.mobile ? formatPhone(billing, 'mobile') : formatPhone(order.customer, 'mobile'),
     address: [billing.address, billing.locality, billing.city, billing.state, billing.pincode].filter(Boolean).join(', '),
   };
 }
@@ -824,18 +949,18 @@ export function InvoiceModal({ order, onClose, onPopupBlocked }) {
                 <tr key={`${item.code || 'item'}-${index}`}>
                   <td>{index + 1}</td>
                   <td><strong>{item.title}</strong>{item.code ? <><br /><small>Code: {item.code}</small></> : null}</td>
-                  <td>{formatMoney(item.unitPrice)}</td><td>{item.quantity}</td><td>{formatMoney(item.amount)}</td>
+                  <td>{formatMoney(item.unitPrice, { currency: item.currency || order.currency })}</td><td>{item.quantity}</td><td>{formatMoney(item.amount, { currency: item.currency || order.currency })}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <div className="invoice-bottom">
-            <div>{order.discount > 0 && order.voucherCode ? <><h6>Discount Applied:</h6><p className="discount-line"><Icon className="ti ti-check" /> {order.voucherCode} (-{formatMoney(order.discount)})</p></> : null}</div>
+            <div>{order.discount > 0 && order.voucherCode ? <><h6>Discount Applied:</h6><p className="discount-line"><Icon className="ti ti-check" /> {order.voucherCode} (-{formatMoney(order.discount, { currency: order.currency })})</p></> : null}</div>
             <div className="invoice-summary">
-              <div className="summary-row"><span>Subtotal</span><span>{formatMoney(order.subtotal)}</span></div>
-              {order.discount > 0 ? <div className="summary-row discount"><span>Discount</span><span>-{formatMoney(order.discount)}</span></div> : null}
-              {chargeLines(order).map((line) => <div key={line.label} className="summary-row"><span>{line.label}</span><span>{formatMoney(line.amount)}</span></div>)}
-              <div className="summary-row total"><span>Total Paid</span><span>{formatMoney(order.total)}</span></div>
+              <div className="summary-row"><span>Subtotal</span><span>{formatMoney(order.subtotal, { currency: order.currency })}</span></div>
+              {order.discount > 0 ? <div className="summary-row discount"><span>Discount</span><span>-{formatMoney(order.discount, { currency: order.currency })}</span></div> : null}
+              {chargeLines(order).map((line) => <div key={line.label} className="summary-row"><span>{line.label}</span><span>{formatMoney(line.amount, { currency: order.currency })}</span></div>)}
+              <div className="summary-row total"><span>Total Paid</span><span>{formatMoney(order.total, { currency: order.currency })}</span></div>
             </div>
           </div>
           <div className="invoice-terms"><strong>Terms &amp; Conditions:</strong><br />Thank you for your purchase. This is a computer-generated invoice and does not require a physical signature. For any queries, please contact our support team.</div>
@@ -852,7 +977,7 @@ export function InvoiceModal({ order, onClose, onPopupBlocked }) {
 // Opens a printable copy of the invoice; false when the pop-up was blocked.
 function printInvoice(order) {
   const esc = escapeHtml;
-  const rupee = (value) => `${formatMoney(value)}`;
+  const rupee = (value) => formatMoney(value, { currency: order.currency });
   const bill = invoiceParts(order);
 
   const itemRows = order.items.map((item, index) => (

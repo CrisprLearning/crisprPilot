@@ -21,7 +21,7 @@ const screens = [
     protected: false,
     group: null,
     icon: 'ti ti-unlock',
-    summary: 'Admin authentication and token bootstrap.',
+    summary: 'Sign in to the console.',
   },
   {
     path: '/verify-token',
@@ -31,7 +31,7 @@ const screens = [
     protected: false,
     group: null,
     icon: 'ti ti-key',
-    summary: 'Developer utility for token validation.',
+    summary: 'Checks the saved sign-in. Available in development builds only.',
   },
 
   // ── Batches ───────────────────────────────────────────────────────────
@@ -44,7 +44,7 @@ const screens = [
     group: 'batches',
     icon: 'ti ti-layout-grid2',
     shortCode: 'BM',
-    summary: 'Batch CRUD, course enrollments, and student assignment.',
+    summary: 'Create and edit batches, their course enrollments and their students.',
   },
   {
     path: '/batch-detail',
@@ -112,7 +112,7 @@ const screens = [
     group: 'academics',
     icon: 'ti ti-book',
     shortCode: 'CR',
-    summary: 'Published course listing, filters, and deep links.',
+    summary: 'Published courses, with filters and a link to each course.',
   },
   {
     path: '/batch-performance',
@@ -136,6 +136,19 @@ const screens = [
     shortCode: 'TS',
     summary: 'Test-series definition and exam assignments.',
   },
+  // Listed right after Test Series, which is built from these exams. The
+  // wizard and the exam report open from this screen.
+  {
+    path: '/exam-listing',
+    title: 'Exams',
+    legacyHtml: 'exam-listing.html',
+    controller: 'controllers/exam-listing.js',
+    protected: true,
+    group: 'academics',
+    icon: 'ti ti-medall',
+    shortCode: 'EX',
+    summary: 'Every exam: copy or delete one, and open its reports.',
+  },
   {
     path: '/quiz-listing',
     title: 'Quizzes',
@@ -145,7 +158,7 @@ const screens = [
     group: 'academics',
     icon: 'ti ti-help-alt',
     shortCode: 'QZ',
-    summary: 'Quiz drafts, published quizzes, and report entry points.',
+    summary: 'Quiz drafts and published quizzes, with their reports.',
   },
   {
     path: '/recap-tests',
@@ -178,7 +191,7 @@ const screens = [
     group: 'academics',
     icon: 'ti ti-pencil-alt',
     shortCode: 'PQ',
-    summary: 'PDF ingestion, OCR-assisted extraction, and quiz handoff.',
+    summary: 'Pick questions out of a PDF, with text recognition, and pass them on to a quiz.',
   },
   {
     path: '/video-content',
@@ -200,7 +213,7 @@ const screens = [
     group: 'academics',
     icon: 'ti ti-cloud-up',
     shortCode: 'VH',
-    summary: 'Folder-oriented Bunny.net admin surface.',
+    summary: 'The video folders and files kept on Bunny.net.',
   },
   {
     path: '/class-notes',
@@ -223,6 +236,39 @@ const screens = [
     icon: 'ti ti-book-open',
     shortCode: 'EB',
     summary: 'Books students read in the mobile app: chapters, batch access and reading progress.',
+  },
+  {
+    path: '/audio-recall',
+    title: 'Audio Recall',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'academics',
+    icon: 'ti ti-headphones',
+    shortCode: 'AR',
+    summary: 'Audio revision for each eBook in the mobile app: the YouTube video or MP3 that goes with each chapter.',
+  },
+  {
+    path: '/daily-practice',
+    title: 'Daily Practice',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'academics',
+    icon: 'ti ti-target',
+    shortCode: 'DP',
+    summary: 'Practice sets for the mobile app: chapters of questions from easy to hard, and the batches that have them.',
+  },
+  {
+    path: '/syllabus-coverage',
+    title: 'Syllabus Coverage',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'academics',
+    icon: 'ti ti-list-check',
+    shortCode: 'SC',
+    summary: 'Planned against taught for each batch: percent covered, pace, and whether the syllabus will finish before the exam.',
   },
 
   // ── People ────────────────────────────────────────────────────────────
@@ -260,6 +306,17 @@ const screens = [
     summary: 'A 360° view of a student — prep journey, performance, engagement and activity.',
   },
   {
+    path: '/at-risk',
+    title: 'At-Risk Radar',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'people',
+    icon: 'ti ti-alert',
+    shortCode: 'AR',
+    summary: 'Students who need attention, from attendance, tests, practice, leaves, fee dues and app activity, with an owner for each flag.',
+  },
+  {
     path: '/mentor-profiles',
     title: 'Mentors',
     legacyHtml: 'mentor-profiles.html',
@@ -268,7 +325,7 @@ const screens = [
     group: 'people',
     icon: 'ti ti-face-smile',
     shortCode: 'MN',
-    summary: 'Mentor CRUD plus assigned-student workflows.',
+    summary: 'Mentor profiles and the students assigned to each mentor.',
   },
   {
     path: '/mentor-sessions',
@@ -279,7 +336,7 @@ const screens = [
     group: 'people',
     icon: 'ti ti-microphone',
     shortCode: 'MS',
-    summary: 'Schedule and track mentor-led Audio Rooms (getstream.io) for student mentees.',
+    summary: 'Schedule and track mentor-led Audio Rooms for student mentees.',
   },
   {
     path: '/residences',
@@ -301,7 +358,7 @@ const screens = [
     group: 'people',
     icon: 'ti ti-calendar',
     shortCode: 'LT',
-    summary: 'Hostel leave for students in CRISP Residences: approve or reject what parents ask for, with curfew overlaps flagged, and see who is in each night.',
+    summary: 'Hostel leave for students staying in the residences: approve or reject what parents ask for, with curfew overlaps flagged, and see who is in each night.',
   },
   {
     path: '/instructor-portfolio',
@@ -312,7 +369,51 @@ const screens = [
     group: 'people',
     icon: 'ti ti-blackboard',
     shortCode: 'IN',
-    summary: 'Instructor CRUD and profile asset management.',
+    summary: 'Instructor profiles and what is shown on them.',
+  },
+  {
+    path: '/staff',
+    title: 'Staff',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'people',
+    icon: 'ti ti-users',
+    shortCode: 'SF',
+    summary: 'Staff profiles: designation, centre, salary structure, payout account and biometric ID.',
+  },
+  {
+    path: '/staff-attendance',
+    title: 'Staff Attendance',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'people',
+    icon: 'ti ti-calendar-stats',
+    shortCode: 'SA',
+    summary: 'Daily staff attendance from biometric punches, with manual corrections and a monthly summary.',
+  },
+  {
+    path: '/staff-leave',
+    title: 'Staff Leave',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'people',
+    icon: 'ti ti-calendar-time',
+    shortCode: 'SL',
+    summary: 'Apply for leave, approve or reject requests, and see leave balances.',
+  },
+  {
+    path: '/payroll',
+    title: 'Payroll',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'people',
+    icon: 'ti ti-wallet',
+    shortCode: 'PY',
+    summary: 'Monthly salary runs: prepared from attendance and leave, approved, then paid.',
   },
 
   // ── Commerce ──────────────────────────────────────────────────────────
@@ -372,6 +473,28 @@ const screens = [
     summary: 'All payments across orders — initial, installments, and dues.',
   },
   {
+    path: '/refunds',
+    title: 'Refunds',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-back-left',
+    shortCode: 'RF',
+    summary: 'Refund requests on payments: raised by staff, approved or rejected by the designated users.',
+  },
+  {
+    path: '/payout-requests',
+    title: 'Payout Requests',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-money',
+    shortCode: 'PQ',
+    summary: 'Instructor payouts that were initiated: approved and paid, or rejected, by the designated users.',
+  },
+  {
     path: '/hostel-fee',
     title: 'Hostel Fees',
     legacyHtml: 'hostel-fee.html',
@@ -392,6 +515,50 @@ const screens = [
     icon: 'ti ti-bar-chart',
     shortCode: 'RP',
     summary: 'Order and payment reports by period, course, method, or batch.',
+  },
+  {
+    path: '/expenses',
+    title: 'Expenses',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-receipt',
+    shortCode: 'EX',
+    summary: 'Expenses, vendor bills, petty cash, and the profit view.',
+  },
+  {
+    path: '/reconciliation',
+    title: 'Reconciliation',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-exchange-vertical',
+    shortCode: 'RC',
+    summary: 'Gateway settlements matched against recorded payments, and the GST register.',
+  },
+  {
+    path: '/scholarships',
+    title: 'Scholarships',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-medall',
+    shortCode: 'SH',
+    summary: 'Fee concessions on a fee order: asked for with a reason, approved by the designated users.',
+  },
+  {
+    path: '/referrals',
+    title: 'Referrals',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'commerce',
+    icon: 'ti ti-share',
+    shortCode: 'RL',
+    summary: 'Who referred whom, the status of each referral, and the rewards owed.',
   },
 
   // ── Marketing ─────────────────────────────────────────────────────────
@@ -516,7 +683,7 @@ const screens = [
     group: 'tools',
     icon: 'ti ti-comments-smiley',
     shortCode: 'FD',
-    summary: 'Consolidated feedback aggregation and viewing portal.',
+    summary: 'Student feedback, gathered in one place.',
   },
   {
     path: '/survey-dashboard',
@@ -607,6 +774,28 @@ const screens = [
     summary: 'The days each centre is closed, marked on a calendar for one, several or all centres. Attendance and the scheduler read them.',
   },
   {
+    path: '/tasks',
+    title: 'Tasks',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-check-box',
+    shortCode: 'TK',
+    summary: 'Follow-ups and to-dos for you and your team: a board by status, a list, comments, links to students, leads, orders and tickets, and the daily checklist behind My Day on Home.',
+  },
+  {
+    path: '/daily-digest',
+    title: 'Daily Digest',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    group: 'tools',
+    icon: 'ti ti-layout-list-thumb',
+    shortCode: 'DD',
+    summary: "Yesterday's collections, admissions, absentees, open tickets and classes not conducted, sent every morning by email and WhatsApp. See any day, who it was sent to, and choose the recipients and the time.",
+  },
+  {
     path: '/digital-signage',
     title: 'Digital Signage',
     legacyHtml: null,
@@ -660,7 +849,7 @@ const screens = [
     protected: true,
     group: null,
     icon: 'ti ti-home',
-    summary: 'Personal landing dashboard with pinned shortcuts.',
+    summary: 'Your home page: today at a glance, and your pinned pages.',
   },
   {
     path: '/candidate-detail',
@@ -721,16 +910,6 @@ const screens = [
     group: null,
     icon: 'ti ti-bar-chart',
     summary: 'Quiz attempt analytics and export tools.',
-  },
-  {
-    path: '/exam-listing',
-    title: 'Exams',
-    legacyHtml: 'exam-listing.html',
-    controller: 'controllers/exam-listing.js',
-    protected: true,
-    group: null,
-    icon: 'ti ti-medall',
-    summary: 'Exam list, duplication, deletion, and report entry points.',
   },
   {
     path: '/exam-creation-wizard',
@@ -801,6 +980,10 @@ const VIEW_PERMISSIONS = {
   '/bunny-admin': 'videoHosting.view',
   '/class-notes': 'classNotes.view',
   '/ebooks': 'ebooks.view',
+  '/audio-recall': 'ebooks.view',
+  '/daily-practice': 'dpp.view',
+  // A class teacher (syllabusCoverage.own.view) sees the batches they are tagged on.
+  '/syllabus-coverage': ['syllabusCoverage.view', 'syllabusCoverage.own.view'],
   // People
   '/candidate-profile': 'students.view',
   '/alumni': 'students.view',
@@ -809,14 +992,27 @@ const VIEW_PERMISSIONS = {
   '/mentor-profiles': 'mentors.view',
   '/mentor-sessions': 'mentorSessions.view',
   '/instructor-portfolio': 'instructors.view',
+  '/staff': 'staff.view',
+  '/staff-attendance': 'staffAttendance.view',
+  // Every role applies for its own leave (staffLeave.request); HR and approvers see everyone's.
+  '/staff-leave': ['staffLeave.request', 'staffLeave.view', 'staffLeave.manage', 'staffLeave.approve'],
+  '/payroll': 'payroll.view',
   '/residences': 'residences.view',
   // Commerce
   '/orders': 'orders.view',
   '/delivery-orders': 'orders.deliver',
   '/payments': 'orders.view',
+  // Whoever can open Payments reads Refunds; deciding a request is for the designated users.
+  '/refunds': 'orders.view',
+  // Whoever can open Instructor Payouts reads Payout Requests; deciding one is for the designated users.
+  '/payout-requests': 'payouts.view',
   // A class teacher (hostelFee.own.view) sees the hostel fees of their own class.
   '/hostel-fee': ['hostelFee.view', 'hostelFee.own.view'],
   '/commerce-reports': 'orders.view',
+  '/expenses': 'expenses.view',
+  '/reconciliation': ['reconciliation.view', 'gst.export'],
+  '/scholarships': 'scholarships.view',
+  '/referrals': 'referrals.view',
   '/catalog': 'catalog.view',
   '/inventory': 'catalog.view',
   // Marketing
@@ -844,6 +1040,9 @@ const VIEW_PERMISSIONS = {
   '/icard-generator': 'icard.view',
   '/library': 'library.view',
   '/institutional-holidays': ['holidays.view', 'holidays.edit'],
+  '/tasks': ['tasks.view', 'tasks.assign', 'tasks.manage'],
+  '/daily-digest': ['digest.view', 'digest.manage'],
+  '/at-risk': ['atRisk.view', 'atRisk.manage', 'atRisk.own.view', 'atRisk.own.act'],
   '/parent-profiles': 'parents.view',
   '/login-attempts': 'loginAttempts.view',
   '/whatsapp-bot': 'whatsappBot.view',
@@ -862,5 +1061,37 @@ screens.forEach((screen) => {
 
 export const publicScreens = screens.filter((screen) => !screen.protected);
 export const protectedScreens = screens.filter((screen) => screen.protected);
+
+// ─── Pages only a super admin opens ─────────────────────────────────────────
+// The one list of them: App.jsx routes each behind SuperAdminRoute, the
+// sidebar's profile menu lists them (`menuPath` is where the menu entry
+// lands), and Spotlight offers them to super admins.
+export const superAdminScreens = [
+  {
+    path: '/permission',
+    menuPath: '/permission?tab=roles',
+    title: 'Roles & Permissions',
+    icon: 'ti ti-shield',
+    summary: 'Roles, what each role may see and do, and the users designated to approve refunds and payouts.',
+  },
+  {
+    path: '/user-accounts',
+    title: 'User Accounts',
+    icon: 'ti ti-id-badge',
+    summary: 'Staff sign-ins: add a user, change their role, reset a password, disable an account.',
+  },
+  {
+    path: '/locations',
+    title: 'Locations',
+    icon: 'ti ti-location-pin',
+    summary: 'Centres and their venues, contact details and attendance devices.',
+  },
+  {
+    path: '/syllabus',
+    title: 'Syllabus',
+    icon: 'ti ti-agenda',
+    summary: 'Subjects, chapters and topics that courses, questions and notes are filed under.',
+  },
+];
 export const allScreens = screens;
 export const defaultProtectedRoute = '/landing';

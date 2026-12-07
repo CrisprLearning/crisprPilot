@@ -7,6 +7,8 @@ import Icon from '../components/Icon';
 import Select from '../components/Select';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
+import { csvDateTime, formatInstitute, instituteDay, instituteToday, timeZoneLabel } from '../lib/instituteTime';
+import { formatPhone } from '../lib/phone';
 
 // One CSV cell: quoted when it holds a comma, quote or line break; a leading
 // = + - @ is prefixed so a spreadsheet does not run it as a formula.
@@ -30,15 +32,14 @@ function downloadCsv(filename, rows) {
 
 function formatLastReceived(unixSeconds) {
   if (!unixSeconds) return 'No submissions yet';
-  const d = new Date(unixSeconds * 1000);
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
-  const isYesterday = d.toDateString() === yesterday.toDateString();
-  if (sameDay) return 'Last received today';
-  if (isYesterday) return 'Last received yesterday';
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `Last received ${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  // Today and yesterday on the institute's calendar.
+  const day = instituteDay(unixSeconds);
+  const today = instituteToday();
+  const [y, m, dd] = today.split('-').map(Number);
+  const yesterday = new Date(Date.UTC(y, m - 1, dd - 1)).toISOString().slice(0, 10);
+  if (day === today) return 'Last received today';
+  if (day === yesterday) return 'Last received yesterday';
+  return `Last received ${formatInstitute(unixSeconds, { month: 'short', day: 'numeric', year: 'numeric' }, 'en-US')}`;
 }
 
 function RatingStars({ rating }) {
@@ -63,14 +64,8 @@ function RatingStars({ rating }) {
 
 function formatDateTime(value) {
   if (!value) return 'Not set';
-  const d = new Date(value);
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const hours = d.getHours();
-  const minutes = d.getMinutes();
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  const h12 = hours % 12 || 12;
-  const mm = String(minutes).padStart(2, '0');
-  return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${h12}:${mm} ${ampm}`;
+  const ms = new Date(value).getTime();
+  return formatInstitute(ms, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }, 'en-US') || 'Not set';
 }
 
 function getPageNumbers(currentPage, totalPages) {
@@ -175,7 +170,8 @@ export default function FeedbackSummaryPage() {
     let cancelled = false;
     setSummaryLoading(true);
     setSummaryError('');
-    feedbackSummary({ sortBy: 'rating', sortOrder: 'DESC', page: tilesPage, limit: TILES_PER_PAGE })
+    // "Recent sessions": the titles that most recently received a review come first.
+    feedbackSummary({ sortBy: 'lastUpdate', sortOrder: 'DESC', page: tilesPage, limit: TILES_PER_PAGE })
       .then((body) => {
         if (cancelled) return;
         setSummaryTiles(Array.isArray(body?.data) ? body.data : []);
@@ -298,13 +294,12 @@ export default function FeedbackSummaryPage() {
         showToast('info', 'Nothing to export', 'No feedback matches the current filters.');
         return;
       }
-      const submittedAt = (seconds) => (Number(seconds) > 0 ? new Date(Number(seconds) * 1000).toISOString().replace('T', ' ').slice(0, 19) : '');
-      downloadCsv(`feedback-${new Date().toISOString().slice(0, 10)}.csv`, [
-        ['Submitted At (UTC)', 'Type', 'Title', 'Rating', 'Comments', 'Student', 'Email', 'Mobile'],
+      downloadCsv(`feedback-${instituteToday()}.csv`, [
+        [`Submitted At (${timeZoneLabel()})`, 'Type', 'Title', 'Rating', 'Comments', 'Student', 'Email', 'Mobile'],
         ...rows.map((fb) => [
-          submittedAt(fb.createdAt), fb.type, fb.title, fb.rating, fb.comments,
+          csvDateTime(fb.createdAt), fb.type, fb.title, fb.rating, fb.comments,
           // A submission sent anonymously carries no sender.
-          fb.candidate ? fb.candidate.name : 'Anonymous', fb.candidate?.email, fb.candidate?.mobile,
+          fb.candidate ? fb.candidate.name : 'Anonymous', fb.candidate?.email, formatPhone(fb.candidate),
         ]),
       ]);
       showToast('success', 'Export ready', `${rows.length} feedback ${rows.length === 1 ? 'entry' : 'entries'} saved as a CSV file.`);

@@ -4,23 +4,29 @@ import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
-import { confirmDialog } from '../components/DialogHost';
+import { alertDialog, confirmDialog } from '../components/DialogHost';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import {
   EXAM_STATUS_ACTIVE,
+  EXAM_STATUS_DRAFT,
   EXAM_STATUS_INACTIVE,
   deleteExam,
   duplicateExam,
   examError,
+  examMarking,
   getExam,
   listExams,
+  markingLabel,
   setExamStatus,
 } from '../lib/examApi';
+import { formatInstitute } from '../lib/instituteTime';
 
 // The exams that exist (GET /admin/exam/exams), paged, searched, filtered and
 // sorted by the API. An exam is active (students see it in the test series
-// that list it) or inactive.
+// that list it), inactive, or a draft (being prepared: students do not see it
+// and cannot start it). A draft is published from its row; a published exam
+// goes back to draft only while no student has started it.
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -43,21 +49,27 @@ function getPageNumbers(currentPage, totalPages) {
 // Epoch seconds → "17 Jun 2026, 3:45 pm".
 function formatDate(seconds) {
   if (!seconds) return '—';
-  return new Date(seconds * 1000).toLocaleString('en-IN', {
-    day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
-  });
+  return formatInstitute(seconds, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) || '—';
 }
 
 function isActive(exam) {
   return Number(exam.status) === EXAM_STATUS_ACTIVE;
 }
 
+function isDraft(exam) {
+  return Number(exam.status) === EXAM_STATUS_DRAFT;
+}
+
 function StatusBadge({ exam, larger }) {
+  const [className, label] = isDraft(exam) ? ['status-draft', 'Draft'] : isActive(exam) ? ['status-active', 'Active'] : ['status-inactive', 'Inactive'];
   return (
-    <span className={`status-badge ${isActive(exam) ? 'status-active' : 'status-inactive'}${larger ? ' larger' : ''}`}>
-      {isActive(exam) ? 'Active' : 'Inactive'}
-    </span>
+    <span className={`status-badge ${className}${larger ? ' larger' : ''}`}>{label}</span>
   );
+}
+
+// Said when a started exam cannot go back to draft (the API says the same).
+function startedSentence(exam) {
+  return `Students have already started "${exam.title}", so it cannot go back to draft. Make it inactive instead to hide it from students.`;
 }
 
 export default function ExamListingPage() {
@@ -83,6 +95,8 @@ export default function ExamListingPage() {
 
   const [activeKebabId, setActiveKebabId] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  // One write at a time. State alone lets two clicks in one tick through: the ref is the lock.
+  const busyRef = useRef(false);
   // The exam open in the details drawer: { id, exam | null, error }.
   const [detail, setDetail] = useState(null);
 
@@ -209,23 +223,62 @@ export default function ExamListingPage() {
 
   async function handleDuplicate(exam) {
     setActiveKebabId(null);
-    if (busyId !== null) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusyId(exam.id);
     try {
       const copy = await duplicateExam(exam.id);
-      showToast('success', 'Exam Duplicated', `"${copy.title}" was created as an inactive exam.`);
+      showToast('success', 'Exam Duplicated', `"${copy.title}" was created as a draft.`);
       setDetail(null);
       reload();
     } catch (err) {
       showToast('error', 'Could not duplicate the exam', examError(err).message);
     } finally {
+      busyRef.current = false;
+      setBusyId(null);
+    }
+  }
+
+  // Publish a draft, or move an exam back to draft.
+  async function handleDraftStatus(exam, toDraft) {
+    setActiveKebabId(null);
+    if (busyRef.current) return;
+    if (toDraft && Number(exam.attempts) > 0) {
+      await alertDialog({ title: 'Cannot Move to Draft', message: startedSentence(exam) });
+      return;
+    }
+    busyRef.current = true;
+    const proceed = await confirmDialog(toDraft ? {
+      title: 'Move to Draft',
+      message: `Move "${exam.title}" to draft? Students will not see it or be able to start it until it is published again.`,
+      confirmLabel: 'Move to Draft',
+    } : {
+      title: 'Publish Exam',
+      message: exam.seriesCount > 0
+        ? `Publish "${exam.title}"? Students will see it in the ${exam.seriesCount} test series that list it.`
+        : `Publish "${exam.title}"? It can then be added to a test series, where students will see it.`,
+      confirmLabel: 'Publish',
+    });
+    if (!proceed) { busyRef.current = false; return; }
+    setBusyId(exam.id);
+    try {
+      await setExamStatus(exam.id, toDraft ? EXAM_STATUS_DRAFT : EXAM_STATUS_ACTIVE);
+      showToast('success', toDraft ? 'Moved to Draft' : 'Exam Published', `"${exam.title}" is now ${toDraft ? 'a draft' : 'published'}.`);
+      setDetail((current) => (current && current.id === exam.id ? { ...current, reload: current.reload + 1 } : current));
+      reload();
+    } catch (err) {
+      // 409 exam_has_attempts: a student started it since the list was loaded.
+      showToast('error', toDraft ? 'Could not move to draft' : 'Could not publish', examError(err).message);
+    } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   }
 
   async function handleToggleStatus(exam) {
     setActiveKebabId(null);
-    if (busyId !== null) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     const activate = !isActive(exam);
     if (!activate) {
       const proceed = await confirmDialog({
@@ -235,7 +288,7 @@ export default function ExamListingPage() {
           : `Make "${exam.title}" inactive? It cannot be added to a test series while inactive.`,
         confirmLabel: 'Make Inactive',
       });
-      if (!proceed) return;
+      if (!proceed) { busyRef.current = false; return; }
     }
     setBusyId(exam.id);
     try {
@@ -246,20 +299,22 @@ export default function ExamListingPage() {
     } catch (err) {
       showToast('error', 'Could not change the status', examError(err).message);
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   }
 
   async function handleDelete(exam) {
     setActiveKebabId(null);
-    if (busyId !== null) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     const proceed = await confirmDialog({
       title: 'Delete Exam',
       message: `Delete "${exam.title}"? This cannot be undone.`,
       confirmLabel: 'Delete Exam',
       danger: true,
     });
-    if (!proceed) return;
+    if (!proceed) { busyRef.current = false; return; }
     setBusyId(exam.id);
     try {
       await deleteExam(exam.id);
@@ -270,6 +325,7 @@ export default function ExamListingPage() {
       // 409: still in a test series, or already attempted.
       showToast('error', 'Could not delete the exam', examError(err).message);
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   }
@@ -307,8 +363,12 @@ export default function ExamListingPage() {
           <div className="stat-info"><h3>{count(counts?.active)}</h3><p>Active</p></div>
         </button>
         <button type="button" className={`stat-card ${filterStatus === 'inactive' ? 'filterAppliedTile' : ''}`} onClick={() => applyStatusFilter('inactive')}>
-          <div className="stat-icon indigo"><Icon className="ti ti-pencil-alt" /></div>
+          <div className="stat-icon indigo"><Icon className="ti ti-na" /></div>
           <div className="stat-info"><h3>{count(counts?.inactive)}</h3><p>Inactive</p></div>
+        </button>
+        <button type="button" className={`stat-card ${filterStatus === 'draft' ? 'filterAppliedTile' : ''}`} onClick={() => applyStatusFilter('draft')}>
+          <div className="stat-icon orange"><Icon className="ti ti-pencil-alt" /></div>
+          <div className="stat-info"><h3>{count(counts?.draft)}</h3><p>Drafts</p></div>
         </button>
       </div>
 
@@ -330,6 +390,7 @@ export default function ExamListingPage() {
             { value: '', label: 'All Status' },
             { value: 'active', label: 'Active' },
             { value: 'inactive', label: 'Inactive' },
+            { value: 'draft', label: 'Draft' },
           ]}
           onChange={applyStatusFilter}
         />
@@ -447,10 +508,23 @@ export default function ExamListingPage() {
                                 <Icon className="ti ti-files" />
                                 <span>Duplicate Exam</span>
                               </button>
-                              <button type="button" className="kebab-dropdown-item" onClick={() => handleToggleStatus(exam)}>
-                                <Icon className={`ti ${isActive(exam) ? 'ti-na' : 'ti-check'}`} />
-                                <span>{isActive(exam) ? 'Make Inactive' : 'Make Active'}</span>
-                              </button>
+                              {isDraft(exam) ? (
+                                <button type="button" className="kebab-dropdown-item" onClick={() => handleDraftStatus(exam, false)}>
+                                  <Icon className="ti ti-rocket" />
+                                  <span>Publish Exam</span>
+                                </button>
+                              ) : (
+                                <>
+                                  <button type="button" className="kebab-dropdown-item" onClick={() => handleToggleStatus(exam)}>
+                                    <Icon className={`ti ${isActive(exam) ? 'ti-na' : 'ti-check'}`} />
+                                    <span>{isActive(exam) ? 'Make Inactive' : 'Make Active'}</span>
+                                  </button>
+                                  <button type="button" className="kebab-dropdown-item" onClick={() => handleDraftStatus(exam, true)}>
+                                    <Icon className="ti ti-pencil-alt" />
+                                    <span>Move to Draft</span>
+                                  </button>
+                                </>
+                              )}
                             </>
                           ) : null}
                           {canDelete ? (
@@ -482,6 +556,8 @@ export default function ExamListingPage() {
             </div>
           ) : null}
 
+          {/* Nothing to page through when there are no exams to show. */}
+          {isLoading || exams.length > 0 ? (
           <div className="pagination-container">
             <div className="pagination-info">
               <span>Showing {showingStart} to {showingEnd} of {total} exams</span>
@@ -511,6 +587,7 @@ export default function ExamListingPage() {
               </button>
             </div>
           </div>
+          ) : null}
         </div>
       )}
 
@@ -605,7 +682,13 @@ export default function ExamListingPage() {
                       <tbody>
                         <tr><td>Switch Sections Allowed:</td><td>{detailExam.switchSectionsAllowed ? 'Yes' : 'No'}</td></tr>
                         <tr><td>Challenge Questions Allowed:</td><td>{detailExam.challengeQuestionAllowed ? 'Yes' : 'No'}</td></tr>
-                        <tr><td>Marking Scheme:</td><td>+{detailExam.marksCorrect} for correct, {detailExam.marksWrong} for incorrect</td></tr>
+                        <tr>
+                          <td>Marking Scheme:</td>
+                          <td>
+                            {markingLabel(examMarking(detailExam).correct, examMarking(detailExam).wrong)}: +{examMarking(detailExam).correct} for a correct answer,
+                            {' '}{examMarking(detailExam).wrong === 0 ? 'nothing deducted' : `${examMarking(detailExam).wrong}`} for a wrong one, 0 when unanswered
+                          </td>
+                        </tr>
                         <tr><td>Completed Attempts:</td><td>{detailExam.completedAttempts} of {detailExam.attempts}</td></tr>
                         <tr>
                           <td>Test Series:</td>

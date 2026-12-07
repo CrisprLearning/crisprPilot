@@ -6,6 +6,8 @@ import { listCourseBundles, listCourseEnrollments, setCourseCatalogStatus } from
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { formatPhone } from '../lib/phone';
+import { formatInstitute } from '../lib/instituteTime';
 
 function getInitials(name) {
   if (!name) return '??';
@@ -26,8 +28,7 @@ function getPageNumbers(currentPage, totalPages) {
 function formatDate(timestamp) {
   const value = Number(timestamp);
   if (!value) return '—';
-  const date = new Date(value < 10000000000 ? value * 1000 : value);
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatInstitute(value, { month: 'short', day: 'numeric', year: 'numeric' }) || '—';
 }
 
 // list-bundles rows: id, code, title, category, modules, totalModules, status.
@@ -160,7 +161,7 @@ export default function CoursesListPage() {
           id: enrollment.candidateId,
           name: enrollment.name || '—',
           email: enrollment.email || '',
-          phone: enrollment.mobile || '',
+          phone: formatPhone(enrollment, 'mobile'),
           photo: enrollment.photo || null,
           enrollmentDate: enrollment.enrollmentDate,
           enrollmentStatusText: enrollment.enrollmentStatusText || '',
@@ -306,7 +307,7 @@ export default function CoursesListPage() {
           <span className="page-header-icon-box"><Icon className="fa fa-list-alt" /></span>
           <div>
             <h2>Courses List</h2>
-            <p>Browse bundles, inspect enrolled students, and route into course content without changing the legacy workflow.</p>
+            <p>Every course bundle with its catalog code, status and enrolled students. Open a course to see its content or performance.</p>
           </div>
         </div>
         <button type="button" className="create-course-button" onClick={() => navigate('/course-management')}>

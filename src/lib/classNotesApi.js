@@ -14,7 +14,6 @@
 
 import { api } from './api';
 import { displayNameFromStored } from './bunnyStorageApi';
-import syllabusFixed from '../../SYLLABUS_FIXED.json';
 
 const BASE = '/admin/classnotes';
 
@@ -57,9 +56,32 @@ export function validateClassNotePdf(file, { maxBytes = MAX_PDF_BYTES } = {}) {
 // ── Title ────────────────────────────────────────────────────────────
 // The admin-facing title shown to students in the app. Restricted to
 // letters, digits, "-" and "_" (the Bunny object itself is named by
-// checksum, so the title is the only human-readable handle).
-export function sanitizeTitle(input) {
-  return String(input || '').replace(/[^A-Za-z0-9_-]/g, '');
+// checksum, so the title is the only human-readable handle). The server
+// applies the same rule.
+export const MAX_TITLE_LENGTH = 120;
+export const TITLE_HINT = 'Letters, numbers, "-" and "_" only, with no spaces. Use "_" between words.';
+
+// Why a title cannot be saved, in words for the form, or null when it can.
+// Nothing is rewritten while typing: what is not allowed is named instead.
+export function titleProblem(input) {
+  const value = String(input ?? '');
+  if (!value.trim()) return 'Give the note a title.';
+  const bad = [...new Set(value.match(/[^A-Za-z0-9_-]/g) || [])];
+  if (bad.length > 0) {
+    const names = bad.map((ch) => (/\s/.test(ch) ? 'spaces' : `"${ch}"`));
+    const listed = [...new Set(names)].slice(0, 6).join(', ');
+    return `Not allowed in a title: ${listed}${new Set(names).size > 6 ? ' and more' : ''}. Use letters, numbers, "-" and "_" only.`;
+  }
+  if (!/[A-Za-z0-9]/.test(value)) return 'The title needs at least one letter or number.';
+  if (value.length > MAX_TITLE_LENGTH) return `The title can be at most ${MAX_TITLE_LENGTH} characters.`;
+  return null;
+}
+
+// The nearest title the rule allows: runs of spaces become "_", everything
+// else that is not allowed is dropped. Only ever applied when staff ask for
+// it (the "Use … instead" button), never while they type.
+export function suggestTitle(input) {
+  return String(input ?? '').trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_-]/g, '').slice(0, MAX_TITLE_LENGTH);
 }
 
 // Default title from the picked file's name: strip the extension, split on
@@ -81,27 +103,101 @@ export async function sha256Hex(file) {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// ── Chapters (from the fixed syllabus) ───────────────────────────────
-// The chapter dropdown is populated from SYLLABUS_FIXED.json — same ids the
-// backend's syllabus chapters use (see contract §4).
-export function flattenSyllabusChapters(data = syllabusFixed) {
+// ── Prep journeys, syllabuses, chapters and courses ──────────────────
+// A note is uploaded against a prep journey (IAT, NEST) and one syllabus of
+// that journey; its chapter is a chapter of that syllabus. All of it comes
+// from the API (GET /admin/classnotes/syllabus-options): every live syllabus
+// with its journey, its chapters and the active courses built on it.
+function toChapter(ch, syllabusId) {
+  const subject = ch.moduleName || '';
+  const segment = ch.segmentName || '';
+  return {
+    id: ch.id,
+    syllabusId,
+    chapterNumber: ch.chapterNumber ?? '',
+    title: ch.title || '',
+    subject,
+    segment,
+    group: [subject, segment].filter(Boolean).join(' · '),
+    label: `Ch ${ch.chapterNumber ?? ''} — ${ch.title || ''}`,
+  };
+}
+
+export async function listClassNoteSyllabi() {
+  const { data } = await api.get(`${BASE}/syllabus-options`);
+  return (data?.data || []).map((s) => ({
+    id: String(s.id),
+    label: s.label || `Syllabus ${s.id}`,
+    code: s.code || '',
+    journeyType: s.journeyType || '',
+    journeyCode: Number(s.journeyCode) || 0,
+    chapters: (s.chapters || []).map((ch) => toChapter(ch, String(s.id))),
+    courses: (s.courses || []).map((c) => ({
+      id: String(c.id),
+      title: c.title || `Course ${c.id}`,
+      code: c.code || '',
+      status: c.status || 'Draft',
+      syllabusId: String(s.id),
+    })),
+  }));
+}
+
+// The journeys that have a syllabus, in the order the API sends them. A
+// syllabus whose type is not a journey is listed under "Other".
+export const NO_JOURNEY = 'OTHER';
+export function journeysOf(syllabi) {
   const out = [];
-  const segments = data?.syllabus || data?.segments || [];
-  segments.forEach((seg) => {
-    (seg.modules || []).forEach((mod) => {
-      (mod.chapters || []).forEach((ch) => {
-        out.push({
-          id: ch.id,
-          chapterNumber: ch.chapterNumber,
-          title: ch.title,
-          subject: mod.moduleName,
-          segment: seg.name,
-          group: `${mod.moduleName} · ${seg.name}`,
-          label: `Ch ${ch.chapterNumber} — ${ch.title}`,
-        });
-      });
-    });
+  const byType = new Map();
+  syllabi.forEach((s) => {
+    const type = s.journeyType || NO_JOURNEY;
+    if (!byType.has(type)) {
+      byType.set(type, { type, label: s.journeyType || 'Other', syllabi: [] });
+      out.push(byType.get(type));
+    }
+    byType.get(type).syllabi.push(s);
   });
+  return out;
+}
+
+export const journeyOf = (syllabus) => (syllabus ? (syllabus.journeyType || NO_JOURNEY) : '');
+
+// Several syllabuses can share a name ("IAT Syllabus"): the code, or failing
+// that the id, tells them apart.
+export function syllabusLabel(syllabus) {
+  if (!syllabus) return '';
+  return `${syllabus.label} (${syllabus.code || `#${syllabus.id}`})`;
+}
+
+// Courses can share a title too ("IAT Coaching 2026" seven times). The
+// catalog code names the one that is sold; a course nothing sells yet is a
+// Draft and is told apart by its id.
+export function courseLabel(course) {
+  if (!course) return '';
+  const title = course.title || `Course ${course.id}`;
+  if (course.status === 'Active' && course.code) return `${title} (${course.code})`;
+  return course.code ? `${title} (${course.code}, Draft)` : `${title} (Draft, #${course.id})`;
+}
+
+const sameChapter = (a, b) => String(a.id) === String(b.id)
+  && a.title.trim() === b.title.trim()
+  && a.subject.trim() === b.subject.trim();
+
+// The courses a note on `chapterId` of `syllabusId` can be published under:
+// the courses built on that syllabus, plus the courses of the journey's other
+// syllabuses that hold the very same chapter (same id, title and subject: a
+// copy of the syllabus). Two syllabuses can number different chapters alike,
+// so the id alone is not enough; the server checks the same thing.
+export function eligibleCourses(syllabi, syllabusId, chapterId) {
+  const home = syllabi.find((s) => s.id === String(syllabusId));
+  if (!home) return [];
+  const chapter = chapterId ? home.chapters.find((c) => String(c.id) === String(chapterId)) : null;
+  const out = [...home.courses];
+  if (chapter) {
+    syllabi.forEach((s) => {
+      if (s.id === home.id || journeyOf(s) !== journeyOf(home)) return;
+      if (s.chapters.some((c) => sameChapter(c, chapter))) out.push(...s.courses);
+    });
+  }
   return out;
 }
 
@@ -112,20 +208,6 @@ export async function listClassNoteBatches() {
     params: { page: 1, size: 200, sortBy: 'name', sortOrder: 'ASC' },
   });
   return (data?.data || []).map((b) => ({ id: String(b.id), name: b.name || `Batch ${b.id}` }));
-}
-
-// ── Courses ──────────────────────────────────────────────────────────
-// Same bundle endpoint the Courses page uses; a note is attached to one
-// chapter but published under one or more course bundles.
-export async function listClassNoteCourses() {
-  const { data } = await api.get('/admin/course/list-bundles', {
-    params: { page: 1, size: 200, sortBy: 'name', sortOrder: 'ASC' },
-  });
-  return (data?.data || []).map((c) => ({
-    id: String(c.id),
-    code: c.code || '',
-    title: c.title || `Course ${c.id}`,
-  }));
 }
 
 // ── Row normalisation ────────────────────────────────────────────────
@@ -150,7 +232,12 @@ export function normalizeClassNote(row) {
   }
   let courses = [];
   if (Array.isArray(row.courses)) {
-    courses = row.courses.map((c) => ({ id: String(c.id ?? c.courseId ?? ''), title: c.title ?? c.name ?? '' }));
+    courses = row.courses.map((c) => ({
+      id: String(c.id ?? c.courseId ?? ''),
+      title: c.title ?? c.name ?? '',
+      code: c.code ?? '',
+      status: c.status ?? '',
+    }));
   } else if (Array.isArray(row.courseIds)) {
     courses = row.courseIds.map((id, i) => ({ id: String(id), title: row.courseNames?.[i] ?? '' }));
   }
@@ -159,6 +246,9 @@ export function normalizeClassNote(row) {
     chapterId: row.chapterId ?? row.fk_id_chapter ?? null,
     chapterTitle: row.chapterTitle ?? row.title ?? '',
     subject: row.subject ?? '',
+    // Null on an old note that could not be matched to a syllabus.
+    syllabusId: row.syllabusId != null ? String(row.syllabusId) : '',
+    prepJourneyType: row.prepJourneyType ?? '',
     fileName,
     displayName: row.displayName ?? row.originalName ?? displayNameFromStored(fileName),
     fileUrl,
@@ -198,8 +288,9 @@ export async function uploadClassNotePdf(file, { checksumSha256, onProgress } = 
 
 // Step 2 of 2 — persist the metadata row linking file → chapter → courses → batches.
 // Returns the saved row (normalized).
-export async function saveClassNoteMetadata({ chapterId, courseIds, fileUrl, fileName, displayName, fileSize, checksumSha256, batchIds }) {
+export async function saveClassNoteMetadata({ syllabusId, chapterId, courseIds, fileUrl, fileName, displayName, fileSize, checksumSha256, batchIds }) {
   const { data } = await api.post(`${BASE}/save`, {
+    syllabusId,
     chapterId,
     courseIds,
     fileUrl,
@@ -212,12 +303,14 @@ export async function saveClassNoteMetadata({ chapterId, courseIds, fileUrl, fil
   return normalizeClassNote(data?.data);
 }
 
-// Update an existing note's visibility links — chapter, courses, batches.
-// Same endpoint as the create call; the presence of `id` makes it an update
-// (file fields are immutable — re-upload to change the PDF itself).
-export async function updateClassNoteVisibility({ id, chapterId, courseIds, batchIds }) {
+// Update an existing note: its title and where it sits (syllabus, chapter,
+// courses, batches). Same endpoint as the create call; the presence of `id`
+// makes it an update (the PDF itself is immutable: re-upload to change it).
+export async function updateClassNote({ id, displayName, syllabusId, chapterId, courseIds, batchIds }) {
   const { data } = await api.post(`${BASE}/save`, {
     id,
+    displayName,
+    syllabusId,
     chapterId,
     courseIds,
     batchIds,
@@ -232,10 +325,11 @@ export async function setClassNoteHidden(id, hidden) {
   return normalizeClassNote(data?.data);
 }
 
-// Soft delete: the row disappears everywhere and its checksum is free again.
-// The Bunny object is kept server-side.
+// Deletes the note everywhere (its checksum is free again) and removes its
+// PDF from storage. Resolves to whether the file was removed.
 export async function deleteClassNote(id) {
-  await api.delete(`${BASE}/${id}`);
+  const { data } = await api.delete(`${BASE}/${id}`);
+  return data?.data?.fileRemoved !== false;
 }
 
 // Server-side duplicate probe by checksum. Returns the normalized existing
@@ -255,9 +349,10 @@ export async function findClassNoteByChecksum(checksumSha256) {
 }
 
 // Server-side list with paging + filters. Returns { rows, total, totalPages }.
-export async function listClassNotes({ page = 1, size = 20, chapterId, courseId, batchId, searchKey, includeHidden } = {}) {
+export async function listClassNotes({ page = 1, size = 20, syllabusId, chapterId, courseId, batchId, searchKey, includeHidden } = {}) {
   const params = { page, size };
   if (includeHidden) params.includeHidden = true;
+  if (syllabusId) params.syllabusId = syllabusId;
   if (chapterId) params.chapterId = chapterId;
   if (courseId) params.courseId = courseId;
   if (batchId) params.batchId = batchId;

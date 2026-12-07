@@ -21,12 +21,16 @@ import {
   updateResidence,
 } from '../lib/residencesApi';
 import { getHostelFeeStatement } from '../lib/hostelFeeApi';
-import HostelReportsDrawer, { todayInIndia } from '../components/hostel/HostelReportsDrawer';
+import HostelReportsDrawer from '../components/hostel/HostelReportsDrawer';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import './ResidenceManagementPage.css';
-import { formatMoney, paiseToRupeesInput, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToRupeesInput, rupeesToPaise } from '../lib/money';
+import PhoneField from '../components/PhoneField';
+import { codeDigits, formatPhone, phonePayload } from '../lib/phone';
+import { instituteCountryCode } from '../lib/localisation';
+import { formatInstitute, instituteToday } from '../lib/instituteTime';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
@@ -80,10 +84,13 @@ const EMPTY_DRAFT = {
   location: '',
   address: '',
   contact: '',
+  contactCountryCode: '',
   wardenName: '',
   wardenContact: '',
+  wardenContactCountryCode: '',
   providerName: '',
   providerContact: '',
+  providerContactCountryCode: '',
   curfewStart: '',
   curfewEnd: '',
   onlinePaymentEnabled: false,
@@ -101,10 +108,22 @@ const EMPTY_DRAFT = {
   housesBlueprint: [{ ...EMPTY_HOUSE }],
 };
 
-// A 10 digit Indian mobile, with or without +91 / spaces.
-function isMobile(value) {
-  const digits = String(value || '').replace(/\D+/g, '');
-  return digits.length === 10 || (digits.length === 12 && digits.startsWith('91'));
+// A hostel's contact number may be a landline: the API takes 6 digits up to
+// what E.164 holds after the country code (Residence/Support/ContactNumber.php).
+function contactProblem(countryCode, value) {
+  const code = codeDigits(countryCode) || instituteCountryCode();
+  const digits = String(value || '').replace(/\D+/g, '').replace(/^0+/, '');
+  const most = 15 - code.length;
+  return digits.length >= 6 && digits.length <= most ? '' : `Enter a valid phone number for +${code} (6 to ${most} digits)`;
+}
+
+// A residence's contact as people read it, "+91 9876543210". The alternate
+// contact may hold a list ("98…, 97…") under one code: shown as it is stored.
+function contactText(row, key) {
+  const value = String(row?.[key] ?? '').trim();
+  if (!value) return '';
+  if (/[,/;]/.test(value)) return `+${codeDigits(row?.[`${key}CountryCode`]) || instituteCountryCode()} ${value}`;
+  return formatPhone(row, key);
 }
 
 // 'HH:MM' -> '6:00 PM'
@@ -149,10 +168,13 @@ function residenceToDraft(residence) {
     location: residence.location || '',
     address: residence.address || '',
     contact: residence.contact || '',
+    contactCountryCode: codeDigits(residence.contactCountryCode),
     wardenName: residence.wardenName || '',
     wardenContact: residence.wardenContact || '',
+    wardenContactCountryCode: codeDigits(residence.wardenContactCountryCode),
     providerName: residence.providerName || '',
     providerContact: residence.providerContact || '',
+    providerContactCountryCode: codeDigits(residence.providerContactCountryCode),
     curfewStart: residence.curfew?.start || '',
     curfewEnd: residence.curfew?.end || '',
     onlinePaymentEnabled: Boolean(residence.onlinePaymentEnabled),
@@ -184,13 +206,15 @@ function buildPayload(draft) {
     name: draft.name.trim(),
     location: draft.location.trim(),
     address: draft.address.trim(),
-    // The API wants a contact number: the contact person's, unless another is given.
-    contact: draft.contact.trim() || draft.wardenContact.trim(),
+    // Each number goes with its country code. The alternate contact is optional: left blank, it is saved blank.
+    ...(/[,/;]/.test(draft.contact)
+      ? { contact: draft.contact.trim(), contactCountryCode: `+${codeDigits(draft.contactCountryCode) || instituteCountryCode()}` }
+      : phonePayload(draft.contactCountryCode, draft.contact, 'contact')),
     wardenName: draft.wardenName.trim(),
-    wardenContact: draft.wardenContact.trim(),
+    ...phonePayload(draft.wardenContactCountryCode, draft.wardenContact, 'wardenContact'),
     // The property owner and the curfew go out as null when cleared.
     providerName: draft.providerName.trim() || null,
-    providerContact: draft.providerContact.trim() || null,
+    ...phonePayload(draft.providerContactCountryCode, draft.providerContact, 'providerContact'),
     curfewStart: draft.curfewStart || null,
     curfewEnd: draft.curfewEnd || null,
     // Paying this hostel's invoices online from the parents portal.
@@ -212,8 +236,14 @@ function buildPayload(draft) {
   };
 }
 
-// Every amount of the residence and hostel fee APIs is in paise (src/lib/money.js).
-const money = (paise) => formatMoney(paise ?? 0);
+// What the named houses of a draft hold between them.
+function housesCapacity(houses) {
+  return (houses || []).filter((h) => String(h.house || '').trim()).reduce((sum, h) => sum + (Number(h.capacity) || 0), 0);
+}
+
+// Every amount of the residence and hostel fee APIs is in minor units, in the row's
+// own `currency` when it carries one, else the institute's (src/lib/money.js).
+const money = (paise, currency) => formatMoney(paise ?? 0, { currency });
 
 // residence.status: 1 enabled, 0 disabled (`active` says the same).
 function isOperational(residence) {
@@ -253,9 +283,8 @@ function formatDate(value) {
     ? new Date(numValue < 1e11 ? numValue * 1000 : numValue)
     : new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${day}-${month}-${date.getFullYear()}`;
+  // A moment is shown on the institute's calendar.
+  return formatInstitute(date.getTime(), { day: '2-digit', month: '2-digit', year: 'numeric' }, 'en-GB').replace(/\//g, '-');
 }
 
 function getPageNumbers(currentPage, totalPages) {
@@ -286,6 +315,9 @@ export default function ResidenceManagementPage() {
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [formErrors, setFormErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false); // set at once, so a second submit in the same instant is dropped
+  // The capacities the residence being edited was loaded with: they are checked against each other only when one changes.
+  const loadedCapacityRef = useRef(null);
 
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -423,7 +455,7 @@ export default function ResidenceManagementPage() {
     return residenceStudents.filter((s) => {
       if (studentHouseFilter && (s.house || '') !== studentHouseFilter) return false;
       if (!q) return true;
-      const haystack = [s.name, s.candidateName, s.mobileNumber, s.mobile, s.candidateId, s.house]
+      const haystack = [s.name, s.candidateName, s.mobileNumber, s.mobile, formatPhone(s, s.mobileNumber ? 'mobileNumber' : 'mobile'), s.candidateId, s.house]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
@@ -465,6 +497,7 @@ export default function ResidenceManagementPage() {
 
   function openCreateModal() {
     setIsEditing(false);
+    loadedCapacityRef.current = null;
     setDraft({ ...EMPTY_DRAFT, housesBlueprint: [{ ...EMPTY_HOUSE }] });
     setFormErrors({});
     setCustomAmenity({});
@@ -474,7 +507,9 @@ export default function ResidenceManagementPage() {
   function openEditModal(residence) {
     setActiveKebabId(null);
     setIsEditing(true);
-    setDraft(residenceToDraft(residence));
+    const loaded = residenceToDraft(residence);
+    loadedCapacityRef.current = { capacity: Number(loaded.capacity) || 0, houses: housesCapacity(loaded.housesBlueprint) };
+    setDraft(loaded);
     setFormErrors({});
     setCustomAmenity({});
     setFormModalOpen(true);
@@ -488,8 +523,9 @@ export default function ResidenceManagementPage() {
     if (!d.address.trim()) errors.address = 'Address is required';
     if (!d.wardenName.trim()) errors.wardenName = 'Warden name is required';
     if (!d.wardenContact.trim()) errors.wardenContact = 'Warden mobile is required';
-    else if (!isMobile(d.wardenContact)) errors.wardenContact = 'Enter a 10 digit mobile number';
-    if (d.providerContact.trim() && !isMobile(d.providerContact)) errors.providerContact = 'Enter a 10 digit mobile number';
+    else if (contactProblem(d.wardenContactCountryCode, d.wardenContact)) errors.wardenContact = contactProblem(d.wardenContactCountryCode, d.wardenContact);
+    if (d.providerContact.trim() && contactProblem(d.providerContactCountryCode, d.providerContact)) errors.providerContact = contactProblem(d.providerContactCountryCode, d.providerContact);
+    if (d.contact.trim() && !/[,/;]/.test(d.contact) && contactProblem(d.contactCountryCode, d.contact)) errors.contact = contactProblem(d.contactCountryCode, d.contact);
     if (Boolean(d.curfewStart) !== Boolean(d.curfewEnd)) errors.curfew = 'Set both the curfew start and end, or neither';
     else if (d.curfewStart && d.curfewStart === d.curfewEnd) errors.curfew = 'The curfew start and end cannot be the same';
     if (d.onlinePaymentEnabled && !d.paymentGateway) errors.paymentGateway = 'Choose the payment gateway before switching online payment on';
@@ -500,29 +536,47 @@ export default function ResidenceManagementPage() {
       if (missing.length) errors.gatewayCredentials = `Enter the hostel’s ${missing.map((field) => field.label).join(', ')} before switching online payment on`;
     }
     if (!d.capacity || Number(d.capacity) < 1) errors.capacity = 'Capacity must be at least 1';
+    else {
+      // The houses cannot hold more between them than the total capacity. A residence saved
+      // before this rule is held to it only once one of its capacities is changed.
+      const total = Number(d.capacity);
+      const inHouses = housesCapacity(d.housesBlueprint);
+      const loaded = isEditing ? loadedCapacityRef.current : null;
+      const changed = !loaded || loaded.capacity !== total || loaded.houses !== inHouses;
+      if (changed && inHouses > total) {
+        errors.capacity = `The houses hold ${inHouses} students between them, more than the total capacity of ${total}. Raise the total capacity or lower a house's capacity.`;
+      }
+    }
     // An amount in rupees with at most two decimals, or left empty.
     const isAmount = (value) => value === '' || value === null || value === undefined || rupeesToPaise(value) !== null;
-    if (!isAmount(d.cautionDeposit)) errors.cautionDeposit = 'Enter an amount in rupees, with at most two decimals';
+    if (!isAmount(d.cautionDeposit)) errors.cautionDeposit = 'Enter a valid amount';
     const namedHouses = (d.housesBlueprint || []).filter((h) => String(h.house || '').trim());
     if (namedHouses.length === 0) errors.houses = 'Add at least one house';
     else if (namedHouses.some((h) => !(Number.isInteger(Number(h.capacity)) && Number(h.capacity) >= 1))) errors.houses = 'Each house needs a capacity of at least 1';
     else if (new Set(namedHouses.map((h) => String(h.house).trim())).size !== namedHouses.length) errors.houses = 'Each house needs its own code';
-    else if (namedHouses.some((h) => !isAmount(h.monthlyFee))) errors.houses = 'Monthly fee must be an amount in rupees, with at most two decimals';
+    else if (namedHouses.some((h) => !isAmount(h.monthlyFee))) errors.houses = 'Monthly fee must be a valid amount';
     const charges = (d.monthlyCharges || []).filter((charge) => String(charge.label || '').trim() || charge.amount !== '');
     if (charges.some((charge) => !String(charge.label || '').trim() || !(rupeesToPaise(charge.amount) >= 1))) {
-      errors.monthlyCharges = 'Each charge needs a name and an amount in rupees (at most two decimals)';
+      errors.monthlyCharges = 'Each charge needs a name and an amount';
     }
     if (!isEditing && !d.code.trim()) errors.code = 'Code is required';
+    else if (!isEditing) {
+      // A code belongs to one residence, whatever the letter case (the API checks every residence; this catches the ones listed).
+      const taken = residences.find((r) => String(r.code || '').trim().toLowerCase() === d.code.trim().toLowerCase());
+      if (taken) errors.code = `The code ${d.code.trim()} is already used by ${taken.name}. Give this residence a code of its own.`;
+    }
     return errors;
   }
 
   async function handleSave() {
+    if (savingRef.current) return;
     const errors = validateDraft(draft);
     setFormErrors(errors);
     if (Object.keys(errors).length > 0) {
       showToast('info', 'Validation', 'Please fix the highlighted fields.');
       return;
     }
+    savingRef.current = true;
     setIsSaving(true);
     try {
       const payload = buildPayload(draft);
@@ -542,11 +596,14 @@ export default function ResidenceManagementPage() {
       Object.entries(fields).forEach(([field, message]) => {
         if (field.startsWith('housesBlueprint')) next.houses = message;
         else if (field.startsWith('monthlyCharges')) next.monthlyCharges = message;
+        // A bad country code is shown on its number.
+        else if (/^(contact|wardenContact|providerContact)CountryCode$/.test(field)) next[field.replace(/CountryCode$/, '')] = message;
         else next[field] = message;
       });
       setFormErrors(next);
       showToast('error', 'Save failed', apiError(error, 'Could not save residence.').message);
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   }
@@ -729,7 +786,7 @@ export default function ResidenceManagementPage() {
   function openRelieve(student) {
     const candidateId = student.candidateId ?? student.id;
     setRelieve({ student, statement: null, loading: canSeeFees, error: '' });
-    setRelieveForm({ relievedOn: todayInIndia(), refundAmount: '', notes: '' });
+    setRelieveForm({ relievedOn: instituteToday(), refundAmount: '', notes: '' });
     setRelieveErrors({});
     if (!canSeeFees) return;
     getHostelFeeStatement(candidateId)
@@ -737,15 +794,19 @@ export default function ResidenceManagementPage() {
       .catch((error) => setRelieve((current) => (current ? { ...current, loading: false, error: apiError(error, 'Could not load the payment history.').message } : current)));
   }
 
+  // What the Relieve dialog shows: the invoices and payments of the stay being relieved only
+  // (the API's `currentStay`), never those of an earlier, already settled stay.
+  const relieveStay = relieve?.statement?.currentStay || null;
+
   async function submitRelieve(event) {
     event.preventDefault();
     if (!relieve) return;
     const errors = {};
-    const today = todayInIndia();
+    const today = instituteToday();
     const refund = rupeesToPaise(relieveForm.refundAmount); // typed in rupees, sent in paise
     if (!/^\d{4}-\d{2}-\d{2}$/.test(relieveForm.relievedOn)) errors.relievedOn = 'Enter the relieving date';
     else if (relieveForm.relievedOn > today) errors.relievedOn = 'The relieving date cannot be in the future';
-    if (refund === null) errors.refundAmount = 'Enter the refund in rupees, with at most two decimals (0 for none)';
+    if (refund === null) errors.refundAmount = 'Enter the refund amount (0 for none)';
     if (relieveForm.notes.length > 240) errors.notes = 'Notes can be at most 240 characters';
     setRelieveErrors(errors);
     if (Object.keys(errors).length) return;
@@ -802,7 +863,7 @@ export default function ResidenceManagementPage() {
     setSelectedCandidate(null);
     setCandidatesOpen(false);
     setSelectedHouse('');
-    setAllotDate(todayInIndia());
+    setAllotDate(instituteToday());
     setRaiseDeposit(true);
     setCandidates([]);
     setPlacements({});
@@ -872,7 +933,7 @@ export default function ResidenceManagementPage() {
       showToast('info', 'Select house', 'Please choose a house.');
       return;
     }
-    const today = todayInIndia();
+    const today = instituteToday();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(allotDate) || allotDate > today) {
       showToast('info', 'Allotment date', 'Enter the date of occupancy; it cannot be in the future.');
       return;
@@ -892,7 +953,7 @@ export default function ResidenceManagementPage() {
       const depositResult = response?.data?.deposit;
       const depositNote = depositResult?.requested
         ? ` ${depositResult.message}`
-        : (response?.data?.depositInvoiceId ? ` A caution deposit invoice of ${money(selectedResidence.cautionDeposit)} was raised.` : ' No caution deposit invoice was raised.');
+        : (response?.data?.depositInvoiceId ? ` A caution deposit invoice of ${money(selectedResidence.cautionDeposit, selectedResidence.currency)} was raised.` : ' No caution deposit invoice was raised.');
       showToast(
         depositResult?.requested && !depositResult.raised ? 'info' : 'success',
         'Student Allotted',
@@ -1039,7 +1100,7 @@ export default function ResidenceManagementPage() {
                         {residence.wardenName ? (
                           <div className="course-info muted">
                             <Icon className="ti ti-user" /> {residence.wardenName}
-                            {residence.wardenContact ? ` · ${residence.wardenContact}` : ''}
+                            {residence.wardenContact ? ` · ${contactText(residence, 'wardenContact')}` : ''}
                           </div>
                         ) : null}
                       </td>
@@ -1069,12 +1130,11 @@ export default function ResidenceManagementPage() {
                               <Icon className="ti ti-eye" />
                               <span className="item-label">View Details</span>
                             </button>
-                            {can(PERMS.RESIDENCES_STUDENTS_EDIT) && (
-                              <button type="button" className="kebab-dropdown-item manage-students" onClick={() => openStudentsModal(residence)}>
-                                <Icon className="ti ti-users" />
-                                <span className="item-label">View Residents</span>
-                              </button>
-                            )}
+                            {/* Reading who stays here needs no more than seeing the page; allot and relieve need residences.students.edit. */}
+                            <button type="button" className="kebab-dropdown-item manage-students" onClick={() => openStudentsModal(residence)}>
+                              <Icon className="ti ti-users" />
+                              <span className="item-label">View Residents</span>
+                            </button>
                             {operational && can(PERMS.RESIDENCES_STUDENTS_EDIT) && (
                               <button type="button" className="kebab-dropdown-item allot-student" onClick={() => openAllotForResidence(residence)}>
                                 <Icon className="ti ti-plus" />
@@ -1099,7 +1159,7 @@ export default function ResidenceManagementPage() {
                                 <span className="item-label">Disable</span>
                               </button>
                             )}
-                            {status === 'Disabled' && can(PERMS.RESIDENCES_EDIT) && (
+                            {status === 'Disabled' && can(PERMS.RESIDENCES_DISABLE) && (
                               <button type="button" className="kebab-dropdown-item publish-action" onClick={() => askEnable(residence)}>
                                 <Icon className="ti ti-check" />
                                 <span className="item-label">Enable</span>
@@ -1233,7 +1293,9 @@ export default function ResidenceManagementPage() {
                     />
                     <span className="float-label">Total Capacity <span className="req">*</span></span>
                   </div>
-                  {formErrors.capacity && <span className="field-error">{formErrors.capacity}</span>}
+                  {formErrors.capacity
+                    ? <span className="field-error">{formErrors.capacity}</span>
+                    : <span className="field-hint">The houses below hold {housesCapacity(draft.housesBlueprint)} between them; they cannot hold more than this.</span>}
                 </label>
                 <label className="field-cell">
                   <div className={`float-field ${formErrors.cautionDeposit ? 'has-error' : ''}`}>
@@ -1246,7 +1308,7 @@ export default function ResidenceManagementPage() {
                       value={draft.cautionDeposit}
                       onChange={(e) => updateDraftField('cautionDeposit', e.target.value)}
                     />
-                    <span className="float-label">Caution Deposit (₹)</span>
+                    <span className="float-label">Caution Deposit ({currencySymbol()})</span>
                   </div>
                   {formErrors.cautionDeposit
                     ? <span className="field-error">{formErrors.cautionDeposit}</span>
@@ -1284,31 +1346,30 @@ export default function ResidenceManagementPage() {
                   </div>
                   {formErrors.wardenName && <span className="field-error">{formErrors.wardenName}</span>}
                 </label>
-                <label className="field-cell">
-                  <div className={`float-field ${formErrors.wardenContact ? 'has-error' : ''}`}>
-                    <input
-                      type="text"
-                      className="float-control"
-                      placeholder=" "
-                      value={draft.wardenContact}
-                      onChange={(e) => updateDraftField('wardenContact', e.target.value)}
-                    />
-                    <span className="float-label">Warden Mobile (WhatsApp) <span className="req">*</span></span>
-                  </div>
+                <div className="field-cell rm-phone">
+                  <span className="rm-phone-label">Warden Mobile (WhatsApp) <span className="req">*</span></span>
+                  <PhoneField
+                    countryCode={draft.wardenContactCountryCode}
+                    number={draft.wardenContact}
+                    ariaLabel="Warden Mobile (WhatsApp)"
+                    placeholder="Mobile or landline"
+                    invalid={!!formErrors.wardenContact}
+                    onChange={({ countryCode, number }) => { updateDraftField('wardenContactCountryCode', countryCode); updateDraftField('wardenContact', number); }}
+                  />
                   {formErrors.wardenContact && <span className="field-error">{formErrors.wardenContact}</span>}
-                </label>
-                <label className="field-cell">
-                  <div className="float-field">
-                    <input
-                      type="text"
-                      className="float-control"
-                      placeholder=" "
-                      value={draft.contact}
-                      onChange={(e) => updateDraftField('contact', e.target.value)}
-                    />
-                    <span className="float-label">Alternate Contact</span>
-                  </div>
-                </label>
+                </div>
+                <div className="field-cell rm-phone">
+                  <span className="rm-phone-label">Alternate Contact</span>
+                  <PhoneField
+                    countryCode={draft.contactCountryCode}
+                    number={draft.contact}
+                    ariaLabel="Alternate Contact"
+                    placeholder="Phone number"
+                    invalid={!!formErrors.contact}
+                    onChange={({ countryCode, number }) => { updateDraftField('contactCountryCode', countryCode); updateDraftField('contact', number); }}
+                  />
+                  {formErrors.contact && <span className="field-error">{formErrors.contact}</span>}
+                </div>
                 <label className="field-cell">
                   <div className="float-field">
                     <input
@@ -1321,19 +1382,18 @@ export default function ResidenceManagementPage() {
                     <span className="float-label">Property Owner / Provider</span>
                   </div>
                 </label>
-                <label className="field-cell">
-                  <div className={`float-field ${formErrors.providerContact ? 'has-error' : ''}`}>
-                    <input
-                      type="text"
-                      className="float-control"
-                      placeholder=" "
-                      value={draft.providerContact}
-                      onChange={(e) => updateDraftField('providerContact', e.target.value)}
-                    />
-                    <span className="float-label">Owner Mobile (WhatsApp)</span>
-                  </div>
+                <div className="field-cell rm-phone">
+                  <span className="rm-phone-label">Owner Mobile (WhatsApp)</span>
+                  <PhoneField
+                    countryCode={draft.providerContactCountryCode}
+                    number={draft.providerContact}
+                    ariaLabel="Owner Mobile (WhatsApp)"
+                    placeholder="Mobile or landline"
+                    invalid={!!formErrors.providerContact}
+                    onChange={({ countryCode, number }) => { updateDraftField('providerContactCountryCode', countryCode); updateDraftField('providerContact', number); }}
+                  />
                   {formErrors.providerContact && <span className="field-error">{formErrors.providerContact}</span>}
-                </label>
+                </div>
                 <div className="field-cell full-span rm-curfew">
                   <div className="rm-curfew-head">
                     <span className="rm-curfew-title"><Icon className="ti ti-time" /> Curfew</span>
@@ -1496,8 +1556,8 @@ export default function ResidenceManagementPage() {
                     step="0.01"
                     className="search-input"
                     style={{ flex: '0 0 150px' }}
-                    placeholder="Amount (₹)"
-                    aria-label={`Charge ${index + 1} amount in rupees`}
+                    placeholder={`Amount (${currencySymbol()})`}
+                    aria-label={`Charge ${index + 1} amount`}
                     value={charge.amount}
                     onChange={(e) => updateCharge(index, 'amount', e.target.value)}
                   />
@@ -1524,7 +1584,7 @@ export default function ResidenceManagementPage() {
                       <th>House Code</th>
                       <th className="center-align">Capacity</th>
                       <th className="center-align">Floor</th>
-                      <th className="center-align">Monthly Fee / Person (₹)</th>
+                      <th className="center-align">Monthly Fee / Person ({currencySymbol()})</th>
                       <th>Amenities</th>
                       <th className="center-align actions-column">&nbsp;</th>
                     </tr>
@@ -1571,7 +1631,7 @@ export default function ResidenceManagementPage() {
                             className="search-input"
                             value={house.monthlyFee}
                             placeholder="e.g. 8300"
-                            aria-label="Monthly fee in rupees"
+                            aria-label="Monthly fee"
                             onChange={(e) => updateHouseField(index, 'monthlyFee', e.target.value)}
                           />
                         </td>
@@ -1685,7 +1745,7 @@ export default function ResidenceManagementPage() {
                     </div>
                     <div className="rd-stat">
                       <span className="rd-stat-val">
-                        {Number(selectedResidence.cautionDeposit) > 0 ? money(selectedResidence.cautionDeposit) : '—'}
+                        {Number(selectedResidence.cautionDeposit) > 0 ? money(selectedResidence.cautionDeposit, selectedResidence.currency) : '—'}
                       </span>
                       <span className="rd-stat-lbl">Caution Deposit</span>
                     </div>
@@ -1705,7 +1765,7 @@ export default function ResidenceManagementPage() {
                     icon="ti-user"
                     label="Warden"
                     value={selectedResidence.wardenName
-                      ? `${selectedResidence.wardenName}${selectedResidence.wardenContact ? ` (${selectedResidence.wardenContact})` : ''}`
+                      ? `${selectedResidence.wardenName}${selectedResidence.wardenContact ? ` (${contactText(selectedResidence, 'wardenContact')})` : ''}`
                       : ''}
                   />
                   <InfoItem
@@ -1761,7 +1821,7 @@ export default function ResidenceManagementPage() {
                     icon="ti-money"
                     label="Monthly Charges"
                     value={(selectedResidence.monthlyCharges || []).length
-                      ? selectedResidence.monthlyCharges.map((charge) => `${charge.label} ${money(charge.amount)}`).join(' · ')
+                      ? selectedResidence.monthlyCharges.map((charge) => `${charge.label} ${money(charge.amount, selectedResidence.currency)}`).join(' · ')
                       : 'None: the monthly invoice is the rent alone'}
                   />
                   {selectedResidence.notes ? <InfoItem icon="ti-info-circle" label="Other Details" value={selectedResidence.notes} full /> : null}
@@ -1811,7 +1871,7 @@ export default function ResidenceManagementPage() {
                               ) : hAvail}
                             </td>
                             <td className="center-align">
-                              {Number(h.monthlyFee) > 0 ? money(h.monthlyFee) : <span className="muted">Not set</span>}
+                              {Number(h.monthlyFee) > 0 ? money(h.monthlyFee, selectedResidence.currency) : <span className="muted">Not set</span>}
                             </td>
                             <td>
                               <div className="rd-amenities">
@@ -1847,11 +1907,9 @@ export default function ResidenceManagementPage() {
                   <Icon className="ti ti-bar-chart" /> Monthly Report
                 </button>
               )}
-              {can(PERMS.RESIDENCES_STUDENTS_EDIT) && (
-                <button type="button" className="legacy-btn" onClick={() => selectedResidence && openStudentsModal(selectedResidence)}>
-                  <Icon className="ti ti-users" /> View Residents
-                </button>
-              )}
+              <button type="button" className="legacy-btn" onClick={() => selectedResidence && openStudentsModal(selectedResidence)}>
+                <Icon className="ti ti-users" /> View Residents
+              </button>
               {can(PERMS.RESIDENCES_STUDENTS_EDIT) && selectedResidence && isOperational(selectedResidence) && (
                 <button type="button" className="legacy-btn" onClick={() => openAllotForResidence(selectedResidence)}>
                   <Icon className="ti ti-plus" /> Allot Student
@@ -1953,20 +2011,22 @@ export default function ResidenceManagementPage() {
                         <div className="batch-name">{s.name || s.candidateName}</div>
                         <div className="course-info muted">ID {s.candidateId ?? s.id}</div>
                       </td>
-                      <td>{s.mobileNumber || s.mobile || '—'}</td>
+                      <td>{formatPhone(s, s.mobileNumber ? 'mobileNumber' : 'mobile', '—')}</td>
                       <td>{s.house || '—'}</td>
                       <td>{formatDate(s.allottedOn || s.mappedAt)}</td>
                       {studentStay === 'past' ? (
                         <>
                           <td>{formatDate(s.relievedOn)}</td>
-                          <td className="center-align">{Number(s.refundAmount) > 0 ? money(s.refundAmount) : '—'}</td>
+                          <td className="center-align">{Number(s.refundAmount) > 0 ? money(s.refundAmount, s.currency) : '—'}</td>
                           <td>{s.relieveNote || '—'}</td>
                         </>
                       ) : (
                         <td className="center-align">
-                          <button type="button" className="legacy-btn" onClick={() => openRelieve(s)}>
-                            <Icon className="ti ti-export" /> Relieve
-                          </button>
+                          {can(PERMS.RESIDENCES_STUDENTS_EDIT) ? (
+                            <button type="button" className="legacy-btn" onClick={() => openRelieve(s)}>
+                              <Icon className="ti ti-export" /> Relieve
+                            </button>
+                          ) : '—'}
                         </td>
                       )}
                     </tr>
@@ -2105,7 +2165,7 @@ export default function ResidenceManagementPage() {
                               </span>
                             )}
                           </span>
-                          <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>ID {c.id}{c.mobile || c.phone ? ` · ${c.mobile || c.phone}` : ''}</span>
+                          <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>ID {c.id}{c.mobile || c.phone ? ` · ${formatPhone(c, c.mobile ? 'mobile' : 'phone')}` : ''}</span>
                         </button>
                       );
                     })}
@@ -2141,7 +2201,7 @@ export default function ResidenceManagementPage() {
               </label>
               <label className="field-cell" style={{ marginTop: 14 }}>
                 <div className="float-field float-always">
-                  <input type="date" className="float-control" aria-label="Allotment date" value={allotDate} max={todayInIndia()} onChange={(e) => setAllotDate(e.target.value)} />
+                  <input type="date" className="float-control" aria-label="Allotment date" value={allotDate} max={instituteToday()} onChange={(e) => setAllotDate(e.target.value)} />
                   <span className="float-label">Allotment Date (Date of Occupancy) <span className="req">*</span></span>
                 </div>
               </label>
@@ -2149,7 +2209,7 @@ export default function ResidenceManagementPage() {
                 <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 14, fontSize: 13, cursor: 'pointer' }}>
                   <input type="checkbox" checked={raiseDeposit} onChange={(e) => setRaiseDeposit(e.target.checked)} style={{ marginTop: 3 }} />
                   <span>
-                    Raise the caution deposit invoice of <strong>{money(selectedResidence.cautionDeposit)}</strong>
+                    Raise the caution deposit invoice of <strong>{money(selectedResidence.cautionDeposit, selectedResidence.currency)}</strong>
                     <span style={{ display: 'block', color: 'var(--muted)', fontSize: 12 }}>It appears under Commerce → Hostel fees, where its payment is recorded.</span>
                   </span>
                 </label>
@@ -2195,17 +2255,18 @@ export default function ResidenceManagementPage() {
             <div className="legacy-modal-body">
               <div className="asset-form-section">
                 <div className="asset-form-section-title"><Icon className="ti ti-receipt" /> Payment History</div>
-                <p className="field-hint" style={{ margin: '0 0 10px' }}>Rent is due in advance, within the first 5 days of each month. Work out the refund from what was paid and the caution deposit held.</p>
+                <p className="field-hint" style={{ margin: '0 0 10px' }}>Only this stay{relieveStay?.allottedOn ? ` (from ${formatDate(relieveStay.allottedOn)})` : ''} is shown: what was invoiced and paid for it, and the caution deposit held for it. Rent is due in advance, within the first 5 days of each month.</p>
                 {!canSeeFees && <p className="field-hint" style={{ margin: 0 }}>You do not have access to hostel fees, so the payment history is not shown.</p>}
                 {relieve.loading && <p className="field-hint" style={{ margin: 0 }} aria-busy="true">Loading the payment history…</p>}
                 {relieve.error && <p className="field-error" style={{ margin: 0, color: '#dc2626' }} role="alert">{relieve.error}</p>}
-                {relieve.statement && (
+                {relieve.statement && !relieveStay && <p className="field-hint" style={{ margin: 0 }}>There is no payment history for this stay.</p>}
+                {relieveStay && (
                   <>
                     <div className="rd-stats-inline" style={{ marginBottom: 12 }}>
-                      <div className="rd-stat"><span className="rd-stat-val">{money(relieve.statement.totals.invoiced)}</span><span className="rd-stat-lbl">Invoiced</span></div>
-                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: '#059669' }}>{money(relieve.statement.totals.paid)}</span><span className="rd-stat-lbl">Paid</span></div>
-                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: relieve.statement.totals.balance > 0 ? '#dc2626' : undefined }}>{money(relieve.statement.totals.balance)}</span><span className="rd-stat-lbl">Balance Due</span></div>
-                      <div className="rd-stat"><span className="rd-stat-val">{money(relieve.statement.totals.depositPaid)}</span><span className="rd-stat-lbl">Deposit Paid</span></div>
+                      <div className="rd-stat"><span className="rd-stat-val">{money(relieveStay.totals.invoiced, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Invoiced</span></div>
+                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: '#059669' }}>{money(relieveStay.totals.paid, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Paid</span></div>
+                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: relieveStay.totals.balance > 0 ? '#dc2626' : undefined }}>{money(relieveStay.totals.balance, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Balance Due</span></div>
+                      <div className="rd-stat"><span className="rd-stat-val">{money(relieveStay.totals.depositPaid, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Deposit Paid</span></div>
                     </div>
                     <div className="students-table-container" style={{ marginTop: 0 }}>
                       <table className="students-table">
@@ -2221,16 +2282,16 @@ export default function ResidenceManagementPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {relieve.statement.invoices.length === 0 ? (
-                            <tr><td colSpan={7} className="center-align muted">No hostel fee invoice was raised for this student.</td></tr>
-                          ) : relieve.statement.invoices.map((invoice) => (
+                          {relieveStay.invoices.length === 0 ? (
+                            <tr><td colSpan={7} className="center-align muted">No hostel fee invoice has been raised for this stay.</td></tr>
+                          ) : relieveStay.invoices.map((invoice) => (
                             <tr key={invoice.id}>
                               <td>
                                 <div className="batch-name">{invoice.title}</div>
                                 {invoice.residenceName && invoice.residenceName !== selectedResidence?.name ? <div className="course-info muted">{invoice.residenceName}</div> : null}
                               </td>
-                              <td className="center-align">{money(invoice.amount)}</td>
-                              <td className="center-align">{money(invoice.amountPaid)}</td>
+                              <td className="center-align">{money(invoice.amount, invoice.currency)}</td>
+                              <td className="center-align">{money(invoice.amountPaid, invoice.currency)}</td>
                               <td>{formatDate(invoice.dueOn)}</td>
                               <td>{invoice.paidOn ? formatDate(invoice.paidOn) : '—'}</td>
                               <td>{invoice.mode || '—'}</td>
@@ -2247,6 +2308,41 @@ export default function ResidenceManagementPage() {
                         </tbody>
                       </table>
                     </div>
+                    {relieveStay.earlier?.invoices?.length > 0 && (
+                      <div style={{ marginTop: 14 }}>
+                        <div className="asset-form-section-title" style={{ color: '#b91c1c' }}>
+                          <Icon className="ti ti-alert" /> Still unpaid from an earlier stay: {money(relieveStay.earlier.balance)}
+                        </div>
+                        <p className="field-hint" style={{ margin: '0 0 8px' }}>Not part of this stay, and not counted in the figures above.</p>
+                        <div className="students-table-container" style={{ marginTop: 0 }}>
+                          <table className="students-table">
+                            <thead>
+                              <tr>
+                                <th>Invoice</th>
+                                <th className="center-align">Amount</th>
+                                <th className="center-align">Paid</th>
+                                <th className="center-align">Balance</th>
+                                <th>Due On</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {relieveStay.earlier.invoices.map((invoice) => (
+                                <tr key={invoice.id}>
+                                  <td>
+                                    <div className="batch-name">{invoice.title}</div>
+                                    {invoice.residenceName ? <div className="course-info muted">{invoice.residenceName}</div> : null}
+                                  </td>
+                                  <td className="center-align">{money(invoice.amount, invoice.currency)}</td>
+                                  <td className="center-align">{money(invoice.amountPaid, invoice.currency)}</td>
+                                  <td className="center-align" style={{ color: '#dc2626' }}>{money(invoice.balance, invoice.currency)}</td>
+                                  <td>{formatDate(invoice.dueOn)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -2260,7 +2356,7 @@ export default function ResidenceManagementPage() {
                         type="date"
                         className="float-control"
                         aria-label="Relieving date"
-                        max={todayInIndia()}
+                        max={instituteToday()}
                         value={relieveForm.relievedOn}
                         disabled={isRelieving}
                         onChange={(e) => { setRelieveForm((f) => ({ ...f, relievedOn: e.target.value })); setRelieveErrors((errs) => ({ ...errs, relievedOn: '', form: '' })); }}
@@ -2276,13 +2372,13 @@ export default function ResidenceManagementPage() {
                         min="0"
                         step="0.01"
                         className="float-control"
-                        aria-label="Refund amount in rupees"
+                        aria-label="Refund amount"
                         placeholder="0 for no refund"
                         value={relieveForm.refundAmount}
                         disabled={isRelieving}
                         onChange={(e) => { setRelieveForm((f) => ({ ...f, refundAmount: e.target.value })); setRelieveErrors((errs) => ({ ...errs, refundAmount: '', form: '' })); }}
                       />
-                      <span className="float-label">Refund Amount (₹) <span className="req">*</span></span>
+                      <span className="float-label">Refund Amount ({currencySymbol()}) <span className="req">*</span></span>
                     </div>
                     {relieveErrors.refundAmount
                       ? <span className="field-error">{relieveErrors.refundAmount}</span>

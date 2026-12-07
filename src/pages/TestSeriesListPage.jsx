@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
@@ -9,18 +10,23 @@ import { PERMS } from '../lib/permissions';
 import {
   SERIES_ACCESS_COMPLIMENTARY,
   SERIES_ACCESS_FULL,
+  SERIES_NAME_MAX,
   createExamSeries,
   deleteExamSeries,
   examError,
   listAllExams,
   listExamSeries,
+  seriesName,
   updateExamSeries,
 } from '../lib/examApi';
+import { csvDateTime, formatInstitute } from '../lib/instituteTime';
+import { instituteInputToDate } from '../lib/instituteTime';
 
 // Test series (GET /admin/exam/series): a list of exams, each with how it may
-// be taken. A series has no name of its own — students see the title of the
-// catalog product that sells it — so a series is shown by those products, or
-// by its ID and display key while it is not in the catalog.
+// be taken. Students see a series under the title of the catalog product that
+// sells it; staff also give it a name and a description of its own. A series
+// is shown by its name ("Series #id" when it has none), with the products
+// that sell it.
 
 const SEARCH_DEBOUNCE_MS = 300;
 const EXAMS_PER_PAGE = 6;
@@ -41,8 +47,14 @@ function getPageNumbers(currentPage, totalPages) {
   return pages;
 }
 
+// The series' own name, "Series #id" when it has none.
 function seriesLabel(series) {
-  return series.products.length > 0 ? series.products.map((product) => product.title).join(', ') : `Series #${series.id}`;
+  return seriesName(series);
+}
+
+// Who sells the series: the catalog products, or that none does.
+function productLine(series) {
+  return series.products.length > 0 ? `Sold as ${series.products.map((product) => product.title).join(', ')}` : 'Not in the catalog';
 }
 
 // The first exams of a series, to tell apart series that are not in the catalog.
@@ -54,6 +66,61 @@ function examTitles(series) {
 
 function isFree(entry) {
   return Number(entry.accessType) === SERIES_ACCESS_COMPLIMENTARY;
+}
+
+function formatCreated(seconds) {
+  const value = Number(seconds);
+  if (!value) return '';
+  return formatInstitute(value, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// When a series lets students see an exam's solutions (solutionAccessType).
+// A limited time is counted from the end of the attempt, in seconds
+// (solutionAccessStart to solutionAccessEnd); set dates are epoch seconds.
+const SOLUTIONS_NEVER = 0;
+const SOLUTIONS_LIMITED = 1;
+const SOLUTIONS_DATES = 2;
+const SOLUTIONS_ALWAYS = 3;
+const SOLUTION_OPTIONS = [
+  { value: SOLUTIONS_NEVER, label: 'Not shown' },
+  { value: SOLUTIONS_LIMITED, label: 'For a limited time after the exam' },
+  { value: SOLUTIONS_DATES, label: 'Between two dates' },
+  { value: SOLUTIONS_ALWAYS, label: 'Any time after the exam' },
+];
+const DEFAULT_SOLUTION_HOURS = 48;
+
+// Seconds as hours for an input: "48", "1.5", "" for nothing.
+function secondsToHours(seconds) {
+  const value = Number(seconds);
+  return value > 0 ? String(Math.round((value / 3600) * 100) / 100) : '';
+}
+
+// Epoch seconds as a datetime-local value, on the institute's clock.
+function secondsToLocalInput(seconds) {
+  const value = Number(seconds);
+  if (!(value > 1)) return '';
+  return csvDateTime(value).replace(' ', 'T');
+}
+
+// A datetime-local value read as the institute's wall-clock time → epoch seconds.
+function localInputToSeconds(value) {
+  const time = instituteInputToDate(value)?.getTime();
+  return Number.isFinite(time) ? Math.floor(time / 1000) : 0;
+}
+
+// What is wrong with an entry's retake and solution settings: '' when fine.
+function entryProblem(entry) {
+  const wait = Number(entry.reAttemptPeriod);
+  if (!Number.isFinite(wait) || wait < 0 || (wait !== 0 && wait <= 1)) return 'The wait before another attempt must be 0 or more hours.';
+  const type = Number(entry.solutionAccessType);
+  if (type === SOLUTIONS_LIMITED && !(Number(entry.solutionAccessEnd) > Number(entry.solutionAccessStart || 0))) {
+    return 'Say for how many hours the solutions stay available.';
+  }
+  if (type === SOLUTIONS_DATES) {
+    if (!(Number(entry.solutionAccessStart) > 1) || !(Number(entry.solutionAccessEnd) > 1)) return 'Set both dates for the solutions.';
+    if (Number(entry.solutionAccessEnd) <= Number(entry.solutionAccessStart)) return 'Solutions: the end date must be after the start date.';
+  }
+  return '';
 }
 
 export default function TestSeriesListPage() {
@@ -75,6 +142,8 @@ export default function TestSeriesListPage() {
 
   const [activeKebabId, setActiveKebabId] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  // One write at a time. State alone lets two clicks in one tick through: the ref is the lock.
+  const busyRef = useRef(false);
   // null (closed), { series: null } (create) or { series } (edit).
   const [editor, setEditor] = useState(null);
 
@@ -150,7 +219,8 @@ export default function TestSeriesListPage() {
 
   async function handleToggleActive(series) {
     setActiveKebabId(null);
-    if (busyId !== null) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     const activate = Number(series.active) !== 1;
     if (!activate) {
       const proceed = await confirmDialog({
@@ -158,7 +228,7 @@ export default function TestSeriesListPage() {
         message: `Deactivate "${seriesLabel(series)}"? Students will stop seeing its progress until it is activated again.`,
         confirmLabel: 'Deactivate',
       });
-      if (!proceed) return;
+      if (!proceed) { busyRef.current = false; return; }
     }
     setBusyId(series.id);
     try {
@@ -168,20 +238,22 @@ export default function TestSeriesListPage() {
     } catch (err) {
       showToast('error', 'Could not change the status', examError(err).message);
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   }
 
   async function handleDelete(series) {
     setActiveKebabId(null);
-    if (busyId !== null) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     const proceed = await confirmDialog({
       title: 'Delete Test Series',
       message: `Delete "${seriesLabel(series)}" (${series.examCount} ${series.examCount === 1 ? 'exam' : 'exams'})? This cannot be undone.`,
       confirmLabel: 'Delete',
       danger: true,
     });
-    if (!proceed) return;
+    if (!proceed) { busyRef.current = false; return; }
     setBusyId(series.id);
     try {
       await deleteExamSeries(series.id);
@@ -191,6 +263,7 @@ export default function TestSeriesListPage() {
       // 409: a catalog product still sells it.
       showToast('error', 'Could not delete the test series', examError(err).message);
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   }
@@ -291,11 +364,13 @@ export default function TestSeriesListPage() {
                   return (
                     <tr key={series.id} className={activeKebabId === series.id ? 'row-active-menu' : ''}>
                       <td>
-                        <div className="series-name">
-                          {series.products.length > 0 ? seriesLabel(series) : 'Not in the catalog'}
-                        </div>
+                        <div className="series-name">{seriesLabel(series)}</div>
+                        {series.description ? <div className="series-description">{series.description}</div> : null}
                         <div className="series-description">
-                          Series #{series.id} · {series.displayKey}
+                          {`${productLine(series)} · `}
+                          {series.name ? `Series #${series.id} · ` : ''}
+                          {formatCreated(series.createdAt) ? `Created ${formatCreated(series.createdAt)} · ` : ''}
+                          {series.displayKey}
                         </div>
                         <div className="series-description">{examTitles(series)}</div>
                       </td>
@@ -442,9 +517,13 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
   const [entries, setEntries] = useState(() => (series ? series.exams.filter((entry) => entry.title !== null) : []));
   const deletedCount = series ? series.exams.length - series.exams.filter((entry) => entry.title !== null).length : 0;
   const [active, setActive] = useState(series ? Number(series.active) === 1 : true);
+  const [name, setName] = useState(series?.name || '');
+  const [description, setDescription] = useState(series?.description || '');
   const [examSearch, setExamSearch] = useState('');
   const [examPage, setExamPage] = useState(1);
   const [saving, setSaving] = useState(false);
+  // State alone lets two clicks in one tick through: the ref is the lock.
+  const savingRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -465,7 +544,7 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
   const entryByExam = useMemo(() => new Map(entries.map((entry) => [Number(entry.testId), entry])), [entries]);
   const originalIds = useMemo(() => new Set((series?.exams || []).map((entry) => Number(entry.testId))), [series]);
 
-  // An inactive exam cannot be added; one the series already holds may stay.
+  // An inactive or draft exam cannot be added; one the series already holds may stay.
   // The series' own exams come first, in its order.
   const selectable = useMemo(() => {
     const position = new Map((series?.exams || []).map((entry, index) => [Number(entry.testId), index]));
@@ -504,29 +583,50 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
     setEntries((current) => current.map((entry) => (Number(entry.testId) === examId ? { ...entry, ...patch } : entry)));
   }
 
+  // How solutions are released changed: the fields of the kind left behind go,
+  // the new kind starts from a usable value.
+  function setSolutionAccess(examId, type) {
+    setEntries((current) => current.map((entry) => {
+      if (Number(entry.testId) !== examId) return entry;
+      const { solutionAccessStart, solutionAccessEnd, ...rest } = entry;
+      if (type === SOLUTIONS_LIMITED) return { ...rest, solutionAccessType: type, solutionAccessStart: 0, solutionAccessEnd: DEFAULT_SOLUTION_HOURS * 3600 };
+      if (type === SOLUTIONS_DATES) return { ...rest, solutionAccessType: type, solutionAccessStart: 0, solutionAccessEnd: 0 };
+      return { ...rest, solutionAccessType: type };
+    }));
+  }
+
   const freeCount = entries.filter(isFree).length;
-  const canSave = entries.length > 0 && !saving;
+  const problems = useMemo(() => new Map(entries.map((entry) => [Number(entry.testId), entryProblem(entry)])), [entries]);
+  const hasProblem = [...problems.values()].some(Boolean);
+  const nameTooLong = name.trim().length > SERIES_NAME_MAX;
+  const canSave = entries.length > 0 && !hasProblem && !nameTooLong && !saving;
 
   async function save() {
-    if (!canSave) return;
+    if (!canSave || savingRef.current) return;
     // Only what the API stores: the fields it adds for display are dropped.
     const examsIncluded = entries.map(({ title, duration, totalQuestions, numberOfSections, examStatus, ...stored }) => ({
       ...stored,
       testId: Number(stored.testId),
       accessType: Number(stored.accessType),
       multipleAttemptsAllowed: Number(stored.multipleAttemptsAllowed) === 1 ? 1 : 0,
+      reAttemptPeriod: Number(stored.reAttemptPeriod) || 0,
+      solutionAccessType: Number(stored.solutionAccessType) || 0,
     }));
+    savingRef.current = true;
     setSaving(true);
     try {
+      // '' clears a name or description the series had.
+      const details = { name: name.trim(), description: description.trim() };
       if (editMode) {
-        await updateExamSeries(series.id, { examsIncluded, active: active ? 1 : 0 });
+        await updateExamSeries(series.id, { ...details, examsIncluded, active: active ? 1 : 0 });
         onSaved(series.displayKey);
       } else {
-        onSaved(await createExamSeries(examsIncluded));
+        onSaved(await createExamSeries(examsIncluded, details));
       }
     } catch (err) {
       onError(editMode ? 'Could not update the test series' : 'Could not create the test series', examError(err).message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -539,18 +639,35 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
     >
       <div className="crispr-modal-dialog test-series-create-dialog form-modal" role="dialog" aria-modal="true">
         <div className="crispr-modal-header">
-          <h3>{editMode ? `Edit Test Series #${series.id}` : 'Create Test Series'}</h3>
+          <h3>{editMode ? `Edit ${seriesName(series)}` : 'Create Test Series'}</h3>
           <button type="button" className="crispr-modal-close" onClick={onClose} disabled={saving}><Icon className="ti ti-close" /></button>
         </div>
         <div className="crispr-modal-body">
-          {editMode ? (
-            <div className="asset-form-section">
-              <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Series</div>
-              <div className="asset-form-grid basic-grid">
-                <div className="field-cell">
-                  <div className="series-name">{series.products.length > 0 ? seriesLabel(series) : 'Not in the catalog'}</div>
-                  <div className="series-description">{series.displayKey}</div>
+          <div className="asset-form-section">
+            <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Series</div>
+            <div className="asset-form-grid basic-grid">
+              <label className="field-cell">
+                <div className="float-field">
+                  <input type="text" className="float-control" placeholder=" " maxLength={SERIES_NAME_MAX} value={name} onChange={(event) => setName(event.target.value)} />
+                  <span className="float-label">Name</span>
                 </div>
+                <span className="field-hint">
+                  {nameTooLong ? `At most ${SERIES_NAME_MAX} characters.` : 'For staff. Students see the title of the catalog product that sells the series.'}
+                </span>
+              </label>
+              {editMode ? (
+                <div className="field-cell">
+                  <div className="series-name">{productLine(series)}</div>
+                  <div className="series-description">Series #{series.id} · {series.displayKey}</div>
+                </div>
+              ) : null}
+              <label className="field-cell full-span">
+                <div className="float-field float-textarea">
+                  <textarea className="float-control" placeholder=" " maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} />
+                  <span className="float-label">Description (optional)</span>
+                </div>
+              </label>
+              {editMode ? (
                 <label className="field-cell">
                   <div className="float-field float-always">
                     <Select className="float-control" value={active ? '1' : '0'} onChange={(event) => setActive(event.target.value === '1')}>
@@ -560,9 +677,9 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
                     <span className="float-label">Status</span>
                   </div>
                 </label>
-              </div>
+              ) : null}
             </div>
-          ) : null}
+          </div>
 
           <div className="asset-form-section">
             <div className="form-section-header">
@@ -628,12 +745,12 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
                           onClick={(event) => event.stopPropagation()}
                         />
                         <div className="exam-info">
-                          <div className="exam-title">{exam.title}{Number(exam.status) !== 1 ? ' (inactive)' : ''}</div>
+                          <div className="exam-title">{exam.title}{Number(exam.status) === 2 ? ' (draft)' : Number(exam.status) !== 1 ? ' (inactive)' : ''}</div>
                           <div className="exam-meta">
                             <span>#{exam.id}</span>
                             <span><Icon className="ti ti-time" /> {exam.duration} min</span>
-                            <span><Icon className="ti ti-help" /> {exam.totalQuestions} questions</span>
-                            <span><Icon className="ti ti-layout-grid2" /> {exam.numberOfSections} sections</span>
+                            <span><Icon className="ti ti-help" /> {exam.totalQuestions} {Number(exam.totalQuestions) === 1 ? 'question' : 'questions'}</span>
+                            <span><Icon className="ti ti-layout-grid2" /> {exam.numberOfSections} {Number(exam.numberOfSections) === 1 ? 'section' : 'sections'}</span>
                           </div>
                         </div>
                       </div>
@@ -661,6 +778,72 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
                               Allow multiple attempts
                             </label>
                           </div>
+
+                          <div className="series-entry-settings">
+                            {Number(entry.multipleAttemptsAllowed) === 1 ? (
+                              <label className="series-entry-field">
+                                <span>Wait before another attempt (hours)</span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  className="form-control"
+                                  placeholder="0 (no wait)"
+                                  value={secondsToHours(entry.reAttemptPeriod)}
+                                  onChange={(event) => {
+                                    const hours = Number(event.target.value);
+                                    patchEntry(exam.id, { reAttemptPeriod: event.target.value === '' ? 0 : (Number.isFinite(hours) ? Math.round(hours * 3600) : entry.reAttemptPeriod) });
+                                  }}
+                                />
+                              </label>
+                            ) : null}
+                            <label className="series-entry-field">
+                              <span>Solutions</span>
+                              <Select value={String(Number(entry.solutionAccessType) || 0)} onChange={(event) => setSolutionAccess(exam.id, Number(event.target.value))}>
+                                {SOLUTION_OPTIONS.map((option) => <option key={option.value} value={String(option.value)}>{option.label}</option>)}
+                              </Select>
+                            </label>
+                            {Number(entry.solutionAccessType) === SOLUTIONS_LIMITED ? (
+                              <label className="series-entry-field">
+                                <span>Solutions stay available for (hours)</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  className="form-control"
+                                  value={secondsToHours(Number(entry.solutionAccessEnd) - Number(entry.solutionAccessStart || 0))}
+                                  onChange={(event) => {
+                                    const hours = Number(event.target.value);
+                                    patchEntry(exam.id, { solutionAccessEnd: Number(entry.solutionAccessStart || 0) + (Number.isFinite(hours) && hours > 0 ? Math.round(hours * 3600) : 0) });
+                                  }}
+                                />
+                              </label>
+                            ) : null}
+                            {Number(entry.solutionAccessType) === SOLUTIONS_DATES ? (
+                              <>
+                                <label className="series-entry-field">
+                                  <span>Solutions from</span>
+                                  <input
+                                    type="datetime-local"
+                                    className="form-control"
+                                    value={secondsToLocalInput(entry.solutionAccessStart)}
+                                    onChange={(event) => patchEntry(exam.id, { solutionAccessStart: localInputToSeconds(event.target.value) })}
+                                  />
+                                </label>
+                                <label className="series-entry-field">
+                                  <span>Solutions until</span>
+                                  <input
+                                    type="datetime-local"
+                                    className="form-control"
+                                    min={secondsToLocalInput(entry.solutionAccessStart) || undefined}
+                                    value={secondsToLocalInput(entry.solutionAccessEnd)}
+                                    onChange={(event) => patchEntry(exam.id, { solutionAccessEnd: localInputToSeconds(event.target.value) })}
+                                  />
+                                </label>
+                              </>
+                            ) : null}
+                          </div>
+                          {problems.get(exam.id) ? <p className="series-entry-error" role="alert">{problems.get(exam.id)}</p> : null}
                         </div>
                       ) : null}
                     </div>
@@ -670,7 +853,11 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
             ) : (
               <div className="modal-empty-state">
                 <Icon className="ti ti-info-alt" />
-                <p>{examSearch ? `No exams found matching "${examSearch}"` : 'There are no active exams to add. Create an exam first.'}</p>
+                {examSearch ? (
+                  <p>No exams found matching "{examSearch}"</p>
+                ) : (
+                  <p>There are no active exams to add. <Link className="inline-link" to="/exam-listing">Create an exam first</Link> on the Exams page.</p>
+                )}
               </div>
             )}
 
@@ -699,6 +886,7 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
           </div>
         </div>
         <div className="legacy-modal-footer">
+          {hasProblem ? <span className="series-entry-error" role="alert">Fix the highlighted exam settings before saving.</span> : null}
           <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose} disabled={saving}>Cancel</button>
           <button type="button" className="legacy-btn legacy-btn-success" disabled={!canSave} onClick={save}>
             {saving ? 'Saving…' : `${editMode ? 'Update' : 'Create'} Test Series`}

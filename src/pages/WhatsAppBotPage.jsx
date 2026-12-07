@@ -17,6 +17,9 @@ import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
+import PhoneField from '../components/PhoneField';
+import { codeDigits, codeKey, formatPhone, mobileProblem, phonePayload } from '../lib/phone';
+import { formatInstitute } from '../lib/instituteTime';
 import './WhatsAppBotPage.css';
 
 const TABS = [
@@ -56,7 +59,7 @@ function pageNumbers(current, total) {
 
 function formatTime(seconds) {
   if (!seconds) return '—';
-  return new Date(seconds * 1000).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  return formatInstitute(seconds, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
 }
 
 // A message as the person receives it: {name} and {bot} filled in.
@@ -957,19 +960,22 @@ function MenuTab({ config, canEdit, showToast, adding, onAddHandled }) {
 
 function AdminDrawer({ admin, onClose, onSaved, showToast }) {
   const isNew = !admin.id;
-  const [form, setForm] = useState({ name: admin.name || '', mobile: admin.mobileDisplay || '', role: admin.role || 'Admin', active: admin.active ?? true });
+  // `mobile` is the WhatsApp id; the form edits its two parts, `countryCode` and `nationalNumber`.
+  const [form, setForm] = useState({ name: admin.name || '', countryCode: codeDigits(admin.countryCode), mobile: admin.nationalNumber || '', role: admin.role || 'Admin', active: admin.active ?? true });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const set = (key, value) => { setForm((current) => ({ ...current, [key]: value })); setErrors((current) => ({ ...current, [key]: '', form: '' })); };
 
   async function submit() {
     if (saving) return;
+    const problem = mobileProblem(form.countryCode, form.mobile);
+    if (problem) { setErrors({ mobile: problem }); return; }
     setSaving(true);
     setErrors({});
     try {
-      const payload = { ...form, name: form.name.trim() };
+      const payload = { name: form.name.trim(), role: form.role, active: form.active, ...phonePayload(form.countryCode, form.mobile) };
       const saved = isNew ? await createBotAdminNumber(payload) : await updateBotAdminNumber(admin.id, payload);
-      showToast('success', isNew ? 'Admin Number Added' : 'Admin Number Saved', `${saved.name} · ${saved.mobileDisplay}`);
+      showToast('success', isNew ? 'Admin Number Added' : 'Admin Number Saved', `${saved.name} · ${formatPhone(saved) || saved.mobileDisplay}`);
       onSaved();
     } catch (error) {
       const fields = apiFieldErrors(error);
@@ -984,8 +990,18 @@ function AdminDrawer({ admin, onClose, onSaved, showToast }) {
       <Field label="Name" error={errors.name}>
         <input type="text" autoFocus maxLength={80} value={form.name} disabled={saving} onChange={(event) => set('name', event.target.value)} placeholder="Who uses this number" />
       </Field>
-      <Field label="WhatsApp number" error={errors.mobile} help="With the country code. A 10-digit number is taken as Indian (+91).">
-        <input type="tel" maxLength={20} inputMode="tel" value={form.mobile} disabled={saving} onChange={(event) => set('mobile', event.target.value)} placeholder="+91 98765 43210" />
+      <Field label="WhatsApp number" error={errors.mobile || errors[codeKey('mobile')]}>
+        <PhoneField
+          countryCode={form.countryCode}
+          number={form.mobile}
+          disabled={saving}
+          ariaLabel="WhatsApp number"
+          invalid={Boolean(errors.mobile || errors[codeKey('mobile')])}
+          onChange={({ countryCode, number }) => {
+            setForm((current) => ({ ...current, countryCode, mobile: number }));
+            setErrors((current) => ({ ...current, mobile: '', [codeKey('mobile')]: '', form: '' }));
+          }}
+        />
       </Field>
       <Field label="Role" error={errors.role} help="Both can use STATUS, UNBLOCK and HELP. Only Admin can BROADCAST.">
         <Select value={form.role} disabled={saving} onChange={(event) => set('role', event.target.value)} aria-label="Role">
@@ -1023,7 +1039,7 @@ function AdminsTab({ canEdit, showToast, adding, onAddHandled }) {
   async function remove(admin) {
     const ok = await confirmDialog({
       title: 'Remove Admin Number',
-      message: `Remove ${admin.name} (${admin.mobileDisplay})? Their next message is treated as a member of the public: it gets the menu and counts as a lead.`,
+      message: `Remove ${admin.name} (${formatPhone(admin) || admin.mobileDisplay})? Their next message is treated as a member of the public: it gets the menu and counts as a lead.`,
       confirmLabel: 'Remove',
       danger: true,
     });
@@ -1056,7 +1072,7 @@ function AdminsTab({ canEdit, showToast, adding, onAddHandled }) {
               {rows.map((admin) => (
                 <tr key={admin.id} className={rowMenu.openId === admin.id ? 'row-active-menu' : ''}>
                   <td className="wb-strong">{admin.name}</td>
-                  <td><div className="contact-info"><Icon className="ti ti-mobile" /> {admin.mobileDisplay}</div></td>
+                  <td><div className="contact-info"><Icon className="ti ti-mobile" /> {formatPhone(admin) || admin.mobileDisplay}</div></td>
                   <td><span className={`wb-tag wb-role-${admin.role.toLowerCase()}`}>{admin.role}</span></td>
                   <td><span className={`status-pill status-${admin.active ? 'active' : 'inactive'}`}>{admin.active ? 'Active' : 'Inactive'}</span></td>
                   {canEdit ? (
@@ -1218,6 +1234,9 @@ function ResourcesTab({ canEdit, showToast, adding, onAddHandled }) {
 
 /* ── Logs ─────────────────────────────────────────────────────────────── */
 
+// How often the log is read again while it is on screen.
+const LOG_POLL_MS = 20000;
+
 function LogsTab() {
   const [search, setSearch] = useState('');
   const mobile = useDebouncedValue(search).trim();
@@ -1233,26 +1252,49 @@ function LogsTab() {
   const requestRef = useRef(0);
 
   const rangeError = from && to && from > to ? 'The start date is after the end date.' : '';
+  // The log is searched by mobile number only: digits, with spaces, + or - allowed.
+  const searchError = mobile && !/^\+?[\d\s-]+$/.test(mobile)
+    ? 'The log is searched by mobile number. Type digits only, with the country code in front (+971 50…) or just the last few digits.'
+    : '';
 
-  const load = useCallback(async () => {
-    if (rangeError) return;
+  // quiet: a background re-read (polling, focus) that keeps the rows on screen
+  // and stays silent when it fails.
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (rangeError || searchError) return;
     const request = requestRef.current + 1;
     requestRef.current = request;
-    setLoading(true);
-    setLoadError(null);
+    if (!quiet) {
+      setLoading(true);
+      setLoadError(null);
+    }
     try {
       const loaded = await listBotLogs({ mobile, pool, kind, from, to, page, perPage: size });
       if (requestRef.current !== request) return;
       setResult(loaded);
+      setLoadError(null);
     } catch (error) {
-      if (requestRef.current === request) setLoadError(apiErrorMessage(error, 'The log could not be loaded.'));
+      if (!quiet && requestRef.current === request) setLoadError(apiErrorMessage(error, 'The log could not be loaded.'));
     } finally {
       if (requestRef.current === request) setLoading(false);
     }
-  }, [mobile, pool, kind, from, to, page, size, rangeError]);
+  }, [mobile, pool, kind, from, to, page, size, rangeError, searchError]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setPage(1); }, [mobile]);
+
+  // New messages appear on their own: a gentle poll while the page is
+  // visible, and a re-read when the window or browser tab comes back.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') load({ quiet: true }); };
+    const timer = window.setInterval(refresh, LOG_POLL_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [load]);
 
   const hasFilters = Boolean(search || pool || kind || from || to);
   const showingStart = result.total === 0 ? 0 : (page - 1) * size + 1;
@@ -1276,6 +1318,7 @@ function LogsTab() {
         {hasFilters ? <button type="button" className="filter-clear-btn" onClick={() => { setSearch(''); setPool(''); setKind(''); setFrom(''); setTo(''); setPage(1); }}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
       {rangeError ? <p className="wb-form-error" role="alert"><Icon className="ti ti-alert" /> {rangeError}</p> : null}
+      {searchError ? <p className="wb-form-error" role="alert"><Icon className="ti ti-alert" /> {searchError}</p> : null}
 
       <div className="students-table-container">
         <table className={`students-table wb-table wb-log-table${loading && result.rows.length === 0 ? ' thead-loading' : ''}`}>
@@ -1283,7 +1326,15 @@ function LogsTab() {
             <tr><th>Time</th><th>Who</th><th>Pool</th><th>Type</th><th>Message</th><th>Status</th></tr>
           </thead>
           <tbody>
-            {loading && result.rows.length === 0 ? (
+            {searchError ? (
+              <tr><td colSpan={6}>
+                <div className="empty-state">
+                  <Icon className="ti ti-search" />
+                  <h3>Search by mobile number</h3>
+                  <p>{searchError}</p>
+                </div>
+              </td></tr>
+            ) : loading && result.rows.length === 0 ? (
               [...Array(6)].map((_, index) => <tr key={index}>{[...Array(6)].map((__, cell) => <td key={cell}><div className={`table-skeleton ${cell === 4 ? 'long' : 'medium'}`} /></td>)}</tr>)
             ) : loadError ? (
               <tr><td colSpan={6}>
@@ -1291,7 +1342,7 @@ function LogsTab() {
                   <Icon className="ti ti-alert" />
                   <h3>Could not load the log</h3>
                   <p>{loadError}</p>
-                  <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}>Try Again</button>
                 </div>
               </td></tr>
             ) : result.rows.length === 0 ? (
@@ -1307,7 +1358,7 @@ function LogsTab() {
                 <td className="wb-nowrap">{formatTime(row.at)}</td>
                 <td>
                   <div className="wb-strong">{row.name || (row.pool === 'admin' ? 'Admin' : 'Unknown')}</div>
-                  <div className="wb-sub">{row.mobileDisplay}</div>
+                  <div className="wb-sub">{formatPhone(row) || row.mobileDisplay}</div>
                 </td>
                 <td><span className={`wb-tag wb-pool-${row.pool}`}>{row.pool === 'admin' ? 'Admin' : 'Public'}</span></td>
                 <td>
@@ -1324,10 +1375,10 @@ function LogsTab() {
           </tbody>
         </table>
 
-        {!loadError && result.rows.length > 0 ? (
+        {!loadError && !searchError && result.rows.length > 0 ? (
           <div className="pagination-container">
             <div className="pagination-info">
-              <span>Showing {showingStart} to {showingEnd} of {result.total} messages</span>
+              <span>Showing {showingStart} to {showingEnd} of {result.total} {result.total === 1 ? 'message' : 'messages'}</span>
               <Select className="page-size-select" aria-label="Rows per page" value={size} onChange={(event) => { setSize(Number(event.target.value)); setPage(1); }}>
                 {[25, 50, 100].map((option) => <option key={option} value={option}>{`Show ${option}`}</option>)}
               </Select>

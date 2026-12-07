@@ -59,7 +59,12 @@ test('a charge value is read and shown by its mode', () => {
   assert.equal(chargeInputError('PERCENTAGE', '', 'GST'), 'GST is required.');
   assert.equal(chargeInputError('PERCENTAGE', '5.255', 'GST'), 'GST must be a percentage with at most two decimals, like 5 or 5.25.');
   assert.equal(chargeInputError('PERCENTAGE', '100.01', 'GST'), 'GST cannot be more than 100%.');
-  assert.equal(chargeInputError('FLAT', 'x', 'Packing'), 'Packing must be an amount in rupees with at most two decimals, like 50 or 49.50.');
+  assert.equal(chargeInputError('FLAT', 'x', 'Packing'), 'Packing must be an amount, like 1250.50.');
+  assert.equal(chargeInputError('FLAT', '49.505', 'Packing'), 'Packing can have at most two decimals.');
+  // A flat charge of another currency is read with its decimals.
+  assert.equal(chargeInputToStored('FLAT', '1.5', { currency: 'KWD' }), 1500);
+  assert.equal(chargeInputToStored('FLAT', '1.5', { currency: 'JPY' }), null);
+  assert.equal(chargeValueText('FLAT', 5000, { currency: 'USD' }), '$50.00');
   assert.equal(chargeInputError('FLAT', '1000000.01', 'Packing'), 'Packing cannot be more than ₹10,00,000.00.');
 });
 

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SCREENING_RESULTS } from '../../lib/admissionsApi';
 import Icon from '../Icon';
+import { instituteDateFormat } from '../../lib/instituteTime';
 
 // The admission dialogs use the console's shared modal chrome (legacy-modal-*),
 // float-label fields (form-modal / asset-form-grid) and legacy-btn buttons, the
@@ -18,7 +19,7 @@ function useEscape(onClose, disabled) {
 function formatDate(value) {
   if (!value) return '';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? '' : instituteDateFormat({ day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
 
 export function FieldError({ children }) {

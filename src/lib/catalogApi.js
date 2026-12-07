@@ -3,13 +3,14 @@ import { paiseToRupeesInput, rupeesToPaise as moneyRupeesToPaise } from './money
 
 const BASE = '/admin/catalog';
 
-// Catalog prices are whole paise in the API. Shown with formatMoney; typed in
-// rupees and converted by the shared money module (src/lib/money.js).
-// paiseToRupees: the text of a rupee form field ("4999.00").
-// rupeesToPaise: what was typed, in paise; null when it is not an amount with
-// at most two decimals.
-export const paiseToRupees = (paise) => paiseToRupeesInput(Number(paise) || 0);
-export const rupeesToPaise = (rupees) => moneyRupeesToPaise(rupees);
+// Catalog prices are whole minor units of the item's `currency` in the API.
+// Shown with formatMoney; typed in major units and converted by the shared
+// money module (src/lib/money.js). The names are kept from when only INR was known.
+// paiseToRupees: the text of an amount field ("4999.00").
+// rupeesToPaise: what was typed, in minor units; null when it is not an amount
+// with at most the currency's decimals.
+export const paiseToRupees = (minor, { currency } = {}) => paiseToRupeesInput(Number(minor) || 0, { currency });
+export const rupeesToPaise = (major, { currency } = {}) => moneyRupeesToPaise(major, { currency });
 
 // GET /admin/catalog/list → { page, size, total, totalPages, data: [...] }
 // filterBy: 'type' (course | exam | book | merchandise) or 'status' (active | inactive).

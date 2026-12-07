@@ -4,6 +4,7 @@ import ToastRegion from '../components/ToastRegion';
 import { listRoles, getPermissionTree, extractApiError } from '../lib/rbacApi';
 import PermissionsMatrixTab from './permissions/PermissionsMatrixTab';
 import Icon from '../components/Icon';
+import DesignatedUsersDrawer from '../components/DesignatedUsersDrawer';
 
 function normalizeRole(r) {
   return {
@@ -23,6 +24,8 @@ export default function PermissionsPage() {
   const [tree, setTree] = useState([]);
   const [rolesLoading, setRolesLoading] = useState(true);
   const [treeLoading, setTreeLoading] = useState(true);
+  // The users designated to approve refunds: named users, set beside the role permissions.
+  const [designatedOpen, setDesignatedOpen] = useState(false);
 
   // ── Toasts ───────────────────────────────────────────────────────────
   const [toasts, setToasts] = useState([]);
@@ -77,6 +80,7 @@ export default function PermissionsPage() {
             <p>Define roles and control what each role can access across the platform.</p>
           </div>
         </div>
+        <button type="button" className="page-action-button" onClick={() => setDesignatedOpen(true)} data-testid="designated-users-open"><Icon className="ti ti-id-badge" /> Designated Users</button>
       </div>
 
       <PermissionsMatrixTab
@@ -86,6 +90,8 @@ export default function PermissionsPage() {
         refetchRoles={refetchRoles}
         loading={rolesLoading || treeLoading}
       />
+
+      {designatedOpen ? <DesignatedUsersDrawer onClose={() => setDesignatedOpen(false)} showToast={showToast} /> : null}
 
       <ToastRegion
         toasts={toasts}

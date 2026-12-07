@@ -11,6 +11,81 @@ Method notes that affect how to read the results:
 - The browser pane was driven mostly by script (`element.click()`, native value setter + `input` event) with real mouse/key events where a control needed them. Downloads were captured by intercepting the blob (`URL.createObjectURL`) and `window.open`, so "file produced" means the blob / print document was generated with the stated content; the OS save / print dialog itself was not seen.
 - Console 409/422 lines seen during the run all come from negative tests in this document.
 
+## Re-test, 2 December 2026
+
+Every case that failed or was blocked on 28 Nov was re-run in the browser against the current code (dev build, `127.0.0.1:5173`, local API, super admin). All 23 former failures now pass, and the 2 outbound cases were taken to the confirm / preview step again. Both now show the right content, but nothing was sent. **Re-run 25: now PASS 23, still FAIL 0, BLOCKED 2 (outbound), not re-run 0.** The re-test found 4 new defects (DEF-28 to DEF-31): 1 Major (the survey batch picker selects every batch when it opens), 1 Minor and 2 Cosmetic. Owner decision: auto-notify was removed from Attendance Capture Locations (DEF-02), so the notify part of the original TLS-136 expectation and TLS-142 (NOT RUN on 28 Nov) are now **N/A (owner decision)**: the Add dialog no longer has a notify select.
+
+| Case | 28 Nov | 2 Dec | Notes |
+|---|---|---|---|
+| TLS-004 | FAIL | PASS | Real hover set `aria-expanded=true`, then a real click left it `true` with Add Asset / Export items visible |
+| TLS-011 | FAIL | PASS | Two `click()` calls on Add Asset in one tick: one asset, A023 `QA Double Submit Retest` (DB `assets.id=23`, only row with that name) |
+| TLS-016 | FAIL | PASS | A023 (₹1,180) → Enter manually → 99999 → Save: "The current value cannot be more than the total invoice amount (₹1,180.00)." + "Check the form"; not saved |
+| TLS-017 | FAIL | PASS | Real Escape key closed the A023 details drawer |
+| TLS-034 | FAIL | PASS | Uploaded a 1-page PDF to A023, then Remove → Remove Invoice. "Earlier versions (1)" lists `qa-retest-invoice.pdf` with "File removed" and no link; the old URL returns 404 |
+| TLS-094 | FAIL | PASS | From 1 Jun: To gets `max=2026-08-31`; typing To 28 Nov is pulled back to 31 Aug with "A range can be at most 92 days, so To was moved to 31 Aug 2026." Apply loads 1 Jun–31 Aug, no 422 |
+| TLS-106 | BLOCKED (outbound) | BLOCKED (outbound) | Ticked Offline Demo Anu 1 Dec → "Notify Parents (1)" → dialog names the student, date, batch and parent (masked mobile), button "Notify 1 parent". DEF-08 wording gone. Adding A.K.Sivananth (no parent) shows "1 of 2 will be skipped — 1 has no parent linked". Cancelled |
+| TLS-107 | BLOCKED (outbound) | BLOCKED (outbound) | Batch list now holds only offline (type 1) batches. 24 Nov, Demo Offline - Calicut Morning → Preview: 1 absentee (Meera) and "1 absent student left out: the parent was already notified for this date." (Farhan, log id 54). 27 and 28 Nov are now institution holidays (rows 49, 50, added by another session), so the original date shows 0 absentees. Cancelled |
+| TLS-116 | FAIL | PASS | Calendar View → Anu + Joel, Nov 2026 → Show Calendar → 24 Nov details → Done: no `console.error`, no "Cannot update a component" warning |
+| TLS-124 | FAIL | PASS | Biometric ID `abc`: "Use digits only, for example 10001.", Add Mapping disabled (`inputmode=numeric`). The API also refuses it (422 "The Biometric ID must contain digits only…") |
+| TLS-125 | FAIL | PASS | Expiry date has `min=2026-12-02`; 1 Jan 2026 gives "The expiry date cannot be in the past." and the button stays disabled. The API refuses `accessExpiryAt` in the past (422) |
+| TLS-137 | FAIL | PASS | Batch Library Demo - NEET 2027 A + Library Demo - Calicut Centre → "Mapping Saved" (DB `attendance_capture_locations.id=23`, `subjectId "73"`, `notifySchedule none`) |
+| TLS-139 | FAIL | PASS | Row 23 → Edit: the subject is kept and Update Mapping is enabled. Added Library Demo - Kochi Centre → "Mapping Updated" and the row lists both. Row then removed (Remove → confirm) |
+| TLS-154 | FAIL | PASS | Uploaded `qa-retest-signage.png`: card reads "4s ago" |
+| TLS-155 | FAIL | PASS | Dialog no longer guesses a name ("The stored name is shown once the upload is done"). Toast "Saved as 448ba421-…_01122026_qa-retest-signage-2.png" matches the stored file. Both files deleted. Date part is UTC, see DEF-28 |
+| TLS-191 | FAIL | PASS | Screens tab open, DEMOCAL1 paired via `POST /player/pair`, Overview → Screens: "TV paired" with no reload. Unpaired again from the row menu |
+| TLS-224 | FAIL | PASS | Aditi Menon (Forms Demo)'s Exam Results Consent → Other forms → Admission Form View: title "Submission — Admission Form" |
+| TLS-236 | FAIL | PASS | Tiles show "Last received …" on all 6 titles (e.g. Molecular Biology by Amith May 21, 2026; Live Class by RK May 21, 2026) |
+| TLS-245 | FAIL | PASS | Request `summary?sortBy=lastUpdate&sortOrder=DESC`; tiles run Nov 16, 15, 14, May 21 … |
+| TLS-255 | FAIL | PASS | Survey 101: "Batch ID 8 — This batch no longer exists" (batch 8 is not in `candidate_batches`); survey 100: "IAT 2027 - Batch A1 — Inactive batch" + Batch ID 8 |
+| TLS-266 | FAIL | PASS | New `QA Retest Survey` (105): Pause asks first; Recall shows "Recall survey … cannot be undone", Cancel keeps it Paused, Recall → Recalled and the menu drops Resume/Pause/Recall |
+| TLS-267 | FAIL | PASS | Badges seen: Live, Paused, Recalled; filter options come from the same `SURVEY_STATUS_LABEL` (Live / Paused / Recalled) |
+| TLS-268 | FAIL | PASS | Survey 101 "Closes 21 Sept 2032, 09:54 am". But see DEF-29 for survey 100 |
+| TLS-295 | FAIL | PASS | IAT 2031 added, then added again: "Journey Already Exists — IAT 2031 is already in the list…". The server service also refuses it |
+| TLS-298 | FAIL | PASS | Delete → "Delete preparation journey — Delete IAT 2031?" → Delete → removed |
+
+**Still open:** none of DEF-01, DEF-03 to DEF-23, DEF-25 to DEF-27 reproduce. DEF-02 is closed by owner decision. DEF-24 (survey CSV time zone) belongs to TLS-260, which passed and was not re-run.
+
+**New defects**
+
+- **DEF-28 · Cosmetic · Signage stored file names carry the UTC date, not today's date in India.** Steps: Media → Upload a file between 00:00 and 05:30 IST (done at about 1:30 am IST on 2 Dec). Expected: `…_02122026_…` (the dialog says "today's date"). Actual: `448ba421-…_01122026_qa-retest-signage-2.png`. Cause: `crispr-api/app/Modules/Signage/Support/BunnySignageStorageService.php:100` uses `now()->format('dmY')` with `config/app.php` timezone `UTC`.
+- **DEF-29 · Minor · A survey whose deadline has passed still shows "Live" and an undated close time.** Survey 100 has `closesAt=1779353478` (21 May 2026, 2:21 pm IST, already past) and `status=1`. The list shows "Closes 21 May, 02:21 pm" with no year, because it is the current year, next to a green "Live" badge. Expected: shown as closed, for example "Closed 21 May 2026". Seen on `/survey-dashboard`.
+- **DEF-30 · Major · Create Survey: opening the batch picker selects every batch.** Steps: Create Survey → Target Audience "Multi Selected Batches" → click the "Select Batches" box with the mouse. Expected: the list opens with nothing ticked. Actual: "32 batches selected", every box ticked. Reproduced twice: Clear All, close, click again, and all 32 are ticked again. An admin who then ticks one batch and saves targets every batch. Cause: `src/pages/SurveyDashboardPage.jsx:949` wraps `BatchMultiSelect` in a `<label>`. A click on the trigger opens the list, and the label then forwards the click to its first labelable child, the "Select All" button (line 104). Workaround used here: Clear All, then tick the batch.
+- **DEF-31 · Cosmetic · Capture Locations tab title differs from the page heading.** The browser title is "Crispr Pilot - Default Attendance Location", but the heading and menu say "Attendance Capture Locations".
+
+**Data created (2 Dec re-test)**
+- Asset **A023** `QA Double Submit Retest` (DB id 23, active, ₹1,180, no image). Its invoice `qa-retest-invoice.pdf` was uploaded to the Bunny test zone and then removed (history keeps the entries). Assets cannot be deleted from the UI.
+- Survey **105** `QA Retest Survey` (batch Library Demo - NEET 2027 A, recalled, 0 responses).
+- Created and removed again: capture location row 23, signage files `qa-retest-signage.png` and `qa-retest-signage-2.png`, preparation journey IAT 2031.
+- DEMOCAL1 was paired through the player API and unpaired again (pairing code unchanged).
+- Nothing was sent: both Notify Parents dialogs were cancelled.
+
+
+### Changes after the re-test (2 December 2026)
+
+| Item | Outcome |
+|---|---|
+| DEF-30 | Opening the Select Batches or Select Courses picker in Create Survey no longer ticks everything. Confirmed in the code; the click was not repeated in the browser. |
+| DEF-29 | A survey past its close date shows "Closed" with the full date (status derived from the close date; filter has Closed). Students already do not see closed surveys. |
+| DEF-28 | Signage file names carry the India date. |
+| DEF-31 | The tab title reads "Attendance Capture Locations". |
+
+## Second re-test, 2 December 2026
+
+Re-run at about 02:35 to 02:45 IST on 2 Dec in the browser (own tab, `127.0.0.1:5173`, local API, super admin). The first re-test had no case still failing, so this pass covered the four new defects and the four "Changes after the re-test" rows (the same four items). All four now pass. The two outbound cases (TLS-106, TLS-107) stay BLOCKED by rule and were not re-opened. **Checked 4, PASS 4, still FAIL 0, BLOCKED 0, N/A (owner decision) 0.**
+
+| Item | Before | Now | Notes |
+|---|---|---|---|
+| DEF-30 (Create Survey picker ticks all) | FAIL (Major) | PASS | Create Survey > Target Audience "Multi Selected Batches" > real mouse click on "Select Batches": list open, 0 of 34 batch boxes ticked, trigger still "Select Batches". Closed and reopened with the mouse: still 0. Ticked one batch (Adm Demo NEET 2027 - One Seat): trigger shows that name with badge 1; close and reopen keeps exactly that one. Switched to "Multi Selected Courses" > click "Select Courses": 0 of 12 ticked, also after close and reopen. Dialog cancelled; no survey saved |
+| DEF-29 (past survey shows Live) | FAIL (Minor) | PASS | Survey 100 row: "Closed 21 May 2026" with a "Closed" badge. Status filter offers All Statuses / Live / Paused / Recalled / Closed; Closed lists only survey 100, Live lists 102 and 101. Survey 103 (recalled) still reads "Closes 31 Dec, 06:00 pm" (future, current year, so no year shown, as intended) |
+| DEF-28 (signage name uses UTC date) | FAIL (Cosmetic) | PASS | Uploaded `qa-retest2-signage.png` at 02:40 IST (UTC still 1 Dec, 21:10). `POST /admin/signage/bunny/upload` 201, zone `test-crispr`, ObjectName `9b0352c7-…_02122026_qa-retest2-signage.png`: the India date. Card shows the original name with the stored URL on Open. Deleted via the card's trash > "Delete this asset?" > DELETE: toast "Media deleted", folder empty again |
+| DEF-31 (Capture Locations tab title) | FAIL (Cosmetic) | PASS | `/attendance-capture-location`: title "Crispr Pilot - Attendance Capture Locations", heading "Attendance Capture Locations" |
+
+Still open: nothing from this pass. No new defects.
+
+Data created (second re-test):
+- Signage file `9b0352c7-…_02122026_qa-retest2-signage.png` (282 B PNG) uploaded to the Bunny test zone and deleted again.
+- No survey created or saved; nothing sent.
+
 ## Test cases
 
 ### Assets (`/assets`)
@@ -378,6 +453,40 @@ Method notes that affect how to read the results:
 3. Created `QA Survey` for one demo batch; preview; pause / resume (on a second QA survey); recall.
 
 ## Defects
+
+### Status on 2 December 2026
+
+| Defect | Outcome |
+|---|---|
+| DEF-01 | Fixed. Batches, instructors and mentors all save; an instructor and a mentor with the same id no longer collide (migration `2026_12_10_100003`). |
+| DEF-02 | Removed, per the owner: capture locations no longer offer or store auto-notify (handled at batch level). The column stays in the database, unused. |
+| DEF-03 | Fixed. The Edit dialog keeps the subject and can be saved. |
+| DEF-04 | Fixed. A past expiry is refused; a lapsed mapping shows and filters as Expired. |
+| DEF-05 | Fixed, per the owner: Biometric ID takes digits only. One existing non-numeric ID (id 39, revoked) is left in place. |
+| DEF-06 | Fixed. The picker keeps the range within 92 days and says so. |
+| DEF-07 | Fixed. The preview leaves out students already notified and says how many; only offline batches are offered. The server already skipped them on send. Nothing was sent. |
+| DEF-08 | Already fixed before this pass. |
+| DEF-09 | Fixed. |
+| DEF-10 | Fixed. A manual value above the total invoice amount is refused; equal is allowed. The "M" after the amount was a "manual" badge and now reads "manual". |
+| DEF-11 | Fixed. A removed invoice shows "File removed", not a dead link. |
+| DEF-12 | Already fixed before this pass (Escape closes the top-most drawer). |
+| DEF-13 | Already fixed before this pass. |
+| DEF-14 | Fixed. One request for two clicks in the same tick. |
+| DEF-15 | Fixed. Bunny times are read as UTC and shown in India time. |
+| DEF-16 | Fixed. The server names the file, so the dialog no longer guesses a name; the success message shows the stored name. |
+| DEF-17 | Fixed. The Screens list re-reads on tab change and when the window regains focus. |
+| DEF-18 | Fixed. The last-received time is read from the ratings themselves. |
+| DEF-19 | Fixed. Most recent first. |
+| DEF-20 | Fixed. |
+| DEF-21 | Fixed. Recall and Pause ask first. |
+| DEF-22 | Fixed. Live / Paused / Recalled everywhere. |
+| DEF-23 | Fixed. Batch names come from the API, with inactive and missing batches marked. |
+| DEF-24 | Fixed. Survey and feedback CSVs use India time, labelled "(IST)". |
+| DEF-25 | Fixed. The year is shown when it is not the current one. |
+| DEF-26 | Fixed. A duplicate exam and year is refused; no live duplicates exist. |
+| DEF-27 | Fixed. |
+
+Also fixed on this pass: the survey responses date filter used UTC day bounds; it now uses India days, matching the screen and the CSV.
 
 **DEF-01 · Major · Attendance Capture Locations: cannot add a mapping for a batch**
 Steps: `/attendance-capture-location` → Add Mapping → Batches → pick any batch → pick a location → Save Mapping.

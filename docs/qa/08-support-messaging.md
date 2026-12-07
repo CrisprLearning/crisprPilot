@@ -23,6 +23,94 @@ Important context for readers:
   with `PATCH /admin/whatsapp-bot/options/6` from a snapshot taken before testing; a field-by-field comparison of all
   options against the snapshot is identical. See "Data created".
 
+## Re-test, 2 December 2026
+
+Re-ran every case that was FAIL or BLOCKED on 28 Nov, in the browser at `http://127.0.0.1:5173` against the local API,
+signed in as the shared super admin (own tab, 01:15 to 01:45 IST). Inbound traffic was produced with
+`php artisan whatsapp-bot:simulate` on demo numbers (every bot reply printed `not delivered: not_configured`); the email
+log refresh used one QA row inserted into `email_logs` and deleted afterwards. Nothing was sent: no support reply, no
+Retry, no broadcast (the confirmation was opened and closed with "Back to editing"; only `campaigns/preview` and
+`campaigns/email-preview` were called), no email. **Verdict: every fix that could be exercised holds.** Re-run 26:
+**now PASS 19, still FAIL 0, BLOCKED 6, N/A (owner decision) 1, not re-run 0.** The six BLOCKED are the five outbound /
+unconfigured-channel cases from 28 Nov plus SUP-174, whose save is now held (by design, SUP-D15) until the four real
+CR0004 duplicate mappings are removed, which I may not touch. Two new small defects (SUP-D23, SUP-D24).
+
+| Case | 28 Nov | 2 Dec | Notes |
+|---|---|---|---|
+| SUP-009 | FAIL | PASS | Thread 919000000612: "hello" above the bot welcome; "QA resolution reply" above "Ticket TKT-2026-00030 marked Resolved" |
+| SUP-013 | FAIL | PASS | Both failed replies (QA reply 1, QA resolution reply) show "Not delivered" + Retry after a reload; tooltip "WhatsApp did not accept this reply, so the customer has not received it." Retry not pressed |
+| SUP-027 | FAIL | PASS | Composer > Internal Note Only > "QA retest composer note 0212" > Add Internal Note: POST `tickets/30/notes` 201; after reload "Internal note by Amith CS: QA retest composer note 0212 / Not visible to customer" is in the thread |
+| SUP-029 | FAIL | PASS | "RESOLUTION" badge on "QA resolution reply: issue fixed." after reload |
+| SUP-035 | FAIL | PASS | Demo Fathima (919000000613) > Track as Ticket > real Esc key: modal closes. No ticket created |
+| SUP-036 | FAIL | PASS | Inbox open on 919000000613; `simulate 919000000613 "QA retest 0212 inbound 2"`: thread moved to the top and the message appeared in the open conversation within ~2 s of the check starting (a few seconds after the command). Sounds not listened to |
+| SUP-037 | FAIL | PASS | On Open Tickets, simulated a message on 919000000611, clicked Inbox: Demo Anjali 01:30 was the top row at once |
+| SUP-038 | FAIL | N/A (owner decision) | SUP-D17 "Kept as is": bot lines still read "You: ..." |
+| SUP-047 | FAIL | PASS | Rows newest-first by "Last Message At" (30 Nov, 28 Nov, 27 Nov 03:23, 03:21, 02:50, 26 Nov 05:13 pm ...); every column header is a sort button, Last Message At `aria-sort=descending`. Sort by User Name works but see SUP-D23 |
+| SUP-054 | FAIL | PASS | Open on TKT-2026-00032 > real Esc: drawer closes |
+| SUP-055 | FAIL | PASS | Open Tickets left open; `simulate ... "5"` then a query on 919000000613: TKT-2026-00032 row appeared after ~9 s, tab count 15 to 16 |
+| SUP-113 | FAIL | PASS | "abc": empty table plus "The log is searched by mobile number. Type digits only, for example 9190000 00611 or the last few digits." |
+| SUP-124 | FAIL | PASS | Logs open; simulated "QA retest 0212 log refresh" on 919000000611: row appeared after ~12 s with no interaction |
+| SUP-142 | FAIL | PASS | Sent Emails open; inserted QA row id 135 (`status failed`, subject "QA retest 0212 log refresh", no send): row appeared after ~12 s. Row deleted afterwards |
+| SUP-145 | FAIL | PASS | "30 Nov 2026, 04:06", "9 Jun 2026, 09:07", "23 May 2026, 15:06" |
+| SUP-147 | FAIL | PASS | Morning A + Evening B: "14 students in the selected batches, each counted once." |
+| SUP-152 | FAIL | PASS | Form starts with no audience and no channel. Subject "QA retest preview only", body `Hello {{name}}, QA test only.`, Email > Send Broadcast opened "Confirm the broadcast": audience (both batches), 14 students, Email, "Now", personalised preview "Hello Aarav Nair (Demo), QA test only.", buttons "Back to editing" / "Send now to 14 students". Closed with Back to editing; no campaign POST |
+| SUP-153 | BLOCKED (outbound) | BLOCKED (outbound) | Walked to the confirm step above and stopped |
+| SUP-157 | BLOCKED (outbound) | BLOCKED (outbound) | Retry Failed Recipients not opened (real recipients) |
+| SUP-171 | FAIL | PASS | Header "Web Content Manager" with description "The courses a new student is enrolled in automatically, and the discount codes used at checkout."; title "Crispr Pilot - Web Content Manager"; picker offers courses and test series only ("books and merchandise cannot be given on sign-up") |
+| SUP-172 | FAIL | PASS | Inputs show 2026-12-31 (x3), 365, 2027-01-09, 2026-01-31, 365 |
+| SUP-174 | FAIL | BLOCKED (real duplicate rows) | Added Demo IISER Course 2027 with 30 days > Save Changes: toast "One Mapping Per Course: IAT 2026 - Exclusive 1 Year Course is listed 4 times." No request. The old "Set the validity for ..." refusal is gone, and the code writes "365 D" / dd-mm-yyyy back (`storedValidity`), but a save cannot be done until staff remove mappings 35/37/38/39, which are real data. Not saved; page reloaded |
+| SUP-182 | FAIL | PASS | Valid Until input has `min=2026-12-02`; 1 Jan 2020 blocked by the browser ("Value must be 02/12/2026 or later."); API `POST /admin/voucher/add` with `validityUntil 01-01-2020` answers "Valid Until is in the past. Choose today or a later date." TEST123 and lapsed SPECIAL codes show EXPIRED |
+| SUP-050 | BLOCKED (outbound) | BLOCKED (outbound) | App-ticket reply to a student not sent |
+| SUP-135 | BLOCKED (outbound) | BLOCKED (outbound) | Send Email not pressed (live email token) |
+| SUP-169 | BLOCKED (channel) | BLOCKED (channel) | `GET /admin/social-posts/channels`: Instagram and Facebook `available:false` |
+
+Still open:
+
+- None of the 28 Nov defects whose cases were re-run still fails. SUP-D17 stays as the owner decided. SUP-D04's save path
+  could not be exercised end to end (SUP-174, see above).
+- **SUP-D23 (Cosmetic) Open Tickets "Sort by User Name" puts "Amith CS" first.** Steps: Support > Open Tickets > click the
+  User Name header. Expected: names in order. Actual: "Amith CS", "..", "Anonymous", "Crisprite", "Demo Anjali", ...
+  The first row is TKT-2026-00002 (`mobile "0"`), whose shown name is not the value the server sorts on
+  (`sort=customerName`). Evidence: request `tickets?page=1&size=25&status=OPEN&sort=customerName`, first item id 2.
+- **SUP-D24 (Minor) Messenger batch picker stays open over the form.** Steps: Compose Broadcast > Multi Selected Batches >
+  open "Select batches..." > tick two batches > press Esc, then click where the Subject field is. Expected: Esc (or the
+  click) closes the list and the click lands in Subject. Actual: Esc does not close the list; it covers the Subject field,
+  so the click ticked "Demo IAT 2026 - Concluded" (count went 14 to 19) and the typed subject was lost. Only a click
+  outside the list closes it. The confirmation step names the batches, so nothing would go out unseen.
+
+Data created in this re-test:
+
+- Note "QA retest composer note 0212" on ticket TKT-2026-00030 (thread 919000000612), shown in the thread as an internal line.
+- Simulated inbound messages and their bot replies (all not delivered): 919000000613 "QA retest 0212 inbound 1",
+  "... inbound 2", "5", "QA retest 0212: please help with my fee receipt"; 919000000611 "QA retest 0212 inbound while on
+  tickets tab", "QA retest 0212 log refresh". The first simulate on 919000000613 ran without `--name`, so its two rows
+  (chatbot_messages 1153, 1154) were stored as "Student"; I set them back to "Demo Fathima". Demo Fathima's thread is now
+  in human mode.
+- Ticket **TKT-2026-00032** (WhatsApp, Demo Fathima 919000000613, IN_PROGRESS, opened by the bot simulation).
+- `email_logs` id 135 (QA row, never sent): inserted and deleted.
+- No voucher, mapping, campaign, social post or template was created or saved.
+
+
+### Changes after the re-test (2 December 2026)
+
+| Item | Outcome |
+|---|---|
+| SUP-D23 | Open Tickets sorts by the name the row shows (customer name, else "Anonymous", else who raised the ticket). |
+| SUP-D24 | Messenger's batch picker closes on Escape and pushes the Subject field down instead of covering it. |
+
+## Second re-test, 2 December 2026
+
+Re-run at about 02:45 IST on 2 Dec in the browser (own tab, `127.0.0.1:5173`, local API, super admin). The first re-test had no case still failing, so this pass covered the two new defects SUP-D23 and SUP-D24, which are also the two "Changes after the re-test" rows. Both now pass. The six BLOCKED cases (SUP-050, 135, 153, 157, 169, 174) stay blocked for the same reasons (outbound, channel not connected, real duplicate mappings) and were not re-opened. Nothing was sent: the broadcast form was left at the draft stage and only GET requests to `messenger/campaigns` were made. **Checked 2, PASS 2, still FAIL 0, BLOCKED 0, N/A (owner decision) 0.**
+
+| Item | Before | Now | Notes |
+|---|---|---|---|
+| SUP-D23 (User Name sort) | FAIL (Cosmetic) | PASS | Support > Open Tickets > real click on "Sort by User Name": request `tickets?page=1&size=25&status=OPEN&sort=customerName`, header `aria-sort=ascending`. 16 rows in order: "..", Amith CS, Anonymous, Crisprite, Demo Anjali, Demo Arjun Nair, … Sahana Sukumar, Teejaa, ρꪖ𝘳ꪊ. TKT-2026-00002 (Amith CS) now sorts where its shown name belongs. Second click: `sort=-customerName`, `descending`, exact reverse |
+| SUP-D24 (batch picker over Subject) | FAIL (Minor) | PASS | Compose > Target Audience "Multi Selected Batches" > open "Select batches..." > ticked Contacts Demo - Morning Batch and Weekend Batch ("2 items selected", "2 students …"). With the list open it is in the page flow (`.msg-multiselect-dropdown`, `position: static`) and the Subject input sits below it, not under it. Real Escape key closed the list; the compose form stayed open. A real click on Subject then typing "QA retest2 subject" put the text in Subject; selection still 2. Reopened and Escape again: closes, subject and selection kept. Send not pressed |
+
+Still open: nothing from this pass. No new defects.
+
+Data created (second re-test): none. The draft broadcast (two demo batches, subject "QA retest2 subject") was left unsent and discarded by leaving the page.
+
 ## Test cases
 
 Result legend: `PASS`, `FAIL` (see the defect id), `BLOCKED (reason)`, `NOT RUN (reason)`.
@@ -359,6 +447,35 @@ Counts by result: PASS 153, FAIL 21, BLOCKED 5, NOT RUN 8 (187 rows).
    revoked it.
 
 ## Defects
+
+### Status on 2 December 2026
+
+| Defect | Outcome |
+|---|---|
+| SUP-D01 | Fixed. A failed reply shows "Not delivered" with Retry, also after reload; Retry resends the same message. Retry was not pressed locally. |
+| SUP-D02 | Fixed. Inbox, open conversation, Open Tickets and both logs refresh on their own while visible. A new conversation plays a "whoosh", a new message from the user in the open conversation a mild "ting" (generated in the browser; not listened to). |
+| SUP-D03 | Fixed. Send Broadcast opens a confirmation with audience, exact recipient count, channels, schedule and a personalised preview; only its button sends. The form starts with no audience and no channel. Nothing was sent. |
+| SUP-D04 | Fixed. Saved validities show; dates and days are stored in their existing forms. |
+| SUP-D05 | Fixed. Oldest first within a second. |
+| SUP-D06 | Fixed. |
+| SUP-D07 | Already fixed before this pass (Escape closes the top-most dialog). |
+| SUP-D08 | Fixed. "Today 09:07" or "9 Jun 2026, 09:07". |
+| SUP-D09 | Fixed. Unique students counted; the send path already de-duplicated. |
+| SUP-D10 | Fixed. |
+| SUP-D11 | Fixed. A past Valid Until is refused; lapsed codes show EXPIRED and leave "Active Only". |
+| SUP-D12 | Fixed. Only Confirm applies the picker's changes. |
+| SUP-D13 | Fixed. Composer notes come back in the thread as internal lines. |
+| SUP-D14 | Fixed. Ordered by last message; every column sorts. |
+| SUP-D15 | Fixed. One mapping per course, refused on form and server. The four existing CR0004 rows are flagged on screen for staff to remove; Save is blocked until then. |
+| SUP-D16 | Fixed. Page header; the picker offers courses and test series only. |
+| SUP-D17 | Kept as is. |
+| SUP-D18 | Fixed. |
+| SUP-D19 | Fixed. Insertable personalisation chips; supported fields fill in on send without mapping. |
+| SUP-D20 | Fixed. |
+| SUP-D21 | Fixed. |
+| SUP-D22 | Fixed. |
+
+Noted: nothing in the backend reads the auto-enrollment mappings when a student signs up, so they may have no effect yet.
 
 ### SUP-D01 (Major) Support reply shows as sent when WhatsApp delivery failed
 - Screen: `/support` Inbox, reply composer.

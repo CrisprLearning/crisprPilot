@@ -10,6 +10,122 @@ with no student data on this database (ADM-D01) and should be treated as a relea
 Most actions were driven with scripted clicks inside the page (the pane was backgrounded); real mouse/keyboard input was
 used for the lead create form, Escape handling and the actions menu. Where a result depends on that, the Notes say so.
 
+## Re-test, 2 December 2026
+
+All 29 cases that failed or were blocked on 28 Nov were re-run against the current code (same local backend and database,
+`http://127.0.0.1:5173`, super admin). Real key presses were used for every Escape case and a real double click for
+Save Lead; the other double-submit cases used two scripted clicks in the same tick (as on 28 Nov) and were judged by the
+network log. Most fixes hold: the ID card generator now fills every card, the Students list matches the API, past expiry
+dates are refused by form and API, Escape closes the top-most dialog, and confirm buttons send one request. Outbound emails
+now have a "Review & Send" step with recipients and subject before "Confirm & Send"; that step was reached and nothing was
+sent. **Re-run 29: now PASS 21, still FAIL 1, BLOCKED 3 (outbound, confirm step verified), N/A (owner decision) 4,
+not re-run 0.** Two new Cosmetic defects (ADM-D18, ADM-D19).
+
+| Case | 28 Nov | 2 Dec | Notes |
+|---|---|---|---|
+| ADM-009 | FAIL | PASS | Real double click on Save Lead: one `POST /admin/leads` 201, one row (`leads.id=69` "QA Lead Delta") |
+| ADM-011 | FAIL | PASS | Real Escape closes the Add New Lead modal |
+| ADM-027 | FAIL | PASS | Two clicks on Mark as Converted (lead 69, ADM-DEMO-C1): one `PATCH /leads/69/status` to Converted |
+| ADM-033 | FAIL | N/A (owner decision) | ADM-D10 kept as is: no delete action in the UI, by decision |
+| ADM-044 | FAIL | PASS | From 10 Dec, To 01 Dec: 7 leads due 01 to 04 Dec shown, note "\"From\" is after \"To\", so the dates between the two are shown." |
+| ADM-046 | FAIL | PASS | Ascending 24 May ... 26 Dec, descending 26 Dec ... 24 May; the 15 leads without a date come last both ways (UI and API) |
+| ADM-067 | FAIL | PASS | Real Escape closes the timeline drawer (Adm Demo Nila Lead) |
+| ADM-077 | BLOCKED (outbound) | BLOCKED (outbound) | Adm Demo Nila Lead, Interview Invite: "Review & Send" shows recipient, subject and "An email cannot be recalled once it is sent." with "Confirm & Send to 1 Student". Stopped there; no send request |
+| ADM-079 | FAIL | PASS | Lead 69 added to ADM-DEMO-C1 Interest Pool (application 20), marked Pass; two clicks on Move to Shortlist: one `POST .../move-to-shortlist`, one success toast, no error |
+| ADM-082 | BLOCKED (outbound) | BLOCKED (outbound) | QA Lead Alpha, Pay & Join invite: review step reached (recipient, subject, sample-link note); Back, Cancel. Nothing sent |
+| ADM-095 | BLOCKED (outbound) | BLOCKED (outbound) | Adm Demo Gita Shortlisted, Welcome Email: preview no longer promises batch details "shortly"; review step reached, cancelled. Nothing sent |
+| ADM-116 | FAIL | PASS | After Student, Email, Mobile, Joined x2, Student sorts and Show 50: 50 rows, same keys and order as `list?page=1&size=50&sortBy=name&order=ASC`; no duplicate-key console warning |
+| ADM-119 | FAIL | PASS | Test series now counted: Aditi Menon (Demo) cell "1 Course · 1 Test Series", modal 2. A suspended enrollment still makes them differ, see ADM-D18 |
+| ADM-123 | FAIL | PASS | Aditi Menon (Demo), ADM-DEMO-C1, Premium, 01 Jan 2020: date input has `min=2026-12-02`, form says "The expiry date cannot be in the past."; API answers 422 with the same message. Nothing saved |
+| ADM-125 | FAIL | N/A (owner decision) | ADM-D06 accepted as is; enrollment 3315 still shows "2 Jan 2020" |
+| ADM-144 | FAIL | N/A (owner decision) | ADM-D16 kept as is: students edit their own profile |
+| ADM-167 | FAIL | PASS | Student 360 `?id=5378`: tile "Biology / Strong Subject", summary "Biology is the strongest section" |
+| ADM-184 | FAIL | FAIL | Still 3,085 of 3,164 enrollments with no student record; Student sort starts with "Student #1", "Student #35395", "Student #0". Local data, no fix was planned |
+| ADM-199 | FAIL | PASS | Aditi Rao (Demo), NEST 2025 rank 888, two clicks on Add Result: one `POST .../alumni/5280/results` 201, no error toast. Result then removed |
+| ADM-203 | FAIL | PASS | Name links are `/student-360?id=<numeric id>`; Aditi Rao opens `?id=5280` with her dashboard |
+| ADM-210 | FAIL | PASS | No error; `profile-from-forms?id=4832` 200; live preview shows ID 4832, name and DOB |
+| ADM-213 | FAIL | PASS | Mapping dropdown lists 33 student fields (Id, Candidate Key, Name, Dob, ...) |
+| ADM-214 | FAIL | PASS | Aarav Nair (Demo): card shows 5378, AARAV NAIR (DEMO), 01-01-2008 and a QR for 5378 (no photo on this demo profile) |
+| ADM-217 | FAIL | PASS | Adm Demo NEET 2027 - Alpha, Generate for All (window.open stubbed): "Student ID Cards · 5 students", each card has ID, name, DOB and a QR (4832, 5592, 5587, 5589, 5590) |
+| ADM-220 | FAIL | PASS | Review & Edit for Aarav Nair prefilled: ID 5378, name, DOB 01-01-2008, address, guardian phone |
+| ADM-223 | FAIL | N/A (owner decision) | ADM-D07 accepted as is; new rows 1144 to 1149 still show Style "—" (`templatePath` NULL) |
+| ADM-224 | FAIL | PASS | `Aarav`: 2 rows (his two prints); `zzzq`: "No printed ID cards match "zzzq"." |
+| ADM-226 | FAIL | PASS | Real Escape closes the History modal |
+| ADM-227 | FAIL | PASS | Toast "Opened the ID card in a new tab, ready to print." The dialogs around it still say PDF, see ADM-D19 |
+
+### Still open
+
+- ADM-184 (no defect id; data finding): `/enrollments` still shows "Student #<id>" for 3,085 of 3,164 enrollments whose
+  student record is missing in the local database. Check against production before release.
+- ADM-D14 (in part), now tracked as ADM-D19: the toast is fixed, but other wording still says PDF.
+
+New defects found while re-testing:
+
+**ADM-D18 (Cosmetic): Students course count leaves out suspended enrollments that the modal counts**
+- Screen: `/candidate-profile`
+- Steps: find Aarav Nair (Demo) (candidate 5378, who has suspended enrollment 3315); compare the Enrolled Courses cell with
+  the modal opened from it.
+- Expected: the same number, or the modal says which enrollments are not counted.
+- Actual: cell "1 Course · 1 Test Series" (2); modal "3 TOTAL ENROLLMENTS", the third being Adm Demo NEET 2027 listed as
+  INACTIVE ("2525 days expired").
+- Evidence: `candidate_enrollments.id=3315` has `status=0` (suspended). A student with no suspended rows (Aditi Menon
+  (Demo)) matches: 2 and 2.
+
+**ADM-D19 (Cosmetic): ID card dialogs still promise a PDF**
+- Screen: `/icard-generator`
+- Steps: Actions -> Generate for Batches (or Generate for Individual); read the dialog text. Continue to Review & Edit.
+- Expected: wording matching what opens (a print page from which the browser can save a PDF), as the toast now does.
+- Actual: both dialogs say "A PDF with front and back on separate pages (page 1, page 2…) per student will open in a new
+  tab."; the Review & Edit button reads "Confirm & Generate PDF". An HTML print page opens.
+- Evidence: `src/pages/IcardGeneratorPage.jsx` lines 1064, 1122 and 1400.
+
+Observation, not a defect of this pass: `admission_events` 77 to 79 (1 Dec 2026, by Amith CS) record interview emails
+sent to omkar.lead, nila.lead and hari.invited `@example.test`, although the 1 Dec status of ADM-D11 says nothing was sent.
+The addresses are test addresses; the owner may want to confirm whether a real send was attempted.
+
+### Data created
+
+- `leads` 69 "QA Lead Delta" (phone 9000099004): created by the double click, moved to In Progress, marked Converted
+  (ADM-DEMO-C1); lead timeline events 164, 165.
+- `admission_applications` 20 (lead 69, ADM-DEMO-C1, Shortlist Pool, screening Pass, no invite sent) with
+  `admission_events` 80 to 82.
+- `alumni_results` NEST 2025 rank 888 on Aditi Rao (Demo): added and removed (no longer in the table).
+- `icard_print_audit` 1144 to 1149 (5 batch prints for Adm Demo NEET 2027 - Alpha, 1 individual print for Aarav Nair).
+- No emails, messages or payments were sent or started. The enroll attempt with a past date was refused and saved nothing.
+
+
+### Owner decisions and changes after the re-test (2 December 2026)
+
+| Item | Decision | Outcome |
+|---|---|---|
+| ADM-184 | Leave as is | N/A (owner decision). |
+| ADM-D18 | Fix | Suspended enrollments are left out of the count in both the row and the window; the window shows "+ N suspended" and lists them last with a SUSPENDED badge. |
+| ADM-D19 | Fix | The ID card dialogs say a print page opens; the button reads "Confirm & Open Print Page". |
+
+## Second re-test, 2 December 2026
+
+Re-checked, in the built-in browser at `http://127.0.0.1:5173` as super admin with database checks, the one case still failing after the first re-test (ADM-184), the two new defects from it (ADM-D18, ADM-D19) and the owner decisions on them. Both fixes hold. ADM-184 is now N/A by owner decision. One new Minor defect turned up while walking the ID card flow: picking a student and reaching Review & Edit already logs a print in History, even when the dialog is closed without printing (ADM-D20). **Checked 3: PASS 2, still FAIL 0, BLOCKED 0, N/A (owner decision) 1.** The three outbound cases (ADM-077, ADM-082, ADM-095) stay BLOCKED by the no-send rule and were not re-run.
+
+| Item | Before | Now | Notes |
+|---|---|---|---|
+| ADM-184 | FAIL | N/A (owner decision) | Owner: leave as is (local data; 3,164 enrollments, most with no student record). Not re-run. |
+| ADM-D18 | Cosmetic (open) | PASS | `/candidate-profile`, typed search "Aarav Nair": row cell "1 Course · 1 Test Series", tooltip "Suspended enrollments are not counted". Real click opens "Enrolled Courses - Aarav Nair (Demo)": "2 ENROLLMENTS + 1 SUSPENDED", with Demo People Course and Demo IAT 2027 - Test Series ACTIVE, and Adm Demo NEET 2027 (enrollment 3315) listed last with a SUSPENDED badge. Counts match. |
+| ADM-D19 | Cosmetic (open) | PASS | `/icard-generator`, Actions -> Generate for Batches: "Pick one or more batches. A print page opens in a new tab ... print it or save it as a PDF from the browser." Generate for Individual: same wording. Picked Aarav Nair (5378), Generate (1): Review & Edit button reads "Confirm & Open Print Page". Not confirmed. No other "PDF" promise in `src/pages/IcardGeneratorPage.jsx`. |
+
+### Still open
+
+**ADM-D20 (Minor, new): ID card History records a print when the student is only picked for review**
+- Screen: `/icard-generator`
+- Steps: Actions -> Generate for Individual; search and tick Aarav Nair (Demo); click Generate (1); on "Review & Edit — Aarav Nair (Demo)" press Escape (do not click Confirm & Open Print Page). Open Actions -> History.
+- Expected: no print is recorded, since nothing was opened or printed.
+- Actual: History lists "5378 Aarav Nair (Demo) INDIVIDUAL — printed on 02 Dec 2026, 02:41 am Amith CS"; `icard_print_audit.id=1150` was written.
+- Evidence: Generate (1) sends `POST /api/admin/icard/generate`, which records every card it returns (`IcardAuditController::generate`, "Every card returned is recorded in the print audit"). The Review & Edit step comes after that call and can be cancelled, so the audit overstates prints. The batch path ("Generate for All") opens the print page straight away and is not affected in the same way.
+
+### Data created (second re-test)
+
+- `icard_print_audit` 1150 (Individual, Aarav Nair (Demo), 5378), written as a side effect of reaching Review & Edit (ADM-D20). Left in place.
+- Nothing was sent, no card was printed, no other record was changed.
+
 ## Test cases
 
 ### Leads Management (`/leads-management`)
@@ -316,6 +432,30 @@ used for the lead create form, Escape handling and the actions menu. Where a res
    not driven.
 
 ## Defects
+
+### Status on 1 December 2026
+
+| Defect | Outcome |
+|---|---|
+| ADM-D01 | Fixed. The mapping is built from the first real student; the live preview shows a real ID, name and date of birth. A print run was not regenerated. |
+| ADM-D02 | Fixed (rows keyed by the numeric student id). The two students sharing one key are still in the data. |
+| ADM-D03 | Fixed. Save Lead sends one request for two clicks in the same instant (checked in the browser), and the admin API replays a repeated write instead of running it twice. |
+| ADM-D04 | Fixed, also on Batch Performance. |
+| ADM-D05 | Fixed. A past expiry date is refused by the form and by the API; an enrollment that has already lapsed can still have its other details changed. |
+| ADM-D06 | Accepted as is. |
+| ADM-D07 | Accepted as is. |
+| ADM-D08 | Fixed. Mark as Converted, the Admission Workflow actions and Add Result ignore a second click; the API replays a repeat. |
+| ADM-D09 | Fixed. Escape closes the top-most dialog or drawer on every screen. |
+| ADM-D10 | Kept as is. |
+| ADM-D11 | Fixed. "Review & Send" shows the recipients and the final email; only "Confirm & Send" sends. The email is always the saved template with its fields filled in. Checked up to the confirm step; nothing was sent. |
+| ADM-D12 | Fixed. The lead form checks the number before saving and says what is accepted. |
+| ADM-D13 | Fixed. The cell reads, for example, "1 Course · 1 Test Series". |
+| ADM-D14 | Fixed (both wordings). |
+| ADM-D15 | Fixed. Leads with no follow-up date come last in both directions; a back-to-front range is read the right way round, with a note. |
+| ADM-D16 | Kept as is: students edit their own profile. |
+| ADM-D17 | Fixed. The Strong Subject tile falls back to the best section of the recent tests. The welcome email no longer promises batch details "shortly" (migration `2026_12_08_100002_reword_admission_welcome_email`). |
+
+Added on this pass: lead "QA Lead Gamma" (phone 9000099003).
 
 ### ADM-D01 (Major): ID cards are generated without any student data
 - Screen: `/icard-generator`

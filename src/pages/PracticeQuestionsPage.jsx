@@ -10,6 +10,7 @@ import {
 } from '../lib/quizApi';
 import { CHAPTERS_BY_SUBJECT as chaptersBySubject, chapterCodeForName } from '../lib/questionBankApi';
 import Select from '../components/Select';
+import { newIdempotencyKey } from '../lib/api';
 
 /* ── Helpers ── */
 function fmtDate(ts) { if (!ts) return '—'; const d = new Date(ts); const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return `${m[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
@@ -22,6 +23,31 @@ function findLastContentLine(ctx, w, h) {
 }
 
 const BUNDLES_PER_PAGE = 6;
+
+// The question text the server keeps with a question, at most.
+const MAX_OCR_TEXT = 20000;
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+// Why a page was not saved, as a sentence for staff. The API's own refusals
+// are already plain sentences; anything else (a response that is not in the
+// API's error format, such as a crash page) is never shown as it came.
+function pageFailureMessage(err) {
+  const e = quizError(err);
+  if (e.code === 'error') return 'The server could not save this page. Try again; if it keeps failing, tell the tech team.';
+  return e.message;
+}
+
+// [{ message, pages: [1, 2] }], one entry per distinct reason, in page order.
+function groupFailures(failures) {
+  const groups = [];
+  failures.forEach((failure) => {
+    const group = groups.find((g) => g.message === failure.message);
+    if (group) group.pages.push(failure.page);
+    else groups.push({ message: failure.message, pages: [failure.page] });
+  });
+  return groups;
+}
 
 export default function PracticeQuestionsPage() {
   const navigate = useNavigate();
@@ -59,6 +85,7 @@ export default function PracticeQuestionsPage() {
   const [avgTimeDraft, setAvgTimeDraft] = useState('');
 
   const modalFileInputRef = useRef(null);
+  const uploadingRef = useRef(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [uploadModalName, setUploadModalName] = useState('');
   const [uploadModalFile, setUploadModalFile] = useState(null);
@@ -194,35 +221,38 @@ export default function PracticeQuestionsPage() {
 
     for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
       setProcessingMessage(`Uploading question ${pageNum} of ${totalPages}...`);
-      const page = await pdf.getPage(pageNum);
-      const scale = 2.5;
-      const viewport = page.getViewport({ scale });
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      await page.render({ canvasContext: ctx, viewport }).promise;
 
-      // Crop
-      const cropW = Math.min(6 * 300 * (scale / 2.5), canvas.width);
-      const lastLine = findLastContentLine(ctx, canvas.width, canvas.height);
-      const paddedH = Math.min(lastLine + 1 + 66, canvas.height);
-      const cropped = document.createElement('canvas');
-      const cctx = cropped.getContext('2d');
-      cropped.width = cropW;
-      cropped.height = paddedH;
-      cctx.drawImage(canvas, 0, 0, cropW, paddedH, 0, 0, cropW, paddedH);
-      const imageData = cropped.toDataURL('image/jpeg', 0.92);
-
-      let ocrText = '';
-      if (recognize) {
-        try {
-          const result = await recognize(imageData, 'eng');
-          ocrText = (result.data.text || '').split('\n').map(l => l.trim()).filter(l => l.length >= 2 && /[a-zA-Z0-9]/.test(l)).join('\n');
-        } catch { ocrText = ''; }
-      }
-
+      // A page that cannot be read or saved is reported; the rest still go up.
       try {
+        const page = await pdf.getPage(pageNum);
+        const scale = 2.5;
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        // Crop
+        const cropW = Math.min(6 * 300 * (scale / 2.5), canvas.width);
+        const lastLine = findLastContentLine(ctx, canvas.width, canvas.height);
+        const paddedH = Math.min(lastLine + 1 + 66, canvas.height);
+        const cropped = document.createElement('canvas');
+        const cctx = cropped.getContext('2d');
+        cropped.width = cropW;
+        cropped.height = paddedH;
+        cctx.drawImage(canvas, 0, 0, cropW, paddedH, 0, 0, cropW, paddedH);
+        const imageData = cropped.toDataURL('image/jpeg', 0.92);
+
+        let ocrText = '';
+        if (recognize) {
+          try {
+            const result = await recognize(imageData, 'eng');
+            ocrText = (result.data.text || '').split('\n').map(l => l.trim()).filter(l => l.length >= 2 && /[a-zA-Z0-9]/.test(l)).join('\n').slice(0, MAX_OCR_TEXT);
+          } catch { ocrText = ''; }
+        }
+
+        // No answer yet: it is set while reviewing the question.
         const saved = await addPracticeQuestion({
           questionSetReferenceNumber: bundleId,
           imageData,
@@ -231,18 +261,25 @@ export default function PracticeQuestionsPage() {
           questionMode: 'IMAGE',
           ocrText,
           verified: 0,
-        });
+        }, { idempotencyKey: newIdempotencyKey() });
         uploaded += 1;
         if (saved.id && saved.questionURL) uploadedImages[saved.id] = saved.questionURL;
       } catch (err) {
-        failures.push({ page: pageNum, message: quizError(err).message });
+        console.error(`Question bundle upload: page ${pageNum} failed`, err);
+        failures.push({ page: pageNum, message: pageFailureMessage(err) });
       }
 
       setProcessingProgress(Math.round((pageNum / totalPages) * 100));
     }
 
+    // A bundle that got no question is not kept.
+    let bundleRemoved = false;
+    if (uploaded === 0) {
+      try { await removeQuestionBundle(bundleId); bundleRemoved = true; } catch (err) { console.error('Could not remove the empty bundle', err); }
+    }
+
     setSessionImages(prev => ({ ...prev, ...uploadedImages }));
-    return { title, totalPages, uploaded, failures };
+    return { title, totalPages, uploaded, failures, bundleRemoved };
   };
 
   /* ── Upload Question Bundle modal ── */
@@ -257,7 +294,9 @@ export default function PracticeQuestionsPage() {
     setUploadModalFile(file);
   };
   const proceedUploadModal = async () => {
-    if (!uploadModalFile || !uploadModalName.trim()) return;
+    // A ref, not state: two clicks in the same tick must not start two uploads.
+    if (!uploadModalFile || !uploadModalName.trim() || uploadingRef.current) return;
+    uploadingRef.current = true;
     const file = uploadModalFile;
     const name = uploadModalName.trim();
     setUploadModalResult(null);
@@ -265,14 +304,17 @@ export default function PracticeQuestionsPage() {
     try {
       const result = await processPdf(file, name);
       setUploadModalResult(result);
-      if (result.failures.length === 0) showToast('success', 'Upload Complete', `${result.uploaded} question(s) created in "${name}".`);
-      else showToast('error', 'Upload Incomplete', `${result.uploaded} of ${result.totalPages} question(s) uploaded.`);
+      if (result.failures.length === 0) showToast('success', 'Upload Complete', `${plural(result.uploaded, 'question')} created in "${name}".`);
+      else if (result.uploaded === 0) showToast('error', 'Upload failed', `No question was created from "${file.name}".`);
+      else showToast('error', 'Upload Incomplete', `${result.uploaded} of ${plural(result.totalPages, 'question')} uploaded.`);
     } catch (err) {
+      // Before any page: the PDF could not be opened, or the bundle could not be created.
       console.error('PDF processing error:', err);
-      const message = quizError(err).message;
+      const message = err?.isAxiosError || err?.apiError ? pageFailureMessage(err) : 'This PDF could not be read. Check that the file opens, then try again.';
       setUploadModalResult({ title: name, error: message });
       showToast('error', 'Upload failed', message);
     } finally {
+      uploadingRef.current = false;
       setUploadModalProcessing(false);
       setProcessingProgress(0);
       // Show the new bundle: newest first, on the first page.
@@ -402,7 +444,7 @@ export default function PracticeQuestionsPage() {
                     </button>
                   </div>
                   <div style={{ fontSize: '13px', color: '#6c757d' }}>
-                    {loaded?.status === 'ready' && <div><Icon className="ti ti-files" /> {loaded.rows.length} question(s)</div>}
+                    {loaded?.status === 'ready' && <div><Icon className="ti ti-files" /> {plural(loaded.rows.length, 'question')}</div>}
                     {sel && loaded?.status === 'loading' && <div><Icon className="ti ti-reload" /> Loading questions…</div>}
                     <div style={{ marginTop: '5px' }}><Icon className="ti ti-calendar" /> {fmtDate(bundle.createdAt)}</div>
                   </div>
@@ -456,7 +498,7 @@ export default function PracticeQuestionsPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
               <h3 style={{ margin: 0, color: '#333' }}>Questions Preview</h3>
               <div style={{ fontSize: '14px', color: '#6c757d' }}>
-                Total: <strong>{filteredQuestions.length}</strong> question(s)
+                Total: <strong>{filteredQuestions.length}</strong> {filteredQuestions.length === 1 ? 'question' : 'questions'}
                 <span style={{ color: '#006073', marginLeft: '10px' }}>({selectedBundleCount} bundle{selectedBundleCount > 1 ? 's' : ''} selected)</span>
               </div>
             </div>
@@ -633,11 +675,22 @@ export default function PracticeQuestionsPage() {
                       ) : (
                         <>
                           <div style={{ fontSize: '15px', fontWeight: 600, color: '#333' }}>
-                            {uploadModalResult.uploaded} of {uploadModalResult.totalPages} question(s) were uploaded.
+                            {uploadModalResult.uploaded === 0
+                              ? 'No question was created.'
+                              : `${uploadModalResult.uploaded} of ${plural(uploadModalResult.totalPages, 'question')} ${uploadModalResult.totalPages === 1 ? 'was' : 'were'} uploaded.`}
                           </div>
-                          <div style={{ fontSize: '13px', color: '#6c757d', marginTop: '8px' }}>
-                            Failed page(s): {uploadModalResult.failures.map(f => f.page).join(', ')} — {uploadModalResult.failures[0].message}
-                          </div>
+                          {groupFailures(uploadModalResult.failures).map(group => (
+                            <div key={group.message} style={{ fontSize: '13px', color: '#6c757d', marginTop: '8px' }}>
+                              {group.pages.length === 1 ? 'Page' : 'Pages'} {group.pages.join(', ')}: {group.message}
+                            </div>
+                          ))}
+                          {uploadModalResult.uploaded === 0 && (
+                            <div style={{ fontSize: '13px', color: '#6c757d', marginTop: '8px' }}>
+                              {uploadModalResult.bundleRemoved
+                                ? `The bundle "${uploadModalResult.title}" was not kept.`
+                                : `The empty bundle "${uploadModalResult.title}" could not be removed; delete it from the list.`}
+                            </div>
+                          )}
                         </>
                       )}
                     </>
@@ -646,7 +699,7 @@ export default function PracticeQuestionsPage() {
                       <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#dcfce7', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: '28px' }}>
                         <Icon className="ti ti-check" />
                       </div>
-                      <div style={{ fontSize: '16px', fontWeight: 600, color: '#333' }}>{uploadModalResult.uploaded} question(s) uploaded, you can close the window</div>
+                      <div style={{ fontSize: '16px', fontWeight: 600, color: '#333' }}>{plural(uploadModalResult.uploaded, 'question')} uploaded. You can close this window.</div>
                     </>
                   )}
                 </div>

@@ -8,7 +8,10 @@ import {
   NOTE_MAX, ORDER_TYPE_LABELS, REFERENCE_MAX, createManualOrder, itemTypeLabel, listSellableItems, quoteManualOrder, searchCustomers,
 } from '../lib/ordersApi';
 import './ManualOrderDrawer.css';
-import { formatMoney, paiseToRupeesInput, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToDecimal, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { instituteToday } from '../lib/instituteTime';
+import { codeDigits, formatPhone, mobileProblem, phoneOf, phonePayload } from '../lib/phone';
+import PhoneField from './PhoneField';
 import { confirmDialog } from './DialogHost';
 import useSubmitOnce from '../lib/useSubmitOnce';
 
@@ -27,17 +30,29 @@ const PAYMENT_STATUSES = [
   { value: 'pending', label: 'Pending', hint: 'Nothing was received yet' },
 ];
 
-function todayInIndia() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const blankAddress = { name: '', countryCode: '', mobile: '', address: '', locality: '', city: '', state: '', pincode: '' };
+
+// A stored address (its mobile beside its countryCode) as the form holds it: the code as digits, the national number.
+function addressForm(stored) {
+  if (!stored) return {};
+  const phone = phoneOf(stored, 'mobile');
+  const out = Object.fromEntries(Object.entries(stored).filter(([key, value]) => key in blankAddress && value !== null && value !== undefined).map(([key, value]) => [key, String(value)]));
+  return { ...out, countryCode: phone?.countryCode || '', mobile: phone?.number || '' };
 }
 
-const blankAddress = { name: '', mobile: '', address: '', locality: '', city: '', state: '', pincode: '' };
+// Where a field error of the API shows: the customer's number and its code on the customer's
+// mobile field, the delivery address's on the recipient's mobile, anything else by its last part.
+function errorKey(key) {
+  if (key === 'customer.mobile' || key === 'customer.countryCode') return 'mobile';
+  if (key === 'address.mobile' || key === 'address.countryCode') return 'addressMobile';
+  return key.split('.').pop();
+}
 
 export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) {
   // The payment modes switched on in Settings → Payments.
   const methods = useOrderModes();
   const { user } = useUser() || {};
-  const today = todayInIndia();
+  const today = instituteToday();
 
   // ── Customer ──
   const [customerMode, setCustomerMode] = useState('search'); // 'search' | 'new'
@@ -45,7 +60,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
   const [matches, setMatches] = useState(null);
   const [searching, setSearching] = useState(false);
   const [customer, setCustomer] = useState(null); // a chosen student
-  const [fresh, setFresh] = useState({ name: '', mobile: '', email: '', leadId: null });
+  const [fresh, setFresh] = useState({ name: '', countryCode: '', mobile: '', email: '', leadId: null });
   const [existing, setExisting] = useState(null); // a student who already has the new customer's mobile
 
   // ── Items ──
@@ -114,7 +129,8 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
     .filter(({ item, quantity }) => item.stock !== null && item.stock !== undefined && item.stock < quantity)
     .map(({ code, item, quantity }) => ({ code, title: item.title, inStock: item.stock, ordered: quantity }));
 
-  // Typed in rupees, sent in paise; null while what is typed is not an amount (at most two decimals).
+  // Typed in major units of the institute's currency (what a request is in), sent in minor units;
+  // null while what is typed is not an amount (at most the currency's decimals).
   const discountPaise = discount === '' ? 0 : rupeesToPaise(discount);
 
   // The final amount is the API's: price × quantity − discount, plus the item's taxes.
@@ -148,15 +164,21 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
     if (match.kind === 'lead') {
       // A lead is not a student yet: its details start a new customer.
       setCustomerMode('new');
-      setFresh({ name: match.name || '', mobile: String(match.mobile || '').replace(/\D/g, '').slice(-10), email: match.email || '', leadId: match.id });
+      const phone = phoneOf(match, 'mobile');
+      setFresh({ name: match.name || '', countryCode: phone?.countryCode || '', mobile: phone?.number || '', email: match.email || '', leadId: match.id });
       setMatches(null);
       return;
     }
     setCustomer(match);
     setMatches(null);
     setErrors((current) => ({ ...current, customer: '' }));
-    if (match.lastAddress) setAddress((current) => ({ ...blankAddress, ...match.lastAddress, name: match.name || '', mobile: match.mobile || '', ...Object.fromEntries(Object.entries(current).filter(([, value]) => value)) }));
-    else setAddress((current) => ({ ...current, name: current.name || match.name || '', mobile: current.mobile || match.mobile || '' }));
+    const own = phoneOf(match, 'mobile');
+    const ownPhone = { countryCode: own?.countryCode || '', mobile: own?.number || '' };
+    // What was typed already wins; a number keeps its own code.
+    const typed = (current) => Object.fromEntries(Object.entries(current).filter(([key, value]) => value && key !== 'countryCode' && !(key === 'mobile')));
+    const typedPhone = (current) => (current.mobile ? { countryCode: current.countryCode, mobile: current.mobile } : {});
+    if (match.lastAddress) setAddress((current) => ({ ...blankAddress, ...addressForm(match.lastAddress), name: match.name || '', ...(match.lastAddress.mobile ? {} : ownPhone), ...typed(current), ...typedPhone(current) }));
+    else setAddress((current) => ({ ...current, name: current.name || match.name || '', ...(current.mobile ? {} : ownPhone) }));
   }
 
   function addLine(code) {
@@ -173,11 +195,12 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
     if (customerMode === 'search' && !customer) next.customer = 'Search and choose the customer, or create a new one.';
     if (customerMode === 'new') {
       if (!fresh.name.trim()) next.name = 'Enter the customer’s name.';
-      if (!/^\d{10}$/.test(fresh.mobile.trim())) next.mobile = 'Enter a 10-digit mobile number.';
+      const problem = mobileProblem(fresh.countryCode, fresh.mobile);
+      if (problem) next.mobile = problem;
       if (fresh.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fresh.email.trim())) next.email = 'That email address does not look right.';
     }
     if (chosen.length === 0) next.items = 'Add at least one item.';
-    if (discount !== '' && discountPaise === null) next.discount = 'Enter the discount in rupees, with at most two decimals.';
+    if (discount !== '' && discountPaise === null) next.discount = rupeesInputError(discount, 'Discount');
     else if (discount !== '' && quote && discountPaise > Number(quote.subtotal)) next.discount = 'The discount cannot be more than the price.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(orderDate) || orderDate > today) next.orderDate = 'The order date cannot be in the future.';
     if (hasProduct) {
@@ -185,18 +208,22 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
       if (!address.city.trim()) next.city = 'Enter the city.';
       if (!/^\d{6}$/.test(address.pincode.trim())) next.pincode = 'Enter the 6-digit pincode.';
     }
+    if (hasProduct && address.mobile.trim()) {
+      const problem = mobileProblem(address.countryCode, address.mobile);
+      if (problem) next.addressMobile = problem;
+    }
     // The amount comes from the API's quote. With no item there is nothing to price, and the line
     // above already says an item is needed; with items, say why there is no amount yet.
     if (!quote && chosen.length > 0) next.form = quoteError || 'The final amount of these items is still being worked out. Try again in a moment.';
-    if (payStatus === 'partial' && rupeesToPaise(amountPaid) === null) next.amountPaid = 'Enter the amount paid in rupees, with at most two decimals.';
-    else if (payStatus === 'partial' && !(paidNow > 0 && paidNow < total)) next.amountPaid = `For a partial payment, enter an amount above 0 and below ${formatMoney(total)}.`;
+    if (payStatus === 'partial' && rupeesToPaise(amountPaid) === null) next.amountPaid = rupeesInputError(amountPaid, 'Amount paid');
+    else if (payStatus === 'partial' && !(paidNow > 0 && paidNow < total)) next.amountPaid = `For a partial payment, enter an amount above 0 and below ${formatMoney(total, { currency: quote?.currency })}.`;
     if (payStatus !== 'pending' && !method) next.method = 'Choose how it was paid.';
     // What is still missing, in one line beside the button (each field also says so itself).
     if (!next.form) {
       const missing = [
         next.customer || next.name || next.mobile ? 'the customer' : '',
         next.items ? 'at least one item' : '',
-        next.address || next.city || next.pincode ? 'the delivery address' : '',
+        next.address || next.city || next.pincode || next.addressMobile ? 'the delivery address' : '',
         next.method || next.amountPaid ? 'the payment details' : '',
         next.discount || next.orderDate || next.email ? 'the fields marked above' : '',
       ].filter(Boolean);
@@ -225,6 +252,15 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
     submitOnce(save);
   }
 
+  // The delivery address as the API takes it: what was typed, the mobile as its code and number.
+  function deliveryAddress() {
+    const { countryCode, mobile, ...rest } = address;
+    return {
+      ...Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value)),
+      ...(mobile.trim() ? phonePayload(countryCode, mobile, 'mobile') : {}),
+    };
+  }
+
   async function save(idempotencyKey) {
     const next = validate();
     setErrors(next);
@@ -237,13 +273,13 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
 
     const body = {
       customer: customerMode === 'new'
-        ? { name: fresh.name.trim(), mobile: fresh.mobile.trim(), ...(fresh.email.trim() ? { email: fresh.email.trim() } : {}), ...(fresh.leadId ? { leadId: fresh.leadId } : {}) }
+        ? { name: fresh.name.trim(), ...phonePayload(fresh.countryCode, fresh.mobile, 'mobile'), ...(fresh.email.trim() ? { email: fresh.email.trim() } : {}), ...(fresh.leadId ? { leadId: fresh.leadId } : {}) }
         : { candidateId: customer.id },
       items: lines,
       ...(discountPaise > 0 ? { discount: discountPaise, ...(discountNote.trim() ? { discountNote: discountNote.trim() } : {}) } : {}),
       orderDate,
       ...(hasCourse && batchId ? { batchId: Number(batchId) } : {}),
-      ...(hasProduct ? { address: Object.fromEntries(Object.entries(address).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value)) } : {}),
+      ...(hasProduct ? { address: deliveryAddress() } : {}),
       payment: {
         status: payStatus,
         ...(payStatus !== 'pending' ? { amountPaid: paidNow, method, paidOn: orderDate, ...(reference.trim() ? { reference: reference.trim() } : {}) } : {}),
@@ -275,7 +311,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
       // The mobile belongs to a student already: offer that student instead of making a second one.
       if (failure.code === 'customer_exists') setExisting(error?.response?.data?.customer || failure.customer || {});
       const fields = apiFieldErrors(error);
-      setErrors({ ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key.split('.').pop(), value])), form: failure.message });
+      setErrors({ ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [errorKey(key), value])), form: failure.message });
       setSaving(false);
       throw error;
     }
@@ -319,14 +355,14 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                           <button type="button" onClick={() => chooseCustomer(match)}>
                             <span className={`co-source is-${match.kind === 'student' ? 'online' : 'fee'}`}>{match.kind === 'student' ? 'Student' : 'Lead'}</span>
                             <strong>{match.name || '—'}</strong>
-                            <span>{[match.mobile, match.email, match.city].filter(Boolean).join(' · ')}</span>
+                            <span>{[formatPhone(match, 'mobile'), match.email, match.city].filter(Boolean).join(' · ')}</span>
                           </button>
                         </li>
                       ))}
                       {matches.length === 0 ? <li className="mo-none">No student or lead matches “{search.trim()}”.</li> : null}
                     </ul>
                   ) : null}
-                  <button type="button" className="opc-link" onClick={() => { setCustomerMode('new'); setFresh((current) => ({ ...current, ...( /^\d{10}$/.test(search.trim()) ? { mobile: search.trim() } : search.trim() && !/\d/.test(search) ? { name: search.trim() } : {}) })); setErrors({}); }}>
+                  <button type="button" className="opc-link" onClick={() => { setCustomerMode('new'); setFresh((current) => ({ ...current, ...( /^[\d\s-]{6,}$/.test(search.trim()) ? { mobile: search.replace(/\D/g, '') } : search.trim() && !/\d/.test(search) ? { name: search.trim() } : {}) })); setErrors({}); }}>
                     <Icon className="ti ti-plus" /> Create a new customer
                   </button>
                 </>
@@ -336,7 +372,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                 <div className="mo-customer">
                   <div>
                     <strong>{customer.name || `Student #${customer.id}`}</strong>
-                    <span>{[customer.mobile, customer.email, customer.city].filter(Boolean).join(' · ') || `Student ID ${customer.id}`}</span>
+                    <span>{[formatPhone(customer, 'mobile'), customer.email, customer.city].filter(Boolean).join(' · ') || `Student ID ${customer.id}`}</span>
                   </div>
                   <button type="button" className="opc-link" onClick={() => { setCustomer(null); setSearch(''); }} disabled={saving}>Change</button>
                 </div>
@@ -352,13 +388,12 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                       </div>
                       {errors.name ? <span className="co-field-error">{errors.name}</span> : null}
                     </label>
-                    <label className="field-cell">
-                      <div className={`float-field ${errors.mobile ? 'has-error' : ''}`}>
-                        <input type="text" className="float-control" placeholder=" " inputMode="numeric" maxLength={10} value={fresh.mobile} onChange={(event) => { setFresh({ ...fresh, mobile: event.target.value.replace(/\D/g, '') }); setExisting(null); }} />
-                        <span className="float-label">Mobile Number <span className="req">*</span></span>
-                      </div>
+                    <div className="field-cell co-phone">
+                      <span className="co-phone-label" id="co-phone-mobile">Mobile Number <span className="req">*</span></span>
+                        <PhoneField ariaLabelledBy="co-phone-mobile" countryCode={fresh.countryCode} number={fresh.mobile} invalid={!!errors.mobile} required
+                          onChange={({ countryCode, number }) => { setFresh((current) => ({ ...current, countryCode: codeDigits(countryCode), mobile: number })); setExisting(null); }} />
                       {errors.mobile ? <span className="co-field-error">{errors.mobile}</span> : null}
-                    </label>
+                    </div>
                     <label className="field-cell full-span">
                       <div className={`float-field ${errors.email ? 'has-error' : ''}`}>
                         <input type="email" className="float-control" placeholder=" " maxLength={120} value={fresh.email} onChange={(event) => setFresh({ ...fresh, email: event.target.value })} />
@@ -373,7 +408,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                       <Icon className="ti ti-alert" />
                       <div>
                         <strong>This mobile number already belongs to {existing.name || 'a student'}.</strong>
-                        <span>{[existing.mobile, existing.email].filter(Boolean).join(' · ')}</span>
+                        <span>{[formatPhone(existing, 'mobile'), existing.email].filter(Boolean).join(' · ')}</span>
                       </div>
                       <button type="button" className="legacy-btn legacy-btn-default" onClick={useExisting}>Use This Student</button>
                     </div>
@@ -392,7 +427,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                   <option value="">{catalog ? 'Choose a course, test series, book or material…' : 'Loading the catalogue…'}</option>
                   {available.map((item) => (
                     <option key={item.code} value={item.code}>
-                      {item.title} ({item.code}) · {itemTypeLabel(item.type)} · {formatMoney(item.price)}{item.stock !== null && item.stock !== undefined ? ` · ${item.stock} in stock` : ''}
+                      {item.title} ({item.code}) · {itemTypeLabel(item.type)} · {formatMoney(item.price, { currency: item.currency })}{item.stock !== null && item.stock !== undefined ? ` · ${item.stock} in stock` : ''}
                     </option>
                   ))}
                 </Select>
@@ -413,14 +448,14 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                             <small className="mo-short" role="alert"><Icon className="ti ti-alert" /> {item.stock > 0 ? `Only ${item.stock} in stock` : 'Out of stock'}; {quantity} ordered. It cannot be dispatched until more arrives.</small>
                           ) : null}
                         </td>
-                        <td>{formatMoney(item.price)}</td>
+                        <td>{formatMoney(item.price, { currency: item.currency })}</td>
                         <td>
                           {item.maxQuantity > 1 ? (
                             <input type="number" min="1" max={item.maxQuantity} step="1" value={quantity} disabled={saving} aria-label={`Quantity of ${item.title}`}
                               onChange={(event) => setQuantity(code, Math.max(1, Math.min(item.maxQuantity, Math.floor(Number(event.target.value)) || 1)))} />
                           ) : <span title="One per order">1</span>}
                         </td>
-                        <td>{formatMoney(item.price * quantity)}</td>
+                        <td>{formatMoney(item.price * quantity, { currency: item.currency })}</td>
                         <td><button type="button" className="mo-remove" onClick={() => setLines((current) => current.filter((line) => line.code !== code))} disabled={saving} aria-label={`Remove ${item.title}`}><Icon className="ti ti-trash" /></button></td>
                       </tr>
                     ))}
@@ -432,8 +467,8 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                 <div className="asset-form-grid" style={{ marginTop: 14 }}>
                   <label className="field-cell">
                     <div className={`float-field ${errors.discount ? 'has-error' : ''}`}>
-                      <input type="number" className="float-control" placeholder=" " min="0" step="0.01" inputMode="decimal" value={discount} onChange={(event) => setDiscount(event.target.value)} />
-                      <span className="float-label">Discount (₹)</span>
+                      <input type="number" className="float-control" placeholder=" " min="0" step={paiseToDecimal(1)} inputMode="decimal" value={discount} onChange={(event) => setDiscount(event.target.value)} />
+                      <span className="float-label">Discount ({currencySymbol()})</span>
                     </div>
                     {errors.discount ? <span className="co-field-error">{errors.discount}</span> : null}
                   </label>
@@ -451,10 +486,10 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                   {quoteError ? <p className="co-form-error" role="alert"><Icon className="ti ti-alert" /> {quoteError}</p> : null}
                   {quote ? (
                     <>
-                      <div><dt>Price × quantity</dt><dd>{formatMoney(quote.subtotal)}</dd></div>
-                      {Number(quote.discount) > 0 ? <div><dt>Discount</dt><dd>− {formatMoney(quote.discount)}</dd></div> : null}
-                      {[...(quote.taxes || []), ...(quote.otherCharges || [])].map((line) => <div key={line.code}><dt>{line.code}</dt><dd>{formatMoney(line.amount)}</dd></div>)}
-                      <div className="is-total"><dt>Final amount</dt><dd>{formatMoney(quote.total)}</dd></div>
+                      <div><dt>Price × quantity</dt><dd>{formatMoney(quote.subtotal, { currency: quote.currency })}</dd></div>
+                      {Number(quote.discount) > 0 ? <div><dt>Discount</dt><dd>− {formatMoney(quote.discount, { currency: quote.currency })}</dd></div> : null}
+                      {[...(quote.taxes || []), ...(quote.otherCharges || [])].map((line) => <div key={line.code}><dt>{line.code}</dt><dd>{formatMoney(line.amount, { currency: line.currency || quote.currency })}</dd></div>)}
+                      <div className="is-total"><dt>Final amount</dt><dd>{formatMoney(quote.total, { currency: quote.currency })}</dd></div>
                     </>
                   ) : (!quoteError ? <p className="mo-hint">Working out the amount…</p> : null)}
                 </dl>
@@ -497,14 +532,18 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                 <>
                   <p className="mo-subtitle"><Icon className="ti ti-truck" /> Delivery address</p>
                   <div className="asset-form-grid">
-                    {[['name', 'Recipient Name', 120, false], ['mobile', 'Recipient Mobile', 10, false]].map(([key, label, max]) => (
-                      <label className="field-cell" key={key}>
-                        <div className="float-field">
-                          <input type="text" className="float-control" placeholder=" " maxLength={max} value={address[key]} onChange={(event) => setAddress({ ...address, [key]: event.target.value })} />
-                          <span className="float-label">{label}</span>
-                        </div>
-                      </label>
-                    ))}
+                    <label className="field-cell">
+                      <div className="float-field">
+                        <input type="text" className="float-control" placeholder=" " maxLength={120} value={address.name} onChange={(event) => setAddress({ ...address, name: event.target.value })} />
+                        <span className="float-label">Recipient Name</span>
+                      </div>
+                    </label>
+                    <div className="field-cell co-phone">
+                      <span className="co-phone-label" id="co-phone-addressMobile">Recipient Mobile</span>
+                        <PhoneField ariaLabelledBy="co-phone-addressMobile" countryCode={address.countryCode} number={address.mobile} invalid={!!errors.addressMobile}
+                          onChange={({ countryCode, number }) => { setAddress((current) => ({ ...current, countryCode: codeDigits(countryCode), mobile: number })); setErrors((current) => ({ ...current, addressMobile: '' })); }} />
+                      {errors.addressMobile ? <span className="co-field-error">{errors.addressMobile}</span> : null}
+                    </div>
                     <label className="field-cell full-span">
                       <div className={`float-field ${errors.address ? 'has-error' : ''}`}>
                         <input type="text" className="float-control" placeholder=" " maxLength={240} value={address.address} onChange={(event) => setAddress({ ...address, address: event.target.value })} />
@@ -557,14 +596,14 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
               <div className="asset-form-grid">
                 <label className="field-cell">
                   <div className={`float-field float-always ${errors.amountPaid ? 'has-error' : ''}`}>
-                    <input type="number" className="float-control" min="0" step="0.01" inputMode="decimal" disabled={payStatus !== 'partial'} value={payStatus === 'partial' ? amountPaid : (quote ? paiseToRupeesInput(paidNow) : '')} onChange={(event) => setAmountPaid(event.target.value)} />
-                    <span className="float-label">Amount Paid Now (₹){payStatus === 'partial' ? <span className="req"> *</span> : null}</span>
+                    <input type="number" className="float-control" min="0" step={paiseToDecimal(1)} inputMode="decimal" disabled={payStatus !== 'partial'} value={payStatus === 'partial' ? amountPaid : (quote ? paiseToRupeesInput(paidNow) : '')} onChange={(event) => setAmountPaid(event.target.value)} />
+                    <span className="float-label">Amount Paid Now ({currencySymbol()}){payStatus === 'partial' ? <span className="req"> *</span> : null}</span>
                   </div>
                   {errors.amountPaid ? <span className="co-field-error">{errors.amountPaid}</span> : null}
                 </label>
                 <div className="field-cell">
                   <div className="float-field float-always">
-                    <input type="text" className="float-control" value={quote ? `${formatMoney(pending)}` : '—'} disabled readOnly />
+                    <input type="text" className="float-control" value={quote ? formatMoney(pending, { currency: quote.currency }) : '—'} disabled readOnly />
                     <span className="float-label">Amount Pending</span>
                   </div>
                 </div>
@@ -626,7 +665,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
             {errors.form ? <p className="co-form-error" role="alert"><Icon className="ti ti-alert" /> {errors.form}</p> : null}
           </div>
           <div className="legacy-modal-footer">
-            <span className="mo-footer-total">{quote ? <>Final amount <strong>{formatMoney(quote.total)}</strong></> : null}</span>
+            <span className="mo-footer-total">{quote ? <>Final amount <strong>{formatMoney(quote.total, { currency: quote.currency })}</strong></> : null}</span>
             <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose} disabled={saving}>Cancel</button>
             <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}><Icon className="ti ti-check" /> {saving ? 'Creating…' : 'Create Order'}</button>
           </div>

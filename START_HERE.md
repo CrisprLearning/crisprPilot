@@ -5,7 +5,7 @@ Your VegaPilot portal is now configured with your actual Bunny.net account!
 ## ✅ Configuration Complete
 
 Your credentials are securely stored in `.env`:
-- **API Key**: `cd6da829-5ed4-4beb-b771784ac76e-01ed-43fa`
+- **API Key**: set `BUNNY_API_KEY` in your local `.env` (never commit it)
 - **Library ID**: `534211`
 - **CDN Hostname**: `vz-031fe1cb-299.b-cdn.net`
 

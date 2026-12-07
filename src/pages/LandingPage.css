@@ -130,6 +130,33 @@
   transition: box-shadow 0.2s ease;
 }
 
+/* The avatar's content: the user's photo, else their initials. */
+.home-avatar {
+  padding: 0;
+  overflow: hidden;
+}
+
+.home-avatar-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.home-avatar-initials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+img.home-popdown-avatar--photo {
+  display: block;
+  object-fit: cover;
+  background: transparent;
+}
+
 .home-avatar:hover,
 .home-avatar:focus-visible,
 .home-avatar[aria-expanded='true'] {
@@ -425,6 +452,45 @@
 }
 
 .home-pin-remove:hover {
+  background: #fbe3d6;
+  color: #b4532a;
+}
+
+/* Pins to pages the user can no longer open: listed so each can be removed. */
+.home-pins-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13.5px;
+  color: var(--h-muted);
+}
+
+.home-pins-unavailable-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: var(--h-chip);
+  color: inherit;
+}
+
+.home-pins-unavailable-chip button {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.home-pins-unavailable-chip button:hover {
   background: #fbe3d6;
   color: #b4532a;
 }

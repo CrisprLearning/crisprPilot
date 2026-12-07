@@ -1,16 +1,21 @@
 import DOMPurify from 'dompurify';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import * as client from '../../lib/admissionsApi';
 import { EMAIL_TEMPLATES } from '../../lib/admissionsApi';
 import { apiError } from '../../lib/api';
+import EmailPreviewDialog from '../EmailPreviewDialog';
 import Icon from '../Icon';
 import { Drawer, Field } from './AdmissionModals';
 
 /**
  * Composes one of the pool's emails for the chosen students: pick the
  * template (Interest Pool has two), fill its fields, preview the email as the
- * first student gets it, then send. Students without an email address are
- * listed and left out.
+ * first student gets it, then send. Sending is two steps: "Review & Send"
+ * opens the review popup, which shows every student's email as it will go
+ * out (left / right to step through them), and only "Confirm & Send" there
+ * sends. The email is always the saved template (Tools → Email Templates)
+ * with these fields filled in; nothing free-form is sent. Students without an
+ * email address are listed and left out.
  */
 export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSent, onError }) {
   const templates = useMemo(() => Object.entries(EMAIL_TEMPLATES).filter(([, t]) => t.pool === pool), [pool]);
@@ -21,6 +26,9 @@ export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSe
   const [errors, setErrors] = useState({});
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState('');
+  // The final check before sending: the preview and the recipients, nothing editable.
+  const [confirming, setConfirming] = useState(false);
+  const sending = useRef(false);
 
   const sendable = rows.filter((r) => r.email && r.status !== 'rejected');
   const skipped = rows.filter((r) => !sendable.includes(r));
@@ -58,8 +66,15 @@ export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSe
     }
   }
 
-  async function send() {
+  // Step one of sending: the review popup builds every student's email exactly as it will go out.
+  function review() {
     if (!validate() || sendable.length === 0) return;
+    setConfirming(true);
+  }
+
+  async function send() {
+    if (!confirming || sending.current || !validate() || sendable.length === 0) return;
+    sending.current = true;
     setBusy('send');
     try {
       const result = await client.sendEmail(sendable.map((r) => r.id), templateKey, values());
@@ -68,10 +83,14 @@ export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSe
       const { message, fields: fieldErrors } = apiError(err, 'The email could not be sent.');
       if (fieldErrors) setErrors(Object.fromEntries(Object.entries(fieldErrors).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])));
       onError(message);
+      setConfirming(false);
     } finally {
+      sending.current = false;
       setBusy('');
     }
   }
+
+  const recipientCount = sendable.length === 1 ? '1 Student' : `${sendable.length} Students`;
 
   return (
     <Drawer
@@ -85,8 +104,8 @@ export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSe
           <button type="button" className="legacy-btn legacy-btn-default" disabled={Boolean(busy) || sendable.length === 0} onClick={loadPreview}>
             <Icon className="ti ti-eye" /> {busy === 'preview' ? 'Loading…' : 'Preview'}
           </button>
-          <button type="button" className="legacy-btn legacy-btn-primary" disabled={Boolean(busy) || sendable.length === 0} onClick={send}>
-            <Icon className="ti ti-email" /> {busy === 'send' ? 'Sending…' : `Send to ${sendable.length === 1 ? '1 Student' : `${sendable.length} Students`}`}
+          <button type="button" className="legacy-btn legacy-btn-primary" disabled={Boolean(busy) || sendable.length === 0} onClick={review}>
+            <Icon className="ti ti-email" /> Review &amp; Send
           </button>
         </>
       )}
@@ -152,6 +171,24 @@ export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSe
           <p className="field-static-label">Subject: <strong>{preview.subject}</strong></p>
           <div className="adm-preview-html" aria-label="Email preview" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(preview.html || '', { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['srcset'] }) }} />
         </div>
+      )}
+      {confirming && (
+        <EmailPreviewDialog
+          title={`Review before sending: ${template.label}`}
+          recipients={sendable.map((r) => ({ key: r.id, name: r.name, email: r.email }))}
+          recipientNoun="student"
+          loadPreview={(recipient) => client.previewEmail(recipient.key, templateKey, values())}
+          notice={(
+            <>
+              <p><strong>{template.label}</strong> will be emailed to <strong>{sendable.length === 1 ? `${sendable[0].name} (${sendable[0].email})` : `${sendable.length} students`}</strong>{course ? <> for <strong>{course.title}</strong></> : null}.{sendable.length > 1 ? ' Use the arrows to see each student\'s email.' : ''}</p>
+              {templateKey === 'invite' && <p>The Pay &amp; Join link reads as a sample here; each student's personal link is made when the email is sent.</p>}
+              {skipped.length > 0 && <p>{skipped.length === 1 ? `${skipped[0].name} is` : `${skipped.length} students are`} left out.</p>}
+            </>
+          )}
+          sendLabel={`Confirm & Send to ${recipientCount}`}
+          onSend={send}
+          onClose={() => setConfirming(false)}
+        />
       )}
     </Drawer>
   );

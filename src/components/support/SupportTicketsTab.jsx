@@ -9,10 +9,12 @@ import {
   extractApiError,
   getApiErrorCode,
 } from '../../lib/supportApi';
+import { formatPhone } from '../../lib/phone';
 import { TAGS, tagLabel, TICKET_STATUSES, statusLabel, isOpenStatus, sourceMeta, formatDateTime } from '../../lib/supportModel';
 import { SEARCH_DEBOUNCE_MS } from '../../hooks/useDebouncedValue';
 import Icon from '../Icon';
 import Select from '../Select';
+import useAutoRefresh from './useAutoRefresh';
 import './support.css';
 
 // The tickets of every source in one table. "Open" (Draft + In Progress) is
@@ -20,6 +22,22 @@ import './support.css';
 // assigned, tagged, moved along, answered and annotated.
 
 const PAGE_SIZE = 25;
+// The list re-reads itself this often while the browser tab is visible.
+const POLL_MS = 20000;
+
+// The table's columns that sort the list (on the server, as it is paged).
+// `first` is the direction a column starts in when picked.
+const COLUMNS = [
+  { key: 'ticketCode', label: 'Ticket ID', first: 'desc' },
+  { key: 'customerName', label: 'User Name', first: 'asc' },
+  { key: 'mobile', label: 'Mobile', first: 'asc' },
+  { key: 'source', label: 'Source', first: 'asc' },
+  { key: 'title', label: 'First Message', first: 'asc' },
+  { key: 'assignee', label: 'Assigned To', first: 'asc' },
+  { key: 'tag', label: 'Tag', first: 'asc' },
+  { key: 'status', label: 'Status', first: 'asc' },
+  { key: 'lastMessageAt', label: 'Last Message At', first: 'desc' },
+];
 const STATUS_VIEWS = [
   { value: 'OPEN', label: 'Open' },
   { value: 'DRAFT', label: 'Draft' },
@@ -44,8 +62,11 @@ export function StatusChip({ status }) {
   return <span className={`ticket-status-chip status-${String(status).toLowerCase()}`}>{statusLabel(status)}</span>;
 }
 
+// The User Name column. The server's sort=customerName orders by this same
+// fallback chain (SupportTicketService::SHOWN_NAME): keep the two in step.
 const customerName = (ticket) => ticket.customerName || (ticket.anonymous ? 'Anonymous' : '') || ticket.createdBy?.name || 'Unknown';
-const mobileOf = (ticket) => (ticket.mobile && ticket.mobile !== '0' ? ticket.mobile : '');
+// `mobile` is the WhatsApp id (code and number in one run); shown from its parts, "+91 9876543210".
+const mobileOf = (ticket) => (ticket.mobile && ticket.mobile !== '0' ? formatPhone(ticket) : '');
 const awaitsSupport = (ticket) => isOpenStatus(ticket.status) && ticket.lastSender === 'student';
 
 export default function SupportTicketsTab({ associates, onOpenConversation, onTicketChanged }) {
@@ -57,6 +78,9 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
+  // Newest message first, as the "Last Message At" column reads.
+  const [sort, setSort] = useState({ key: 'lastMessageAt', dir: 'desc' });
+  const sortParam = `${sort.dir === 'desc' ? '-' : ''}${sort.key}`;
 
   const [tickets, setTickets] = useState([]);
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
@@ -69,20 +93,40 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  useEffect(() => { setPage(1); }, [status, source, tag, assigneeId, search]);
+  useEffect(() => { setPage(1); }, [status, source, tag, assigneeId, search, sortParam]);
+
+  // Only the latest request is applied, whether a load or a quiet re-read.
+  const requestRef = useRef(0);
+  const query = { page, size: PAGE_SIZE, status, source, tag, assigneeId, search, sort: sortParam };
 
   useEffect(() => {
     const controller = new AbortController();
+    const request = ++requestRef.current;
     setLoading(true);
     setError('');
-    listTickets({ page, size: PAGE_SIZE, status, source, tag, assigneeId, search }, { signal: controller.signal })
-      .then(({ items, meta: next }) => { setTickets(items); setMeta(next); })
-      .catch((err) => { if (!controller.signal.aborted) { setTickets([]); setError(extractApiError(err, 'Failed to load tickets.')); } })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    listTickets(query, { signal: controller.signal })
+      .then(({ items, meta: next }) => { if (request === requestRef.current) { setTickets(items); setMeta(next); } })
+      .catch((err) => { if (!controller.signal.aborted && request === requestRef.current) { setTickets([]); setError(extractApiError(err, 'Failed to load tickets.')); } })
+      .finally(() => { if (!controller.signal.aborted && request === requestRef.current) setLoading(false); });
     return () => controller.abort();
-  }, [page, status, source, tag, assigneeId, search, reloadKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, status, source, tag, assigneeId, search, sortParam, reloadKey]);
+
+  // New tickets and new messages show up on their own: a quiet re-read while
+  // the browser tab is visible, and at once when the window comes back.
+  useAutoRefresh(() => {
+    if (loading || error) return;
+    const request = ++requestRef.current;
+    listTickets(query)
+      .then(({ items, meta: next }) => { if (request === requestRef.current) { setTickets(items); setMeta(next); } })
+      .catch(() => { /* the next re-read tries again */ });
+  }, POLL_MS);
 
   const reload = () => setReloadKey((key) => key + 1);
+
+  const sortBy = (key) => setSort((current) => (current.key === key
+    ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+    : { key, dir: COLUMNS.find((column) => column.key === key)?.first || 'asc' }));
 
   // The list rows carry customerName and lastSender, which a single ticket does not.
   const applyTicket = useCallback((next) => {
@@ -162,15 +206,17 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
             <table className="students-table sup-table">
               <thead>
                 <tr>
-                  <th>Ticket ID</th>
-                  <th>User Name</th>
-                  <th>Mobile</th>
-                  <th>Source</th>
-                  <th>First Message</th>
-                  <th>Assigned To</th>
-                  <th>Tag</th>
-                  <th>Status</th>
-                  <th>Last Message At</th>
+                  {COLUMNS.map((column) => {
+                    const active = sort.key === column.key;
+                    return (
+                      <th key={column.key} className={`sortable ${active ? 'active' : ''}`} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                        <button type="button" onClick={() => sortBy(column.key)} title={`Sort by ${column.label}`}>
+                          {column.label}
+                          <Icon className={`sort-icon ti ${!active ? 'ti-arrows-vertical' : sort.dir === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down'}`} />
+                        </button>
+                      </th>
+                    );
+                  })}
                   <th aria-label="Actions" />
                 </tr>
               </thead>

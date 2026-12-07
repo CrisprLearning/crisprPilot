@@ -1,7 +1,7 @@
-import { api } from './api';
+import { api, idempotent } from './api';
 
-// Assets register (Tools → Assets). Money is in paise, dates are epoch
-// seconds. See ASSETS_API_CONTRACT.md.
+// Assets register (Tools → Assets). Money is in minor units of each asset's
+// `currency`, dates are epoch seconds (days on the institute's calendar). See ASSETS_API_CONTRACT.md.
 const BASE = '/admin/asset';
 
 export const ASSET_TYPES = {
@@ -87,13 +87,13 @@ export async function getAsset(id) {
   return data?.data || null;
 }
 
-export async function addAsset(payload) {
-  const { data } = await api.post(`${BASE}/add`, payload);
+export async function addAsset(payload, { idempotencyKey } = {}) {
+  const { data } = await api.post(`${BASE}/add`, payload, idempotent(idempotencyKey));
   return data?.data;
 }
 
-export async function updateAsset(payload) {
-  const { data } = await api.post(`${BASE}/update`, payload);
+export async function updateAsset(payload, { idempotencyKey } = {}) {
+  const { data } = await api.post(`${BASE}/update`, payload, idempotent(idempotencyKey));
   return data?.data;
 }
 

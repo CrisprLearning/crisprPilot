@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Icon from './Icon';
 import { apiError } from '../lib/api';
-import { methodLabel } from '../lib/paymentsModel';
+import { formatDay, methodLabel } from '../lib/paymentsModel';
 import { fetchOrderDocumentPdf, listOrderDocuments } from '../lib/ordersApi';
 import './OrderDocumentsModal.css';
 import { formatMoney } from '../lib/money';
@@ -21,8 +21,8 @@ import { formatMoney } from '../lib/money';
 
 function fmtDay(day) {
   if (!day) return '';
-  const date = new Date(`${String(day).slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? String(day) : date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+  const shown = formatDay(day);
+  return shown === '—' ? String(day) : shown;
 }
 
 export default function OrderDocumentsModal({ order, initialKey = null, onClose }) {
@@ -108,7 +108,7 @@ export default function OrderDocumentsModal({ order, initialKey = null, onClose 
                             .filter(Boolean).join(' · ')}
                         </span>
                       </span>
-                      <span className="odoc-amount">{formatMoney(entry.amount)}<small>{entry.kind === 'receipt' ? 'Paid' : (entry.key === 'invoice' ? 'Order total' : 'Invoiced')}</small></span>
+                      <span className="odoc-amount">{formatMoney(entry.amount, { currency: entry.currency || order.currency })}<small>{entry.kind === 'receipt' ? 'Paid' : (entry.key === 'invoice' ? 'Order total' : 'Invoiced')}</small></span>
                       <Icon className="ti ti-angle-right" />
                     </button>
                   </li>

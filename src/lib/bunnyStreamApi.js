@@ -11,11 +11,13 @@ import { api } from './api';
 //   502 video_host_error            Bunny failed or could not be reached
 //   404 not_found                   the video or folder does not exist
 //   409 collection_not_empty        deleting a folder that still holds videos
+//   409 collection_name_taken       creating or renaming a folder to a name another folder has
 //
 // A collection (the page calls it a folder): { id, name, videoCount, sizeBytes }
 // A video: { id, title, collectionId (null when in no folder), durationSeconds,
 //   sizeBytes, uploadedAt (ISO, UTC), status, encodeProgress (0–100), width,
 //   height, views, thumbnailUrl ('' until the video is encoded) }
+// To play one, use components/VideoPreview with sourceKey = the video's id.
 // status: created | uploaded | processing | transcoding | finished | error | upload_failed
 
 const BASE = '/admin/video-hosting';
@@ -52,13 +54,14 @@ export async function listAllCollections(config = {}) {
   }
 }
 
-// POST /collections { name } → the collection
+// POST /collections { name } → the collection. A name another folder already
+// has (whatever its case) is refused: 409 collection_name_taken.
 export async function createCollection(name) {
   const { data } = await api.post(`${BASE}/collections`, { name });
   return data?.data;
 }
 
-// PUT /collections/{id} { name } → the collection
+// PUT /collections/{id} { name } → the collection (409 collection_name_taken as above)
 export async function renameCollection(id, name) {
   const { data } = await api.put(`${BASE}/collections/${id}`, { name });
   return data?.data;
@@ -84,7 +87,7 @@ export async function listHostedVideos({ page = 1, perPage = 12, search = '', co
 }
 
 // PUT /videos/{id} { title?, collectionId? } → the video. Renames it and/or
-// moves it to a folder.
+// moves it to a folder; collectionId: null takes it out of every folder.
 export async function updateHostedVideo(id, changes) {
   const { data } = await api.put(`${BASE}/videos/${id}`, changes);
   return data?.data;

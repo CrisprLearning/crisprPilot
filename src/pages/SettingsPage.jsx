@@ -13,7 +13,11 @@ import {
   loadPaymentGateways, saveSettingsGroup, storedToInput, testDelhivery, testIntegration, testPaymentGateway,
 } from '../lib/settingsApi';
 import './SettingsPage.css';
-import { formatMoney, paiseToRupeesInput } from '../lib/money';
+import PhoneField from '../components/PhoneField';
+import { currencySymbol, formatMoney, paiseToRupeesInput } from '../lib/money';
+import { CURRENCIES, instituteCountryCode, instituteCurrency, instituteLocale, instituteTimeZone } from '../lib/localisation';
+import { codeDigits, countryOptions, formatPhoneParts } from '../lib/phone';
+import { instituteToday } from '../lib/instituteTime';
 
 // The console's settings, one section at a time. Each section is a group of
 // the Settings API and is saved on its own. Gateway credentials are never
@@ -25,6 +29,7 @@ const SECTIONS = [
   { id: 'payments', label: 'Payment Settings', icon: 'ti-credit-card', blurb: 'Payment modes offered to staff, and the payment gateways.' },
   { id: 'delivery', label: 'Delivery', icon: 'ti-truck', blurb: 'The couriers offered when an order is dispatched, and booking with Delhivery.' },
   { id: 'catalog', label: 'Catalog Charges', icon: 'ti-tag', blurb: 'The taxes and extra charges a catalog item can carry.' },
+  { id: 'localisation', label: 'Localisation', icon: 'ti-world', blurb: 'The currency, language, timezone and country calling code the institute works in.' },
   { id: 'integrations', label: 'Live Class Integrations', icon: 'ti-video', blurb: 'The Google Meet and YouTube Live accounts live classes run on.' },
 ];
 
@@ -54,7 +59,7 @@ const GATEWAYS = [
   {
     id: 'razorpay', name: 'Razorpay', value: 'razorpay',
     note: 'Used for payment links and for the student app checkout.',
-    fields: [['key', 'Key ID'], ['secret', 'Key secret'], ['webhookSecret', 'Webhook secret']],
+    fields: [['key', 'Key ID'], ['secret', 'Key secret'], ['webhookSecret', 'Webhook secret'], ['xAccountNumber', 'RazorpayX account number (instructor payouts)']],
     needs: 'Enter and save the Key ID and Key secret (Razorpay Dashboard → Account & Settings → API Keys) to make payment links with Razorpay.',
     webhookHelp: 'In the Razorpay Dashboard, under Account & Settings → Webhooks, add this address with a secret of your choice, and save the same secret above as “Webhook secret”.',
     webhookSecretName: 'webhook secret',
@@ -74,7 +79,8 @@ const DELHIVERY_COURIER = 'DELHIVERY';
 const DELHIVERY_WEIGHT_MAX = 50000;
 const GSTIN = /^[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]$/;
 const PREFIX = /^[A-Za-z0-9][A-Za-z0-9-]{0,9}$/;
-const PHONE = /^[0-9+()\- ]{6,30}$/;
+// What a typed BCP 47 locale must look like (the API's LocalisationSettings::LOCALE_PATTERN).
+const LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 let rowSeq = 0;
@@ -89,6 +95,8 @@ function toDraft(group, values) {
       return {
         companyName: values.companyName || '', address: (values.addressLines || []).join('\n'),
         gstin: values.gstin || '', email: values.email || '', phone: values.phone || '',
+        // Digits; an old value saved without a code is in the institute's country.
+        phoneCountryCode: codeDigits(values.phoneCountryCode) || instituteCountryCode(),
         invoicePrefix: values.invoicePrefix || '', receiptPrefix: values.receiptPrefix || '', footnote: values.footnote || '',
       };
     case 'payments':
@@ -112,6 +120,13 @@ function toDraft(group, values) {
     case 'catalog':
       return {
         chargeTypes: (values.chargeTypes || []).map((row) => ({ ...row, id: rowId(), isNew: false, valueText: row.mode === 'PERCENTAGE' ? storedToInput(row.defaultValue) : paiseToRupeesInput(row.defaultValue) })),
+      };
+    case 'localisation':
+      return {
+        currency: String(values?.currency || instituteCurrency()).toUpperCase(),
+        locale: values?.locale || instituteLocale(),
+        timezone: values?.timezone || instituteTimeZone(),
+        countryCode: codeDigits(values?.countryCode) || instituteCountryCode(),
       };
     case 'integrations':
       return {
@@ -149,14 +164,17 @@ function toPayload(group, draft) {
     else if (lines.some((line) => line.length > 120)) errors.addressLines = 'An address line can be at most 120 characters.';
     if (draft.gstin.trim() && !GSTIN.test(draft.gstin.trim())) errors.gstin = 'Enter a valid 15-character GSTIN, or leave it empty.';
     if (draft.email.trim() && !EMAIL.test(draft.email.trim())) errors.email = 'Enter a valid email address, or leave it empty.';
-    if (draft.phone.trim() && !PHONE.test(draft.phone.trim())) errors.phone = 'Enter a valid phone number, or leave it empty.';
+    // A landline is allowed, so this is the API's length rule, not a mobile check.
+    const phone = draft.phone.replace(/\D+/g, '').replace(/^0+/, '');
+    const code = codeDigits(draft.phoneCountryCode) || instituteCountryCode();
+    if (phone && (phone.length < 6 || phone.length > 15 - code.length)) errors.phone = `Enter a valid phone number (6 to ${15 - code.length} digits, without the country code), or leave it empty.`;
     if (!PREFIX.test(invoicePrefix)) errors.invoicePrefix = 'The invoice prefix is 1 to 10 letters, digits or hyphens.';
     if (!PREFIX.test(receiptPrefix)) errors.receiptPrefix = 'The receipt prefix is 1 to 10 letters, digits or hyphens.';
     else if (receiptPrefix === invoicePrefix) errors.receiptPrefix = 'The receipt prefix must differ from the invoice prefix, or their numbers would clash.';
     if (draft.footnote.trim().length > 300) errors.footnote = 'The footnote can be at most 300 characters.';
     payload = {
       companyName: draft.companyName.trim(), addressLines: lines, gstin: draft.gstin.trim().toUpperCase(),
-      email: draft.email.trim(), phone: draft.phone.trim(), invoicePrefix, receiptPrefix, footnote: draft.footnote.trim(),
+      email: draft.email.trim(), phone, phoneCountryCode: phone ? `+${code}` : '', invoicePrefix, receiptPrefix, footnote: draft.footnote.trim(),
     };
   }
 
@@ -230,11 +248,24 @@ function toPayload(group, draft) {
       if (stored === null) {
         errors[`chargeTypes.${index}.defaultValue`] = row.mode === 'PERCENTAGE'
           ? 'Enter a percentage from 0 to 100, with at most 2 decimals.'
-          : 'Enter an amount in rupees, with at most 2 decimals.';
+          : `Enter an amount in ${instituteCurrency()}, like 50 or 49.50.`;
       }
       return { code, label: row.label.trim(), type: row.type, mode: row.mode, defaultValue: stored ?? 0, active: !!row.active };
     });
     payload = { chargeTypes };
+  }
+
+  if (group === 'localisation') {
+    const currency = draft.currency.trim().toUpperCase();
+    const locale = draft.locale.trim();
+    let canonical = false;
+    try { canonical = Intl.getCanonicalLocales(locale).length === 1; } catch { canonical = false; }
+    if (!CURRENCIES[currency]) errors.currency = 'Choose the currency.';
+    if (!locale) errors.locale = 'Enter the locale, such as en-IN.';
+    else if (locale.length > 35 || !LOCALE.test(locale) || !canonical) errors.locale = 'Enter the locale as a language tag, such as en-IN, en-US or ar-AE.';
+    if (!draft.timezone) errors.timezone = 'Choose the timezone.';
+    if (!codeDigits(draft.countryCode)) errors.countryCode = 'Choose the country calling code.';
+    payload = { currency, locale, timezone: draft.timezone, countryCode: `+${codeDigits(draft.countryCode)}` };
   }
 
   if (group === 'integrations') {
@@ -317,8 +348,10 @@ function BrandSection({ draft, set, errors, readOnly }) {
 
 function InvoiceSection({ draft, set, errors, readOnly }) {
   const lines = addressLines(draft.address);
-  const contact = [draft.email.trim(), draft.phone.trim()].filter(Boolean);
-  const year = new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+  const contact = [draft.email.trim(), formatPhoneParts(draft.phoneCountryCode, draft.phone)].filter(Boolean);
+  // The financial year (from April) of today on the institute's calendar.
+  const [todayYear, todayMonth] = instituteToday().split('-').map(Number);
+  const year = todayMonth >= 4 ? todayYear : todayYear - 1;
   const fy = `${String(year % 100).padStart(2, '0')}-${String((year + 1) % 100).padStart(2, '0')}`;
   const text = (key) => ({ value: draft[key], disabled: readOnly, onChange: (e) => set({ [key]: e.target.value }) });
 
@@ -334,8 +367,12 @@ function InvoiceSection({ draft, set, errors, readOnly }) {
         <Field label="GSTIN" error={errors.gstin} hint="15 characters. Leave empty if not registered.">
           <input type="text" className="st-input st-mono" maxLength={15} {...text('gstin')} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} />
         </Field>
-        <Field label="Phone" error={errors.phone}>
-          <input type="text" className="st-input" maxLength={30} {...text('phone')} />
+        <Field label="Phone" error={errors.phone || errors.phoneCountryCode} hint="A landline or a mobile, without the country code.">
+          <PhoneField
+            countryCode={draft.phoneCountryCode} number={draft.phone} disabled={readOnly} ariaLabel="Invoice phone number"
+            placeholder="Phone number without the country code" invalid={!!(errors.phone || errors.phoneCountryCode)}
+            onChange={({ countryCode, number }) => set({ phoneCountryCode: countryCode, phone: number })}
+          />
         </Field>
         <Field label="Email" wide error={errors.email}>
           <input type="email" className="st-input" maxLength={120} {...text('email')} />
@@ -399,7 +436,7 @@ function SecretRow({ path, label, state, value, clearing, error, readOnly, onSta
       ) : (
         <div className="st-secret-state">
           {state?.set
-            ? <span className="st-pill st-pill--ok" title={state.source === 'env' ? 'This value comes from the server configuration (.env). Replacing it here takes over.' : undefined}><Icon className="ti ti-lock" /> {state.hint ? `${where} (ends in ${state.hint})` : where}</span>
+            ? <span className="st-pill st-pill--ok" title={state.source === 'env' ? 'This value comes from the server configuration. Replacing it here takes over.' : undefined}><Icon className="ti ti-lock" /> {state.hint ? `${where} (ends in ${state.hint})` : where}</span>
             : <span className="st-pill st-pill--off">Not set</span>}
           {!readOnly ? (
             <span className="st-secret-actions">
@@ -590,7 +627,7 @@ function PaymentsSection({ draft, set, errors, readOnly, values, dirty, canEdit 
                   </div>
                   {copied ? <span className={copied.ok ? 'st-hint' : 'st-error'}>{copied.message}</span> : null}
                   <span className="st-hint">{gateway.webhookHelp} Subscribe it to: {state.webhookEvents.map((event, index) => <React.Fragment key={event}>{index ? ', ' : ''}<code>{event}</code></React.Fragment>)}.</span>
-                  {!state.webhookUrlReachable ? <span className="st-hint">This console is talking to the API at an address a gateway cannot reach from the internet (not public https). On the live server this shows the public address.</span> : null}
+                  {!state.webhookUrlReachable ? <span className="st-hint">This console is connected to a server address a gateway cannot reach from the internet (not public https). On the live site this shows the public address.</span> : null}
                   {state.configured && !state.webhookSecretSet ? <span className="st-error">No {gateway.webhookSecretName} is saved, so every webhook from {gateway.name} is refused: a paid link is then only noticed when staff press “Check status”.</span> : null}
                 </div>
               ) : null}
@@ -779,7 +816,7 @@ function CatalogSection({ draft, set, errors, readOnly }) {
       <div className="st-block-head">
         <div>
           <h4>Charge types</h4>
-          <p>The taxes and extra charges that can be attached to a catalog item, with the value each starts with. Enter a percentage as 5 or 5.25, and a flat charge in rupees.</p>
+          <p>The taxes and extra charges that can be attached to a catalog item, with the value each starts with. Enter a percentage as 5 or 5.25, and a flat charge in {instituteCurrency()}.</p>
         </div>
         {!readOnly ? (
           <button type="button" className="st-btn" onClick={() => set({ chargeTypes: [...rows, { id: rowId(), code: '', label: '', type: 'EXTRA', mode: 'PERCENTAGE', valueText: '', defaultValue: 0, active: true, isNew: true }] })}>
@@ -825,11 +862,11 @@ function CatalogSection({ draft, set, errors, readOnly }) {
                   </Select>
                 </Field>
                 <Field
-                  label={percent ? 'Default value (%)' : 'Default value (₹)'} required error={errors[`chargeTypes.${index}.defaultValue`]}
+                  label={percent ? 'Default value (%)' : `Default value (${currencySymbol()})`} required error={errors[`chargeTypes.${index}.defaultValue`]}
                   hint={stored === null ? undefined : percent ? `${storedToInput(stored)}% of the price` : `${formatMoney(stored)} per item`}
                 >
                   <span className="st-affix">
-                    {!percent ? <span className="st-affix-text">₹</span> : null}
+                    {!percent ? <span className="st-affix-text">{currencySymbol()}</span> : null}
                     <input type="text" inputMode="decimal" className="st-input" maxLength={10} value={row.valueText} disabled={readOnly} placeholder={percent ? '18' : '50.00'} onChange={(e) => patch(row.id, { valueText: e.target.value })} />
                     {percent ? <span className="st-affix-text">%</span> : null}
                   </span>
@@ -1021,7 +1058,67 @@ function IntegrationsSection({ draft, set, errors, readOnly, values, dirty, canE
   );
 }
 
-const SECTION_VIEWS = { brand: BrandSection, invoice: InvoiceSection, payments: PaymentsSection, delivery: DeliverySection, catalog: CatalogSection, integrations: IntegrationsSection };
+// Every IANA zone the browser knows, with the saved one first added when it lacks it.
+function timeZoneOptions(current) {
+  let zones = [];
+  try { zones = Intl.supportedValuesOf('timeZone'); } catch { zones = []; }
+  return current && !zones.includes(current) ? [current, ...zones] : zones;
+}
+
+function LocalisationSection({ draft, set, errors, readOnly, values }) {
+  const savedCurrency = String(values?.currency || '').toUpperCase();
+  const currencyChanged = !!savedCurrency && draft.currency !== savedCurrency;
+  const zones = useMemo(() => timeZoneOptions(draft.timezone), [draft.timezone]);
+  const code = codeDigits(draft.countryCode);
+
+  // The sample amount and moment as the draft would show them; '' while the locale cannot be read.
+  let sampleDate = '';
+  try {
+    sampleDate = new Intl.DateTimeFormat(draft.locale.trim() || 'en', { timeZone: draft.timezone, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date());
+  } catch { sampleDate = ''; }
+  const info = CURRENCIES[draft.currency];
+  const sampleMinor = 1234567 * 10 ** (info?.exponent ?? 2); // 12,34,567 whole units
+
+  return (
+    <div className="st-split">
+      <div className="st-form st-form--grid">
+        <Field label="Currency" required error={errors.currency} hint={currencyChanged ? 'It cannot change once amounts are stored in another currency: there is no conversion between currencies.' : 'What every new amount is charged, paid and stored in.'}>
+          <Select value={draft.currency} disabled={readOnly} onChange={(e) => set({ currency: e.target.value })} aria-label="Currency">
+            {draft.currency && !CURRENCIES[draft.currency] ? <option value={draft.currency}>{draft.currency}</option> : null}
+            {Object.entries(CURRENCIES).map(([iso, c]) => <option key={iso} value={iso}>{iso} · {c.name} ({c.symbol.trim()})</option>)}
+          </Select>
+        </Field>
+        <Field label="Locale" required error={errors.locale} hint="A language tag, such as en-IN, en-US or ar-AE: how dates and numbers are written.">
+          <input type="text" className="st-input st-mono" maxLength={35} value={draft.locale} disabled={readOnly} placeholder="en-IN" onChange={(e) => set({ locale: e.target.value })} />
+        </Field>
+        <Field label="Timezone" required error={errors.timezone} hint="Decides the calendar day of everything: what today is, due dates, attendance, day filters.">
+          <Select value={draft.timezone} disabled={readOnly} onChange={(e) => set({ timezone: e.target.value })} aria-label="Timezone">
+            {zones.map((zone) => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
+          </Select>
+        </Field>
+        <Field label="Country calling code" required error={errors.countryCode} hint="The code of a phone number entered without one, and the one forms start with.">
+          <Select value={code} disabled={readOnly} onChange={(e) => set({ countryCode: e.target.value })} aria-label="Country calling code">
+            {countryOptions(code).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </Select>
+        </Field>
+        <p className="st-note st-field--wide"><Icon className="ti ti-info-alt" /> Amounts already stored keep their own currency. A timezone change moves which day a moment falls on from now on; the moments themselves do not change.</p>
+      </div>
+
+      <aside className="st-preview" aria-label="Preview" aria-live="polite">
+        <div className="st-preview-title">Preview</div>
+        <div className="st-paper">
+          <div className="st-paper-from st-locale-sample">
+            <span>Amount: <strong>{info ? formatMoney(sampleMinor, { currency: draft.currency }) : '…'}</strong></span>
+            <span>Now: <strong>{sampleDate || '…'}</strong></span>
+            <span>A number entered without a code: <strong>+{code || '…'}</strong></span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+const SECTION_VIEWS = { brand: BrandSection, invoice: InvoiceSection, payments: PaymentsSection, delivery: DeliverySection, catalog: CatalogSection, localisation: LocalisationSection, integrations: IntegrationsSection };
 
 // ── Page ───────────────────────────────────────────────────────────────────
 export default function SettingsPage() {
@@ -1058,7 +1155,7 @@ export default function SettingsPage() {
     setLoadError('');
     try {
       const data = await loadSettings();
-      SECTIONS.forEach((section) => adopt(section.id, data.groups[section.id]));
+      SECTIONS.forEach((section) => adopt(section.id, data.groups[section.id] || {}));
       setSaved(data.saved || {});
     } catch (error) {
       setLoadError(apiError(error, 'Could not load the settings.').message);
@@ -1127,7 +1224,7 @@ export default function SettingsPage() {
   }
 
   // Errors the section did not place next to a field (a server rule the form does not know).
-  const shown = new Set(['brandName', 'companyName', 'addressLines', 'gstin', 'email', 'phone', 'invoicePrefix', 'receiptPrefix', 'footnote', 'hostelFeeModes', 'orderModes', 'defaultGateway', 'couriers', 'chargeTypes', 'meetAccessType', 'youtubeGoLiveMode', 'delhivery.pickupLocation', 'delhivery.environment', 'delhivery.shippingMode', 'delhivery.defaultWeightGrams', 'delhivery.apiToken']);
+  const shown = new Set(['brandName', 'companyName', 'addressLines', 'gstin', 'email', 'phone', 'phoneCountryCode', 'invoicePrefix', 'receiptPrefix', 'footnote', 'hostelFeeModes', 'orderModes', 'defaultGateway', 'couriers', 'chargeTypes', 'meetAccessType', 'youtubeGoLiveMode', 'currency', 'locale', 'timezone', 'countryCode', 'delhivery.pickupLocation', 'delhivery.environment', 'delhivery.shippingMode', 'delhivery.defaultWeightGrams', 'delhivery.apiToken']);
   const loose = Object.entries(sectionErrors).filter(([key]) => !shown.has(key) && !/^(hostelFeeModes|orderModes)\.\d+\.label$|^couriers\.\d+\.(name|code)$|^chargeTypes\.\d+\.(label|code|defaultValue)$|^(razorpay|zohoPayments|googleMeet|youtube)\.\w+$/.test(key));
 
   return (

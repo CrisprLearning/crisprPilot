@@ -8,7 +8,118 @@ tested in parallel, each in its own browser tab, saving real records.
 defects were found. Twelve defects were fixed during this pass (listed below);
 the rest need a decision or a larger change.
 
-## Results by area
+## Second re-test, 2 December 2026 (evening)
+
+After the owner's decisions and a further round of fixes, every case still
+failing in the first re-test, every defect that re-test found, and every change
+built since were checked again in the browser. Each area file has a "Second
+re-test, 2 December 2026" section.
+
+**Verdict: one Major defect left.** Of 36 items, 25 pass, 1 fails, 4 are blocked
+and 6 are not applicable by owner decision. Two new defects were found.
+
+| # | Area | Checked | Pass | Fail | Blocked | N/A (owner) |
+|---|------|------:|------:|------:|------:|------:|
+| 1 | Batches, schedules, live classes | 5 | 4 | 0 | 1 | 0 |
+| 2 | Admissions, leads, students | 3 | 2 | 0 | 0 | 1 |
+| 3 | Courses and learning content | 2 | 2 | 0 | 0 | 0 |
+| 4 | Assessments | 12 | 4 | 1 | 3 | 4 |
+| 5 | Commerce and fees | 1 | 1 | 0 | 0 | 0 |
+| 6 | Staff, access control, app shell | 7 | 6 | 0 | 0 | 1 |
+| 7 | Tools | 4 | 4 | 0 | 0 | 0 |
+| 8 | Support, messaging, marketing | 2 | 2 | 0 | 0 | 0 |
+| | **Total** | **36** | **25** | **1** | **4** | **6** |
+
+Blocked: the four clipboard copy buttons (BAT-143, EXM-029, 190, 213), which the
+test browser cannot use. Outbound sends stay walked to their confirm step only.
+
+### Open
+- **Assessments DEF-24 (Major, new).** Edit Quiz loads every question of the
+  quiz's bundles, so questions the quiz had left out come back (quiz 29: 2
+  questions, editor shows 5). Saving without noticing would store them. The API
+  returns the right 2; the fault is in the page. This is why EXM-138 still fails.
+- **Admissions ADM-D20 (Minor, new).** Opening Review & Edit in the ID card
+  generator already records a print in History, even if nothing is printed.
+
+### Automated tests
+- Every backend folder passes except ApiDocs (an endpoint's response schema is
+  undocumented) and Routing (the WhatsApp bot webhook route carries none of the
+  logins the test requires). Dpp (another session's work) failed once in the full
+  run and passed on its own.
+- Frontend unit tests: 53 of 53 pass.
+
+## Re-test, 2 December 2026
+
+Every case that failed or was blocked on 28 November (237) was re-run in the
+browser against the current code, after the fix passes on areas 02, 03, 05, 07
+and 08. Each area file has a "Re-test, 2 December 2026" section with the
+case-by-case table; the 28 November tables below are kept as history.
+
+**Verdict: much closer, not yet clean.** 191 of the 237 now pass. 20 still fail,
+14 of them in two areas that had no fix pass (04 assessments, 06 staff). The
+re-test found 11 new defects, one of them Major.
+
+| # | Area | Re-run | Now pass | Still fail | Blocked | N/A (owner) |
+|---|------|------:|------:|------:|------:|------:|
+| 1 | Batches, schedules, live classes | 43 | 40 | 2 | 1 | 0 |
+| 2 | Admissions, leads, students | 29 | 21 | 1 | 3 | 4 |
+| 3 | Courses and learning content | 32 | 29 | 2 | 0 | 1 |
+| 4 | Assessments | 28 | 16 | 9 | 3 | 0 |
+| 5 | Commerce and fees | 21 | 18 | 0 | 2 | 1 |
+| 6 | Staff, access control, app shell | 33 | 25 | 6 | 2 | 0 |
+| 7 | Tools | 25 | 23 | 0 | 2 | 0 |
+| 8 | Support, messaging, marketing | 26 | 19 | 0 | 6 | 1 |
+| | **Total** | **237** | **191** | **20** | **19** | **7** |
+
+"Blocked" is still the no-outbound rule (sends walked to their new confirm
+step and stopped), clipboard buttons the test browser refuses, two social
+channels that are not connected, and the auto-enrollment Save, held until the
+four duplicate CR0004 mappings are removed.
+
+### Still open from 28 November
+- **Major**
+  - Assessments DEF-03: a quiz cannot be edited, unpublished or deleted.
+  - Staff STF-D01: roles can now be renamed, but not created.
+- **Minor**
+  - Assessments DEF-13: the exam wizard has no drafts, schedule, marking scheme or question writing, and custom quiz questions are image-only MCQ. This is a scope gap and needs an owner decision.
+  - Assessments DEF-17: a test series cannot be named.
+  - Staff STF-D08: the mentor and instructor forms accept a year of 1800 and phones such as "abc"; inactive mentors are not marked.
+  - Courses CRS-D02 (part): a course bundle cannot be renamed, deleted or retired.
+  - Courses CRS-D09 (part): the Video Content edit dialog drops changes on a backdrop click.
+- **Cosmetic**
+  - Batches DEF-10: three accuracy figures disagree on Batch Performance.
+  - Staff STF-D17: "Delete Permission" and "1 permissions" wording.
+- **Data**
+  - Enrollments shows "Student #id" for enrollments whose student record is missing in the local database.
+
+### New, found on 2 December
+- **Major**
+  - Tools DEF-30: clicking "Select Batches" in Create Survey ticks all 32 batches.
+- **Minor**
+  - Batches DEF-30: a published schedule's events cannot be viewed, only a "Read-only" toast.
+  - Tools DEF-29: a survey closed on 21 May 2026 still shows "Live" with no year.
+  - Staff STF-D23: the shared super admin's 30 pins are full of non-existent pages (/p-0 to /p-28) that cannot be unpinned.
+  - Support SUP-D24: the Messenger batch picker does not close on Escape and covers the Subject field.
+- **Cosmetic**
+  - Admissions ADM-D18: the Students course count leaves out a suspended enrollment.
+  - Admissions ADM-D19: the ID card dialogs still say "PDF".
+  - Commerce DEF-17: a DTDC tracking error stays after switching to "Other".
+  - Tools DEF-28: signage file names carry the UTC date.
+  - Tools DEF-31: the Capture Locations tab title.
+  - Support SUP-D23: the Open Tickets name sort.
+
+### Automated tests, 2 December
+- **Backend**, every `tests/Feature` folder run one by one, plus `tests/Unit`:
+  - All pass except two folders, ApiDocs and Routing.
+  - ApiDocs: at least one endpoint still has no documented response schema.
+  - Routing: the WhatsApp bot webhook route carries none of the logins the test requires.
+  - The two Assets tests that failed on 28 November now pass.
+- **Frontend unit tests:** 53 of 53 pass.
+
+### Checked on 2 December
+- Three admission interview emails dated 1 December (`email_logs` 131 to 133, to @example.test addresses) went to the local mail sink (`MAIL_MAILER=log`, provider id "sink"). Nothing left the machine.
+
+## Results by area (28 November)
 
 | # | Area | File | Cases | Pass | Fail | Blocked | Not run |
 |---|------|------|------:|-----:|-----:|--------:|--------:|

@@ -5,6 +5,7 @@ import Icon from '../components/Icon';
 import { apiErrorMessage } from '../lib/api';
 import { getBundleContent, getChapterParts, listAllBundles } from '../lib/courseApi';
 import Select from '../components/Select';
+import VideoPreview from '../components/VideoPreview';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -14,6 +15,20 @@ function getPageNumbers(currentPage, totalPages) {
   if (end - start < maxVisible - 1) start = Math.max(1, end - maxVisible + 1);
   for (let page = start; page <= end; page += 1) pages.push(page);
   return pages;
+}
+
+// What a part is called when the API gives it no title: a quiz or video that
+// no longer exists, or a material stored before file names were kept (named by
+// its file type, as Course Management does).
+function fallbackPartTitle(part) {
+  if (part.type === 'QUIZ') return `Quiz ${part.ref}`;
+  if (part.type === 'RECAP') return `Recap test ${part.ref}`;
+  if (part.type === 'MATERIAL') {
+    const extension = String(part.url || '').split('?')[0].split('.').pop();
+    return part.url && extension && extension.length <= 4 ? `Material (${extension.toUpperCase()})` : 'Material';
+  }
+  if (part.type === 'VIDEO') return `Video ${part.ref}`;
+  return String(part.ref);
 }
 
 export default function CourseViewPage() {
@@ -196,9 +211,11 @@ export default function CourseViewPage() {
         setParts(chapter.parts.map((part, index) => ({
           id: String(index),
           type: part.type,
-          title: part.title || (part.type === 'QUIZ' ? `Quiz ${part.ref}` : part.type === 'MATERIAL' ? `Material ${part.ref}` : `Video ${part.ref}`),
+          title: part.title || fallbackPartTitle(part),
           duration: part.duration,
           reference: part.libraryId || part.ref,
+          // A material's stored file, when it still has one.
+          url: part.url || null,
         })));
         setPartsState('ready');
       })
@@ -311,7 +328,7 @@ export default function CourseViewPage() {
 
       {/* Page Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
-         <div style={{ flex: 1 }}>
+         <div className="cv-header-main" style={{ flex: 1 }}>
             <h2 style={{ margin: '0 0 8px 0', fontSize: '28px', fontWeight: 600, color: 'white' }}>
                <Icon className="ti ti-book" /> {courseTitle ? (courseCode ? `${courseCode}: ${courseTitle}` : courseTitle) : courseLoading ? 'Loading course…' : 'Course View'}
             </h2>
@@ -319,7 +336,7 @@ export default function CourseViewPage() {
                {courseReady ? 'Read-only view of the course as it is built.' : !activeBundleId && !courseLoading ? 'Select a course to view its content.' : '\u00a0'}
             </p>
             {/* Navigation Dropdowns */}
-            <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
+            <div className="cv-header-selects" style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <label style={{ fontSize: '12px', opacity: 0.9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Segment</label>
                   <Select value={selectedSegmentId} onChange={handleSegmentChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#2c3e50', fontWeight: 600, fontSize: '14px', minWidth: '150px', cursor: 'pointer' }}>
@@ -412,8 +429,7 @@ export default function CourseViewPage() {
                               <div className="cv-chapter-details">
                                   <div className="cv-chapter-title">{part.title}</div>
                                   <div className="cv-chapter-meta">
-                                      <span className={`cv-progress-ring cv-${part.type === 'VIDEO' ? 'in-progress' : 'completed'}`}></span>
-                                      {part.type}
+                                      {part.type === 'RECAP' ? 'RECAP TEST' : part.type}
                                   </div>
                               </div>
                               <div className="cv-chapter-duration">{formatDuration(part.duration)}</div>
@@ -452,9 +468,7 @@ export default function CourseViewPage() {
                           <div style={{ flex: 1 }}>
                              {selectedPart.type === 'VIDEO' ? (
                                 <div className="cv-video-wrapper">
-                                    <div className="cv-video-placeholder" title="Video preview is not available here yet">
-                                        🎥
-                                    </div>
+                                    <VideoPreview fill reference={selectedPart.reference} title={selectedPart.title} />
                                 </div>
                              ) : (
                                 <div style={{ padding: '35px' }}>
@@ -464,6 +478,15 @@ export default function CourseViewPage() {
                                             <div className="cv-meta-item"><Icon className="ti ti-files" /> Type: {selectedPart.type}</div>
                                             <div className="cv-meta-item"><Icon className="ti ti-bookmark" /> {selectedPart.reference}</div>
                                         </div>
+                                        {selectedPart.type === 'MATERIAL' && (
+                                            selectedPart.url ? (
+                                                <a className="legacy-btn legacy-btn-default" style={{ marginTop: 16, display: 'inline-flex', alignItems: 'center', gap: 6 }} href={selectedPart.url} target="_blank" rel="noopener noreferrer">
+                                                    <Icon className="ti ti-new-window" /> Open file
+                                                </a>
+                                            ) : (
+                                                <p style={{ marginTop: 16, color: '#6c757d', fontSize: 13 }}>This material's file is no longer stored.</p>
+                                            )
+                                        )}
                                     </div>
                                 </div>
                              )}

@@ -64,11 +64,12 @@ export async function getBundleContent(bundleId) {
 }
 
 // GET /course/get-content?id=&segment=&module=&chapter= → { bundleId, enabled,
-//   partsIncluded: [{ type: "V"|"M"|"Q", ref, o, title?, duration?, libraryId?, url? }] }
-// (title, duration and libraryId come only with videos found in the library;
-// url only with materials whose file is stored; a recap test that still
-// exists comes with its title, its timer in seconds as duration, and
-// totalQuestions.)
+//   partsIncluded: [{ type: "V"|"M"|"Q"|"R", ref, o, title?, duration?, libraryId?, url?, quizId? }] }
+// (title, duration and libraryId come with videos found in the library; url
+// with materials whose file is stored, and title when the name the file was
+// uploaded under is known; title, duration in seconds and quizId with quizzes
+// that exist; a recap test that still exists comes with its title, its timer
+// in seconds as duration, and totalQuestions.)
 // Resolves to { enabled, parts } with parts in order and `type` spelled out.
 export async function getChapterParts(bundleId, segment, module, chapter) {
   const { data } = await api.get(`${BASE}/get-content`, {
@@ -87,6 +88,7 @@ export async function getChapterParts(bundleId, segment, module, chapter) {
       duration: p.duration == null ? null : Number(p.duration),
       libraryId: p.libraryId ?? null,
       url: p.url ?? null,
+      quizId: p.quizId ?? null,
     }));
   return { enabled: data?.data?.enabled === true, parts };
 }
@@ -100,9 +102,20 @@ export async function getCourseMetadata(courseCode) {
 
 // POST /course/create-bundle { courseCode, title, syllabusId }
 // → { bundleId, displayKey, catalogUpdated } — catalogUpdated is false when no
-// catalog item has that code (the bundle then stays a Draft).
+// catalog item has that code (the bundle then stays a Draft). A code whose
+// catalog item already sells a course is refused: 422 course_code_in_use, with
+// a message naming that course.
 export async function createBundle({ courseCode, title, syllabusId }) {
   const { data } = await api.post(`${BASE}/create-bundle`, { courseCode, title, syllabusId });
+  return data;
+}
+
+// POST /course/rename-bundle?id= { title } → { bundleId, title }
+// Changes the bundle's title only; its course code and catalog item stay as
+// they are. A blank title is refused (422 title_required), one over 240
+// characters too (422 title_too_long).
+export async function renameBundle(bundleId, title) {
+  const { data } = await api.post(`${BASE}/rename-bundle`, { title }, { params: { id: bundleId } });
   return data;
 }
 
@@ -137,14 +150,14 @@ export async function saveChapterParts(bundleId, segment, module, chapter, parts
 export const MATERIAL_ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 export const MATERIAL_MAX_BYTES = 25 * 1024 * 1024;
 
-// POST /course/upload-material — multipart `file` → { uuid, url }. The material
-// joins a chapter when that chapter's parts are saved with a MATERIAL part
-// whose ref is the uuid.
+// POST /course/upload-material — multipart `file` → { uuid, url, name }. The
+// material joins a chapter when that chapter's parts are saved with a MATERIAL
+// part whose ref is the uuid; `name` is the file's name, kept by the server.
 export async function uploadChapterMaterial(file) {
   const form = new FormData();
   form.append('file', file);
   const { data } = await api.post(`${BASE}/upload-material`, form);
-  return { uuid: data?.uuid, url: data?.url };
+  return { uuid: data?.uuid, url: data?.url, name: data?.name ?? null };
 }
 
 // POST /course/assign-instructor-to-chapter?instructor=&bundle=&segment=&module=&chapter=

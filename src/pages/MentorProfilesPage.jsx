@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiErrorMessage } from '../lib/api';
+import { apiErrorMessage, apiFieldErrors } from '../lib/api';
 import {
   listMentors,
   getMentorProfile,
@@ -22,6 +22,9 @@ import { PERMS } from '../lib/permissions';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import PhoneField from '../components/PhoneField';
+import { codeDigits, formatPhone, mobileProblem as mobileNumberProblem, phonePayload, telHref } from '../lib/phone';
+import { instituteCountryCode } from '../lib/localisation';
 
 function dash(value) {
   return value === null || value === undefined || value === '' ? '—' : value;
@@ -46,6 +49,13 @@ function normalizeMentor(mentor) {
   };
 }
 
+
+// The same rules the API applies: a mobile number of the chosen country
+// (lib/phone.js mobileProblem), and a graduation year from 1950 to this year.
+function phoneProblem(countryCode, value) {
+  return String(value || '').replace(/\D+/g, '') ? mobileNumberProblem(countryCode, value) : '';
+}
+
 export default function MentorProfilesPage() {
   const { can } = usePermission();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -54,6 +64,8 @@ export default function MentorProfilesPage() {
   const [mentors, setMentors] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebouncedValue(searchQuery);
+  // Inactive mentors are left out unless asked for.
+  const [statusFilter, setStatusFilter] = useState('active');
   const [sortReverse, setSortReverse] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -69,6 +81,8 @@ export default function MentorProfilesPage() {
   const [editMode, setEditMode] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [currentMentor, setCurrentMentor] = useState(null);
+  // A 422 on the mobile (or its code) from the last save, shown under the field until it is changed.
+  const [mobileApiError, setMobileApiError] = useState('');
   const [selectedMentor, setSelectedMentor] = useState(null);
   const [selectedMentorForStudents, setSelectedMentorForStudents] = useState(null);
   const [studentsSearchKey, setStudentsSearchKey] = useState('');
@@ -122,6 +136,7 @@ export default function MentorProfilesPage() {
         sortBy: 'name',
         order: sortReverse ? 'DESC' : 'ASC',
         searchKey: debouncedSearchQuery.trim(),
+        status: statusFilter === 'all' ? '' : statusFilter,
       });
       if (isCancelled.current) return;
       setMentors(result.items.map(normalizeMentor));
@@ -138,7 +153,7 @@ export default function MentorProfilesPage() {
     } finally {
       if (!isCancelled.current) { setIsLoading(false); setListLoadedOnce(true); }
     }
-  }, [currentPage, pageSize, sortReverse, debouncedSearchQuery, showToast]);
+  }, [currentPage, pageSize, sortReverse, debouncedSearchQuery, statusFilter, showToast]);
 
   const loadMappedStudents = useCallback(async (isCancelled = { current: false }) => {
     if (!studentsModalOpen || !selectedMentorForStudents?.id) {
@@ -288,14 +303,17 @@ export default function MentorProfilesPage() {
       almaMater: '',
       graduationYear: '',
       email: '',
+      countryCode: instituteCountryCode(),
       mobile: '',
     });
+    setMobileApiError('');
     setEditModalOpen(true);
   }
 
   function openEditModal(mentor) {
     setEditMode(true);
-    setCurrentMentor({ ...mentor, photoFile: null, photoPreview: null });
+    setCurrentMentor({ ...mentor, countryCode: codeDigits(mentor.countryCode) || instituteCountryCode(), photoFile: null, photoPreview: null });
+    setMobileApiError('');
     setEditModalOpen(true);
     setActiveKebabId(null);
   }
@@ -325,10 +343,17 @@ export default function MentorProfilesPage() {
   }
 
   // The API requires a mobile number for a new mentor; an edit may leave it as it is.
+  const latestYear = new Date().getFullYear();
+  const yearValue = String(currentMentor?.graduationYear ?? '').trim();
+  const yearProblem = yearValue && (!/^\d{4}$/.test(yearValue) || Number(yearValue) < 1950 || Number(yearValue) > latestYear)
+    ? `Enter a graduation year from 1950 to ${latestYear}.` : '';
+  const mobileProblem = phoneProblem(currentMentor?.countryCode, currentMentor?.mobile) || mobileApiError;
+  const emailProblem = currentMentor?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(currentMentor.email) ? 'Enter a valid email address.' : '';
   const canSubmitMentor = Boolean(
     currentMentor?.name && currentMentor?.brief && currentMentor?.specialisation
     && currentMentor?.almaMater && Number(currentMentor?.graduationYear) > 0
-    && (editMode || currentMentor?.mobile),
+    && (editMode || currentMentor?.mobile)
+    && !yearProblem && !mobileProblem && !emailProblem,
   );
 
   async function saveMentor() {
@@ -342,7 +367,7 @@ export default function MentorProfilesPage() {
       graduationYear: currentMentor.graduationYear,
     };
     if (currentMentor.email) fields.email = currentMentor.email;
-    if (currentMentor.mobile) fields.mobile = currentMentor.mobile;
+    if (String(currentMentor.mobile || '').trim()) Object.assign(fields, phonePayload(currentMentor.countryCode, currentMentor.mobile));
 
     setIsSaving(true);
     try {
@@ -358,6 +383,8 @@ export default function MentorProfilesPage() {
       setCurrentMentor(null);
       loadMentors();
     } catch (error) {
+      const fieldErrors = apiFieldErrors(error) || {};
+      setMobileApiError(fieldErrors.mobile || fieldErrors.countryCode || '');
       showToast('error', editMode ? 'Update Error' : 'Create Error', apiErrorMessage(error, 'Could not save the mentor profile.'));
     } finally {
       setIsSaving(false);
@@ -475,7 +502,7 @@ export default function MentorProfilesPage() {
           <span className="page-header-icon-box"><Icon className="fa fa-smile-o" /></span>
           <div>
             <h2>Mentor Management</h2>
-            <p>Create mentor profiles, review assignments, and manage mentee mapping without changing the legacy workflow.</p>
+            <p>Create mentor profiles, review their assignments, and choose which students each mentor looks after.</p>
           </div>
         </div>
         <Can permission={PERMS.MENTORS_EDIT}>
@@ -499,6 +526,11 @@ export default function MentorProfilesPage() {
             }}
           />
         </div>
+        <Select aria-label="Mentor status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setCurrentPage(1); }}>
+          <option value="active">Active mentors</option>
+          <option value="inactive">Inactive mentors</option>
+          <option value="all">All mentors</option>
+        </Select>
       </div>
 
       {(paginatedMentors.length > 0 || isLoading) && (
@@ -554,6 +586,7 @@ export default function MentorProfilesPage() {
                           >
                             {mentor.name}
                           </button>
+                          {!mentor.active ? <span className="mentor-inactive-tag" title="This mentor is inactive">Inactive</span> : null}
                         </div>
                       </div>
                     </td>
@@ -609,7 +642,7 @@ export default function MentorProfilesPage() {
 
           <div className="pagination-container">
             <div className="pagination-info">
-              <span>Showing {startIndex} to {endIndex} of {totalMentors} mentors</span>
+              <span>Showing {startIndex} to {endIndex} of {totalMentors} {totalMentors === 1 ? 'mentor' : 'mentors'}</span>
               <Select
                 className="page-size-select"
                 value={pageSize}
@@ -725,9 +758,10 @@ export default function MentorProfilesPage() {
                 </label>
                 <label className="field-cell">
                   <div className="float-field">
-                    <input type="number" className="float-control" placeholder=" " value={currentMentor?.graduationYear || ''} onChange={(event) => setCurrentMentor((current) => ({ ...current, graduationYear: event.target.value }))} />
+                    <input type="number" min="1950" max={latestYear} className="float-control" placeholder=" " value={currentMentor?.graduationYear || ''} onChange={(event) => setCurrentMentor((current) => ({ ...current, graduationYear: event.target.value }))} />
                     <span className="float-label">Graduation Year <span className="req">*</span></span>
                   </div>
+                  {yearProblem ? <span className="field-error">{yearProblem}</span> : null}
                 </label>
                 <label className="field-cell full-span">
                   <div className="float-field">
@@ -746,13 +780,22 @@ export default function MentorProfilesPage() {
                     <input type="email" className="float-control" placeholder=" " value={currentMentor?.email || ''} onChange={(event) => setCurrentMentor((current) => ({ ...current, email: event.target.value }))} />
                     <span className="float-label">Email</span>
                   </div>
+                  {emailProblem ? <span className="field-error">{emailProblem}</span> : null}
                 </label>
-                <label className="field-cell">
-                  <div className="float-field">
-                    <input type="tel" className="float-control" placeholder=" " value={currentMentor?.mobile || ''} onChange={(event) => setCurrentMentor((current) => ({ ...current, mobile: event.target.value }))} />
-                    <span className="float-label">Mobile{editMode ? null : <> <span className="req">*</span></>}</span>
-                  </div>
-                </label>
+                <div className="field-cell">
+                  <span className="static-field-label" id="mentor-mobile-label">Mobile{editMode ? null : <> <span className="req">*</span></>}</span>
+                  <PhoneField
+                    ariaLabelledBy="mentor-mobile-label"
+                    countryCode={currentMentor?.countryCode}
+                    number={currentMentor?.mobile || ''}
+                    invalid={Boolean(mobileProblem)}
+                    onChange={({ countryCode, number }) => {
+                      setMobileApiError('');
+                      setCurrentMentor((current) => ({ ...current, countryCode, mobile: number }));
+                    }}
+                  />
+                  {mobileProblem ? <span className="field-error">{mobileProblem}</span> : null}
+                </div>
               </div>
             </div>
           </div>
@@ -825,7 +868,7 @@ export default function MentorProfilesPage() {
                   {selectedMentor.mobile ? (
                     <div className="profile-info-card">
                       <div className="profile-info-icon green"><Icon className="ti ti-mobile" /></div>
-                      <div><div className="profile-info-label">Mobile Number</div><div className="profile-info-value">{selectedMentor.mobile}</div></div>
+                      <div><div className="profile-info-label">Mobile Number</div><div className="profile-info-value"><a href={telHref(selectedMentor)}>{formatPhone(selectedMentor)}</a></div></div>
                     </div>
                   ) : null}
                 </div>
@@ -881,7 +924,7 @@ export default function MentorProfilesPage() {
                         <div key={student.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px', borderTop: '1px solid #e9ecef' }}>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div className="mentor-student-name">{dash(student.name)}</div>
-                            <div className="mentor-small-copy">{[student.email, student.registeredMobile].filter(Boolean).join(' · ') || `ID: ${student.id}`}</div>
+                            <div className="mentor-small-copy">{[student.email, formatPhone(student, 'registeredMobile')].filter(Boolean).join(' · ') || `ID: ${student.id}`}</div>
                           </div>
                           {alreadyMapped ? (
                             <span className="mentor-small-copy">Already a mentee</span>
@@ -928,7 +971,7 @@ export default function MentorProfilesPage() {
                             <div className="mentor-student-id">ID: {student.id}</div>
                           </td>
                           <td className="mentor-small-copy">{dash(student.email)}</td>
-                          <td className="mentor-small-copy">{dash(student.registeredMobile || student.communicationMobile)}</td>
+                          <td className="mentor-small-copy">{dash(formatPhone(student, 'registeredMobile') || formatPhone(student, 'communicationMobile'))}</td>
                           <td className="mentor-small-copy">{dash([student.prepJourneyType, student.prepJourneyYear].filter(Boolean).join(' '))}</td>
                           <td className="centered-cell">
                             {student.statusText ? (

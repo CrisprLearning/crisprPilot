@@ -9,8 +9,8 @@ import { api, idempotent } from './api';
 // `source`:
 //   online  a cart paid through the student checkout (Razorpay)
 //   fee     a course fee schedule: paid in full or by installments
-// Every amount, sent or received, is a whole number of PAISE (src/lib/money.js
-// shows it and reads what staff type); dates are YYYY-MM-DD days in India.
+// Every amount, sent or received, is a whole number of the currency's MINOR unit, with its `currency` beside it (src/lib/money.js
+// shows it and reads what staff type); dates are YYYY-MM-DD days on the institute's calendar (Settings → Localisation timezone).
 const BASE = '/admin/commerce';
 
 export const REFERENCE_MAX = 80;
@@ -118,7 +118,7 @@ export const DELIVERY_STATUSES = Object.keys(DELIVERY_STATUS_META);
 // goes back to inventory only when it had been dispatched).
 export const DELIVERY_NEXT = { received: 'processing', processing: 'despatched', despatched: 'completed', completed: 'called_back', called_back: 'returned', cancelled: 'returned' };
 
-// The most a call back can be said to have cost, in paise (₹1,00,000.00).
+// The most a call back can be said to have cost, in minor units (1,00,000.00 of the institute's currency).
 export const CALLBACK_COST_MAX = 10000000;
 
 // The body of a delivery update: only what was given is sent.
@@ -183,6 +183,8 @@ export async function getCommerceFilters(config) {
     refundModes: options.refundModes || [],
     methodLabels: options.methodLabels || {},
     creators: options.creators || [],
+    // { reason: label } of the orders flagged for attention (paid, not enrolled; voucher already used…).
+    attentionReasons: options.attentionReasons || {},
   };
 }
 
@@ -192,14 +194,14 @@ export async function getCommerceFilters(config) {
 // and reports) with `source: 'manual'`, who created it and how it was paid.
 
 // Students and leads matching a name, mobile or email, for the customer search:
-// [{ kind: 'student' | 'lead', id, name, mobile, email, city, lastAddress }]
+// [{ kind: 'student' | 'lead', id, name, countryCode, mobile, email, city, lastAddress }]
 export async function searchCustomers(q, config) {
   const { data } = await api.get(`${BASE}/customers`, { ...config, params: { q } });
   return Array.isArray(data?.data) ? data.data : [];
 }
 
 // Every active catalog item, for the item picker:
-// [{ id, code, title, type, price, originalPrice, maxQuantity, stock }] (prices in paise).
+// [{ id, code, title, type, price, originalPrice, maxQuantity, stock }] (prices in minor units, with `currency`).
 export async function listSellableItems(config) {
   const { data } = await api.get(`${BASE}/sellable-items`, config);
   return Array.isArray(data?.data) ? data.data : [];
@@ -212,7 +214,7 @@ export async function quoteManualOrder({ items, discount }, config) {
   return data.data;
 }
 
-// { customer: { candidateId } | { name, mobile, email?, leadId? }, items: [{ code, quantity }],
+// { customer: { candidateId } | { name, countryCode, mobile, email?, leadId? }, items: [{ code, quantity }],
 //   discount?, discountNote?, orderDate?, batchId?, address?, payment: { status, amountPaid?, method?, reference?, paidOn? }, note? }
 // Resolves with the order (as getOrder gives it) plus `notEnrolled: [code]`.
 // 409 customer_exists (with `customer`) when a new customer's mobile belongs to a student already.
@@ -242,13 +244,24 @@ export async function cancelOrder(source, id, note) {
   return data.data;
 }
 
-// Records a refund on an online or manual order (orders.refund). It is a record only: no money is moved by this.
-// An order can be refunded in parts, each its own record, up to what was paid on it: it is
-// `partially_refunded` until everything paid has been refunded, then `refunded`.
-export async function refundOrder(source, id, { amount, mode, note }, options = {}) {
-  const { data } = await api.post(`${BASE}/orders/${encodeURIComponent(source)}/${encodeURIComponent(id)}/refund`, clean({ amount, mode, note }), idempotent(options.idempotencyKey));
+// ── Orders needing attention ─────────────────────────────────────────────────
+// An online order paid but not (fully) enrolled, or whose voucher was already
+// used, carries `attention` (see src/lib/orderAttention.js). Both need
+// payments.record or orders.create and resolve with the order detail.
+
+// Runs the enrolment again for the items that were not enrolled (422 when none is left to retry).
+export async function retryOrderEnrollment(id) {
+  const { data } = await api.post(`${BASE}/orders/online/${encodeURIComponent(id)}/attention/retry-enrolment`, {});
   return data.data;
 }
+
+// Marks the attention handled, with an optional note.
+export async function resolveOrderAttention(id, note) {
+  const { data } = await api.post(`${BASE}/orders/online/${encodeURIComponent(id)}/attention/resolve`, clean({ note }));
+  return data.data;
+}
+
+// A refund is not recorded from here: it is requested and approved (src/lib/refundsApi.js).
 
 // ── Invoice and payment receipts ─────────────────────────────────────────────
 // An order has ONE invoice, against the order, and ONE receipt per payment made on it.
@@ -272,13 +285,13 @@ export async function listOrderEvents(source, id, config) {
   return Array.isArray(data?.data) ? data.data : [];
 }
 
-// filters: { q, source, status, orderStatus, method, createdBy, itemType, delivery, catalogCodes, batchIds, candidateId, from, to, sort, direction, page, perPage }
+// filters: { q, source, status, orderStatus, attention (open | any), method, createdBy, itemType, delivery, catalogCodes, batchIds, candidateId, from, to, sort, direction, page, perPage }
 // (`source`: online | manual | fee; `orderStatus`: one of ORDER_LIFECYCLE; `method`: how it was paid; `createdBy`: the staff member who entered a manual order.)
 // (`itemType`: course | test_series | product keeps the orders for that kind of item;
 //  `delivery`: one of DELIVERY_STATUSES keeps only orders whose delivery stands there, `any` every delivered order.)
 // Resolves with { rows, total, page, perPage, lastPage }. An order is
 // { source, id, orderNumber, orderedAt, orderDate, status, paymentMode, total, paid, outstanding,
-//   customer: { candidateId, name, email, mobile }, items: [{ code, title, type, unitPrice, quantity, amount }],
+//   customer: { candidateId, name, email, countryCode, mobile }, items: [{ code, title, type, unitPrice, quantity, amount }],
 //   itemTitle, subtotal, discount, voucherCode, extras, taxes, otherCharges, billingAddress,
 //   gateway, gatewayOrderId, gatewayPaymentId,
 //   delivery: null | { status, courier, trackingNumber, updatedAt (epoch seconds) } }
@@ -288,7 +301,7 @@ export async function listOrders(filters, config) {
   return page(data);
 }
 
-// { orders, paid, partial, overdue, pending, billed, collected, feesOutstanding } for the same filters.
+// { orders, paid, partial, overdue, pending, needsAttention, billed, collected, feesOutstanding } for the same filters.
 export async function getOrderSummary(filters, config) {
   const { data } = await api.get(`${BASE}/orders/summary`, { ...config, params: clean(filters) });
   return data.data;
@@ -305,7 +318,7 @@ export async function getOrder(source, id, config) {
 // Dispatching needs `courierCode` (a courier of Settings) and, when that courier
 // requires one, `trackingNumber`; it takes the goods out of
 // inventory (409 insufficient_stock when there is not enough); `called_back`
-// takes `callbackCost` (paise) and `callbackNote`; `returned` puts the goods
+// takes `callbackCost` (minor units) and `callbackNote`; `returned` puts the goods
 // back. A text left out keeps what is stored, '' clears it.
 // Resolves with the order, carrying the updated `delivery`:
 //   { status, courier, courierCode, trackingNumber, updatedAt, stockReduced, callbackCost, callbackNote, next: [status] }
@@ -320,9 +333,9 @@ export async function updateOrderDelivery(id, update) {
 // Reading needs orders.deliver or orders.view; updating needs orders.deliver.
 
 // filters: { q, status, from, to, direction, page, perPage }. Newest first unless direction is 'asc'.
-// A delivery order is { id, orderNumber, orderedAt, orderDate, customer: { candidateId, name, email, mobile },
+// A delivery order is { id, orderNumber, orderedAt, orderDate, customer: { candidateId, name, email, countryCode, mobile },
 //   items: [{ code, title, type, quantity }] (only what is packed), units,
-//   address: null | { name, mobile, address, locality, city, state, pincode, email },
+//   address: null | { name, countryCode, mobile, address, locality, city, state, pincode, email },
 //   delivery: { status, courier, trackingNumber, updatedAt, stockReduced, callbackCost, callbackNote, next },
 //   stock: [{ code, item, variant, inStock, needed, enough }] (the lines mapped to inventory) }
 export async function listDeliveries(filters, config) {
@@ -373,14 +386,14 @@ export async function recordPayment(id, { paidOn, method, reference, invoiceNo, 
 // ── Installment edits, payment links and invoices (payments.record) ──────────
 // A payment also carries `invoiceUrl` and its latest link: `paymentLink: null | { id, gateway,
 // url, status: active | paid | cancelled | expired, amount, sentTo, sentAt, expiresAt, createdAt,
-// createdBy, createdByName, paidAt, amountPaid, gatewayPaymentId, checkedAt }` (amounts in paise,
+// createdBy, createdByName, paidAt, amountPaid, gatewayPaymentId, checkedAt }` (amounts in minor units,
 // times in epoch seconds). A link that is `paid` while its payment is not was paid at the
 // gateway but NOT applied (the amount differed, or the installment had changed).
 
-// In paise (₹1,00,00,000.00).
+// In minor units (1,00,00,000.00 of the institute's currency).
 export const AMOUNT_MAX = 1000000000;
 
-// Changes the amount of an unpaid fee installment (paise). The order's total follows.
+// Changes the amount of an unpaid fee installment (minor units). The order's total follows.
 export async function updatePaymentAmount(id, { amount, note }) {
   const { data } = await api.patch(`${BASE}/payments/${encodeURIComponent(id)}/amount`, { amount, note: note || null });
   return data.data;
@@ -401,7 +414,7 @@ export async function listPaymentEvents(id, config) {
   return Array.isArray(data.data) ? data.data : [];
 }
 
-// What sharing a payment link would do: { to: { name, email, mobile }, canEmail, subject, html,
+// What sharing a payment link would do: { to: { name, email, countryCode, mobile }, canEmail, subject, html,
 // amount, expiresOn, gateway, defaultGateway, gateways: [{ name, label, configured }] }.
 // `to.email` is null and `canEmail` false when the student has no usable email address.
 // The link itself reads {{payment_link}} in `html`: it exists only once created.
@@ -485,10 +498,11 @@ export async function getDeliveriesReport(filters, config) {
 
 // ── Shapes for OrderPaymentsCard / paymentsModel ─────────────────────────────
 
-// End of the day, so something due today is not shown as overdue.
+// The end of a day as epoch seconds, for ordering. Whether a payment is
+// overdue is decided on the institute's calendar from `dueOn` (effectiveStatus).
 function daySec(value) {
   if (!value) return null;
-  const ms = new Date(`${String(value).slice(0, 10)}T23:59:59`).getTime();
+  const ms = Date.parse(`${String(value).slice(0, 10)}T23:59:59Z`);
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
@@ -503,6 +517,7 @@ export function toCardOrder(order) {
       paymentMode: order.paymentMode === 'INSTALLMENTS' ? 'INSTALLMENTS' : 'FULL',
       orderDate: order.orderedAt,
       totalAmount: Number(order.total) || 0,
+      currency: order.currency,
       item: { title: order.itemTitle || '—', code: order.items?.length === 1 ? order.items[0].code : null },
     },
     payments: (order.payments || []).map((p) => ({
@@ -513,8 +528,10 @@ export function toCardOrder(order) {
       installmentNo: p.installmentNo,
       label: p.label,
       amount: Number(p.amount) || 0,
+      currency: p.currency || order.currency,
       dueDate: daySec(p.dueOn),
       paidAt: daySec(p.paidOn),
+      paidOn: p.paidOn,
       dueOn: p.dueOn,
       status: p.status,
       method: p.method,

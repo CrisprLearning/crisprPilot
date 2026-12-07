@@ -1,0 +1,620 @@
+/* ==========================================================================
+   Phone layout
+   --------------------------------------------------------------------------
+   Everything that adapts the console to a phone lives here, and every rule
+   that changes layout sits inside `@media (max-width: 768px)` (the same
+   breakpoint as `lib/useIsMobile.js`). Above that width this file only hides
+   the three elements that exist for the phone shell, so the desktop view is
+   exactly what the other stylesheets describe.
+
+   Loaded last from main.jsx. Page stylesheets load with their (lazy) pages
+   and can come later in the cascade, so the shared rules below use
+   `.content` / `.app-shell` prefixes for weight rather than relying on order.
+   ========================================================================== */
+
+/* Phone-only shell pieces: not rendered on desktop. */
+.mobile-topbar,
+.mobile-nav-backdrop,
+.sb-mobile-close {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --mobile-topbar-h: 52px;
+  }
+
+  /* ── Shell ──────────────────────────────────────────────────────────── */
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    flex-shrink: 0;
+    height: var(--mobile-topbar-h);
+    padding: 0 8px;
+    background: #ffffff;
+    border-bottom: 1px solid #e3eaec;
+  }
+
+  .mobile-topbar-btn,
+  .sb-mobile-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 10px;
+    background: none;
+    color: #16353c;
+    font-size: 20px;
+    cursor: pointer;
+  }
+
+  .mobile-topbar-btn:active,
+  .sb-mobile-close:active {
+    background: #f1f5f6;
+  }
+
+  .mobile-topbar-brand {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 40px;
+    padding: 0 8px;
+    border: none;
+    background: none;
+    cursor: pointer;
+  }
+
+  .mobile-topbar-brand img {
+    height: 28px;
+    width: auto;
+    max-width: 150px;
+    object-fit: contain;
+  }
+
+  .mobile-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(0, 40, 50, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .mobile-nav-backdrop.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* The sidebar becomes an off-canvas drawer, always in its expanded form. */
+  .app-shell > .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 1001;
+    width: min(86vw, 320px);
+    min-width: 0;
+    height: 100vh;
+    height: 100dvh;
+    transform: translateX(-102%);
+    visibility: hidden;
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.25s;
+  }
+
+  .app-shell > .sidebar.sidebar--mobile-open {
+    transform: none;
+    visibility: visible;
+    box-shadow: 12px 0 40px rgba(0, 0, 0, 0.22);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s;
+  }
+
+  .sidebar .sb-collapse-btn {
+    display: none;
+  }
+
+  /* Touch has no hover: keep the pin toggle reachable. */
+  .sidebar .sb-item {
+    min-height: 44px;
+  }
+
+  .sidebar .sb-group-hdr {
+    min-height: 44px;
+  }
+
+  .app-shell > .content {
+    width: 100%;
+    padding: 12px;
+  }
+
+  /* ── Modals and drawers ─────────────────────────────────────────────── */
+  .legacy-modal-backdrop,
+  .crispr-modal-backdrop {
+    padding: 8px;
+  }
+
+  .legacy-modal-backdrop:not(.is-drawer) > .legacy-modal-dialog,
+  .crispr-modal-backdrop:not(.is-drawer) > .crispr-modal-dialog {
+    width: 100%;
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .legacy-modal-backdrop.is-drawer,
+  .crispr-modal-backdrop.is-drawer {
+    padding: 0;
+  }
+
+  .legacy-modal-header {
+    padding: 14px 16px;
+  }
+
+  .legacy-modal-header h3 {
+    min-width: 0;
+    font-size: 17px;
+  }
+
+  .legacy-modal-body {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .legacy-modal-footer {
+    flex-wrap: wrap;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  /* ── Toasts ─────────────────────────────────────────────────────────── */
+  .toast-region {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+  }
+
+  .toast-region .toast-card {
+    min-width: 0;
+    max-width: none;
+  }
+
+  /* ── Spotlight ──────────────────────────────────────────────────────── */
+  /* The top bar carries the search button on a phone; the floating one
+     would sit on top of page actions. */
+  .spotlight-fab {
+    display: none;
+  }
+
+  .spotlight-overlay {
+    padding: 10px;
+  }
+
+  .spotlight-panel {
+    max-height: calc(100dvh - 20px);
+  }
+}
+
+/* Phone-only "back to the list" button on master/detail screens. */
+.mobile-back-btn {
+  display: none;
+}
+
+/* ── Shared page furniture ──────────────────────────────────────────────
+   Inline-styled layouts are matched by their serialised `style` attribute
+   (React writes `gridTemplateColumns: '1fr 1fr'` as
+   `grid-template-columns: 1fr 1fr`), hence the `!important`s. */
+@media (max-width: 768px) {
+  .mobile-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    flex-shrink: 0;
+    margin: 10px 12px 0;
+    padding: 8px 12px 8px 8px;
+    border: 1px solid #d7e5e8;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #006073;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Page header banner: title on top, actions underneath at full width. */
+  .content .page-header-section,
+  .content .leads-page-header {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 14px;
+    padding: 16px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .content .page-header-section h2,
+  .content .leads-page-header h2 {
+    font-size: 22px !important;
+    overflow-wrap: anywhere;
+  }
+
+  .content .page-header-title-group {
+    min-width: 0;
+    gap: 12px;
+  }
+
+  .content .page-header-title-group > div {
+    min-width: 0;
+  }
+
+  .content .leads-page-header-actions {
+    flex-wrap: wrap;
+  }
+
+  .content .leads-page-header-actions > button {
+    flex: 1 1 140px;
+    justify-content: center;
+  }
+
+  /* Inline two- and three-column form grids stack. */
+  [style*="grid-template-columns: 1fr 1fr"],
+  [style*="grid-template-columns: repeat(2, 1fr)"],
+  [style*="grid-template-columns: repeat(3, 1fr)"],
+  [style*="grid-template-columns: minmax(0px, 1fr) minmax(0px, 1fr)"],
+  [style*="grid-template-columns: 1.4fr 1fr"],
+  [style*="grid-template-columns: 1fr 2fr"],
+  [style*="grid-template-columns: 3fr 1fr auto auto"],
+  /* Sidebar + main inline grids stack too. */
+  [style*="grid-template-columns: 280px 1fr"],
+  [style*="grid-template-columns: 220px 1fr"],
+  [style*="grid-template-columns: minmax(280px, 380px) 1fr"],
+  [style*="grid-template-columns: minmax(220px, 300px) 1fr"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Four to six tiles across become two. */
+  [style*="grid-template-columns: repeat(4, 1fr)"],
+  [style*="grid-template-columns: repeat(5, 1fr)"],
+  [style*="grid-template-columns: repeat(6, 1fr)"],
+  [style*="grid-template-columns: repeat(4, minmax(0px, 1fr))"],
+  [style*="grid-template-columns: repeat(5, minmax(0px, 1fr))"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* auto-fill tracks wider than a phone would overflow their box. */
+  [style*="minmax(300px, 1fr)"],
+  [style*="minmax(250px, 1fr)"],
+  [style*="minmax(220px, 1fr)"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Stat tiles */
+  .content .orders-stats-row,
+  .content .cat-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .content .orders-stats-row .stat-card,
+  .content .cat-stats-row .cat-stat-card {
+    min-width: 0;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .content .stat-card .stat-info,
+  .content .cat-stat-card .cat-stat-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .content .orders-stats-row .stat-card h3 {
+    font-size: 16px;
+  }
+
+  .content .orders-stats-row .stat-card .stat-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  /* Filter rows: search takes the row, dropdowns share the next ones. */
+  .content .data-table-page .filter-bar {
+    gap: 10px;
+  }
+
+  .content .data-table-page .filter-bar .search-wrapper {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  /* Dropdown filters sit two to a row. */
+  .content .data-table-page .filter-bar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .content .data-table-page .filter-bar > .filter-dropdown {
+    flex: 1 1 calc(50% - 5px);
+    min-width: 0;
+  }
+
+  .content .data-table-page .filter-bar > .filter-dropdown > .filter-dropdown-btn {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* A filter with an inline minimum width never outgrows the screen. */
+  .content .filter-bar [style*="min-width"] {
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+
+  /* Pagination bar stacks. */
+  .content .data-table-page .pagination-container {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  /* ── Two-pane screens ─────────────────────────────────────────────── */
+
+  /* Support inbox: list, then the conversation with a back button. */
+  .content .support-inbox-page {
+    height: calc(100dvh - var(--mobile-topbar-h) - 24px);
+    margin: 0;
+  }
+
+  .content .support-inbox-page > .page-header-section p {
+    display: none;
+  }
+
+  .content .support-main-container {
+    margin: 8px 0 0;
+    min-height: 0;
+  }
+
+  .content .support-left-panel,
+  .content .support-right-panel {
+    width: 100%;
+    min-width: 0;
+    border-right: none;
+  }
+
+  .content .support-main-container:not(.has-thread) > .support-right-panel,
+  .content .support-main-container.has-thread > .support-left-panel {
+    display: none;
+  }
+
+  .content .support-thread-header {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  /* Messenger: inbox list, then compose / message detail with a back button. */
+  .content .messenger-page {
+    height: calc(100dvh - var(--mobile-topbar-h) - 24px) !important;
+  }
+
+  .content .messenger-page > .page-header-section p {
+    display: none;
+  }
+
+  .content .messenger-list-pane,
+  .content .messenger-detail-pane {
+    width: 100% !important;
+    min-width: 0;
+    border-right: none !important;
+  }
+
+  .content .messenger-layout:not(.messenger-layout--detail) > .messenger-detail-pane,
+  .content .messenger-layout.messenger-layout--detail > .messenger-list-pane {
+    display: none !important;
+  }
+
+  .content .messenger-detail-pane > div[style*="padding: 40px"] {
+    padding: 16px !important;
+  }
+
+  .content .messenger-detail-pane h1 {
+    font-size: 22px !important;
+    margin-bottom: 16px !important;
+  }
+
+  /* Digital signage: the section list becomes a scrolling tab strip. */
+  .content div:has(> .signage-tabbar) {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  .content .signage-tabbar {
+    flex-direction: row !important;
+    width: auto !important;
+    position: static !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .content .signage-tabbar > button {
+    width: auto !important;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* Signage tab bodies: grid cells may shrink, and toolbars wrap. */
+  .content div:has(> .signage-tabbar) [style*="display: grid"] > * {
+    min-width: 0;
+  }
+
+  .content div:has(> .signage-tabbar) [style*="display: flex"][style*="align-items: center"][style*="gap: 10px"] {
+    flex-wrap: wrap;
+  }
+
+  /* ── Page specifics ───────────────────────────────────────────────── */
+  .commerce-reports-page .crp-range-group {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .commerce-reports-page .crp-seg button {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .wcm-section-header,
+  .wcm-section-header > div {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .wcm-course-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [style*="minmax(30%, 1fr)"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Bootstrap-style gutters would push the row past the screen edge. */
+  .course-management-page-wrapper > .row {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .course-management-page-wrapper > .row > [class*="col-"] {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* Schedules list: the day tables scroll sideways inside their card. */
+  .schedules-list-page div:has(> table) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .schedules-list-page div:has(> table) > table {
+    min-width: 640px;
+  }
+
+  /* Schedule calendar: filters sit above the calendar instead of sticking
+     beside it, and the week grid keeps a readable width and scrolls. */
+  .schedules-page aside[style*="sticky"] {
+    position: static !important;
+  }
+
+  .schedules-page :has(> div > div[style*="grid-template-columns: 64px repeat("]) {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .schedules-page div:has(> div[style*="grid-template-columns: 64px repeat("]:not([style*="repeat(1,"]):not([style*="repeat(2,"])) {
+    min-width: 680px;
+  }
+
+  /* Inline-styled header banners (same gradient as .page-header-section). */
+  .content div[style*="linear-gradient(135deg, rgb(0, 96, 115) 0%, rgb(0, 90, 107) 100%)"][style*="justify-content: space-between"] {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 14px;
+    padding: 16px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .content div[style*="linear-gradient(135deg, rgb(0, 96, 115) 0%, rgb(0, 90, 107) 100%)"][style*="justify-content: space-between"] h2 {
+    font-size: 22px !important;
+    overflow-wrap: anywhere;
+  }
+
+  /* Course view: the segment / module / chapter pickers stack. */
+  .content .cv-header-main {
+    min-width: 0;
+  }
+
+  .content .cv-header-selects {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .content .cv-header-selects select,
+  .content .cv-header-selects .ui-select,
+  .content .cv-header-selects button {
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  /* Student detail: the hero stacks (photo, then name, facts and tiles) and
+     the section tabs scroll sideways. */
+  .content .cd-hero {
+    padding: 16px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .content .cd-hero-row {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 14px !important;
+  }
+
+  .content .cd-hero-row > * {
+    min-width: 0;
+  }
+
+  .content .cd-hero-row > img,
+  .content .cd-hero-row > :first-child:not([style*="flex: 1"]) {
+    align-self: center;
+    flex-shrink: 0;
+    width: 88px !important;
+    height: 88px !important;
+  }
+
+  .content .cd-hero-row h2 {
+    font-size: 22px !important;
+    overflow-wrap: anywhere;
+  }
+
+  .content .cd-hero-row h2 + div {
+    flex-direction: column;
+    gap: 6px !important;
+    overflow-wrap: anywhere;
+  }
+
+  .content .cd-hero-row [style*="grid-template-columns"] {
+    gap: 10px !important;
+  }
+
+  .content .cd-hero-row [style*="grid-template-columns"] > div > div:first-child {
+    font-size: 20px !important;
+    overflow-wrap: anywhere;
+  }
+
+  .content .cd-tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .content .cd-tabs > button {
+    flex-shrink: 0;
+    padding: 12px 16px !important;
+    white-space: nowrap;
+  }
+}

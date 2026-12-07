@@ -5,11 +5,18 @@ import {
   CHAPTERS_BY_SUBJECT, SUBJECTS, getQuestion, getQuestionBankSummary, listAllQuestions,
   questionBankError, resetQuestionChallenge, setQuestionVerified, updateQuestionDetails,
 } from '../lib/questionBankApi';
+import {
+  EARLIEST_PYQ_YEAR, PYQ_TYPES, detailProblems, filterQuestions, normaliseAnswer, sortQuestions,
+  subjectOfChapterCode, takesOneOption,
+} from '../lib/questionBankModel';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 
-// The exams the API knows a previous-year question can be from.
-const PYQ_TYPES = ['IAT', 'NEET', 'JEE Mains'];
+// What stops a field from saving, under the field.
+function FieldError({ message }) {
+  if (!message) return null;
+  return <div role="alert" style={{ color: '#b91c1c', fontSize: 12, marginTop: 4 }}>{message}</div>;
+}
 
 function getPYQLabel(q) {
   if (q.pyqType && Number(q.pyqYear) > 0) return `${q.pyqType} ${q.pyqYear}`;
@@ -198,8 +205,13 @@ function EditModal({ question, onClose, onSaved, onError }) {
   const { detail, loading, error, retry } = useQuestionDetail(question.id);
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
+  // { field: message }: what the form found on Save, or what the server refused.
+  const [problems, setProblems] = useState({});
+  // A ref, not state: two clicks in the same tick must not send two saves.
+  const savingRef = useRef(false);
 
   useEffect(() => {
+    setProblems({});
     if (!detail) { setForm(null); return; }
     setForm({
       level: detail.level || '',
@@ -213,15 +225,30 @@ function EditModal({ question, onClose, onSaved, onError }) {
   }, [detail]);
 
   const subject = detail?.subject || question.subject;
-  const groups = CHAPTERS_BY_SUBJECT[subject] || [];
+  // A question filed under no subject may take a chapter of any subject.
+  const groups = subject ? (CHAPTERS_BY_SUBJECT[subject] || []) : Object.values(CHAPTERS_BY_SUBJECT).flat();
   const allChapters = groups.flatMap((g) => g.items);
+  const oneOption = takesOneOption(detail?.questionType, detail?.answerType);
+  const thisYear = new Date().getFullYear();
+
+  // Change a field; its message goes once it is touched again.
+  function setField(name, value, problemKey = name) {
+    setForm((f) => ({ ...f, [name]: value }));
+    setProblems((cur) => { if (!cur[problemKey]) return cur; const next = { ...cur }; delete next[problemKey]; return next; });
+  }
 
   async function handleSave() {
-    if (!form || saving) return;
+    if (!form || savingRef.current) return;
+    const found = detailProblems(form, { ...detail, subject }, thisYear);
+    setProblems(found);
+    if (Object.keys(found).length > 0) return;
+
+    const answer = normaliseAnswer(detail.questionType, form.answer);
+    savingRef.current = true;
     setSaving(true);
     try {
       await updateQuestionDetails(question.id, {
-        answer: form.answer.trim(),
+        answer,
         pyqType: form.pyqType,
         pyqYear: form.pyqYear ? Number(form.pyqYear) : 0,
         chapter: form.chapterCode,
@@ -233,14 +260,20 @@ function EditModal({ question, onClose, onSaved, onError }) {
       onSaved({
         id: question.id,
         level: form.level,
+        subject: subject || subjectOfChapterCode(form.chapterCode),
         chapter: allChapters.find((c) => c.code === form.chapterCode)?.label || '',
         pyqType: form.pyqType,
         pyqYear: form.pyqYear ? Number(form.pyqYear) : 0,
         hasSolution: Boolean(detail.solutionURL) || Boolean(form.solutionPath.trim()),
       });
     } catch (err) {
-      onError(questionBankError(err).message);
+      const failure = questionBankError(err);
+      // The server's messages per field go under the fields (its names are the form's).
+      const fields = Object.fromEntries(Object.entries(failure.fields || {}).map(([name, messages]) => [name, Array.isArray(messages) ? messages[0] : String(messages)]));
+      setProblems(fields);
+      onError(Object.keys(fields).length > 0 ? 'Check the highlighted fields and save again.' : failure.message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -273,38 +306,52 @@ function EditModal({ question, onClose, onSaved, onError }) {
                       key={lvl}
                       type="button"
                       className={`qb-level-btn ${lvl.toLowerCase()}${form.level === lvl ? ' selected' : ''}`}
-                      onClick={() => setForm((f) => ({ ...f, level: lvl }))}
+                      onClick={() => setField('level', lvl)}
                     >
                       {lvl}
                     </button>
                   ))}
                 </div>
+                <FieldError message={problems.level} />
               </div>
 
-              {/* Answer */}
+              {/* Answer: one of the options for a multiple-choice question, typed for any other kind. */}
               <div className="qb-form-group">
                 <label>Correct Answer</label>
-                <div className="qb-answer-buttons">
-                  {['A', 'B', 'C', 'D'].map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      className={`qb-answer-btn${form.answer === opt ? ' selected' : ''}`}
-                      onClick={() => setForm((f) => ({ ...f, answer: opt }))}
-                    >
-                      Option {opt}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="text"
-                  className="qb-input"
-                  style={{ marginTop: 8 }}
-                  value={form.answer}
-                  maxLength={10}
-                  placeholder="Or type the answer (e.g. an integer)"
-                  onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
-                />
+                {oneOption ? (
+                  <>
+                    <div className="qb-answer-buttons">
+                      {['A', 'B', 'C', 'D'].map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          className={`qb-answer-btn${form.answer === opt ? ' selected' : ''}`}
+                          onClick={() => setField('answer', opt)}
+                        >
+                          Option {opt}
+                        </button>
+                      ))}
+                    </div>
+                    {form.answer && !['A', 'B', 'C', 'D'].includes(form.answer) && (
+                      <div style={{ fontSize: 12, color: '#6c757d', marginTop: 6 }}>Stored now: “{form.answer}”, which is not one of the options. Choose the correct option.</div>
+                    )}
+                    {form.answer && !detail.verified && (
+                      <div className="qb-year-presets">
+                        <span className="qb-preset" onClick={() => setField('answer', '')}>No answer yet</span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <input
+                    type="text"
+                    className="qb-input"
+                    value={form.answer}
+                    maxLength={20}
+                    placeholder={detail.questionType && detail.questionType !== 'MCQ' ? 'The answer, as a number' : 'The correct options, e.g. AC'}
+                    onChange={(e) => setField('answer', e.target.value)}
+                  />
+                )}
+                <FieldError message={problems.answer} />
               </div>
 
               <div className="qb-form-row">
@@ -314,7 +361,7 @@ function EditModal({ question, onClose, onSaved, onError }) {
                   <Select
                     className="qb-select"
                     value={form.pyqType}
-                    onChange={(e) => setForm((f) => ({ ...f, pyqType: e.target.value }))}
+                    onChange={(e) => { setField('pyqType', e.target.value); setProblems((cur) => ({ ...cur, pyqYear: undefined })); }}
                   >
                     <option value="">None</option>
                     {PYQ_TYPES.map((t) => (
@@ -322,8 +369,9 @@ function EditModal({ question, onClose, onSaved, onError }) {
                     ))}
                   </Select>
                   <div className="qb-year-presets">
-                    <span className="qb-preset" onClick={() => setForm((f) => ({ ...f, pyqType: '', pyqYear: '' }))}>None</span>
+                    <span className="qb-preset" onClick={() => { setForm((f) => ({ ...f, pyqType: '', pyqYear: '' })); setProblems((cur) => ({ ...cur, pyqType: undefined, pyqYear: undefined })); }}>None</span>
                   </div>
+                  <FieldError message={problems.pyqType} />
                 </div>
 
                 {/* PYQ Year */}
@@ -334,9 +382,11 @@ function EditModal({ question, onClose, onSaved, onError }) {
                     className="qb-input"
                     value={form.pyqYear}
                     maxLength={4}
-                    placeholder="e.g. 2022"
-                    onChange={(e) => setForm((f) => ({ ...f, pyqYear: e.target.value.replace(/\D/g, '') }))}
+                    inputMode="numeric"
+                    placeholder={`${EARLIEST_PYQ_YEAR} to ${thisYear}`}
+                    onChange={(e) => setField('pyqYear', e.target.value.replace(/\D/g, ''))}
                   />
+                  <FieldError message={problems.pyqYear} />
                 </div>
               </div>
 
@@ -347,7 +397,7 @@ function EditModal({ question, onClose, onSaved, onError }) {
                   <Select
                     className="qb-select"
                     value={form.chapterCode}
-                    onChange={(e) => setForm((f) => ({ ...f, chapterCode: e.target.value }))}
+                    onChange={(e) => setField('chapterCode', e.target.value, 'chapter')}
                   >
                     <option value="">Select chapter</option>
                     {groups.map((g) => (
@@ -358,6 +408,7 @@ function EditModal({ question, onClose, onSaved, onError }) {
                       </optgroup>
                     ))}
                   </Select>
+                  <FieldError message={problems.chapter} />
                 </div>
 
                 {/* Avg Time */}
@@ -370,16 +421,18 @@ function EditModal({ question, onClose, onSaved, onError }) {
                     className="qb-input"
                     value={form.averageTime}
                     maxLength={4}
+                    inputMode="numeric"
                     placeholder="in seconds"
-                    onChange={(e) => setForm((f) => ({ ...f, averageTime: e.target.value.replace(/\D/g, '') }))}
+                    onChange={(e) => setField('averageTime', e.target.value.replace(/\D/g, ''))}
                   />
                   <div className="qb-year-presets">
                     {avgTimePresets.map((s) => (
-                      <span key={s} className="qb-preset" onClick={() => setForm((f) => ({ ...f, averageTime: String(s) }))}>
+                      <span key={s} className="qb-preset" onClick={() => setField('averageTime', String(s))}>
                         {s < 60 ? `${s}s` : `${s / 60}m`}
                       </span>
                     ))}
                   </div>
+                  <FieldError message={problems.averageTime} />
                 </div>
               </div>
 
@@ -390,9 +443,11 @@ function EditModal({ question, onClose, onSaved, onError }) {
                   type="text"
                   className="qb-input"
                   value={form.solutionPath}
+                  maxLength={240}
                   placeholder="Path of the stored solution file, if any"
-                  onChange={(e) => setForm((f) => ({ ...f, solutionPath: e.target.value }))}
+                  onChange={(e) => setField('solutionPath', e.target.value)}
                 />
+                <FieldError message={problems.solutionPath} />
               </div>
             </>
           )}
@@ -502,37 +557,16 @@ export default function QuestionBankPage() {
     { value: 'PYQ', label: 'PYQs Only' },
   ];
 
-  const filteredQuestions = useMemo(() => {
-    let result = questions.filter((q) => {
-      if (filterSubject && q.subject !== filterSubject) return false;
-      if (filterChapter && q.chapter !== filterChapter) return false;
-      if (filterStatus === 'UNVERIFIED' && q.verified) return false;
-      if (filterStatus === 'VERIFIED' && !q.verified) return false;
-      if (filterStatus === 'NOSOLUTION' && q.hasSolution) return false;
-      if (filterStatus === 'CHALLENGED' && !q.challenged) return false;
-      if (filterStatus === 'PYQ' && !q.pyqType) return false;
-      if (searchText.trim()) {
-        const q2 = searchText.trim().toLowerCase();
-        if (![q.id, q.displayKey, q.chapter, q.subject].some((v) => String(v ?? '').toLowerCase().includes(q2))) return false;
-      }
-      return true;
-    });
-
-    result = [...result].sort((a, b) => {
-      let av = a[sortKey] ?? '';
-      let bv = b[sortKey] ?? '';
-      if (typeof av === 'number') {
-        if (av < bv) return sortDir === 'asc' ? -1 : 1;
-        if (av > bv) return sortDir === 'asc' ? 1 : -1;
-      } else {
-        av = String(av).toLowerCase(); bv = String(bv).toLowerCase();
-        if (av < bv) return sortDir === 'asc' ? -1 : 1;
-        if (av > bv) return sortDir === 'asc' ? 1 : -1;
-      }
-      return 0;
-    });
-    return result;
-  }, [questions, searchText, filterSubject, filterChapter, filterStatus, sortKey, sortDir]);
+  // Derived from the rows on every change, so a row leaves a filtered list
+  // (Challenged, Unverified, …) the moment it stops matching.
+  const filteredQuestions = useMemo(
+    () => sortQuestions(
+      filterQuestions(questions, { search: searchText, subject: filterSubject, chapter: filterChapter, status: filterStatus }),
+      sortKey,
+      sortDir,
+    ),
+    [questions, searchText, filterSubject, filterChapter, filterStatus, sortKey, sortDir],
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);

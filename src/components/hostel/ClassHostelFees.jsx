@@ -4,7 +4,7 @@ import { getClassHostelFees } from '../../lib/hostelFeeApi';
 import { formatMoney } from '../../lib/money';
 import FilterDropdown from '../FilterDropdown';
 import Icon from '../Icon';
-import { todayInIndia } from './HostelReportsDrawer';
+import { instituteToday } from '../../lib/instituteTime';
 import './ClassHostelFees.css';
 
 // Hostel Fees as a class teacher sees it (hostelFee.own.view): the hostel
@@ -23,7 +23,7 @@ const TIMING = {
   not_invoiced: { label: 'Not invoiced', tone: 'muted', icon: 'ti-minus' },
 };
 
-const money = (paise) => formatMoney(paise ?? 0);
+const money = (minor, currency) => formatMoney(minor ?? 0, { currency });
 
 function formatDate(iso) {
   const parts = String(iso || '').split('-');
@@ -52,7 +52,7 @@ function timingDetail(row, today) {
 }
 
 export default function ClassHostelFees() {
-  const today = useMemo(() => todayInIndia(), []);
+  const today = useMemo(() => instituteToday(), []);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [batchId, setBatchId] = useState('');
   const [timingFilter, setTimingFilter] = useState('');
@@ -169,8 +169,8 @@ export default function ClassHostelFees() {
               </button>
             ))}
             <div className="chf-tile chf-total">
-              <strong>{money(totals.balance)}</strong>
-              <span>Still due for {monthName(month)} · {money(totals.paid)} of {money(totals.due)} paid</span>
+              <strong>{money(totals.balance, totals.currency)}</strong>
+              <span>Still due for {monthName(month)} · {money(totals.paid, totals.currency)} of {money(totals.due, totals.currency)} paid</span>
             </div>
           </div>
 
@@ -213,9 +213,9 @@ export default function ClassHostelFees() {
                           {row.residenceName || '—'}
                           {row.house ? <div className="chf-sub">House {row.house}</div> : null}
                         </td>
-                        <td className="chf-num">{row.invoices ? money(row.due) : '—'}</td>
-                        <td className="chf-num">{row.invoices ? money(row.paid) : '—'}</td>
-                        <td className="chf-num">{row.invoices ? money(row.balance) : '—'}</td>
+                        <td className="chf-num">{row.invoices ? money(row.due, row.currency) : '—'}</td>
+                        <td className="chf-num">{row.invoices ? money(row.paid, row.currency) : '—'}</td>
+                        <td className="chf-num">{row.invoices ? money(row.balance, row.currency) : '—'}</td>
                         <td>
                           <span className={`chf-badge chf-${timing.tone}`}><Icon className={`ti ${timing.icon}`} /> {timing.label}</span>
                           <div className="chf-sub">{timingDetail(row, data.today)}</div>

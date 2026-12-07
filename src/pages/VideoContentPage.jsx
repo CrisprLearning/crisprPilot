@@ -4,15 +4,19 @@ import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import { apiErrorMessage } from '../lib/api';
 import { listInstructorOptions } from '../lib/courseApi';
-import { addVideos, deleteVideo, getVideoFilters, listVideos, updateVideo, videoThumbnailUrl } from '../lib/videoLibraryApi';
+import { addVideos, deleteVideo, getVideoFilters, listVideos, updateVideo } from '../lib/videoLibraryApi';
 import { confirmDialog } from '../components/DialogHost';
 import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
 import Select from '../components/Select';
+import VideoPreview from '../components/VideoPreview';
 
-// The library classifies a video by two numbers: classificationLevel2 is the
-// module (subject) and classificationLevel1 the chapter. Names for the numbers
-// already in use come from video-library/list-videos-metadata.
+// The library classifies a video by two numbers: classificationLevel1 is the
+// subject and classificationLevel2 the chapter's number within that subject.
+// Their names come from the syllabus, through the API: each row carries
+// subjectName and chapterName, and video-library/list-videos-metadata lists
+// every subject and chapter for the forms and filters. A number the syllabus
+// has no name for is shown as the number ("Chapter 12").
 
 function formatDuration(seconds) {
   if (seconds == null) return '—';
@@ -20,12 +24,6 @@ function formatDuration(seconds) {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function nameOf(options, id) {
-  if (id == null || id === '') return '';
-  const match = options.find((o) => String(o.id) === String(id));
-  return match ? match.name : `#${id}`;
 }
 
 function isPositiveInt(value) {
@@ -71,24 +69,40 @@ function KebabMenu({ onView, onEdit, onDelete }) {
   );
 }
 
-// A number field with the names of the numbers already in use as suggestions.
-function ClassificationInput({ id, value, options, placeholder, onChange }) {
+// The subject and chapter of the add and edit forms, chosen from the
+// syllabus's (`classification`: [{ id, name, chapters: [{ number, name }] }]).
+// A number the syllabus does not name stays in the list while a video carries
+// it. With no syllabus to choose from, the number itself is typed.
+function NumberInput({ value, placeholder, onChange }) {
   return (
-    <>
-      <input
-        type="number"
-        min="1"
-        step="1"
-        className="vc-input"
-        list={id}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <datalist id={id}>
-        {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-      </datalist>
-    </>
+    <input type="number" min="1" step="1" className="vc-input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+  );
+}
+
+function SubjectSelect({ classification, value, onChange }) {
+  if (classification.length === 0) return <NumberInput value={value} placeholder="Subject number" onChange={onChange} />;
+  const known = classification.some((s) => String(s.id) === String(value));
+  return (
+    <Select className="vc-select" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Select subject</option>
+      {classification.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      {value !== '' && !known && <option value={value}>Subject {value}</option>}
+    </Select>
+  );
+}
+
+function ChapterSelect({ classification, subject, value, onChange }) {
+  if (classification.length === 0) return <NumberInput value={value} placeholder="Chapter number" onChange={onChange} />;
+  const chapters = classification.find((s) => String(s.id) === String(subject))?.chapters || [];
+  const known = chapters.some((c) => String(c.number) === String(value));
+  // A subject the syllabus does not have has no chapters to choose from.
+  if (subject !== '' && chapters.length === 0) return <NumberInput value={value} placeholder="Chapter number" onChange={onChange} />;
+  return (
+    <Select className="vc-select" value={value} disabled={subject === ''} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{subject === '' ? 'Select a subject first' : 'Select chapter'}</option>
+      {chapters.map((c) => <option key={c.number} value={c.number}>{c.number}. {c.name}</option>)}
+      {value !== '' && !known && <option value={value}>Chapter {value}</option>}
+    </Select>
   );
 }
 
@@ -106,6 +120,23 @@ function InstructorSelect({ value, instructors, state, onChange, onRetry, placeh
       )}
     </>
   );
+}
+
+// A click outside a dialog, its X or Escape: changes are only thrown away once
+// staff say so. Nothing is asked when nothing was changed.
+async function closeAskingIfChanged(changed, onClose) {
+  if (changed) {
+    const discard = await confirmDialog({
+      title: 'Discard changes?',
+      message: 'Your changes to this video have not been saved. Discard them?',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      danger: true,
+      defaultCancel: true,
+    });
+    if (!discard) return;
+  }
+  onClose();
 }
 
 // ---- Edit Video Modal ----
@@ -134,9 +165,15 @@ function EditVideoModal({ video, filters, instructors, instructorsState, onRetry
     && ['classificationLevel1', 'classificationLevel2', 'instructorId', 'durationInSeconds']
       .every((key) => !(key in pending) || isPositiveInt(form[key]));
   const dirty = Object.keys(pending).length > 0;
+  // Any edit to the form, even one that only adds spaces to the title.
+  const touched = dirty || form.titleName !== (video.titleName || '');
+  function requestClose() {
+    if (saving) return;
+    closeAskingIfChanged(touched, onClose);
+  }
 
   return (
-    <div className="crispr-modal-backdrop active" onClick={onClose}>
+    <div className="crispr-modal-backdrop active" onClick={requestClose}>
       <div
         className="crispr-modal-dialog"
         style={{ maxWidth: 960 }}
@@ -144,20 +181,14 @@ function EditVideoModal({ video, filters, instructors, instructorsState, onRetry
       >
         <div className="crispr-modal-header">
           <h3><Icon className="ti ti-pencil" /> Edit Video #{video.videoId}</h3>
-          <button type="button" className="crispr-modal-close" onClick={onClose}>
+          <button type="button" className="crispr-modal-close" onClick={requestClose}>
             <Icon className="ti ti-close" />
           </button>
         </div>
         <div className="crispr-modal-body" style={{ padding: 25 }}>
           <div className="vc-edit-layout">
             <div className="vc-edit-player">
-              <div className="vc-video-embed">
-                <div className="vc-video-placeholder">
-                  <Icon className="ti ti-video-clapper" />
-                  <p>Preview is not available here yet</p>
-                  <span>{video.videoDisplayKey}</span>
-                </div>
-              </div>
+              <VideoPreview sourceKey={video.sourceKey} videoId={video.videoId} title={video.titleName} />
               <div className="vc-video-meta-box">
                 <div className="vc-meta-row">
                   <span><strong>Video ID:</strong></span>
@@ -190,23 +221,20 @@ function EditVideoModal({ video, filters, instructors, instructorsState, onRetry
                 />
               </div>
               <div className="vc-form-group">
-                <label>Subject (module no.)</label>
-                <ClassificationInput
-                  id="vc-edit-modules"
-                  value={form.classificationLevel2}
-                  options={filters.modules}
-                  placeholder="Module number"
-                  onChange={(v) => setForm((f) => ({ ...f, classificationLevel2: v }))}
+                <label>Subject</label>
+                <SubjectSelect
+                  classification={filters.classification}
+                  value={form.classificationLevel1}
+                  onChange={(v) => setForm((f) => ({ ...f, classificationLevel1: v, classificationLevel2: '' }))}
                 />
               </div>
               <div className="vc-form-group">
-                <label>Chapter (chapter no.)</label>
-                <ClassificationInput
-                  id="vc-edit-chapters"
-                  value={form.classificationLevel1}
-                  options={filters.chapters}
-                  placeholder="Chapter number"
-                  onChange={(v) => setForm((f) => ({ ...f, classificationLevel1: v }))}
+                <label>Chapter</label>
+                <ChapterSelect
+                  classification={filters.classification}
+                  subject={form.classificationLevel1}
+                  value={form.classificationLevel2}
+                  onChange={(v) => setForm((f) => ({ ...f, classificationLevel2: v }))}
                 />
               </div>
               <div className="vc-form-group">
@@ -245,8 +273,10 @@ function EditVideoModal({ video, filters, instructors, instructorsState, onRetry
 }
 
 // ---- Link/Classify Video Modal (Add New) ----
-// The API cannot list the video host's folders or files, so each video is
-// identified by the source directory and source key it has in the host.
+// Each video is identified by the source directory (the video host's library
+// id, filled in) and source key (the video's ID, as Bunny Admin shows it) it
+// has in the host. The API refuses a video the host does not hold, and says
+// so for that row.
 const EMPTY_VIDEO_ROW = { sourceKey: '', titleName: '', titleCode: '', durationInSeconds: '' };
 
 function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstructors, saving, rowErrors, onClose, onSave }) {
@@ -254,7 +284,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
     classificationLevel1: '',
     classificationLevel2: '',
     instructorId: '',
-    sourceDirectory: '',
+    sourceDirectory: filters.videoHost?.libraryId || '',
   });
   const [videoItems, setVideoItems] = useState([{ ...EMPTY_VIDEO_ROW }]);
 
@@ -281,8 +311,17 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
       && videoItems.length > 0 && videoItems.every(rowComplete);
   }
 
+  // Something was picked or typed beyond the prefilled source directory.
+  const touched = form.classificationLevel1 !== '' || form.classificationLevel2 !== '' || form.instructorId !== ''
+    || (form.sourceDirectory.trim() !== '' && form.sourceDirectory !== (filters.videoHost?.libraryId || ''))
+    || videoItems.length !== 1 || videoItems.some((it) => Object.values(it).some((v) => String(v).trim() !== ''));
+  function requestClose() {
+    if (saving) return;
+    closeAskingIfChanged(touched, onClose);
+  }
+
   return (
-    <div className="crispr-modal-backdrop active" onClick={onClose}>
+    <div className="crispr-modal-backdrop active" onClick={requestClose}>
       <div
         className="crispr-modal-dialog"
         style={{ maxWidth: 960 }}
@@ -290,7 +329,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
       >
         <div className="crispr-modal-header">
           <h3><Icon className="ti ti-link" /> Classify Video</h3>
-          <button type="button" className="crispr-modal-close" onClick={onClose}>
+          <button type="button" className="crispr-modal-close" onClick={requestClose}>
             <Icon className="ti ti-close" />
           </button>
         </div>
@@ -299,23 +338,20 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
             <div className="vc-form-section">
               <div className="vc-form-row">
                 <div className="vc-form-group">
-                  <label>Subject (module no.) <span style={{ color: 'red' }}>*</span></label>
-                  <ClassificationInput
-                    id="vc-add-modules"
-                    value={form.classificationLevel2}
-                    options={filters.modules}
-                    placeholder="Module number"
-                    onChange={(v) => setForm((f) => ({ ...f, classificationLevel2: v }))}
+                  <label>Subject <span style={{ color: 'red' }}>*</span></label>
+                  <SubjectSelect
+                    classification={filters.classification}
+                    value={form.classificationLevel1}
+                    onChange={(v) => setForm((f) => ({ ...f, classificationLevel1: v, classificationLevel2: '' }))}
                   />
                 </div>
                 <div className="vc-form-group">
-                  <label>Chapter (chapter no.) <span style={{ color: 'red' }}>*</span></label>
-                  <ClassificationInput
-                    id="vc-add-chapters"
-                    value={form.classificationLevel1}
-                    options={filters.chapters}
-                    placeholder="Chapter number"
-                    onChange={(v) => setForm((f) => ({ ...f, classificationLevel1: v }))}
+                  <label>Chapter <span style={{ color: 'red' }}>*</span></label>
+                  <ChapterSelect
+                    classification={filters.classification}
+                    subject={form.classificationLevel1}
+                    value={form.classificationLevel2}
+                    onChange={(v) => setForm((f) => ({ ...f, classificationLevel2: v }))}
                   />
                 </div>
               </div>
@@ -337,7 +373,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
                     type="text"
                     className="vc-input"
                     value={form.sourceDirectory}
-                    placeholder="The videos' directory in the video host"
+                    placeholder="The video host's library ID"
                     onChange={(e) => setForm((f) => ({ ...f, sourceDirectory: e.target.value }))}
                   />
                 </div>
@@ -362,7 +398,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
                         type="text"
                         className="vc-input"
                         value={item.sourceKey}
-                        placeholder="The video's key in the video host"
+                        placeholder="The video's Video ID in Bunny Admin"
                         onChange={(e) => updateRow(index, 'sourceKey', e.target.value)}
                       />
                     </div>
@@ -452,7 +488,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
 
 // Table column -> list-videos sortBy.
 const SORT_PARAMS = { titleName: 'title', durationInSeconds: 'duration' };
-const EMPTY_FILTERS = { instructors: [], chapters: [], modules: [] };
+const EMPTY_FILTERS = { instructors: [], subjects: [], chapterNumbers: [], classification: [], videoHost: { libraryId: '' } };
 
 // ---- Main Page ----
 export default function VideoContentPage() {
@@ -509,8 +545,8 @@ export default function VideoContentPage() {
       sortBy: SORT_PARAMS[sortKey] || 'title',
       order: sortDir === 'desc' ? 'DESC' : 'ASC',
       searchKey,
-      module: filterSubject,
-      chapter: filterChapter,
+      subject: filterSubject,
+      chapterNumber: filterChapter,
       instructorId: filterInstructor,
     })
       .then(({ items, meta }) => {
@@ -579,13 +615,18 @@ export default function VideoContentPage() {
 
   const subjectOptions = useMemo(() => [
     { value: '', label: 'All Subjects' },
-    ...filters.modules.map((m) => ({ value: String(m.id), label: m.name })),
+    ...filters.subjects.map((s) => ({ value: String(s.id), label: s.name })),
   ], [filters]);
 
-  const chapterOptions = useMemo(() => [
-    { value: '', label: 'All Chapters' },
-    ...filters.chapters.map((c) => ({ value: String(c.id), label: c.name })),
-  ], [filters]);
+  // A chapter number means a different chapter in each subject, so the
+  // chapters are named once a subject is chosen and are numbers until then.
+  const chapterOptions = useMemo(() => {
+    const inSubject = filters.chapterNumbers.filter((c) => String(c.subjectId) === filterSubject);
+    const choices = filterSubject
+      ? inSubject.map((c) => ({ value: String(c.number), label: c.named ? `${c.number}. ${c.name}` : c.name }))
+      : [...new Set(filters.chapterNumbers.map((c) => Number(c.number)))].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `Chapter ${n}` }));
+    return [{ value: '', label: 'All Chapters' }, ...choices];
+  }, [filters, filterSubject]);
 
   const instructorOptions = useMemo(() => [
     { value: '', label: 'All Instructors' },
@@ -738,7 +779,7 @@ export default function VideoContentPage() {
           label="All Subjects"
           options={subjectOptions}
           value={filterSubject}
-          onChange={(v) => { setFilterSubject(v); setCurrentPage(1); }}
+          onChange={(v) => { setFilterSubject(v); setFilterChapter(''); setCurrentPage(1); }}
         />
         <FilterDropdown
           label="All Chapters"
@@ -819,7 +860,7 @@ export default function VideoContentPage() {
                 </tr>
               ) : (
                 paginatedVideos.map((video) => {
-                  const thumbnail = videoThumbnailUrl(video.sourceKey);
+                  const thumbnail = video.thumbnailUrl || '';
                   return (
                   <tr key={video.videoId}>
                     <td>
@@ -858,11 +899,11 @@ export default function VideoContentPage() {
                     </td>
                     <td>
                       <div className="vc-classification">
-                        {video.classificationLevel2 != null && (
-                          <span className="vc-badge vc-badge-l1">Subject: {nameOf(filters.modules, video.classificationLevel2)}</span>
-                        )}
                         {video.classificationLevel1 != null && (
-                          <span className="vc-badge vc-badge-l2">Chapter: {nameOf(filters.chapters, video.classificationLevel1)}</span>
+                          <span className="vc-badge vc-badge-l1">Subject: {video.subjectName || `Subject ${video.classificationLevel1}`}</span>
+                        )}
+                        {video.classificationLevel2 != null && (
+                          <span className="vc-badge vc-badge-l2">Chapter: {video.chapterName || `Chapter ${video.classificationLevel2}`}</span>
                         )}
                       </div>
                     </td>
@@ -946,13 +987,7 @@ export default function VideoContentPage() {
             </div>
             <div className="crispr-modal-body" style={{ padding: 25 }}>
               <div className="vc-view-grid">
-                <div className="vc-view-video">
-                  <div className="vc-video-placeholder large">
-                    <Icon className="ti ti-video-clapper" />
-                    <p>Preview is not available here yet</p>
-                    <span>{viewVideo.videoDisplayKey}</span>
-                  </div>
-                </div>
+                <VideoPreview sourceKey={viewVideo.sourceKey} videoId={viewVideo.videoId} title={viewVideo.titleName} />
                 <table className="vc-detail-table">
                   <tbody>
                     <tr><td><strong>Title</strong></td><td>{viewVideo.titleName}</td></tr>
@@ -960,8 +995,8 @@ export default function VideoContentPage() {
                     <tr><td><strong>Key</strong></td><td><span className="vc-mono">{viewVideo.videoDisplayKey}</span></td></tr>
                     <tr><td><strong>Duration</strong></td><td>{formatDuration(viewVideo.durationInSeconds)}</td></tr>
                     <tr><td><strong>Title code</strong></td><td>{viewVideo.titleCode ?? '—'}</td></tr>
-                    <tr><td><strong>Subject</strong></td><td>{nameOf(filters.modules, viewVideo.classificationLevel2) || '—'}</td></tr>
-                    <tr><td><strong>Chapter</strong></td><td>{nameOf(filters.chapters, viewVideo.classificationLevel1) || '—'}</td></tr>
+                    <tr><td><strong>Subject</strong></td><td>{viewVideo.subjectName || '—'}</td></tr>
+                    <tr><td><strong>Chapter</strong></td><td>{viewVideo.chapterName || '—'}</td></tr>
                     <tr><td><strong>Instructor</strong></td><td>{viewVideo.instructorName || '—'}</td></tr>
                     <tr><td><strong>Source directory</strong></td><td>{viewVideo.sourceDirectory || '—'}</td></tr>
                     <tr><td><strong>Source key</strong></td><td><span className="vc-mono">{viewVideo.sourceKey || '—'}</span></td></tr>

@@ -16,6 +16,7 @@ import {
   maxChapterId,
 } from '../lib/syllabusApi';
 import Select from '../components/Select';
+import { formatInstitute } from '../lib/instituteTime';
 
 // Admin wizard for the syllabus tree (segment → module → chapter). Laid out
 // like the student-facing IAT syllabus page so admins edit what students see.
@@ -107,6 +108,20 @@ function chaptersInUse(modules, usage) {
   return modules.flatMap((mod) => mod.chapters).filter((ch) => usage.chapters[ch.id]);
 }
 
+// "1 module", "2 modules".
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
+// Modules that have no chapters, as "Physics (Plus One)". A syllabus with one
+// cannot be published: a course built on it would get a subject with nothing
+// in it to switch on. The API refuses it too (422 empty_modules).
+function emptyModuleNames(s) {
+  return s.syllabus.flatMap((seg) => seg.modules
+    .filter((mod) => mod.chapters.length === 0)
+    .map((mod) => `${mod.moduleName.trim() || 'Untitled module'} (${seg.name.trim() || 'Untitled segment'})`));
+}
+
 function sameStructure(a, b) {
   return JSON.stringify(serializeSyllabus(a)) === JSON.stringify(serializeSyllabus(b));
 }
@@ -133,6 +148,9 @@ function validate(stepId, s) {
   }
   if (stepId === 'chapters' || stepId === 'review') {
     s.syllabus.forEach((seg) => seg.modules.forEach((mod) => {
+      if (mod.chapters.length === 0) {
+        errors.push(`${seg.name} · ${mod.moduleName} has no chapters. Add at least one, or remove the module.`);
+      }
       if (mod.chapters.some((ch) => !ch.title.trim())) {
         errors.push(`${seg.name} · ${mod.moduleName} has a chapter without a title.`);
       }
@@ -187,9 +205,9 @@ function GradeHead({ segment, children }) {
     <div className="syl-grade-head">
       <div>
         <h3>{segment.name || 'Untitled segment'}</h3>
-        <p>{segment.modules.length} modules · {total} chapters</p>
+        <p>{plural(segment.modules.length, 'module')} · {plural(total, 'chapter')}</p>
       </div>
-      {children || <span className="syl-grade-total">{total} chapters</span>}
+      {children || <span className="syl-grade-total">{plural(total, 'chapter')}</span>}
     </div>
   );
 }
@@ -522,6 +540,10 @@ export default function SyllabusPage() {
           title: 'Syllabus changed elsewhere',
           message: `${info.message} Download JSON first if you want a copy of your edits.`,
         });
+      } else if (info.code === 'empty_modules') {
+        // The server's own check of the same rule the Review step shows.
+        setErrors([info.message]);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         showToast('error', 'Publish failed', info.message);
       }
@@ -550,6 +572,7 @@ export default function SyllabusPage() {
   }
 
   const stepId = STEPS[step].id;
+  const emptyModules = emptyModuleNames(draft);
 
   return (
     <section className="syllabus-page data-table-page">
@@ -569,7 +592,7 @@ export default function SyllabusPage() {
             {source === 'bundled' && (
               <div className="syl-notice">
                 <Icon className="ti ti-info-alt" />
-                <span>Loaded from the bundled <code>SYLLABUS_FIXED.json</code> — the syllabus API isn't available, so changes can only be downloaded.</span>
+                <span>The saved syllabus could not be loaded, so this is the built-in copy. Changes cannot be published from here; they can only be downloaded.</span>
               </div>
             )}
             {(restoredAt || dirty) && (
@@ -577,7 +600,7 @@ export default function SyllabusPage() {
                 <Icon className="ti ti-pencil" />
                 <span>
                   {restoredAt
-                    ? `Restored your unpublished draft from ${new Date(restoredAt).toLocaleString()}.`
+                    ? `Restored your unpublished draft from ${formatInstitute(new Date(restoredAt).getTime())}.`
                     : 'You have unpublished changes. They are kept in this browser until you publish.'}
                 </span>
                 <button type="button" className="syl-link-btn" onClick={discardDraft}>Discard changes</button>
@@ -638,6 +661,7 @@ export default function SyllabusPage() {
             draft={draft}
             diff={diff}
             dirty={dirty}
+            emptyModules={emptyModules}
             selectedModules={selectedModules}
             setSelectedModules={setSelectedModules}
           />
@@ -653,8 +677,10 @@ export default function SyllabusPage() {
               <button type="button" className="wz-btn secondary" onClick={downloadJson}>
                 <Icon className="ti ti-download" /> Download JSON
               </button>
-              <button type="button" className="wz-btn primary" disabled={!dirty || publishing || source !== 'api'}
-                title={source !== 'api' ? 'The syllabus API is not available — download the JSON instead.' : undefined}
+              <button type="button" className="wz-btn primary" disabled={!dirty || publishing || source !== 'api' || emptyModules.length > 0}
+                title={source !== 'api'
+                  ? 'The syllabus cannot be published right now. Download a copy instead.'
+                  : emptyModules.length > 0 ? 'Every module needs at least one chapter before the syllabus can be published.' : undefined}
                 onClick={publish}>
                 <Icon className="ti ti-cloud-up" /> {publishing ? 'Publishing…' : 'Publish'}
               </button>
@@ -689,7 +715,7 @@ function DetailsStep({ draft, edit, meta, syllabi, onSwitch, creating, setCreati
             <Select className="syl-input" value={meta.id ?? ''} onChange={(e) => onSwitch(Number(e.target.value))}>
               {syllabi.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.name}{row.code ? ` (${row.code})` : ''} · {row.chapters} chapters · used by {row.bundles} course{row.bundles === 1 ? '' : 's'}
+                  {row.name}{row.code ? ` (${row.code})` : ''} · {plural(Number(row.chapters) || 0, 'chapter')} · used by {row.bundles} course{row.bundles === 1 ? '' : 's'}
                 </option>
               ))}
             </Select>
@@ -813,7 +839,7 @@ function SegmentsStep({ draft, edit, usage }) {
     if (seg.modules.length) {
       const ok = await confirmDialog({
         title: 'Remove segment',
-        message: `Remove "${seg.name}" with its ${seg.modules.length} modules and ${chapters} chapters?`,
+        message: `Remove "${seg.name}" with its ${plural(seg.modules.length, 'module')} and ${plural(chapters, 'chapter')}?`,
         confirmLabel: 'Remove',
         danger: true,
       });
@@ -834,7 +860,7 @@ function SegmentsStep({ draft, edit, usage }) {
             <span className="syl-chapter-number">{i + 1}</span>
             <input className="syl-input" value={seg.name} aria-label={`Segment ${i + 1} name`}
               onChange={(e) => edit((d) => { d.syllabus[i].name = e.target.value; })} />
-            <span className="syl-row-meta">{seg.modules.length} modules · {countChapters(seg)} chapters</span>
+            <span className="syl-row-meta">{plural(seg.modules.length, 'module')} · {plural(countChapters(seg), 'chapter')}</span>
             <RowActions
               index={i}
               length={draft.syllabus.length}
@@ -845,7 +871,7 @@ function SegmentsStep({ draft, edit, usage }) {
           </li>
         ))}
       </ol>
-      {draft.syllabus.length === 0 && <div className="syl-empty">No classes yet.</div>}
+      {draft.syllabus.length === 0 && <div className="syl-empty">No segments yet. Add the first one below.</div>}
       <AddRow
         placeholder="New segment name, e.g. Repeaters"
         buttonLabel="Add segment"
@@ -873,7 +899,7 @@ function ModulesStep({ draft, edit, usage }) {
     if (mod.chapters.length) {
       const ok = await confirmDialog({
         title: 'Remove module',
-        message: `Remove "${mod.moduleName}" and its ${mod.chapters.length} chapters from ${draft.syllabus[si].name}?`,
+        message: `Remove "${mod.moduleName}" and its ${plural(mod.chapters.length, 'chapter')} from ${draft.syllabus[si].name}?`,
         confirmLabel: 'Remove',
         danger: true,
       });
@@ -894,7 +920,7 @@ function ModulesStep({ draft, edit, usage }) {
     <>
       <div className="syl-toolbar">
         <h2>Modules per segment</h2>
-        <div className="syl-hint">Each class lists its modules (subjects) in this order.</div>
+        <div className="syl-hint">Each segment lists its modules (subjects) in this order.</div>
       </div>
       {draft.syllabus.map((seg, si) => (
         <section key={seg.segment} className="syl-grade">
@@ -905,7 +931,7 @@ function ModulesStep({ draft, edit, usage }) {
                 <span className="syl-subject-icon" aria-hidden="true">{subjectInitials(mod.moduleName)}</span>
                 <input className="syl-input" value={mod.moduleName} aria-label={`${seg.name} module ${mi + 1}`}
                   onChange={(e) => edit((d) => { d.syllabus[si].modules[mi].moduleName = e.target.value; })} />
-                <span className="syl-row-meta">{mod.chapters.length} chapters</span>
+                <span className="syl-row-meta">{plural(mod.chapters.length, 'chapter')}</span>
                 <RowActions
                   index={mi}
                   length={seg.modules.length}
@@ -1037,7 +1063,7 @@ function ChaptersStep({
                           </button>
                           <button type="button" className="syl-btn secondary" disabled={!pasteText.trim()}
                             onClick={() => submitPaste(si, mi)}>
-                            <Icon className="ti ti-plus" /> Add {pasteText.split('\n').filter((t) => t.trim()).length || ''} chapters
+                            <Icon className="ti ti-plus" /> Add {pasteText.split('\n').filter((t) => t.trim()).length || ''} {pasteText.split('\n').filter((t) => t.trim()).length === 1 ? 'chapter' : 'chapters'}
                           </button>
                         </div>
                       </div>
@@ -1085,7 +1111,7 @@ function ModuleBrowser({ segment, activeId, onSelect, renderPanel }) {
               <span className="syl-subject-icon" aria-hidden="true">{subjectInitials(mod.moduleName)}</span>
               <span className="syl-module-copy">
                 <span className="syl-module-name">{mod.moduleName}</span>
-                <span className="syl-module-meta">{mod.chapters.length} chapters</span>
+                <span className="syl-module-meta">{plural(mod.chapters.length, 'chapter')}</span>
               </span>
               <Icon className="ti ti-angle-right syl-browse-arrow" aria-hidden="true" />
             </button>
@@ -1095,7 +1121,7 @@ function ModuleBrowser({ segment, activeId, onSelect, renderPanel }) {
       <div className="syl-browse-panel" role="tabpanel" id={panelId} aria-label={`${active.moduleName} chapters`}>
         <div className="syl-browse-head">
           <strong>{active.moduleName}</strong>
-          <span>{active.chapters.length} chapters</span>
+          <span>{plural(active.chapters.length, 'chapter')}</span>
         </div>
         {renderPanel(active, mi)}
       </div>
@@ -1104,7 +1130,7 @@ function ModuleBrowser({ segment, activeId, onSelect, renderPanel }) {
 }
 
 // ── Step 5: review (the student view, read-only) ───────────────────────────
-function ReviewStep({ draft, diff, dirty, selectedModules, setSelectedModules }) {
+function ReviewStep({ draft, diff, dirty, emptyModules, selectedModules, setSelectedModules }) {
   const groups = [
     { key: 'added', label: 'Added', items: diff.added, render: (c) => <>{c.title} <em>· {c.where}</em></> },
     { key: 'renamed', label: 'Renamed', items: diff.renamed, render: (c) => <><s>{c.from}</s> → {c.title} <em>· {c.where}</em></> },
@@ -1114,6 +1140,14 @@ function ReviewStep({ draft, diff, dirty, selectedModules, setSelectedModules })
 
   return (
     <>
+      {emptyModules.length > 0 && (
+        <div className="syl-errors" role="alert">
+          <strong>This syllabus cannot be published yet.</strong>{' '}
+          {emptyModules.length === 1 ? 'This module has no chapters:' : 'These modules have no chapters:'}
+          <ul>{emptyModules.map((name) => <li key={name}>{name}</li>)}</ul>
+          Add at least one chapter to {emptyModules.length === 1 ? 'it' : 'each'} on the Chapters step, or remove {emptyModules.length === 1 ? 'the module' : 'them'} on the Modules step.
+        </div>
+      )}
       <div className="syl-card">
         <div className="syl-toolbar">
           <h2>Changes</h2>

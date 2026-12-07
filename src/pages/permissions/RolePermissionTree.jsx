@@ -66,9 +66,10 @@ export default function RolePermissionTree({
   const modules = useMemo(() => {
     return (Array.isArray(tree) ? tree : [])
       .map((m) => ({
-        module: m.module,
+        // Catalogue details can be missing: such permissions are listed under "Other".
+        module: m.module || 'other',
         pages: (m.pages || []).map((pg) => ({
-          page: pg.page,
+          page: pg.page || 'other',
           permissions: pg.permissions || [],
         })),
         allKeys: (m.pages || []).flatMap((pg) => (pg.permissions || []).map((p) => p.key)),

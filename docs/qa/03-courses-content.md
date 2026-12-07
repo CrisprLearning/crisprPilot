@@ -6,6 +6,82 @@ Totals: 211 cases. PASS 164, FAIL 32, BLOCKED 0, NOT RUN 15. Defects: 1 Blocker,
 How it was driven: the browser pane was a background tab for the whole run, so most clicks and typing were dispatched from page script (native value setter plus `input` events, `element.click()`); real pointer and key input was used for a handful of steps (noted as "real click" / "real key"). File pickers were fed `File` objects built in the page. Database checks were read-only `tinker` SELECTs.
 Two things needed help from outside the UI and are called out where they matter: a catalog item `QACRS1128` and two Question Bank rows were created through the API (the console has no screen for the second), and the Practice Questions upload needed a `requestAnimationFrame` shim because a background tab never fires it.
 
+## Re-test, 2 December 2026
+
+Verdict: almost everything that failed on 28 November now works. All 32 FAIL cases were re-run in the browser on `http://127.0.0.1:5173` against the local API, with real keys and clicks for the Escape, backdrop, Cancel and chapter-picker steps. Re-run 32, now PASS 29, still FAIL 2 (CRS-065, CRS-130), BLOCKED 0, N/A (owner decision) 1 (CRS-006, CRS-D08 "accepted as is"), not re-run 0. eBook PDF upload is refused on this server on purpose (no private storage zone): the refusal is clear in the console (banner on the page and in the drawer, Upload PDF disabled, public links refused) and in the API (503 `ebook_storage_not_configured` naming the missing settings). The eBook edit and access cases were run on a QA book row added straight to the database, because the console can no longer create one locally. The Practice Questions upload still needed the `requestAnimationFrame` shim, because the tab ran in the background.
+
+| Case | 28 Nov | 2 Dec | Notes |
+|---|---|---|---|
+| CRS-003 | FAIL | PASS | Description: "Every course bundle with its catalog code, status and enrolled students…". Tab title "Crispr Pilot - Courses". |
+| CRS-006 | FAIL | N/A (owner decision) | CRS-D08 was accepted as is. `searchKey=IAT` still returns 7 bundles. |
+| CRS-020 | FAIL | PASS | A real Escape closed "Enrolled Students - Demo People Course (Demo)". |
+| CRS-036 | FAIL | PASS | New Bundle "QA Course 1202 Dup" with code `QACRS1128` was refused: inline error and toast saying the code "is already used by the course "QA Course 1128 B"". Nothing created; `catalog.id=42` still points at 70013. A real Escape with typed input asked "Discard this new bundle?". |
+| CRS-058 | FAIL | PASS | Picker tile preview uses the shared player. Library videos not on the test host show "This video is not on the video host". The QA row 31567 (linked to the test-library video) plays in an iframe from `iframe.mediadelivery.net/embed/824482/…`. |
+| CRS-062 | FAIL | PASS | After a reload, the quiz reads "Demo Weekly Quiz 1" and chapter 1 still totals "1h 25m". A new material "QA Material 1202.pdf" kept its name after save and reload. The 28 Nov material still shows "Material (PDF)" (names are kept for new uploads only, as stated in the fix). |
+| CRS-063 | FAIL | PASS | Cancel with an unsaved part (real click) asks "Discard unsaved changes?" (Keep editing / Discard changes). |
+| CRS-065 | FAIL | FAIL | Still no rename, delete or retire for a bundle in the console (header has "Change course" and "New Bundle" only), and no API route for it. The duplicate-code refusal (CRS-036) now prevents new mistakes. |
+| CRS-066 | FAIL | PASS | Empty chapter 2: "No parts added yet. Use Add Material, Add Quiz or Add Video Content below." |
+| CRS-080 | FAIL | PASS | Course View, chapter 2 of QACRS1128, part "QA Video Link 1202" plays in the shared player (iframe). |
+| CRS-081 | FAIL | PASS | Material parts show the file name (new upload) and an "Open file" link (CDN answers 200 `application/pdf`); the old one shows "Material (PDF)" with a working link. |
+| CRS-082 | FAIL | PASS | No progress rings any more. |
+| CRS-101 | FAIL | PASS | New QA syllabus 16 with an empty module: Next and the Review step both stop at "QA Segment 1202 · QA Module 1202 has no chapters. Add at least one, or remove the module." Left unpublished. |
+| CRS-117 | FAIL | PASS | "No segments yet. Add the first one below."; counts read "1 module · 0 chapters". |
+| CRS-127 | FAIL | PASS | View on 31567 plays (seen in a screenshot); other rows say "This video is not on the video host". |
+| CRS-130 | FAIL | FAIL | Edit 31567, title changed to "…Edited", a real click on the backdrop closed the dialog without asking and dropped the edit (DB title unchanged). |
+| CRS-135 | FAIL | PASS | Rows carry real Bunny thumbnail URLs. Row 31567's thumbnail loads (1080 px wide). Other rows' videos are not on the test host, so their images 404 and the placeholder shows. |
+| CRS-136 | FAIL | PASS | Subjects are Biology, Chemistry, Maths, Physics. Chapters are real names, e.g. "Chemical Kinetics", "Units and Measurement". |
+| CRS-143 | FAIL | PASS | Creating "Test Video" and "test video": "Could not create folder — A folder named "Test Video" already exists." Nothing created. |
+| CRS-145 | FAIL | PASS | A `.txt` in the upload dialog: ""qa-notes-1202.txt" was not added: it is not a video file. Only video files (MP4, MOV, MKV, WebM and similar) can be uploaded." |
+| CRS-164 | FAIL | PASS | Typed "QA Class Note 1202 !@# ok" (real keys) and the title was kept as typed, with the hint "Not allowed in a title: spaces, "!", "@", "#"… Use "QA_Class_Note_1202__ok" instead". A spaces-only title gives "Give the note a title." |
+| CRS-165 | FAIL | PASS | Prep journey IAT, then syllabus "QA Syllabus 1128 Edited", then chapter search "Newton" (real typing) finds "Ch 2 QA Newton's Laws". The courses offered are the three QA bundles on that syllabus. |
+| CRS-166 | FAIL | PASS | Picked with real Enter, saved as note id 4: `chapterId=2, chapterTitle="QA Newton's Laws", subject="QA Physics", syllabusId=15`, list matches. |
+| CRS-174 | FAIL | PASS | Kebab > Edit has a Title field. Renamed to `QA_Class_Note_1202_Renamed`, and the list shows the new title. |
+| CRS-176 | FAIL | PASS | With the only note hidden: "1 note exists but is hidden from students. Include hidden notes to see it." |
+| CRS-179 | FAIL | PASS | Courses list "IAT Coaching 2026 (CR0004)", "IAT Coaching 2026 (Draft, #70001)" … "QA Course 1128 B (QACRS1128, Draft)". |
+| CRS-197 | FAIL | PASS | Edit with chapters 1–1 and 1–2: "Overlaps "QA Ch A" (page 1). A page can be in one chapter only." Not saved. Same in Add Book. Pages field is read-only. |
+| CRS-199 | FAIL | PASS | End date 2020-01-01: Give Book disabled, "That end date has already passed. Pick today or a later date…" (date `min` is today). API `grant-batch` with a past expiry: 422 with the same plain sentence. |
+| CRS-206 | FAIL | PASS | List banner: "1 book on this page is not protected: anyone who has the PDF's link can open it…", and the row is flagged "Not protected". New PDFs cannot reach public storage: the upload is refused (503, see verdict) and a public link is refused with "Anyone who has this link can open the PDF, so it cannot be used for a book." |
+| CRS-207 | FAIL | PASS | Title typed (real keys), then real Escape gives "Discard changes? This book has not been saved…". Cancel gives the same question. |
+| CRS-231 | FAIL | PASS | Answer is now a choice of A–D (no free text, so "ZZ" cannot be entered). Year 1800 gives "The year must be between 1990 and 2026." and the dialog stays open. The API refuses an empty level and chapter, answer "ZZ" and year 1800 with 422 and field messages. |
+| CRS-242 | FAIL | PASS | "QA Question Bundle 1202", 2-page PDF: "2 questions uploaded", toast "2 questions created". Bundle 17, questions 1645 and 1646. Their `questionOCR` was empty (OCR is best-effort; likely because the tab ran in the background, not investigated). |
+
+Still open
+- CRS-D02 (part, case CRS-065), Minor: a course bundle still cannot be renamed, deleted or retired. The five code-less "IAT Coaching 2026" drafts (70001 to 70005) and "QA Course 1128" (70012) stay in every course picker. The refusal of duplicate codes means no new orphans are made this way.
+- CRS-D09 (part, case CRS-130), Minor: the Video Content edit dialog still closes on a backdrop click and drops the change without asking. Escape, the New Bundle dialog, the parts editor and the eBooks drawer are fixed.
+- No new defects found.
+
+Data created for this re-test
+- Video library row 31567 "QA Video Link 1202" (Physics, Units and Measurement, Vikram Nair (Video Demo), directory 824482, key of the test-library video). Left in place: chapter 2 of QA bundle 70013 plays it.
+- Bundle 70013 (`QACRS1128`): chapter 1 gained the material "QA Material 1202.pdf" (uuid f1098ac4-…, file in the test storage); chapter 2 gained the video part 31567.
+- Syllabus id 16, `QA_SYLLABUS_1202` "QA Syllabus 1202", empty (no delete exists). An unpublished draft with one segment and one module stays in this browser's storage.
+- Class note id 4 (uploaded, renamed, hidden, then deleted from the console; row and PDF removed).
+- eBook id 2 "QA eBook 1202 (seeded for re-test)", inserted with tinker (the console cannot create one without the private zone), then deleted from the console.
+- Practice bundle 17 "QA Question Bundle 1202" with questions 1645 and 1646, deleted from the console afterwards.
+- Refused, nothing stored: bundle "QA Course 1202 Dup", folder "Test Video" / "test video", `qa-notes-1202.txt`, a public-link book.
+
+
+### Owner decisions and changes after the re-test (2 December 2026)
+
+| Item | Decision | Outcome |
+|---|---|---|
+| CRS-065 | Course bundle rename can be done | Built. A pencil next to the course name on Course Management renames the bundle (title only; code and catalog item unchanged). New endpoint `POST /admin/course/rename-bundle`. |
+| CRS-130 | Add checks | Video Content Edit and Add dialogs ask "Discard changes?" on backdrop, X or Escape when something changed. |
+
+## Second re-test, 2 December 2026
+
+Verdict: both items still open after the first re-test now pass. Run in the built-in browser on `http://127.0.0.1:5173` against the local API, with real clicks and key presses (Escape, backdrop, X, Enter), DB read-back with tinker and two `curl` probes. Checked 2, PASS 2, still FAIL 0, BLOCKED 0, N/A (owner decision) 0. No new defects.
+
+| Item | Before | Now | Notes |
+|---|---|---|---|
+| CRS-065 (CRS-D02) | FAIL | PASS | Bundle 70014: the "Rename course" pencil opens "Rename Course" ("Only the title changes. The course code and the catalog item that sells it stay as they are."). Typed a new title, real Escape asked "Discard changes? The new course title has not been saved"; Keep editing, Save gave toast "Course renamed … Its course code is unchanged." DB `course_bundle_config.title` = "QA Course 1128 NoCatalog Renamed 0212", still there after reload. An empty title is not submitted (dialog stays). Renamed back to "QA Course 1128 NoCatalog" (DB checked). API: blank title 422 `title_required`; unknown id `not_found`. |
+| CRS-130 (CRS-D09) | FAIL | PASS | Video 31567, Edit, title changed to "… Edited": a real backdrop click, the X and a real Escape each asked "Discard changes? Your changes to this video have not been saved." Keep editing kept the text; Discard closed it; DB `titleName` unchanged. Add New with a typed title: Escape and backdrop both ask; a click outside the confirm keeps editing. Add New with nothing typed closes on a backdrop click without asking. Nothing created. |
+
+Still open
+- None in this area. No new defects.
+
+Data created
+- None kept. Bundle 70014 was renamed and renamed back to its original title. No video row was added (the typed "QA Unsaved 0212" was discarded).
+
 ## Test cases
 
 ### Courses List (`/courses-list`)
@@ -334,6 +410,29 @@ Two things needed help from outside the UI and are called out where they matter:
 5. Deleted both QA bundles.
 
 ## Defects
+
+### Status on 2 December 2026
+
+| Defect | Outcome |
+|---|---|
+| CRS-D01 | Fixed. A PDF upload creates one practice question per page (run against the local API with a real two-page PDF). Failures read as plain sentences, leave no image behind, and an all-fail bundle is removed. Not walked through the upload dialog in a browser. |
+| CRS-D02 | Fixed. A new bundle on a course code that already has one is refused, naming the course. The Catalog save also refuses to link a course that another catalog item already sells; an item already on the course keeps it. |
+| CRS-D03 | Fixed. Staff pick prep journey, then syllabus, then chapter from the live syllabus; the note stores that chapter. A course where the chapter differs is refused. |
+| CRS-D04 | Fixed. The OCR text column is utf8mb4 (migration `2026_12_09_100001`). |
+| CRS-D05 | Fixed in code. A book PDF is only ever stored in the private zone; with no private zone the upload is refused. Needs `BUNNY_EBOOKS_*` set in production. Unprotected books are flagged in the console. |
+| CRS-D06 | Fixed. One shared player on Video Content, Course Management, Course View and Bunny Admin. Seen playing in Bunny Admin with the test video; the other placements were not opened. |
+| CRS-D07 | Fixed. Quiz names and durations are read from the quiz; a material keeps its file name (new uploads only). |
+| CRS-D08 | Accepted as is. |
+| CRS-D09 | Fixed. Escape closes these dialogs; New Bundle, the parts editor and the eBooks drawer ask before discarding typed input. |
+| CRS-D10 | Fixed. Blank titles refused, disallowed characters explained, title editable, courses shown with code and Draft marker. |
+| CRS-D11 | Fixed. |
+| CRS-D12 | Fixed. Duplicate folder names refused, skipped files named, Move offers "No folder". |
+| CRS-D13 | Fixed. Overlapping ranges refused; page count comes from the PDF and is read-only. |
+| CRS-D14 | Fixed, console and server. |
+| CRS-D15 | Fixed. A syllabus with an empty module cannot be published. |
+| CRS-D16 | Fixed. Real subject and chapter names, thumbnails from the API, and Add New checks the video exists on the host. |
+| CRS-D17 | Partly fixed. Files are deleted from storage (class notes, eBooks, practice bundles) and chapter materials upload on save. The CDN keeps serving a cached copy until `BUNNY_FILES_PURGE_KEY` is set. |
+| CRS-D18 | Fixed, except the "Challenged" list slip, which could not be reproduced. |
 
 ### CRS-D01 — Blocker — Practice Questions: uploading a question bundle creates no questions
 - Screen: `/practice-questions`.

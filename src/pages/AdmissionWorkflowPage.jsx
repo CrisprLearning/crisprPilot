@@ -15,6 +15,8 @@ import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
 import './AdmissionWorkflowPage.css';
 import { formatMoney } from '../lib/money';
+import { formatPhone } from '../lib/phone';
+import { instituteDateFormat } from '../lib/instituteTime';
 
 const POOL_ICONS = { interest: 'ti-heart', shortlist: 'ti-star', selection: 'ti-medall' };
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -40,7 +42,7 @@ function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return instituteDateFormat({ day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
 
 function plural(count, word) {
@@ -66,6 +68,8 @@ export default function AdmissionWorkflowPage() {
   const [selected, setSelected] = useState(() => new Set());
   const [openMenu, setOpenMenu] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Two clicks in the same tick both read `busy` as false; a ref stops the second.
+  const busyRef = useRef(false);
   // { kind: 'email' | 'shortlist' | 'screening' | 'remove' | 'moveBack' | 'batch' | 'timeline' | 'setup', rows, template? }
   const [panel, setPanel] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -149,7 +153,7 @@ export default function AdmissionWorkflowPage() {
     const query = search.trim().toLowerCase();
     // Newest arrivals in the pool first.
     return applications
-      .filter((a) => a.stage === pool && (!query || [a.name, a.email, a.mobile].filter(Boolean).join(' ').toLowerCase().includes(query)))
+      .filter((a) => a.stage === pool && (!query || [a.name, a.email, a.mobile, formatPhone(a)].filter(Boolean).join(' ').toLowerCase().includes(query)))
       .sort((a, b) => String(b.stageEnteredAt).localeCompare(String(a.stageEnteredAt)) || b.id - a.id);
   }, [applications, pool, search]);
 
@@ -194,6 +198,8 @@ export default function AdmissionWorkflowPage() {
 
   // Runs one server action, then closes the open panel and refreshes counts.
   async function run(action) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await action();
@@ -207,6 +213,7 @@ export default function AdmissionWorkflowPage() {
       // Someone else has probably changed the pools: show them as they are now.
       if (status === 404 || status === 409) { setPanel(null); reload(); }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -428,7 +435,7 @@ export default function AdmissionWorkflowPage() {
                     <button type="button" className="name-link" onClick={() => open('timeline', [row])} title={`View timeline: ${row.name}`}>{row.name}</button>
                     {row.status === 'rejected' && <span className="status-pill status-danger adm-inline-pill" title={row.rejectReason || undefined}>Rejected</span>}
                   </td>
-                  <td>{row.mobile || '-'}</td>
+                  <td>{formatPhone(row, 'mobile', '-')}</td>
                   <td className={row.email ? undefined : 'adm-missing'}>{row.email || 'No email'}</td>
 
                   {pool === 'interest' && (
@@ -459,7 +466,7 @@ export default function AdmissionWorkflowPage() {
                     <>
                       <td>{row.order ? <Link className="name-link" to={`/payments?order=${row.order.id}`}>#{row.order.id}</Link> : '-'}</td>
                       <td><span className="status-pill status-success">Paid</span></td>
-                      <td className="adm-num adm-nowrap">{row.order ? formatMoney(row.order.paidAmount) : '-'}</td>
+                      <td className="adm-num adm-nowrap">{row.order ? formatMoney(row.order.paidAmount, { currency: row.order.currency }) : '-'}</td>
                       <td className="adm-nowrap">{formatDate(row.order?.paidAt)}</td>
                       <td>
                         {row.batch

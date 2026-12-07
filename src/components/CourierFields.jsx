@@ -43,6 +43,20 @@ export function courierFormErrors(settings, form, moving = true) {
   return errors;
 }
 
+// The errors left once `field` is edited: that field's own message goes, and
+// a new courier also drops the tracking-number and weight messages, which
+// depended on the courier chosen before (they come back on submit if they
+// still apply).
+export function errorsAfterCourierEdit(current, field) {
+  const key = field === 'code' ? 'courierCode' : field === 'weight' ? 'weightGrams' : field;
+  const next = { ...current, [key]: '', courier: '', form: '' };
+  if (field === 'code') {
+    next.trackingNumber = '';
+    next.weightGrams = '';
+  }
+  return next;
+}
+
 export default function CourierFields({ settings, form, storedCode, onChange, errors = {}, disabled, onEnter, moving = true }) {
   const choices = courierChoices(settings, storedCode);
   const canBook = moving && booksOnDispatch(settings, form.code);

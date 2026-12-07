@@ -2,6 +2,7 @@ import { api, apiError, apiFieldErrors } from './api';
 import { listLocations } from './locationsApi';
 import { batchesApi } from './batchesApi';
 import { formatMoney, rupeesToPaise as moneyRupeesToPaise } from './money';
+import { instituteDay } from './instituteTime';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Library API client.
@@ -163,17 +164,18 @@ export function addDays(date, days) {
   return d;
 }
 
+// A moment as YYYY-MM-DD on the institute's calendar (a date input's value); a calendar day is kept as it is.
 export function toInputDate(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return instituteDay(d.getTime());
 }
 
-// Paise ↔ the rupee figure shown and typed.
-// Both go through the shared money module (src/lib/money.js): always two decimals.
-export function formatRupees(paise) {
-  return formatMoney(paise);
+// Minor units ↔ the figure shown and typed, in the row's currency (else the institute's).
+// Both go through the shared money module (src/lib/money.js).
+export function formatRupees(paise, currency) {
+  return formatMoney(paise, { currency });
 }
 
 // What was typed, in paise; 0 when it is empty or not an amount (at most two decimals).

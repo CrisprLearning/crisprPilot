@@ -1,0 +1,91 @@
+/* Quiz instances side drawers (QuizInstancePanels.jsx): the instances of a
+   quiz with their batches and attempts, and "Add to Batch Schedule".
+   Scoped under .qi-drawer. */
+
+.qi-drawer .legacy-modal-body { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; min-height: 0; }
+/* Sections keep their own height (an instance card clips its corners, which
+   would otherwise let the column squash it instead of scrolling). */
+.qi-drawer .legacy-modal-body > * { flex-shrink: 0; }
+
+.qi-drawer .qi-quiz-title { font-size: 16px; font-weight: 700; color: #12333b; overflow-wrap: anywhere; }
+.qi-drawer .qi-loading { color: #59757b; font-size: 14px; }
+.qi-drawer .qi-muted { color: #7b9198; }
+.qi-drawer .qi-empty { margin: 0; padding: 12px 14px; color: #59757b; font-size: 13px; }
+
+.qi-drawer .qi-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 8px; background: #e7f5f7; color: #00505f; font-size: 13px; line-height: 1.5; }
+.qi-drawer .qi-note.is-warning { background: #fff3cd; color: #856404; }
+.qi-drawer .qi-note.is-error { background: #fdecec; color: #991b1b; }
+.qi-drawer .qi-link { border: 0; background: none; padding: 0; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+/* An instance: a header with its name and actions, then its batches. */
+.qi-drawer .qi-instance { border: 1px solid #d7e5e8; border-radius: 10px; background: #fff; overflow: hidden; }
+.qi-drawer .qi-instance.is-plain { background: #f7fbfc; }
+.qi-drawer .qi-instance-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; background: #f7fbfc; border-bottom: 1px solid #e3eef0; }
+.qi-drawer .qi-instance.is-plain .qi-instance-head { border-bottom: 0; }
+.qi-drawer .qi-instance-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; font-size: 15px; color: #12333b; }
+.qi-drawer .qi-instance-sub { flex-basis: 100%; font-size: 12px; color: #59757b; }
+.qi-drawer .qi-instance-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.qi-drawer .qi-results { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; background: #fff8e6; border-bottom: 1px solid #f3e3b3; }
+.qi-drawer .qi-results.is-published { background: #eef8f1; border-bottom-color: #cfe8d8; }
+.qi-drawer .qi-results-text { flex: 1 1 260px; min-width: 0; }
+.qi-drawer .qi-results-text strong { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #6b4e00; }
+.qi-drawer .qi-results.is-published .qi-results-text strong { color: #166534; }
+.qi-drawer .qi-results-text small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: #59757b; }
+
+.qi-drawer .qi-table-wrap { overflow-x: auto; }
+.qi-drawer .qi-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.qi-drawer .qi-table th { padding: 8px 14px; text-align: left; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #59757b; border-bottom: 1px solid #e3eef0; white-space: nowrap; }
+.qi-drawer .qi-table td { padding: 10px 14px; vertical-align: top; color: #12333b; border-bottom: 1px solid #eef4f5; }
+.qi-drawer .qi-table tr:last-child td { border-bottom: 0; }
+.qi-drawer .qi-table td small { display: block; margin-top: 2px; font-size: 12px; color: #59757b; }
+.qi-drawer .qi-table tr.is-removed td { color: #7b9198; }
+.qi-drawer .qi-table td:nth-child(2) strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qi-drawer .qi-row-actions { width: 1%; text-align: right; white-space: nowrap; }
+
+.qi-drawer .qi-key { display: inline-flex; align-items: center; gap: 6px; }
+.qi-drawer .qi-key code { padding: 2px 8px; border-radius: 6px; background: #eef6f7; color: #00505f; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; }
+.qi-drawer .qi-inline-edit { display: inline-flex; align-items: center; gap: 4px; }
+.qi-drawer .qi-input { height: 30px; padding: 0 8px; border: 1px solid #c5d8dc; border-radius: 6px; font-size: 13px; color: #12333b; background: #fff; }
+.qi-drawer .qi-input:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 2px rgba(0, 96, 115, 0.15); }
+.qi-drawer .qi-key-input { width: 92px; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+.qi-drawer .qi-input.is-invalid { border-color: #b42318; }
+
+.qi-drawer .qi-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: #59757b; cursor: pointer; }
+.qi-drawer .qi-icon-btn:hover:not(:disabled) { background: #e7f5f7; color: #006073; }
+.qi-drawer .qi-icon-btn.is-danger:hover:not(:disabled) { background: #fdecec; color: #b42318; }
+.qi-drawer .qi-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Add to Batch Schedule */
+.qi-drawer .qi-section { display: flex; flex-direction: column; gap: 10px; }
+.qi-drawer .qi-section-title { margin: 0; font-size: 13px; font-weight: 700; color: #12333b; display: flex; align-items: center; gap: 6px; }
+.qi-drawer .qi-section .field-hint { margin: 0; font-size: 12px; color: #59757b; line-height: 1.5; }
+.qi-drawer .qi-batch-picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 38px; padding: 0 10px; border: 1px solid #c5d8dc; border-radius: 8px; background: #fff; color: #12333b; font-size: 14px; text-align: left; cursor: pointer; }
+.qi-drawer .qi-batch-picker:focus-visible { outline: none; border-color: #006073; box-shadow: 0 0 0 2px rgba(0, 96, 115, 0.15); }
+
+.qi-drawer .qi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.qi-drawer .qi-cell { min-width: 0; }
+.qi-drawer .qi-cell.is-wide { grid-column: 1 / -1; }
+.qi-drawer .qi-field { display: grid; gap: 5px; margin: 0; }
+.qi-drawer .qi-field > span { font-size: 12px; font-weight: 600; color: #59757b; }
+.qi-drawer input.qi-control { width: 100%; height: 38px; padding: 0 10px; border: 1px solid #c5d8dc; border-radius: 8px; background: #fff; color: #12333b; font-size: 14px; }
+.qi-drawer input.qi-control:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 2px rgba(0, 96, 115, 0.15); }
+.qi-drawer .qi-field .qi-control { width: 100%; }
+
+.qi-drawer .qi-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.qi-drawer .qi-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: #e7f5f7; color: #00505f; font-size: 12px; font-weight: 600; }
+.qi-drawer .qi-chip button { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 10px; cursor: pointer; }
+.qi-drawer .qi-chip button:hover { background: rgba(0, 96, 115, 0.15); }
+
+.qi-drawer .qi-modes { display: grid; gap: 8px; }
+.qi-drawer .qi-mode { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 12px; border: 1px solid #d7e5e8; border-radius: 8px; background: #fff; cursor: pointer; }
+.qi-drawer .qi-mode.is-on { border-color: #006073; background: #f1f9fa; }
+.qi-drawer .qi-mode input { width: 16px; height: 16px; margin-top: 2px; flex: none; }
+.qi-drawer .qi-mode strong { display: block; font-size: 14px; color: #12333b; }
+.qi-drawer .qi-mode small { display: block; font-size: 12px; font-weight: 400; color: #59757b; }
+.qi-drawer .qi-when { margin-top: 4px; }
+
+@media (max-width: 560px) {
+  .qi-drawer .qi-instance-head { align-items: flex-start; }
+  .qi-drawer .qi-grid { grid-template-columns: 1fr; }
+}

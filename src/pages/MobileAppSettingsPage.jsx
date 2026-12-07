@@ -8,6 +8,7 @@ import Select from '../components/Select';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { confirmDialog } from '../components/DialogHost';
+import { instituteCountryCode } from '../lib/localisation';
 
 // How a login OTP can be delivered by default in a country.
 const OTP_MODES = ['SMS', 'WHATSAPP'];
@@ -242,6 +243,14 @@ export default function MobileAppSettingsPage() {
       showToast('error', 'Validation Error', 'Please select the date of exam.');
       return;
     }
+    // One journey per exam and year (the server refuses a second one too; the
+    // list on screen may be filtered, so it is the final check).
+    const duplicate = journeys.find((j) => j.id !== editingJourneyId
+      && j.journey === journeyName.trim() && String(j.year) === journeyYear.trim());
+    if (duplicate) {
+      showToast('error', 'Journey Already Exists', `${duplicate.journey} ${duplicate.year} is already in the list. Edit that journey instead of adding another.`);
+      return;
+    }
     const data = {
       journey: journeyName.trim(),
       year: journeyYear.trim(),
@@ -268,6 +277,13 @@ export default function MobileAppSettingsPage() {
   }
 
   async function deleteJourney(journey) {
+    const ok = await confirmDialog({
+      title: 'Delete preparation journey',
+      message: `Delete ${journey.journey} ${journey.year}? It is removed from the app's journey list.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await PreparationJourneys.remove(journey.id);
       showToast('success', 'Journey Removed', `${journey.journey} ${journey.year} has been removed.`);
@@ -530,7 +546,7 @@ export default function MobileAppSettingsPage() {
           <p className="mas-section-sub">Country codes supported by the app and their default OTP delivery mode.</p>
         </div>
         {canEditSettings && (
-          <button type="button" className="wcm-btn wcm-btn-primary-custom" disabled={metaSaving} onClick={() => setEditor({ kind: 'country', index: null, draft: { countryLabel: '', countryCode: '+', defaultOTPMode: 'SMS', flag: '' } })}>
+          <button type="button" className="wcm-btn wcm-btn-primary-custom" disabled={metaSaving} onClick={() => setEditor({ kind: 'country', index: null, draft: { countryLabel: '', countryCode: loginCountries.some((c) => c.countryCode === `+${instituteCountryCode()}`) ? '+' : `+${instituteCountryCode()}`, defaultOTPMode: 'SMS', flag: '' } })}>
             <Icon className="ti ti-plus" /> Add Country
           </button>
         )}
@@ -736,11 +752,11 @@ export default function MobileAppSettingsPage() {
                     <div className="form-row">
                       <div className="form-group">
                         <label>Country Name <span className="required">*</span></label>
-                        <input type="text" className="form-input" required maxLength={60} placeholder="India" value={editor.draft.countryLabel || ''} onChange={(e) => setDraft({ countryLabel: e.target.value })} />
+                        <input type="text" className="form-input" required maxLength={60} placeholder="Country name" value={editor.draft.countryLabel || ''} onChange={(e) => setDraft({ countryLabel: e.target.value })} />
                       </div>
                       <div className="form-group">
                         <label>Country Code <span className="required">*</span></label>
-                        <input type="text" className="form-input" required pattern="\+\d{1,4}" title="A country code looks like +91" placeholder="+91" value={editor.draft.countryCode || ''} onChange={(e) => setDraft({ countryCode: e.target.value.trim() })} />
+                        <input type="text" className="form-input" required pattern="\+\d{1,4}" title={`A country code looks like +${instituteCountryCode()}`} placeholder={`+${instituteCountryCode()}`} value={editor.draft.countryCode || ''} onChange={(e) => setDraft({ countryCode: e.target.value.trim() })} />
                       </div>
                     </div>
                     <div className="form-row">

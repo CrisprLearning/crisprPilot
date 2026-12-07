@@ -1,0 +1,68 @@
+/* VideoPreview: the video host's player in a 16:9 box, or a plain message. */
+
+.video-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0f172a;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* Fills a parent that already has a size (the parent must be positioned). */
+.video-preview.video-preview-fill {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.video-preview iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.video-preview .video-preview-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  color: #cbd5e1;
+}
+
+.video-preview .video-preview-message i {
+  font-size: 36px;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.video-preview .video-preview-message p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #cbd5e1;
+  max-width: 420px;
+}
+
+.video-preview .video-preview-retry {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: #fff;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.video-preview .video-preview-retry:hover {
+  background: rgba(255, 255, 255, 0.12);
+}

@@ -8,6 +8,8 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import { apiErrorMessage } from '../lib/api';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
+import { COUNTRY_CODES, codeDigits, formatPhone, formatPhoneParts, telHref } from '../lib/phone';
+import { instituteLocale } from '../lib/localisation';
 import { createAndLinkParent, linkParentAccount, makePrimaryParent, searchParentAccounts, unlinkParentAccount } from '../lib/studentViewApi';
 import './StudentParentLinks.css';
 
@@ -22,13 +24,13 @@ const STATUS_NOTE = {
 
 const PRIMARY_HELP = 'The primary contact gets the messages about the student (absence alerts). A hostel leave decision goes to the parent who asked for the leave. Other linked parents can sign in to the parent portal and see the student, but are not messaged.';
 
-const phoneOf = (parent) => (parent?.mobile ? `${parent.countryCode || ''} ${parent.mobile}`.trim() : '');
+const phoneOf = (parent) => formatPhone(parent);
 const primaryOf = (parents) => parents.find((parent) => parent.isPrimary) || null;
 
 function formatDate(value) {
   if (!value) return '';
   const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(instituteLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function useEscape(onClose) {
@@ -139,7 +141,7 @@ export default function StudentParentLinks({ candidateId, studentName, parents: 
           studentName={studentName}
           onClose={() => setLinking(false)}
           onLinked={(next, parent, created) => {
-            const linked = next.find((item) => item.id === parent.id) || next.find((item) => item.mobile === parent.mobile) || parent;
+            const linked = next.find((item) => item.id === parent.id) || next.find((item) => item.mobile === parent.mobile && codeDigits(item.countryCode) === codeDigits(parent.countryCode)) || parent;
             const nowPrimary = primaryOf(next);
             setParents(next);
             setLinking(false);
@@ -205,7 +207,7 @@ function ParentProfileModal({ parent, others, candidateId, studentName, canEdit,
   }
 
   const fields = [
-    { label: 'Mobile', value: phone && <a href={`tel:${phone.replace(/\s+/g, '')}`}>{phone}</a> },
+    { label: 'Mobile', value: phone && <a href={telHref(parent)}>{phone}</a> },
     { label: 'Email', value: parent.email && <a href={`mailto:${parent.email}`}>{parent.email}</a> },
     { label: 'Relation', value: parent.relation },
     { label: 'Gender', value: parent.gender },
@@ -330,7 +332,7 @@ function LinkParentModal({ candidateId, studentName, onClose, onLinked }) {
       if (err?.response?.status === 409 && err.response.data?.data?.parentId) {
         // The number already has a profile: show it in the search, ready to link.
         setAdding(null);
-        setQuery(parent.mobile);
+        setQuery(formatPhoneParts(parent.countryCode, parent.mobile));
         setLinkError(`${apiErrorMessage(err, 'A parent profile with this mobile number already exists')}. Link that profile instead.`);
         return;
       }
@@ -339,11 +341,19 @@ function LinkParentModal({ candidateId, studentName, onClose, onLinked }) {
   }
 
   // What was typed, as the start of the new profile: digits are the mobile, anything else the name.
+  // A number typed with its code ("+971 50 123 4567") starts with that code picked.
   function startAdding() {
     const typed = query.trim();
     const digits = typed.replace(/\D+/g, '');
     setAddError('');
-    setAdding(digits.length >= 6 && /^[\d\s+-]+$/.test(typed) ? { mobile: digits.slice(-10) } : { name: typed });
+    if (!(digits.length >= 6 && /^[\d\s+-]+$/.test(typed))) {
+      setAdding({ name: typed });
+      return;
+    }
+    const code = typed.startsWith('+')
+      ? COUNTRY_CODES.map((option) => option.value).filter((value) => digits.startsWith(value)).sort((a, b) => b.length - a.length)[0]
+      : '';
+    setAdding(code ? { countryCode: code, mobile: digits.slice(code.length) } : { mobile: digits });
   }
 
   function onKeyDown(event) {

@@ -55,9 +55,12 @@ export async function listThreadTickets(threadId, { page = 1, size = 20, status 
 // `status` is a ticket status, or 'OPEN' for DRAFT + IN_PROGRESS; `source` is
 // 'APP' or 'WHATSAPP'; `assigneeId` an associate's id or 'unassigned'. Each
 // row carries `customerName`, `mobile`, `lastMessageAt` and, for an app
-// ticket, `lastSender` ('student' = waiting for support).
-export async function listTickets({ page = 1, size = 200, status = '', source = '', tag = '', assigneeId = '', search = '' } = {}, config = {}) {
-  const { data } = await api.get(`${BASE}/tickets`, { ...config, params: clean({ page, size, status, source, tag, assigneeId, search }) });
+// ticket, `lastSender` ('student' = waiting for support). `sort` is a column
+// name (lastMessageAt, ticketCode, customerName, mobile, source, title,
+// assignee, tag, status, createdAt, updatedAt), '-' in front for descending;
+// the server's default is '-lastMessageAt'.
+export async function listTickets({ page = 1, size = 200, status = '', source = '', tag = '', assigneeId = '', search = '', sort = '' } = {}, config = {}) {
+  const { data } = await api.get(`${BASE}/tickets`, { ...config, params: clean({ page, size, status, source, tag, assigneeId, search, sort }) });
   return {
     items: Array.isArray(data?.data) ? data.data : [],
     meta: data?.meta || { page, size, total: 0, totalPages: 1 },
@@ -109,8 +112,12 @@ export async function unblockThread(threadId) {
   return unwrap(data);
 }
 
-export async function listThreadMessages(threadId, { page = 1, size = 50 } = {}) {
+// Newest first. Besides the messages, a page carries the internal notes
+// written from the reply box (intent 'INTERNAL_NOTE', id 'note-{id}').
+// A support reply on WhatsApp has `delivery`: 'sent' | 'failed' | 'sending'.
+export async function listThreadMessages(threadId, { page = 1, size = 50 } = {}, config = {}) {
   const { data } = await api.get(`${BASE}/threads/${threadId}/messages`, {
+    ...config,
     params: clean({ page, size }),
   });
   return {
@@ -129,8 +136,10 @@ export async function listTicketNotes(ticketId, { page = 1, size = 50, sort = 'c
   };
 }
 
-export async function createTicketNote(ticketId, { text }) {
-  const { data } = await api.post(`${BASE}/tickets/${ticketId}/notes`, { text });
+// `inThread`: written from the conversation's reply box, so it is also listed
+// in the thread (to the team only).
+export async function createTicketNote(ticketId, { text, inThread = false }) {
+  const { data } = await api.post(`${BASE}/tickets/${ticketId}/notes`, inThread ? { text, inThread: true } : { text });
   return unwrap(data);
 }
 
@@ -142,6 +151,14 @@ export async function sendMessage(threadId, { text, kind = 'reply', asResolution
   });
   // Plain reply → data = ChatMessage
   // asResolution=true → data = { message: ChatMessage, ticket: SupportTicket }
+  return unwrap(data);
+}
+
+// Send a reply that WhatsApp did not take once more. The same message comes
+// back with its new `delivery` ('sent' or 'failed'); 409 already_delivered
+// when it had gone through.
+export async function retryMessage(threadId, messageId) {
+  const { data } = await api.post(`${BASE}/threads/${threadId}/messages/${messageId}/retry`);
   return unwrap(data);
 }
 

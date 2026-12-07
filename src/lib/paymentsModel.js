@@ -1,4 +1,6 @@
 import { orderModeLabel } from './paymentModes';
+import { instituteLocale } from './localisation.js';
+import { instituteToday } from './instituteTime.js';
 
 // ─── Orders ↔ Payments domain helpers ────────────────────────────────────────
 // One order (a purchase of a catalog item) has exactly one INITIAL payment and
@@ -24,9 +26,27 @@ export function nowSec() {
   return Math.floor(Date.now() / 1000);
 }
 
-/** Resolves 'scheduled' → 'overdue' when the due date has passed. */
+/**
+ * A calendar day ('YYYY-MM-DD', as the API sends dueOn / paidOn / orderDate)
+ * as people read it, "5 Oct 2026" in the institute's locale. A day is not a
+ * moment, so no timezone moves it: it is read and written in UTC. '—' for none.
+ */
+export function formatDay(day, options = { year: 'numeric', month: 'short', day: 'numeric' }) {
+  if (!day) return '—';
+  const [y, m, d] = String(day).slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return '—';
+  return new Intl.DateTimeFormat(instituteLocale(), { ...options, timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/**
+ * Resolves 'scheduled' → 'overdue' when the due date has passed: by the
+ * institute's calendar when the payment has its due day (`dueOn`), else by
+ * its due moment.
+ */
 export function effectiveStatus(payment, now = nowSec()) {
-  if (payment.status === 'scheduled' && payment.dueDate && payment.dueDate < now) return 'overdue';
+  if (payment.status !== 'scheduled') return payment.status;
+  if (payment.dueOn) return String(payment.dueOn).slice(0, 10) < instituteToday(new Date(now * 1000)) ? 'overdue' : payment.status;
+  if (payment.dueDate && payment.dueDate < now) return 'overdue';
   return payment.status;
 }
 
@@ -92,7 +112,7 @@ export function summarizeOrder(order, payments, now = nowSec()) {
 
   let state;
   if (rows.some((p) => p.kind === 'INITIAL' && p.status === 'failed') && paid === 0) state = 'failed';
-  else if (outstanding <= 0) state = 'settled'; // amounts are whole paise
+  else if (outstanding <= 0) state = 'settled'; // amounts are whole minor units
   else if (overdue.length) state = 'overdue';
   else if (paid > 0) state = 'partial';
   else state = 'unpaid';

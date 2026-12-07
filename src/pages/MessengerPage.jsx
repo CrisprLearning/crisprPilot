@@ -11,12 +11,26 @@ import {
   extractApiError,
   campaignToMessage,
   UI_CHANNEL_TO_API,
+  previewCampaignEmails,
 } from '../lib/notificationsApi';
-import { listPersonalizationFields, listAllCampaignRecipients, listBatchMemberIds } from '../lib/messengerApi';
+import { listPersonalizationFields, listAllCampaignRecipients, listBatchMemberIds, previewCampaign } from '../lib/messengerApi';
 import { listAudienceBatches } from '../lib/audienceApi';
 import { listAllCatalog } from '../lib/catalogApi';
+import useSubmitOnce from '../lib/useSubmitOnce';
+import ConfirmBroadcastDialog from '../components/messenger/ConfirmBroadcastDialog';
+import { formatPhone } from '../lib/phone';
+import { formatInstitute, timeZoneLabel } from '../lib/instituteTime';
+import { formatListTime, formatInstituteDateTime, instituteNowInputValue, instituteInputToDate } from '../components/messenger/messengerTime';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { instituteLocale } from '../lib/localisation';
+
+const AUDIENCE_LABEL = {
+  'All Registered Students': 'All Registered Students',
+  'All Enrolled Students': 'All Active Students',
+  'Multi Selected Courses': 'Students Enrolled to a Course',
+  'Multi Selected Batches': 'Selected Batches',
+};
 
 const PLACEHOLDER_RE = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 
@@ -136,9 +150,9 @@ function PersonalizationModal({ open, onClose, placeholders, mappings, onSave, f
       <div onClick={(e) => e.stopPropagation()} style={{ background: 'white', borderRadius: '14px', width: '100%', maxWidth: '720px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
         <div style={{ padding: '20px 24px', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 'bold', color: '#111827' }}>Map Personalisation</h3>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 'bold', color: '#111827' }}>Map custom placeholders</h3>
             <div style={{ fontSize: '13px', color: '#6B7280', marginTop: '4px' }}>
-              Map each placeholder to a recipient field. The default is used when the field is empty.
+              Map each custom placeholder to a student field. The default is used when the field is empty. Placeholders inserted from the chips fill themselves in.
             </div>
           </div>
           <button type="button" onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6B7280', fontSize: '20px' }}>
@@ -248,7 +262,7 @@ function RetryConfirmModal({ open, onClose, loading, recipients, onConfirm, conf
                 {recipients.map((r, i) => (
                   <tr key={r.id || r.uuid || i} style={{ borderTop: '1px solid #F3F4F6' }}>
                     <td style={{ padding: '10px 24px', color: '#111827', fontWeight: 500 }}>
-                      {r.recipient_name || r.name || r.user?.name || r.email || r.mobile || `User #${r.user_id || r.id}`}
+                      {r.recipient_name || r.name || r.user?.name || r.email || formatPhone(r) || `User #${r.user_id || r.id}`}
                     </td>
                     <td style={{ padding: '10px 12px', color: '#374151' }}>
                       {r.channel || '—'}
@@ -336,6 +350,19 @@ function MultiSelectDropdown({ options, selected, onChange, placeholder }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Escape closes the list (and only the list: not a dialog around it).
+  useEffect(() => {
+    if (!open) return undefined;
+    function handleKey(e) {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+    }
+    document.addEventListener('keydown', handleKey, true);
+    return () => document.removeEventListener('keydown', handleKey, true);
+  }, [open]);
+
   function toggle(id) {
     if (selected.includes(id)) onChange(selected.filter((s) => s !== id));
     else onChange([...selected, id]);
@@ -349,10 +376,10 @@ function MultiSelectDropdown({ options, selected, onChange, placeholder }) {
 
   return (
     <div className="msg-multiselect" ref={ref}>
-      <div className="msg-multiselect-trigger" onClick={() => setOpen(!open)}>
+      <button type="button" className="msg-multiselect-trigger" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>{getLabel()}</span>
         <Icon className="ti ti-angle-down" />
-      </div>
+      </button>
       {open && (
         <div className="msg-multiselect-dropdown">
           <div className="msg-multiselect-actions">
@@ -379,6 +406,8 @@ export default function MessengerPage() {
   const [messages, setMessages] = useState([]);
   const [selectedMessage, setSelectedMessage] = useState(null);
   const [isComposing, setIsComposing] = useState(true);
+  // Phone layout shows one pane at a time: the inbox list, or this detail pane.
+  const [mobileDetail, setMobileDetail] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
   // URL ?type= slug ⇄ API type code. '' = All, '2' = Transactional, '1' = Broadcast
@@ -399,16 +428,21 @@ export default function MessengerPage() {
   // Compose State
   const [cmpSubject, setCmpSubject] = useState('');
   const [cmpBody, setCmpBody] = useState('');
-  const [cmpAudience, setCmpAudience] = useState('All Registered Students');
+  // No audience and no channel is chosen for the staff member: they pick both.
+  const [cmpAudience, setCmpAudience] = useState('');
   const [cmpSelectedCourses, setCmpSelectedCourses] = useState([]);
   const [cmpSelectedBatches, setCmpSelectedBatches] = useState([]);
-  
+
   // Channels
-  const [chEmail, setChEmail] = useState(true);
-  const [chPush, setChPush] = useState(true);
+  const [chEmail, setChEmail] = useState(false);
+  const [chPush, setChPush] = useState(false);
   const [chSms, setChSms] = useState(false);
   const [chWhatsapp, setChWhatsapp] = useState(false);
   const [notifyParents, setNotifyParents] = useState(false);
+  // The broadcast waiting for its confirmation: { payload, scheduledIso, summary }.
+  const [confirmSend, setConfirmSend] = useState(null);
+  const submitOnce = useSubmitOnce();
+  const bodyRef = useRef(null);
 
   // Scheduling
   const [cmpScheduleEnabled, setCmpScheduleEnabled] = useState(false);
@@ -421,21 +455,52 @@ export default function MessengerPage() {
   const [loadingFields, setLoadingFields] = useState(false);
   const fieldsLoadedRef = useRef(false);
 
-  const detectedPlaceholders = extractPlaceholders(cmpBody);
-  const unmappedPlaceholders = detectedPlaceholders.filter((p) => !mappings[p]?.field);
+  // The fields the server fills in by itself: {{name}} and the rest of
+  // GET personalization-fields. Only other (custom) placeholders are mapped
+  // by hand.
+  const supportedKeys = new Set(candidateFields.map((f) => f.key));
+  const detectedPlaceholders = extractPlaceholders(`${cmpSubject}\n${cmpBody}`);
+  const customPlaceholders = detectedPlaceholders.filter((p) => !supportedKeys.has(p));
+  const unmappedPlaceholders = customPlaceholders.filter((p) => !mappings[p]?.field);
 
-  async function openMapModal() {
-    setMapModalOpen(true);
+  async function loadFields() {
     if (fieldsLoadedRef.current) return;
+    fieldsLoadedRef.current = true;
     setLoadingFields(true);
     try {
       setCandidateFields(await listPersonalizationFields());
-      fieldsLoadedRef.current = true;
     } catch (err) {
-      showToast('error', 'Could not load fields', extractApiError(err));
+      fieldsLoadedRef.current = false;
+      showToast('error', 'Could not load the personalisation fields', extractApiError(err));
     } finally {
       setLoadingFields(false);
     }
+  }
+
+  useEffect(() => {
+    loadFields();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function openMapModal() {
+    setMapModalOpen(true);
+    loadFields();
+  }
+
+  // Puts {{key}} at the cursor in the message body.
+  function insertPlaceholder(key) {
+    const token = `{{${key}}}`;
+    const el = bodyRef.current;
+    const start = el ? el.selectionStart ?? cmpBody.length : cmpBody.length;
+    const end = el ? el.selectionEnd ?? start : start;
+    const next = cmpBody.slice(0, start) + token + cmpBody.slice(end);
+    setCmpBody(next);
+    requestAnimationFrame(() => {
+      if (!bodyRef.current) return;
+      bodyRef.current.focus();
+      const at = start + token.length;
+      bodyRef.current.setSelectionRange(at, at);
+    });
   }
 
   // Audience options: batches from enrollment/list-batches, courses from the
@@ -467,11 +532,25 @@ export default function MessengerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionsAttempt]);
 
-  // Members mapped to the selected batches, as list-batches reports them. A
-  // student in two selected batches is counted in each.
-  const selectedBatchMembers = batchOptions
-    .filter((b) => cmpSelectedBatches.includes(b.id))
-    .reduce((sum, b) => sum + (b.members || 0), 0);
+  // The students of the selected batches, each counted once (a student in two
+  // selected batches is one recipient, as the send path resolves them).
+  // null while counting.
+  const [selectedBatchMembers, setSelectedBatchMembers] = useState(0);
+  const [batchCountError, setBatchCountError] = useState('');
+  const batchKey = [...cmpSelectedBatches].sort((a, b) => a - b).join(',');
+
+  useEffect(() => {
+    if (!batchKey) { setSelectedBatchMembers(0); setBatchCountError(''); return undefined; }
+    let cancelled = false;
+    setSelectedBatchMembers(null);
+    setBatchCountError('');
+    const timer = setTimeout(() => {
+      listBatchMemberIds(batchKey.split(',').map(Number))
+        .then((ids) => { if (!cancelled) setSelectedBatchMembers(ids.length); })
+        .catch((err) => { if (!cancelled) setBatchCountError(extractApiError(err, 'Could not count the students of these batches')); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [batchKey]);
 
   function showToast(type, title, message) {
     const id = Date.now() + Math.random();
@@ -534,12 +613,14 @@ export default function MessengerPage() {
   }
 
   function handleCompose() {
+    setMobileDetail(true);
     setIsComposing(true);
     setSelectedMessage(null);
     setAnalytics(null);
   }
 
   async function handleSelectMessage(m) {
+    setMobileDetail(true);
     setIsComposing(false);
     setSelectedMessage(m);
     setAnalytics(null);
@@ -555,7 +636,13 @@ export default function MessengerPage() {
     }
   }
 
+  // "Send Broadcast" only builds the confirmation; the campaign is created
+  // from that dialog's confirm button.
+  const preparingRef = useRef(false);
+
   async function handleSendMessage() {
+    if (preparingRef.current) return;
+    if (!cmpAudience) return showToast('error', 'Choose an audience', 'Choose who gets this broadcast.');
     if (!cmpSubject.trim()) return showToast('error', 'Error', 'Message subject is required.');
     if (!cmpBody.trim()) return showToast('error', 'Error', 'Message body is required.');
     if (cmpAudience === 'Multi Selected Courses' && cmpSelectedCourses.length === 0) {
@@ -571,70 +658,110 @@ export default function MessengerPage() {
     if (chWhatsapp) uiChannels.push('WhatsApp');
 
     if (uiChannels.length === 0) {
-      return showToast('error', 'Error', 'Please select at least one delivery channel.');
+      return showToast('error', 'Choose a channel', 'Tick at least one delivery channel.');
     }
 
     let scheduledIso = null;
     if (cmpScheduleEnabled) {
       if (!cmpScheduledAt) return showToast('error', 'Error', 'Please pick a schedule date and time.');
-      const when = new Date(cmpScheduledAt);
-      if (isNaN(when.getTime())) return showToast('error', 'Error', 'Invalid schedule date.');
+      const when = instituteInputToDate(cmpScheduledAt);
+      if (!when) return showToast('error', 'Error', 'Invalid schedule date.');
       if (when.getTime() <= Date.now()) return showToast('error', 'Error', 'Scheduled time must be in the future.');
       scheduledIso = when.toISOString();
     }
 
     if (unmappedPlaceholders.length > 0) {
-      return showToast('error', 'Mapping required', `Please map all placeholders: ${unmappedPlaceholders.map((p) => `{{${p}}}`).join(', ')}`);
+      return showToast('error', 'Mapping required', `Please map these placeholders: ${unmappedPlaceholders.map((p) => `{{${p}}}`).join(', ')}`);
     }
 
+    // Supported fields fill themselves in ({{name}} → the student's name);
+    // custom placeholders use the mapping chosen for them.
     const personalization = {};
     detectedPlaceholders.forEach((p) => {
-      const m = mappings[p];
-      if (!m?.field) return;
-      personalization[p] = { field: m.field };
-      if (m.defaultValue) personalization[p].default = m.defaultValue;
+      const m = supportedKeys.has(p) ? null : mappings[p];
+      if (m?.field) {
+        personalization[p] = { field: m.field };
+        if (m.defaultValue) personalization[p].default = m.defaultValue;
+      } else if (supportedKeys.has(p)) {
+        personalization[p] = { field: p };
+      }
     });
 
+    preparingRef.current = true;
     setSending(true);
 
     // The audience filter the API understands: {} everyone, { status: 1 }
     // active accounts, { catalog_id } students enrolled to one catalog item,
     // { user_ids } explicit students. It has no batch key, so a batch
-    // audience is resolved to its members first.
+    // audience is resolved to its members first (each student once).
     let audienceFilter = {};
+    let audienceDetail = '';
     try {
       if (cmpAudience === 'All Enrolled Students') {
         audienceFilter = { status: 1 };
       } else if (cmpAudience === 'Multi Selected Courses') {
         audienceFilter = { catalog_id: cmpSelectedCourses[0] };
+        audienceDetail = courseOptions.find((c) => c.id === cmpSelectedCourses[0])?.name || '';
       } else if (cmpAudience === 'Multi Selected Batches') {
         const userIds = await listBatchMemberIds(cmpSelectedBatches);
         if (userIds.length === 0) {
-          setSending(false);
           return showToast('error', 'Error', 'The selected batches have no active students.');
         }
         audienceFilter = { user_ids: userIds };
+        audienceDetail = batchOptions.filter((b) => cmpSelectedBatches.includes(b.id)).map((b) => b.name).join(', ');
       }
+
+      const payload = {
+        title: cmpSubject,
+        message: cmpBody,
+        type: 'broadcast',
+        channels: uiChannels.map((c) => UI_CHANNEL_TO_API[c]).filter(Boolean),
+        audience_filter: audienceFilter,
+        metadata: {
+          notify_parents: notifyParents,
+          ...(Object.keys(personalization).length ? { personalization } : {}),
+        },
+        ...(scheduledIso ? { scheduled_at: scheduledIso } : {}),
+      };
+
+      // Both previews send and store nothing.
+      const withEmail = payload.channels.includes(UI_CHANNEL_TO_API.Email);
+      const [preview, email] = await Promise.all([
+        previewCampaign(payload),
+        withEmail ? previewCampaignEmails(payload) : Promise.resolve(null),
+      ]);
+      setConfirmSend({
+        payload,
+        scheduledIso,
+        summary: {
+          audienceLabel: AUDIENCE_LABEL[cmpAudience] || cmpAudience,
+          audienceDetail,
+          count: Number(preview?.audience) || 0,
+          channels: uiChannels,
+          notifyParents,
+          scheduledIso,
+          sample: preview?.sample || null,
+          email,
+        },
+      });
     } catch (err) {
+      showToast('error', 'Could not prepare the broadcast', extractApiError(err, 'The broadcast could not be prepared. Nothing was sent.'));
+    } finally {
+      preparingRef.current = false;
       setSending(false);
-      return showToast('error', 'Send failed', extractApiError(err, 'Could not load the students of the selected batches'));
     }
+  }
 
-    const payload = {
-      title: cmpSubject,
-      message: cmpBody,
-      type: 'broadcast',
-      channels: uiChannels.map((c) => UI_CHANNEL_TO_API[c]).filter(Boolean),
-      audience_filter: audienceFilter,
-      metadata: {
-        notify_parents: notifyParents,
-        ...(Object.keys(personalization).length ? { personalization } : {}),
-      },
-      ...(scheduledIso ? { scheduled_at: scheduledIso } : {}),
-    };
+  function confirmBroadcast() {
+    if (!confirmSend) return;
+    const { payload, scheduledIso } = confirmSend;
+    submitOnce((key) => submitCampaign(payload, scheduledIso, key));
+  }
 
+  async function submitCampaign(payload, scheduledIso, idempotencyKey) {
+    setSending(true);
     try {
-      const resp = await createCampaign(payload);
+      const resp = await createCampaign(payload, { idempotencyKey });
       const newMsg = toMessage(resp?.data);
       if (newMsg) {
         setMessages((m) => [newMsg, ...m.filter((x) => x.id !== newMsg.id)]);
@@ -645,17 +772,27 @@ export default function MessengerPage() {
         'success',
         scheduledIso ? 'Campaign scheduled' : 'Campaign queued',
         scheduledIso
-          ? `Will be sent on ${new Date(scheduledIso).toLocaleString()}.`
+          ? `Will be sent on ${formatInstituteDateTime(scheduledIso)}.`
           : 'Your broadcast has been accepted for delivery.'
       );
+      setConfirmSend(null);
       if (newMsg) handleSelectMessage(newMsg);
       setCmpSubject('');
       setCmpBody('');
+      setCmpAudience('');
+      setCmpSelectedCourses([]);
+      setCmpSelectedBatches([]);
+      setChEmail(false);
+      setChPush(false);
+      setChSms(false);
+      setChWhatsapp(false);
+      setNotifyParents(false);
       setCmpScheduleEnabled(false);
       setCmpScheduledAt('');
       setMappings({});
     } catch (err) {
       showToast('error', 'Send failed', extractApiError(err, 'Could not create campaign'));
+      throw err;
     } finally {
       setSending(false);
     }
@@ -751,19 +888,9 @@ export default function MessengerPage() {
     }
   }
 
-  function formatTime(isoStr) {
-    if (!isoStr) return '—';
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return '—';
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
-
-  function formatDateFull(isoStr) {
-    if (!isoStr) return '—';
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return '—';
-    return `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}, ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric'})}`;
-  }
+  // "Today 09:07", or "9 Jun 2026, 09:07" for an older message (the institute's time).
+  const formatTime = formatListTime;
+  const formatDateFull = formatInstituteDateTime;
 
   function getAvatarColor(sender) {
     const colors = ['#8b5cf6', '#3b82f6', '#ec4899', '#14b8a6', '#f59e0b'];
@@ -774,13 +901,29 @@ export default function MessengerPage() {
   }
 
   return (
-    <div className="messenger-layout" style={{ display: 'flex', height: 'calc(100vh - 70px)', background: '#fff' }}>
+    <div className="messenger-page" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 70px)' }}>
+    <div className="page-header-section">
+      <div className="page-header-title-group">
+        <span className="page-header-icon-box"><Icon className="ti ti-comments" /></span>
+        <div>
+          <h2>Messenger</h2>
+          <p>Broadcast a message to students by email, app push, SMS or WhatsApp, and follow the delivery of every message sent.</p>
+        </div>
+      </div>
+    </div>
+    <div className={`messenger-layout${mobileDetail ? ' messenger-layout--detail' : ''}`} style={{ display: 'flex', flex: 1, minHeight: 0, background: '#fff' }}>
       <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
+      <ConfirmBroadcastDialog
+        summary={confirmSend?.summary || null}
+        busy={sending}
+        onConfirm={confirmBroadcast}
+        onClose={() => { if (!sending) setConfirmSend(null); }}
+      />
 
       <PersonalizationModal
         open={mapModalOpen}
         onClose={() => setMapModalOpen(false)}
-        placeholders={detectedPlaceholders}
+        placeholders={customPlaceholders}
         mappings={mappings}
         fields={candidateFields}
         loading={loadingFields}
@@ -797,7 +940,7 @@ export default function MessengerPage() {
       />
 
       {/* LEFT SIDEBAR - INBOX LIST */}
-      <div style={{ width: '360px', background: '#F8F9FA', borderRight: '1px solid #E5E7EB', display: 'flex', flexDirection: 'column' }}>
+      <div className="messenger-list-pane" style={{ width: '360px', background: '#F8F9FA', borderRight: '1px solid #E5E7EB', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '24px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
           <h2 style={{ margin: 0, fontSize: '28px', fontWeight: 'bold', color: '#111827' }}>Inbox</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -898,7 +1041,7 @@ export default function MessengerPage() {
                     )}
                   </div>
                   <div style={{ fontSize: '13px', color: '#6B7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {m.status === 'scheduled' && m.date ? `Scheduled for ${new Date(m.date).toLocaleString()}` : m.abstract}
+                    {m.status === 'scheduled' && m.date ? `Scheduled for ${formatInstituteDateTime(m.date)}` : m.abstract}
                   </div>
                 </div>
               </div>
@@ -915,7 +1058,10 @@ export default function MessengerPage() {
       </div>
 
       {/* RIGHT PANEL - READING / COMPOSING */}
-      <div style={{ flex: 1, background: '#fff', display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div className="messenger-detail-pane" style={{ flex: 1, background: '#fff', display: 'flex', flexDirection: 'column', height: '100%' }}>
+        <button type="button" className="mobile-back-btn" onClick={() => setMobileDetail(false)}>
+          <Icon className="ti ti-angle-left" /> Inbox
+        </button>
         {isComposing ? (
           <div style={{ padding: '40px', maxWidth: '800px', width: '100%', margin: '0 auto', overflowY: 'auto' }}>
             <h1 style={{ fontSize: '32px', fontWeight: 'bold', color: '#111827', marginBottom: '30px' }}>Compose Broadcast</h1>
@@ -923,6 +1069,7 @@ export default function MessengerPage() {
             <div style={{ marginBottom: '24px' }}>
               <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Target Audience</label>
               <Select className="msg-input" value={cmpAudience} onChange={e => setCmpAudience(e.target.value)}>
+                <option value="">Choose who gets it…</option>
                 <option value="All Registered Students">All Registered Students</option>
                 <option value="All Enrolled Students">All Active Students</option>
                 <option value="Multi Selected Courses">Students Enrolled to a Course</option>
@@ -958,7 +1105,11 @@ export default function MessengerPage() {
                 <MultiSelectDropdown options={batchOptions.map(b => ({id: b.id, name: b.name}))} selected={cmpSelectedBatches} onChange={setCmpSelectedBatches} placeholder={optionsLoading ? 'Loading batches…' : 'Select batches...'} />
                 {cmpSelectedBatches.length > 0 && (
                   <div style={{ marginTop: '8px', fontSize: '12px', color: '#6B7280' }}>
-                    {selectedBatchMembers.toLocaleString('en-IN')} student{selectedBatchMembers === 1 ? '' : 's'} mapped to the selected batch{cmpSelectedBatches.length === 1 ? '' : 'es'}.
+                    {batchCountError
+                      ? <span style={{ color: '#B91C1C' }}>{batchCountError}</span>
+                      : selectedBatchMembers === null
+                        ? 'Counting the students…'
+                        : `${selectedBatchMembers.toLocaleString(instituteLocale())} student${selectedBatchMembers === 1 ? '' : 's'} in the selected batch${cmpSelectedBatches.length === 1 ? '' : 'es'}, each counted once.`}
                   </div>
                 )}
               </div>
@@ -971,15 +1122,15 @@ export default function MessengerPage() {
 
             <div style={{ marginBottom: '24px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <label style={{ fontSize: '14px', fontWeight: '600', color: '#374151' }}>Message Body</label>
-                {detectedPlaceholders.length > 0 && (
+                <label htmlFor="msg-body" style={{ fontSize: '14px', fontWeight: '600', color: '#374151' }}>Message Body</label>
+                {customPlaceholders.length > 0 && (
                   <button
                     type="button"
                     onClick={openMapModal}
                     style={{ background: 'transparent', border: 'none', padding: 0, color: unmappedPlaceholders.length > 0 ? '#B45309' : '#2563EB', fontSize: '13px', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
                     <Icon className={`ti ${unmappedPlaceholders.length > 0 ? 'ti-alert' : 'ti-link'}`} />
-                    Map Personalisation
+                    Map custom placeholders
                     {unmappedPlaceholders.length > 0 && (
                       <span style={{ background: '#FEF3C7', color: '#B45309', padding: '1px 7px', borderRadius: '10px', fontSize: '11px' }}>
                         {unmappedPlaceholders.length} unmapped
@@ -988,12 +1139,32 @@ export default function MessengerPage() {
                   </button>
                 )}
               </div>
-              <textarea className="msg-input" style={{ minHeight: '200px', resize: 'vertical' }} placeholder="Write your message here... Use {{name}} for personalisation." value={cmpBody} onChange={e => setCmpBody(e.target.value)}></textarea>
+              <div className="msg-chip-row" aria-label="Insert personalisation">
+                <span style={{ fontSize: '12px', color: '#6B7280', marginRight: '2px' }}>Insert:</span>
+                {loadingFields && candidateFields.length === 0 ? (
+                  <span style={{ fontSize: '12px', color: '#9CA3AF' }}>Loading fields…</span>
+                ) : candidateFields.map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    className="msg-chip"
+                    title={`Inserts {{${f.key}}}: each student's ${f.label.toLowerCase()}, filled in when it is sent`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => insertPlaceholder(f.key)}
+                  >
+                    <Icon className="ti ti-plus" style={{ fontSize: '10px' }} /> {f.label}
+                  </button>
+                ))}
+              </div>
+              <textarea id="msg-body" ref={bodyRef} className="msg-input" style={{ minHeight: '200px', resize: 'vertical' }} placeholder="Write your message here..." value={cmpBody} onChange={e => setCmpBody(e.target.value)}></textarea>
               {detectedPlaceholders.length > 0 && (
                 <div style={{ marginTop: '8px', fontSize: '12px', color: '#6B7280' }}>
-                  Detected: {detectedPlaceholders.map((p) => (
-                    <code key={p} style={{ background: mappings[p]?.field ? '#DCFCE7' : '#FEF3C7', color: mappings[p]?.field ? '#15803D' : '#B45309', padding: '2px 6px', borderRadius: '4px', marginRight: '6px', fontSize: '11px' }}>{`{{${p}}}`}</code>
-                  ))}
+                  Personalised: {detectedPlaceholders.map((p) => {
+                    const ok = supportedKeys.has(p) || mappings[p]?.field;
+                    return (
+                      <code key={p} title={supportedKeys.has(p) ? 'Filled in for each student when it is sent' : (ok ? 'Mapped' : 'Not mapped yet')} style={{ background: ok ? '#DCFCE7' : '#FEF3C7', color: ok ? '#15803D' : '#B45309', padding: '2px 6px', borderRadius: '4px', marginRight: '6px', fontSize: '11px' }}>{`{{${p}}}`}</code>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1052,12 +1223,12 @@ export default function MessengerPage() {
                     type="datetime-local"
                     className="msg-input"
                     value={cmpScheduledAt}
-                    min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+                    min={instituteNowInputValue(60000)}
                     onChange={e => setCmpScheduledAt(e.target.value)}
                   />
                   {cmpScheduledAt && (
                     <div style={{ marginTop: '8px', fontSize: '12px', color: '#6B7280' }}>
-                      Will be sent on <strong>{new Date(cmpScheduledAt).toLocaleString()}</strong>.
+                      Will be sent on <strong>{formatInstituteDateTime(instituteInputToDate(cmpScheduledAt))}</strong>.
                     </div>
                   )}
                 </div>
@@ -1071,7 +1242,9 @@ export default function MessengerPage() {
                 title={unmappedPlaceholders.length > 0 ? `Map ${unmappedPlaceholders.length} placeholder${unmappedPlaceholders.length === 1 ? '' : 's'} before sending` : ''}
                 style={{ background: (sending || unmappedPlaceholders.length > 0) ? '#C4B5FD' : '#8B5CF6', color: 'white', border: 'none', padding: '12px 32px', borderRadius: '8px', fontSize: '15px', fontWeight: 'bold', cursor: (sending || unmappedPlaceholders.length > 0) ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', transition: 'all 0.2s' }}
               >
-                {sending
+                {sending && !confirmSend
+                  ? 'Preparing…'
+                  : sending
                   ? (cmpScheduleEnabled ? 'Scheduling…' : 'Sending…')
                   : (cmpScheduleEnabled
                       ? <>Schedule Broadcast <Icon className="ti ti-time" /></>
@@ -1116,9 +1289,9 @@ export default function MessengerPage() {
             </div>
 
             {selectedMessage.status === 'scheduled' && selectedMessage.date && (() => {
-              const d = new Date(selectedMessage.date);
-              const dateStr = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-              const timeStr = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
+              const d = new Date(selectedMessage.date).getTime();
+              const dateStr = formatInstitute(d, { day: 'numeric', month: 'long', year: 'numeric' }, 'en-GB');
+              const timeStr = `${formatInstitute(d, { hour: 'numeric', minute: '2-digit', hour12: true }, 'en-GB').toLowerCase()} ${timeZoneLabel()}`;
               return (
                 <div style={{ background: '#FEF3C7', border: '1px solid #FDE68A', color: '#92400E', borderRadius: '12px', padding: '12px 18px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px' }}>
                   <Icon className="ti ti-time" style={{ fontSize: '16px' }} />
@@ -1143,7 +1316,7 @@ export default function MessengerPage() {
                     <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '4px' }}>Audience Reach</div>
                     <div style={{ fontSize: '15px', fontWeight: 'bold', color: '#111827', marginBottom: '4px' }}>{selectedMessage.typeLabel}</div>
                     <div style={{ fontSize: '13px', color: '#8B5CF6', fontWeight: 'bold' }}>
-                      {selectedMessage.recipientCount == null ? '—' : Number(selectedMessage.recipientCount).toLocaleString('en-IN')} Recipients
+                      {selectedMessage.recipientCount == null ? '—' : Number(selectedMessage.recipientCount).toLocaleString(instituteLocale())} Recipients
                     </div>
                   </div>
                   <div style={{ background: '#F8F9FA', padding: '20px', borderRadius: '12px' }}>
@@ -1294,6 +1467,31 @@ export default function MessengerPage() {
         .messenger-layout .kebab-dropdown-item.delete-action:hover {
           background: #fef2f2;
         }
+        .msg-chip-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          margin-bottom: 8px;
+        }
+        .msg-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          border: 1px solid #C7D2FE;
+          background: #EEF2FF;
+          color: #4338CA;
+          border-radius: 999px;
+          padding: 3px 10px;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          font-family: inherit;
+        }
+        .msg-chip:hover {
+          background: #E0E7FF;
+          border-color: #A5B4FC;
+        }
         .msg-input {
           width: 100%;
           padding: 12px 16px;
@@ -1334,6 +1532,9 @@ export default function MessengerPage() {
         }
         .msg-multiselect-trigger {
           width: 100%;
+          font: inherit;
+          color: inherit;
+          text-align: left;
           padding: 12px 16px;
           border: 1px solid #D1D5DB;
           border-radius: 8px;
@@ -1345,11 +1546,10 @@ export default function MessengerPage() {
           align-items: center;
           box-sizing: border-box;
         }
+        /* In the flow, not floating: the fields below (Subject) move down
+           instead of sitting under the open list (SUP-D24). */
         .msg-multiselect-dropdown {
-          position: absolute;
-          top: 100%;
-          left: 0;
-          right: 0;
+          position: static;
           margin-top: 4px;
           background: white;
           border: 1px solid #E5E7EB;
@@ -1392,7 +1592,32 @@ export default function MessengerPage() {
         .msg-multiselect-item input {
           margin-right: 10px;
         }
+        .messenger-page .page-header-section {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 20px;
+          padding: 20px;
+          margin: 0 0 16px;
+          background: linear-gradient(135deg, #006073 0%, #005a6b 100%);
+          color: white;
+          border-radius: 8px;
+          flex-shrink: 0;
+        }
+        .messenger-page .page-header-section h2 {
+          margin: 0;
+          font-size: 28px;
+          font-weight: 600;
+          color: white;
+        }
+        .messenger-page .page-header-section p {
+          margin: 5px 0 0;
+          color: rgba(255, 255, 255, 0.92);
+          font-size: 14px;
+          max-width: 820px;
+        }
       `}</style>
+    </div>
     </div>
   );
 }

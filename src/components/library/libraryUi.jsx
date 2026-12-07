@@ -3,6 +3,8 @@ import Icon from '../Icon';
 import Select from '../Select';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { COPY_STATUS, lookupStudents } from '../../lib/libraryApi';
+import { formatInstitute } from '../../lib/instituteTime';
+import { formatPhone } from '../../lib/phone';
 
 // Shared building blocks of the Library screen, on the app's data-table
 // system (styles/dataTable.css): status pills, stat cards, kebab row actions,
@@ -11,11 +13,14 @@ import { COPY_STATUS, lookupStudents } from '../../lib/libraryApi';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+// "8 Dec 2026": a moment on the institute's calendar; a calendar day (YYYY-MM-DD) as it is.
 export function formatDate(value) {
   if (!value) return '—';
+  const day = typeof value === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (day) return `${Number(day[3])} ${MONTHS[Number(day[2]) - 1]} ${day[1]}`;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  return formatInstitute(d.getTime(), { day: 'numeric', month: 'short', year: 'numeric' }, 'en-GB');
 }
 
 export function initials(name = '') {
@@ -264,7 +269,7 @@ export function StudentTypeahead({ value, onChange, libraryId, library, anyStude
         <div>
           <div style={{ fontWeight: 700, fontSize: 13 }}>{value.name}</div>
           <div className="lib-sub">
-            {[value.mobile, value.batchName].filter(Boolean).join(' · ')}
+            {[formatPhone(value), value.batchName].filter(Boolean).join(' · ')}
             {library ? ` · holding ${value.holding} of ${library.maxBooks}` : ''}
             {value.overdue > 0 ? ` · ${value.overdue} overdue` : ''}
           </div>
@@ -310,7 +315,7 @@ export function StudentTypeahead({ value, onChange, libraryId, library, anyStude
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <div>{st.name}</div>
                   <div className="lib-ta-meta">
-                    {[st.mobile, st.batchName || 'No batch'].filter(Boolean).join(' · ')}
+                    {[formatPhone(st), st.batchName || 'No batch'].filter(Boolean).join(' · ')}
                     {!st.eligible && st.reason ? ` · ${st.reason}` : ''}
                   </div>
                 </span>

@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '../Icon';
 import { plural } from '../../lib/batchModel';
+import { formatInstitute } from '../../lib/instituteTime';
 
 // Course access given through a batch ends at the end of the batch's
-// conclude day in India; these are the two warnings that go with it.
+// conclude day on the institute's calendar; these are the two warnings that go with it.
 
-// An access expiry from the API (epoch seconds) as the India calendar day it falls on.
+// An access expiry from the API (epoch seconds) as the institute's calendar day it falls on.
 export function formatAccessDay(seconds) {
   if (!seconds) return '';
-  const millis = seconds < 10000000000 ? seconds * 1000 : seconds;
   // "Sep", as the rest of the batch screens write it (en-GB alone gives "Sept").
-  return new Date(millis).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).replace('Sept', 'Sep');
+  return formatInstitute(seconds, { day: 'numeric', month: 'short', year: 'numeric' }, 'en-GB').replace('Sept', 'Sep');
 }
 
 /**

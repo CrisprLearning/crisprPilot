@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
 import Select from './Select';
 import { confirmDialog } from './DialogHost';
+import { csvDateTime, formatInstitute } from '../lib/instituteTime';
 import {
   getAttendance, getHostAccess, rotateHostAccess, liveClassError, liveClassErrorText,
   provisionMeet, getJoinRequests, decideJoinRequest, admitAllJoinRequests,
@@ -35,7 +36,7 @@ function formatTime(value) {
   if (!value) return '';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  return formatInstitute(d.getTime(), { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 }
 
 // 5400 → "1h 30m", 45 → "45s"
@@ -231,8 +232,8 @@ export function AttendanceReportModal({ cls, onClose }) {
       ['Student', 'Batch', 'First in', 'Last out', 'Time in class (min)', 'Times joined'],
       ...rows.map((r) => [
         r.name, r.batch_name || '',
-        r.first_joined_at ? new Date(r.first_joined_at).toLocaleString() : '',
-        r.last_left_at ? new Date(r.last_left_at).toLocaleString() : 'Still in class',
+        r.first_joined_at ? csvDateTime(new Date(r.first_joined_at).getTime()) : '',
+        r.last_left_at ? csvDateTime(new Date(r.last_left_at).getTime()) : 'Still in class',
         Math.round((r.duration_seconds || 0) / 60), r.join_count,
       ]),
     ];

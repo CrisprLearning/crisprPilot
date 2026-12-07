@@ -167,6 +167,8 @@
   transition: transform 0.2s ease;
 }
 .course-management-page-wrapper .cm-page-header .cm-course-switch svg { stroke-width: 2.75; }
+.course-management-page-wrapper .cm-page-header .cm-course-rename { margin-left: 0.3em; }
+.course-management-page-wrapper .cm-page-header .cm-course-rename i { font-size: 0.55em; }
 
 .course-management-page-wrapper .cm-page-header .cm-course-switch:hover {
   background: #e6f4f7;

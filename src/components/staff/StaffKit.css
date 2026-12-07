@@ -1,0 +1,142 @@
+/* Staff, Staff Attendance, Staff Leave and Payroll. Scoped under .stf-page / .stf-drawer.
+   The pages are built from the shared pieces (stat cards, rf-tabs, students-table,
+   rf-pill, kebab menu, co-date-filter, the drawer shell). What is here is only what
+   those do not cover, written with the shared tokens of app.css (:root) and the
+   tones of the shared pills (RefundPanels.css). */
+
+/* ── Drawers ─────────────────────────────────────────────────────────────── */
+.stf-drawer .stf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.stf-drawer .stf-grid .is-wide { grid-column: 1 / -1; }
+.stf-drawer .stf-section { display: flex; flex-direction: column; gap: 12px; margin-bottom: 0; }
+.stf-drawer .stf-section .asset-form-section-title { margin-bottom: 2px; }
+.stf-drawer .stf-section + .stf-section { margin-top: 6px; }
+.stf-drawer .stf-section-aside { margin-left: auto; color: var(--ink); font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+.stf-drawer .stf-hint { margin: 0; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 1.5; }
+.stf-drawer .stf-rows { display: flex; flex-direction: column; gap: 8px; }
+.stf-drawer .stf-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.stf-drawer .stf-row > .legacy-btn { height: 44px; padding: 0 12px; }
+.stf-drawer .stf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stf-drawer .stf-link { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.stf-drawer .stf-link:hover:not(:disabled) { color: var(--brand-deep); text-decoration: underline; }
+.stf-drawer .stf-link:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+.stf-drawer .rf-toggle { align-items: flex-start; white-space: normal; line-height: 1.4; }
+.stf-drawer .rf-toggle input { margin: 2px 0 0; accent-color: var(--brand); }
+.stf-drawer .stf-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+.stf-drawer .stf-checks label { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font-size: 12.5px; cursor: pointer; }
+.stf-drawer .stf-checks label.is-on { border-color: var(--brand); background: #f2fafb; color: var(--brand-deep); font-weight: 600; }
+.stf-drawer .stf-checks input { margin: 0; accent-color: var(--brand); }
+.stf-drawer .stf-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stf-drawer .stf-list li { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 13px; }
+.stf-drawer .stf-list li small { display: block; color: var(--muted); font-size: 12px; }
+.stf-drawer .stf-list .stf-amount { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.stf-drawer .stf-list .is-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* The pay breakdown of a payroll line: a two-column statement. */
+.stf-drawer .stf-pay { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 13px; }
+.stf-drawer .stf-pay td { padding: 8px 14px; border-bottom: 1px solid #eef3f5; }
+.stf-drawer .stf-pay td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stf-drawer .stf-pay tr.is-total td { border-bottom: 0; background: #f7fbfc; font-weight: 700; font-size: 15px; }
+.stf-drawer .stf-pay tr.is-minus td:last-child { color: var(--danger); }
+.stf-drawer .stf-pay small { color: var(--muted); }
+
+/* A table inside a drawer keeps the shared look but scrolls in its own box. */
+.stf-drawer .students-table-container { flex: none; overflow-x: auto; }
+.stf-drawer .legacy-modal-body > * { flex-shrink: 0; }
+.stf-drawer .students-table th, .stf-drawer .students-table td { padding: 10px 12px; }
+
+/* ── Pages ───────────────────────────────────────────────────────────────── */
+.stf-page .stf-num, .stf-drawer .stf-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stf-page .students-table th.stf-num, .stf-drawer .students-table th.stf-num { text-align: right; }
+.stf-page .stf-warn, .stf-drawer .stf-warn { color: #856404; }
+.stf-page .stf-bad, .stf-drawer .stf-bad { color: var(--danger); }
+.stf-page .stf-good, .stf-drawer .stf-good { color: #166534; }
+/* The stat row holds as many cards a row as it has (four at least), like Inventory's five. */
+.stf-page.orders-page .orders-stats-row { grid-template-columns: repeat(var(--stf-stats, 4), minmax(0, 1fr)); }
+@media (max-width: 1500px) { .stf-page.orders-page .orders-stats-row.is-many { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .stf-page.orders-page .orders-stats-row, .stf-page.orders-page .orders-stats-row.is-many { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stf-page .stat-info { min-width: 0; }
+.stf-page .stat-info h3 { overflow-wrap: anywhere; }
+.stf-page .orders-stats-row.is-money .stat-info h3 { font-size: 20px; font-variant-numeric: tabular-nums; }
+.stf-page .stat-info .stf-stat-sub { display: block; margin-top: 3px; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.stf-page .students-table td { vertical-align: middle; }
+.stf-page .students-table .profile-subtext { white-space: normal; }
+.stf-page .students-table .name-link, .stf-page .students-table .profile-name { white-space: nowrap; }
+.stf-page .stf-pick, .stf-drawer .rf-users input, .stf-drawer .stf-list input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
+.stf-page .stf-clip { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stf-page .stf-nowrap { white-space: nowrap; }
+.stf-page .students-table .stf-wrap { min-width: 200px; max-width: 280px; margin-top: 3px; white-space: normal; line-height: 1.4; }
+.stf-page .stf-toolbar-note { flex: 1 1 280px; margin: 0; color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.5; }
+.stf-page .stf-subhead { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.stf-page .stf-back-row { margin: 0 0 14px; }
+.stf-page .stf-title-pill { margin-left: 10px; vertical-align: middle; }
+.stf-page .rf-note { margin: 0 0 14px; }
+
+/* Page-level sections: the underlined tabs of Library. Status filters use rf-tabs. */
+.stf-page .stf-tabs { display: flex; gap: 4px; margin: 4px 0 18px; border-bottom: 1px solid #e2e8f0; overflow-x: auto; }
+.stf-page .stf-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: #64748b; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.stf-page .stf-tabs button:hover { color: #0f172a; }
+.stf-page .stf-tabs button.active { color: var(--brand); border-bottom-color: var(--brand); }
+.stf-page .stf-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 6px 6px 0 0; }
+.stf-page .stf-filter-end { display: flex; gap: 8px; margin-left: auto; }
+
+/* The month in a toolbar: the shared date field between two step buttons. */
+.stf-month { display: inline-flex; align-items: center; gap: 6px; }
+.stf-month .pagination-btn { height: 40px; padding: 0 11px; border-color: var(--line); border-radius: 8px; color: var(--ink); }
+.stf-page .co-date-filter input[type="month"] { border: none; outline: none; background: transparent; font: inherit; color: var(--ink); min-width: 128px; }
+
+/* A wide table scrolls sideways inside its container, never the page. Row menus
+   are placed against the viewport (RowMenu), so the scroll box does not cut them. */
+.stf-page .students-table-container { overflow-x: auto; }
+.stf-page .students-table .rf-row-actions { flex-wrap: nowrap; }
+.stf-page .students-table .rf-row-actions .legacy-btn { white-space: nowrap; }
+.stf-page .students-table .actions-column { width: 1%; white-space: nowrap; text-align: right; }
+.stf-page .kebab-dropdown-item:disabled { color: #94a3b8; cursor: not-allowed; background: transparent; }
+
+/* ── The attendance month grid ───────────────────────────────────────────────
+   One narrow cell a day under the shared table header, with a sticky name
+   column. Present and absent use the greens and reds of student attendance,
+   a holiday its amber; the other tones are those of the shared pills. */
+.stf-grid-wrap { overflow: auto; max-height: calc(100vh - 300px); border-radius: 6px; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
+.stf-att { border-collapse: separate; border-spacing: 0; font-size: 12px; width: max-content; min-width: 100%; color: var(--ink); }
+.stf-att th, .stf-att td { padding: 0; border-bottom: 1px solid #eef3f5; border-right: 1px solid #eef3f5; text-align: center; white-space: nowrap; }
+.stf-att thead th { position: sticky; top: 0; z-index: 2; padding: 8px 4px; border-color: rgba(255, 255, 255, 0.12); background: var(--brand); color: #fff; font-size: 12px; font-weight: 600; }
+.stf-att thead th small { display: block; font-size: 10px; font-weight: 400; letter-spacing: 0.4px; text-transform: uppercase; opacity: 0.75; }
+.stf-att thead th.is-off { background: var(--brand-deep); }
+.stf-att thead th.is-today { box-shadow: inset 0 -3px 0 var(--accent); }
+.stf-att .stf-att-name { position: sticky; left: 0; z-index: 1; min-width: 210px; max-width: 240px; padding: 8px 14px; background: var(--panel); text-align: left; white-space: normal; box-shadow: 1px 0 0 var(--line); }
+.stf-att thead .stf-att-name { z-index: 3; background: var(--brand); font-size: 13px; letter-spacing: 0.5px; text-transform: uppercase; box-shadow: none; }
+.stf-att .stf-att-name small { display: block; margin-top: 2px; color: #6c757d; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.stf-att td.stf-att-sum { padding: 4px 10px; background: #eef5f6; color: var(--brand); font-weight: 700; font-variant-numeric: tabular-nums; }
+.stf-att td.stf-att-sum.stf-bad { color: var(--danger); }
+.stf-att tbody tr:hover .stf-att-name { background: #f7fbfc; }
+.stf-cell { display: block; width: 34px; height: 32px; line-height: 32px; border: 0; background: none; font: inherit; font-style: normal; font-weight: 700; font-size: 11.5px; text-align: center; cursor: pointer; position: relative; color: #4b5d62; }
+.stf-cell:disabled { cursor: default; }
+/* A day cell fills its row, also when a long name wraps the row taller. */
+.stf-att tbody td { height: 1px; }
+.stf-att tbody td > .stf-cell { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 32px; line-height: 1; }
+button.stf-cell:not(:disabled):hover { box-shadow: inset 0 0 0 2px rgba(0, 96, 115, 0.35); }
+button.stf-cell:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.stf-cell.is-present { background: #d9f2e3; color: #166534; }
+.stf-cell.is-half_day { background: linear-gradient(135deg, #d9f2e3 50%, #eef1f2 50%); color: #166534; }
+.stf-cell.is-absent { background: #fee2e2; color: #b91c1c; }
+.stf-cell.is-on_leave { background: #e7e9fd; color: #4f46e5; }
+.stf-cell.is-holiday { background: #fff4d6; color: #7a4b00; }
+.stf-cell.is-week_off { background: #eef1f2; color: #4b5d62; }
+.stf-cell.is-not_employed { background: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 4px, #eef1f2 4px, #eef1f2 8px); }
+.stf-cell.is-late::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
+.stf-cell.is-manual { box-shadow: inset 0 0 0 2px var(--brand); }
+.stf-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+.stf-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.stf-legend .stf-cell { width: 26px; height: 20px; line-height: 20px; cursor: default; border-radius: 4px; font-size: 10.5px; }
+.stf-legend .stf-legend-tip { flex-basis: 100%; }
+/* The same tones as a status pill (day view, one person's month). */
+.stf-cell.is-chip { display: inline-block; width: auto; height: auto; padding: 2px 10px; line-height: 1.5; border-radius: 999px; white-space: nowrap; cursor: default; }
+
+@media (max-width: 720px) {
+  .stf-drawer .stf-grid { grid-template-columns: 1fr; }
+  .stf-drawer .stf-row { grid-template-columns: 1fr 1fr auto; }
+  .stf-att .stf-att-name { min-width: 150px; max-width: 170px; padding: 6px 10px; }
+  .stf-grid-wrap { max-height: none; }
+  .stf-month { width: 100%; }
+  .stf-month .co-date-filter { flex: 1 1 auto; }
+}

@@ -14,9 +14,12 @@ import {
   listThreadMessages,
   listTicketNotes,
   createTicketNote,
+  retryMessage,
   extractApiError,
   getApiErrorCode,
 } from '../lib/supportApi';
+import { prepareNotifySounds, playWhoosh, playTing } from '../lib/notifySounds';
+import useAutoRefresh from '../components/support/useAutoRefresh';
 import { api, apiErrorMessage } from '../lib/api';
 import { useUser, usePermission } from '../lib/userStore';
 import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
@@ -26,6 +29,8 @@ import Select from '../components/Select';
 import SupportTicketsTab from '../components/support/SupportTicketsTab';
 import SupportReportsTab from '../components/support/SupportReportsTab';
 import { TAGS, tagLabel } from '../lib/supportModel';
+import { formatPhone } from '../lib/phone';
+import { formatInstitute, instituteDay, instituteToday } from '../lib/instituteTime';
 import '../components/support/support.css';
 
 // The sections of the Support screen. ?tab= keeps the choice across a refresh.
@@ -56,7 +61,7 @@ function formatMemberSince(value) {
   const n = Number(value);
   const d = Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(value);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  return formatInstitute(d.getTime(), { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 // Student Profile modal: shows the real candidate
@@ -92,7 +97,9 @@ function StudentProfileModal({ thread, onClose }) {
 
   const name = profile?.name || thread.studentName || '—';
   const email = profile?.email || null;
-  const mobile = profile?.communicationMobile || profile?.registeredMobile || thread.mobile || null;
+  // The profile's numbers each carry their code (`communicationMobileCountryCode`, `registeredMobileCountryCode`);
+  // a thread's WhatsApp id carries `countryCode` and `nationalNumber`.
+  const mobile = formatPhone(profile, 'communicationMobile') || formatPhone(profile, 'registeredMobile') || formatPhone(thread) || null;
   const memberSince = formatMemberSince(profile?.createdAt);
 
   return (
@@ -190,11 +197,10 @@ function toDate(value) {
 function formatTime(value) {
   const date = toDate(value);
   if (!date) return '';
-  const today = new Date();
-  if (date.toDateString() === today.toDateString()) {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (instituteDay(date.getTime()) === instituteToday()) {
+    return formatInstitute(date.getTime(), { hour: '2-digit', minute: '2-digit' });
   }
-  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return formatInstitute(date.getTime(), { month: 'short', day: 'numeric' });
 }
 
 function daysSince(value) {
@@ -203,10 +209,30 @@ function daysSince(value) {
   return Math.max(0, Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24)));
 }
 
+// How often the inbox re-reads on its own while the browser tab is visible.
+const THREADS_POLL_MS = 15000;
+const MESSAGES_POLL_MS = 10000;
+
+// Oldest first. Messages that share a second keep the order they were
+// written in (their id); an internal note line sits after the messages of
+// its second.
+function orderMessages(items) {
+  const at = (m) => { const t = new Date(m.timestamp).getTime(); return Number.isNaN(t) ? 0 : t; };
+  const seq = (m) => (/^\d+$/.test(String(m.id)) ? Number(m.id) : Number.MAX_SAFE_INTEGER);
+  return [...items].sort((a, b) => (at(a) - at(b)) || (seq(a) - seq(b)));
+}
+
+const isResolutionMessage = (msg) => msg.kind === 'resolution' || msg.intent === 'SUPPORT_RESOLUTION';
+
+// What a line that only the team sees reads.
+function systemLineText(msg) {
+  return msg.intent === 'INTERNAL_NOTE' ? `Internal note by ${msg.adminName || 'Support'}: ${msg.text}` : msg.text;
+}
+
 const EMOJI_STRIP_REGEX = /[\p{Extended_Pictographic}‍️]/gu;
 function stripEmojis(text) { return text.replace(EMOJI_STRIP_REGEX, ''); }
 
-// Strip trailing "(+91 …)" / "(<phone>)" suffix from a display name. Used
+// Strip trailing "(+<code> …)" / "(<phone>)" suffix from a display name. Used
 // only on the listing rows — the right-panel header keeps the full name.
 function stripPhoneSuffix(name) {
   return (name || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
@@ -308,6 +334,13 @@ export default function SupportPage() {
 
   const threadEndRef = useRef(null);
   const replyTextareaRef = useRef(null);
+  // Re-reads the open conversation (set below; called on a tab change too).
+  const pollMessagesRef = useRef(null);
+  // True while a reply is on its way: a re-read then would not have it yet.
+  const sendingRef = useRef(false);
+  // Replies being sent again, by message id (a second click is ignored).
+  const [retrying, setRetrying] = useState({});
+  const retryingRef = useRef(new Set());
 
   const selectedThread = useMemo(() => {
     const inList = threads.find(t => String(t.id) === String(selectedThreadId));
@@ -383,32 +416,75 @@ export default function SupportPage() {
     setCurrentPage(1);
   }, [searchQuery, assigneeFilter, showPendingOnly]);
 
-  // Fetch threads on filter/page change
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
+  // The list's query, and what the last load of that same query showed: a
+  // poll that brings a thread not seen before, started since then, is a new
+  // conversation (whoosh). Only the latest request is applied.
+  const threadsQuery = useMemo(() => ({
+    page: currentPage,
+    size: itemsPerPage,
+    search: searchQuery,
+    assignee: assigneeFilter === 'All' ? '' : assigneeFilter,
+    pendingOnly: showPendingOnly,
+    sort: '-lastUpdate',
+  }), [currentPage, searchQuery, assigneeFilter, showPendingOnly]);
+  const threadsRequestRef = useRef(0);
+  const shownThreadsRef = useRef({ key: null, ids: new Set(), since: 0 });
+  // Loads the agent asked for that are still running; a quiet re-read waits for them.
+  const threadLoadsRef = useRef(0);
+
+  const loadThreads = useCallback(async ({ quiet = false } = {}) => {
+    if (quiet && threadLoadsRef.current > 0) return;
+    const request = ++threadsRequestRef.current;
+    const key = JSON.stringify(threadsQuery);
+    const startedAt = Date.now();
+    if (!quiet) {
+      threadLoadsRef.current += 1;
       setThreadsLoading(true);
       setThreadsError('');
-      try {
-        const { items, meta } = await listThreads({
-          page: currentPage,
-          size: itemsPerPage,
-          search: searchQuery,
-          assignee: assigneeFilter === 'All' ? '' : assigneeFilter,
-          pendingOnly: showPendingOnly,
-          sort: '-lastUpdate',
-        });
-        if (cancelled) return;
-        setThreads(items);
-        setThreadsMeta(meta);
-      } catch (err) {
-        if (!cancelled) setThreadsError(extractApiError(err, 'Failed to load chats.'));
-      } finally {
-        if (!cancelled) setThreadsLoading(false);
+    }
+    try {
+      const { items, meta } = await listThreads(threadsQuery);
+      if (request !== threadsRequestRef.current) return;
+      const shown = shownThreadsRef.current;
+      if (shown.key === key) {
+        // Allow a minute for the server's clock and the time between polls.
+        const isNew = (t) => !shown.ids.has(String(t.id)) && (new Date(t.createdAt).getTime() || 0) >= shown.since - 60000;
+        if (items.some(isNew)) playWhoosh();
       }
-    })();
-    return () => { cancelled = true; };
-  }, [currentPage, searchQuery, assigneeFilter, showPendingOnly, threadsRefreshTrigger]);
+      shownThreadsRef.current = { key, ids: new Set(items.map(t => String(t.id))), since: startedAt };
+      setThreads(items);
+      setThreadsMeta(meta);
+      setThreadsError('');
+    } catch (err) {
+      // A quiet re-read that fails keeps what is on screen; the next one tries again.
+      if (!quiet && request === threadsRequestRef.current) setThreadsError(extractApiError(err, 'Failed to load chats.'));
+    } finally {
+      if (!quiet) {
+        threadLoadsRef.current -= 1;
+        if (threadLoadsRef.current === 0) setThreadsLoading(false);
+      }
+    }
+  }, [threadsQuery]);
+
+  // Fetch threads on filter/page change, and after the agent's own changes.
+  useEffect(() => {
+    loadThreads();
+  }, [loadThreads, threadsRefreshTrigger]);
+
+  // New conversations arrive on their own: a gentle re-read while the browser
+  // tab is visible, and at once when the window comes back into focus. The
+  // open-ticket count on the tab follows along.
+  const refreshOpenTicketCount = useCallback(() => {
+    listTickets({ status: 'OPEN', size: 1 })
+      .then(({ meta }) => setOpenTicketCount(meta?.total ?? null))
+      .catch(() => { /* the badge is a convenience */ });
+  }, []);
+  useAutoRefresh(() => {
+    loadThreads({ quiet: true });
+    refreshOpenTicketCount();
+  }, THREADS_POLL_MS);
+
+  useEffect(() => { prepareNotifySounds(); }, []);
 
   // Auto-open the thread named in ?id=... on first load. If the id is invalid
   // (no such thread), clear it from the URL. If the thread exists in DB but is
@@ -439,8 +515,11 @@ export default function SupportPage() {
           sourceLabel: looksLikeWhatsApp ? 'WHATSAPP' : 'APP',
           type: looksLikeWhatsApp ? 'whatsapp_lead' : 'app_ticket',
           studentName: probe?.userName
-            ? (probe.mobile ? `${probe.userName} (${probe.mobile})` : probe.userName)
-            : (probe?.mobile || `Thread ${urlThreadId}`),
+            ? (probe.mobile ? `${probe.userName} (${formatPhone(probe)})` : probe.userName)
+            : (formatPhone(probe) || `Thread ${urlThreadId}`),
+          mobile: probe?.mobile || null,
+          countryCode: probe?.countryCode || null,
+          nationalNumber: probe?.nationalNumber || null,
           studentId: null,
           assignee: '',
           tag: 'None',
@@ -486,6 +565,17 @@ export default function SupportPage() {
     return () => { cancelled = true; };
   }, [threadsRefreshTrigger, tab]);
 
+  // Coming back to the Inbox tab re-reads the list and the open conversation.
+  const previousTabRef = useRef(tab);
+  useEffect(() => {
+    const previous = previousTabRef.current;
+    previousTabRef.current = tab;
+    if (tab === 'inbox' && previous !== 'inbox') {
+      loadThreads({ quiet: true });
+      pollMessagesRef.current?.();
+    }
+  }, [tab, loadThreads]);
+
   // Scroll to bottom of thread on selection / messages change
   useEffect(() => {
     if (threadEndRef.current) {
@@ -493,10 +583,14 @@ export default function SupportPage() {
     }
   }, [selectedThreadId, localMessages.length]);
 
-  // Sync activeTicket with the selected thread's activeTicket
+  // Sync activeTicket with the selected thread's activeTicket. The list is
+  // re-read every few seconds, so this follows what the ticket holds rather
+  // than the row object.
+  const listedTicketKey = JSON.stringify(selectedThread?.activeTicket ?? null);
   useEffect(() => {
     setActiveTicket(selectedThread?.activeTicket || null);
-  }, [selectedThread?.id, selectedThread?.activeTicket]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedThread?.id, listedTicketKey]);
 
   // ---------- Derived ----------
 
@@ -546,8 +640,8 @@ export default function SupportPage() {
     setMessagesLoading(true);
     try {
       const { items } = await listThreadMessages(chatId, { page: 1, size: 50 });
-      // Sort ascending so newest is at the bottom (UI convention).
-      const ordered = [...items].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      // Oldest first, so the newest is at the bottom (UI convention).
+      const ordered = orderMessages(items);
       // Only commit if the user hasn't switched away mid-fetch.
       setSelectedThreadId(curId => {
         if (curId === chatId) setLocalMessages(ordered);
@@ -560,6 +654,64 @@ export default function SupportPage() {
       });
     } finally {
       setMessagesLoading(false);
+    }
+  };
+
+  // The open conversation follows along on its own. A new message from the
+  // customer plays a mild "ting"; the agent's own replies, the bot and
+  // ticket lines do not.
+  const localMessagesRef = useRef(localMessages);
+  localMessagesRef.current = localMessages;
+  const selectedThreadIdRef = useRef(selectedThreadId);
+  selectedThreadIdRef.current = selectedThreadId;
+  const pollMessages = async () => {
+    const threadId = selectedThreadIdRef.current;
+    if (threadId === null || threadId === undefined || tab !== 'inbox' || messagesLoading || sendingRef.current) return;
+    const before = localMessagesRef.current;
+    let items;
+    try {
+      ({ items } = await listThreadMessages(threadId, { page: 1, size: 50 }));
+    } catch {
+      return; // the next re-read tries again
+    }
+    // Another conversation was opened, or something changed here meanwhile
+    // (a reply, a ticket change): keep what is shown; the next re-read catches up.
+    if (sendingRef.current || String(selectedThreadIdRef.current) !== String(threadId) || localMessagesRef.current !== before) return;
+    const ordered = orderMessages(items);
+    const known = new Set(before.map(m => String(m.id)));
+    const fresh = ordered.some(m => m.isUser === true && !known.has(String(m.id)));
+    setLocalMessages(prev => {
+      if (prev !== before) return prev;
+      const pending = prev.filter(m => m._pending && !ordered.some(o => String(o.id) === String(m.id)));
+      return [...ordered, ...pending];
+    });
+    if (fresh) playTing();
+  };
+  pollMessagesRef.current = pollMessages;
+  useAutoRefresh(() => pollMessagesRef.current?.(), MESSAGES_POLL_MS, tab === 'inbox' && selectedThreadId !== null);
+
+  // Send a reply that WhatsApp did not take once more, on the same message.
+  const handleRetryDelivery = async (msg) => {
+    const id = String(msg.id);
+    if (!selectedThread || retryingRef.current.has(id)) return;
+    retryingRef.current.add(id);
+    setRetrying(prev => ({ ...prev, [id]: true }));
+    const setDelivery = (delivery) => setLocalMessages(prev => prev.map(m => (String(m.id) === id ? { ...m, delivery } : m)));
+    try {
+      const updated = await retryMessage(selectedThread.id, id);
+      setDelivery(updated?.delivery ?? null);
+      if (updated?.delivery === 'failed') {
+        alertDialog({ title: 'Still Not Delivered', message: 'WhatsApp did not accept the reply again, so the customer has not received it. The reason is in Tools > WhatsApp Bot > Logs.' });
+      }
+    } catch (err) {
+      const code = getApiErrorCode(err);
+      if (code === 'already_delivered') setDelivery('sent');
+      else if (code === 'retry_in_progress') setDelivery('sending');
+      else if (code === 'thread_blocked') alertDialog({ title: 'Not Sent', message: 'This number is blocked. Unblock it to send the reply again.', danger: true });
+      else alertDialog({ title: 'Not Sent', message: extractApiError(err, 'The reply could not be sent again.'), danger: true });
+    } finally {
+      retryingRef.current.delete(id);
+      setRetrying(prev => { const next = { ...prev }; delete next[id]; return next; });
     }
   };
 
@@ -576,19 +728,23 @@ export default function SupportPage() {
     const text = replyText.trim();
     if (!text || !selectedThread || sending) return;
     setSending(true);
+    sendingRef.current = true;
     setSendError('');
 
     // Internal Note Only: kept on the ticket, never sent to the customer.
     if (replyMode === 'note' && hasOpenTicket) {
       try {
-        const note = await createTicketNote(activeTicket.id, { text });
+        // Saved with the thread, so the line stays in the conversation (to the team only).
+        const note = await createTicketNote(activeTicket.id, { text, inThread: true });
         setTicketNotes(prev => [...prev, note]);
         setActiveTicket(t => t ? { ...t, noteCount: (t.noteCount || 0) + 1 } : t);
         setLocalMessages(prev => [...prev, {
-          id: `m_note_${Date.now()}`,
+          id: `note-${note?.id ?? Date.now()}`,
           sender: 'system',
-          text: `Internal note by ${currentUserName}: ${text}`,
-          timestamp: new Date().toISOString(),
+          intent: 'INTERNAL_NOTE',
+          adminName: note?.author?.name || currentUserName,
+          text: note?.text ?? text,
+          timestamp: note?.createdAt || new Date().toISOString(),
         }]);
         setReplyText('');
         replyTextareaRef.current?.focus();
@@ -597,6 +753,7 @@ export default function SupportPage() {
         else setSendError(extractApiError(err, 'Failed to add the internal note.'));
       } finally {
         setSending(false);
+        sendingRef.current = false;
       }
       return;
     }
@@ -624,6 +781,7 @@ export default function SupportPage() {
           setLocalMessages(prev => prev.filter(m => m.id !== tempId));
           setSendError(extractApiError(noteErr, 'Failed to record internal note — resolution not sent.'));
           setSending(false);
+          sendingRef.current = false;
           return;
         }
       }
@@ -632,12 +790,12 @@ export default function SupportPage() {
       // asResolution=true → { message, ticket }; plain reply → ChatMessage
       const message = result?.message || result;
       const ticket = result?.ticket;
-      if (message?.delivery === 'failed') {
-        alertDialog({ title: 'Reply not delivered', message: 'The reply is saved on the thread, but WhatsApp did not accept it, so the customer has not received it.' });
-      }
+      // A reply WhatsApp did not take shows a "not delivered" mark with Retry on its bubble.
 
       // A reply answers everything the customer had queued behind their question.
-      setLocalMessages(prev => prev.map(m => m.id === tempId ? { ...message, _pending: false } : (m.queued ? { ...m, queued: false } : m)));
+      setLocalMessages(prev => prev
+        .filter(m => m.id === tempId || String(m.id) !== String(message?.id))
+        .map(m => m.id === tempId ? { ...message, _pending: false } : (m.queued ? { ...m, queued: false } : m)));
 
       if (ticket) {
         setActiveTicket(ticket);
@@ -663,6 +821,7 @@ export default function SupportPage() {
       else setSendError(extractApiError(err, 'Failed to send message.'));
     } finally {
       setSending(false);
+      sendingRef.current = false;
     }
   };
 
@@ -694,7 +853,10 @@ export default function SupportPage() {
       id,
       sourceLabel: 'WHATSAPP',
       type: 'whatsapp_lead',
-      studentName: ticket.customerName ? `${ticket.customerName} (${id})` : String(id),
+      studentName: ticket.customerName ? `${ticket.customerName} (${formatPhone(ticket) || id})` : (formatPhone(ticket) || String(id)),
+      mobile: ticket.mobile || null,
+      countryCode: ticket.countryCode || null,
+      nationalNumber: ticket.nationalNumber || null,
       studentId: ticket.studentId ?? null,
       assignee: ticket.assigneeName || '',
       tag: ticket.tag || 'None',
@@ -972,7 +1134,7 @@ export default function SupportPage() {
       {tab === 'reports' && <SupportReportsTab associates={associates} />}
 
       {/* The inbox stays mounted so a tab switch keeps the open conversation. */}
-      <div className="support-main-container" style={tab === 'inbox' ? undefined : { display: 'none' }}>
+      <div className={`support-main-container${selectedThread ? ' has-thread' : ''}`} style={tab === 'inbox' ? undefined : { display: 'none' }}>
         {/* Left Panel - Inbox */}
         <div className="support-left-panel">
           <div className="filter-bar support-internal-filters">
@@ -1111,6 +1273,9 @@ export default function SupportPage() {
             </div>
           ) : (
             <>
+              <button type="button" className="mobile-back-btn" onClick={() => setSelectedThreadId(null)}>
+                <Icon className="ti ti-angle-left" /> All conversations
+              </button>
               {/* Thread Header */}
               <div className="support-thread-header">
                 <div className="thread-user-info">
@@ -1201,10 +1366,10 @@ export default function SupportPage() {
                     No messages yet.
                   </div>
                 ) : localMessages.filter(msg => !msg.queued).map(msg => (
-                  (msg.sender === 'system' || msg.intent === 'TICKET_UPDATE') ? (
+                  (msg.sender === 'system' || msg.intent === 'TICKET_UPDATE' || msg.intent === 'INTERNAL_NOTE') ? (
                     <div key={msg.id} className="message-bubble-wrapper system">
                       <div className="system-message">
-                        <div className="system-message-text">{msg.text}</div>
+                        <div className="system-message-text">{systemLineText(msg)}</div>
                         <div className="system-message-footer">
                           <span className="system-message-internal-note">
                             <svg className="eye-off-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1235,8 +1400,8 @@ export default function SupportPage() {
                       : msg.text;
                     return (
                       <div key={msg.id} className={`message-bubble-wrapper ${msg.sender}`}>
-                        <div className={`message-bubble ${msg._pending ? 'pending' : ''} ${msg.kind === 'resolution' ? 'resolution' : ''} ${isWhatsAppAction ? 'wa-action' : ''}`}>
-                          {msg.kind === 'resolution' && (
+                        <div className={`message-bubble ${msg._pending ? 'pending' : ''} ${isResolutionMessage(msg) ? 'resolution' : ''} ${isWhatsAppAction ? 'wa-action' : ''} ${msg.delivery === 'failed' ? 'delivery-failed' : ''}`}>
+                          {isResolutionMessage(msg) && (
                             <div className="message-resolution-badge"><Icon className="ti ti-check" /> Resolution</div>
                           )}
                           <div>{displayText}</div>
@@ -1284,6 +1449,29 @@ export default function SupportPage() {
                               </div>
                             );
                           })()}
+                          {msg.delivery === 'failed' && (
+                            <div className="message-delivery-failed" role="status">
+                              <span className="message-delivery-failed-label" title="WhatsApp did not accept this reply, so the customer has not received it.">
+                                <Icon className="ti ti-alert-circle" /> Not delivered
+                              </span>
+                              {!isThreadBlocked && (
+                                <button
+                                  type="button"
+                                  className="message-retry-btn"
+                                  onClick={() => handleRetryDelivery(msg)}
+                                  disabled={!!retrying[String(msg.id)]}
+                                  title="Send this reply to the customer again"
+                                >
+                                  <Icon className="ti ti-reload" /> {retrying[String(msg.id)] ? 'Sending…' : 'Retry'}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          {msg.delivery === 'sending' && (
+                            <div className="message-delivery-failed is-sending" role="status">
+                              <Icon className="ti ti-time" /> Sending again…
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -1467,7 +1655,7 @@ export default function SupportPage() {
                       <div className="ticket-form-row">
                         <label className="ticket-form-label">Created</label>
                         <div className="ticket-age-value">
-                          {toDate(activeTicket.createdAt)?.toLocaleDateString() || '—'}
+                          {formatInstitute(toDate(activeTicket.createdAt)?.getTime(), { day: 'numeric', month: 'short', year: 'numeric' }) || '—'}
                           <div className="ticket-age-sub">{daysSince(activeTicket.createdAt)} days ago</div>
                         </div>
                       </div>
@@ -1498,7 +1686,7 @@ export default function SupportPage() {
                               <div key={n.id} className="ticket-note-item">
                                 <div className="ticket-note-meta">
                                   <strong>{n.author?.name || n.author || 'You'}</strong>
-                                  <span>{toDate(n.createdAt)?.toLocaleString() || ''}</span>
+                                  <span>{formatInstitute(toDate(n.createdAt)?.getTime())}</span>
                                 </div>
                                 <div className="ticket-note-text">{n.text}</div>
                               </div>
@@ -1779,7 +1967,7 @@ export default function SupportPage() {
                     </div>
                     <div className="ticket-form-row">
                       <label className="ticket-form-label">Created</label>
-                      <div className="ticket-age-value">{toDate(drillTicket.createdAt)?.toLocaleString() || '—'}</div>
+                      <div className="ticket-age-value">{formatInstitute(toDate(drillTicket.createdAt)?.getTime()) || '—'}</div>
                     </div>
                   </div>
 
@@ -1810,7 +1998,7 @@ export default function SupportPage() {
                               <div key={n.id} className="ticket-note-item">
                                 <div className="ticket-note-meta">
                                   <strong>{n.author?.name || n.author || 'You'}</strong>
-                                  <span>{toDate(n.createdAt)?.toLocaleString() || ''}</span>
+                                  <span>{formatInstitute(toDate(n.createdAt)?.getTime())}</span>
                                 </div>
                                 <div className="ticket-note-text">{n.text}</div>
                               </div>
@@ -1839,7 +2027,7 @@ export default function SupportPage() {
                       <div className="previous-ticket-row-meta">
                         {renderStatusChip(t.status)}
                         <span>{t.assigneeName || 'Unassigned'}</span>
-                        <span>{toDate(t.createdAt)?.toLocaleDateString() || ''}</span>
+                        <span>{formatInstitute(toDate(t.createdAt)?.getTime(), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                       </div>
                     </div>
                   ))}

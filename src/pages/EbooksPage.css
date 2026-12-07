@@ -290,6 +290,13 @@
   font-size: 13px;
 }
 
+/* A book whose PDF anyone can open by link, or no private storage to upload to. */
+.eb-unprotected-note { align-items: flex-start; background: #fef2f2; color: #991b1b; line-height: 1.45; }
+.eb-unprotected-note > svg, .eb-unprotected-note > i { flex: none; margin-top: 2px; }
+.eb-page > .eb-unprotected-note { margin-bottom: 16px; }
+.eb-unprotected { color: #b91c1c; }
+.eb-field input[readonly] { background: #f3f4f6; color: #4b5563; cursor: default; }
+
 .eb-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid #e5e7eb; }
 
 .eb-tab {

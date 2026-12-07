@@ -2,28 +2,25 @@ import React, { useEffect, useState } from 'react';
 import Icon from './Icon';
 import Select from './Select';
 import { apiError, apiFieldErrors } from '../lib/api';
-import { methodLabel } from '../lib/paymentsModel';
-import { useOrderModes, useRefundModes } from '../lib/paymentModes';
+import { formatDay, methodLabel } from '../lib/paymentsModel';
+import { useOrderModes } from '../lib/paymentModes';
 import {
-  NOTE_MAX, REFERENCE_MAX, cancelOrder, deliveryStatusMeta, listOrderEvents, orderLifecycleMeta, recordManualOrderPayment, refundOrder, updateManualOrder,
+  NOTE_MAX, REFERENCE_MAX, cancelOrder, deliveryStatusMeta, listOrderEvents, orderLifecycleMeta, recordManualOrderPayment, updateManualOrder,
 } from '../lib/ordersApi';
 import useSubmitOnce from '../lib/useSubmitOnce';
-import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToDecimal, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { formatInstitute, instituteToday } from '../lib/instituteTime';
+import { formatPhone, mobileProblem, phoneOf, phonePayload } from '../lib/phone';
+import PhoneField from './PhoneField';
 
 // What can be done to an order from its detail drawer, beyond its installments
 // and its delivery: take a later payment on a manual order, correct its
-// address or note, cancel it, record a refund, and read its audit log. Cancel
-// and refund work the same for online and manual orders. Which of them an
+// address or note, cancel it, and read its audit log. Cancel works the same
+// for online and manual orders (a refund is asked for through RefundPanels). Which of them an
 // order allows is decided by the API (`order.actions`).
 
-
-function todayInIndia() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-}
-
 function fmtMoment(epoch) {
-  if (!epoch) return '';
-  return new Date(epoch * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return formatInstitute(epoch);
 }
 
 function Dialog({ icon, title, label, saving, onClose, children, footer, onSubmit, wide }) {
@@ -61,10 +58,11 @@ function Text({ label, value, onChange, error, max = NOTE_MAX, required, full, .
 export function ManualPaymentModal({ order, onClose, onSaved, onConflict }) {
   // The payment modes switched on in Settings → Payments.
   const methods = useOrderModes();
-  const today = todayInIndia();
-  // Paise; the field is typed in rupees (up to two decimals).
+  const today = instituteToday();
+  // Minor units of the order's currency; the field is typed in major units (up to the currency's decimals).
+  const currency = { currency: order.currency };
   const due = Number(order.outstanding) || 0;
-  const [amount, setAmount] = useState(paiseToRupeesInput(due));
+  const [amount, setAmount] = useState(paiseToRupeesInput(due, currency));
   const [method, setMethod] = useState('');
   const [reference, setReference] = useState('');
   const [paidOn, setPaidOn] = useState(today);
@@ -82,10 +80,10 @@ export function ManualPaymentModal({ order, onClose, onSaved, onConflict }) {
 
   async function save(idempotencyKey) {
     const next = {};
-    const paise = rupeesToPaise(amount);
-    if (paise === null) next.amount = rupeesInputError(amount, 'Amount received');
+    const paise = rupeesToPaise(amount, currency);
+    if (paise === null) next.amount = rupeesInputError(amount, 'Amount received', currency);
     else if (!(paise > 0)) next.amount = 'Enter the amount received.';
-    else if (paise > due) next.amount = `Only ${formatMoney(due)} is pending on this order.`;
+    else if (paise > due) next.amount = `Only ${formatMoney(due, currency)} is pending on this order.`;
     if (!method) next.method = 'Choose how it was paid.';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || paidOn > today) next.paidOn = 'The payment date cannot be in the future.';
     setErrors(next);
@@ -102,7 +100,7 @@ export function ManualPaymentModal({ order, onClose, onSaved, onConflict }) {
     }
   }
 
-  const full = rupeesToPaise(amount) === due;
+  const full = rupeesToPaise(amount, currency) === due;
   return (
     <Dialog icon="ti-check" title={`Mark as Paid · Order #${order.orderNumber}`} label="Record payment" saving={saving} onClose={onClose} onSubmit={submit}
       footer={(
@@ -112,12 +110,12 @@ export function ManualPaymentModal({ order, onClose, onSaved, onConflict }) {
         </>
       )}>
       <div className="asset-form-section">
-        <p className="field-static-label"><strong>{formatMoney(due)}</strong> is pending of {formatMoney(order.total)}. Enter the full amount to mark the order as paid, or less to record a part payment.</p>
+        <p className="field-static-label"><strong>{formatMoney(due, currency)}</strong> is pending of {formatMoney(order.total, currency)}. Enter the full amount to mark the order as paid, or less to record a part payment.</p>
         <div className="asset-form-grid">
           <label className="field-cell">
             <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
-              <input type="number" className="float-control" autoFocus min="0.01" max={paiseToRupeesInput(due)} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
-              <span className="float-label">Amount Received (₹) <span className="req">*</span></span>
+              <input type="number" className="float-control" autoFocus min={paiseToDecimal(1, currency)} max={paiseToRupeesInput(due, currency)} step={paiseToDecimal(1, currency)} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+              <span className="float-label">Amount Received ({currencySymbol(order.currency)}) <span className="req">*</span></span>
             </div>
             {errors.amount ? <span className="co-field-error">{errors.amount}</span> : null}
           </label>
@@ -151,8 +149,9 @@ export function ManualPaymentModal({ order, onClose, onSaved, onConflict }) {
 
 export function EditManualOrderModal({ order, hasProduct, onClose, onSaved, onConflict }) {
   const billing = order.billingAddress || {};
+  const billingPhone = phoneOf(billing, 'mobile');
   const [address, setAddress] = useState({
-    name: billing.name || '', mobile: billing.mobile || '', address: billing.address || '', locality: billing.locality || '',
+    name: billing.name || '', countryCode: billingPhone?.countryCode || '', mobile: billingPhone?.number || '', address: billing.address || '', locality: billing.locality || '',
     city: billing.city || '', state: billing.state || '', pincode: billing.pincode ? String(billing.pincode) : '',
   });
   const [note, setNote] = useState(order.note || '');
@@ -169,9 +168,17 @@ export function EditManualOrderModal({ order, hasProduct, onClose, onSaved, onCo
       if (!address.city.trim()) next.city = 'Enter the city.';
       if (!/^\d{6}$/.test(address.pincode.trim())) next.pincode = 'Enter the 6-digit pincode.';
     }
+    if (address.mobile.trim()) {
+      const problem = mobileProblem(address.countryCode, address.mobile);
+      if (problem) next.mobile = problem;
+    }
     setErrors(next);
     if (Object.keys(next).length) return;
-    const cleanAddress = Object.fromEntries(Object.entries(address).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value));
+    const { countryCode, mobile, ...rest } = address;
+    const cleanAddress = {
+      ...Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value)),
+      ...(mobile.trim() ? phonePayload(countryCode, mobile, 'mobile') : {}),
+    };
     setSaving(true);
     try {
       // An address is sent when the order is delivered, or when one was actually typed for an order that is not.
@@ -179,7 +186,8 @@ export function EditManualOrderModal({ order, hasProduct, onClose, onSaved, onCo
     } catch (err) {
       const failure = apiError(err, 'Could not save the order.');
       const fields = apiFieldErrors(err);
-      setErrors({ ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key.split('.').pop(), value])), form: failure.message });
+      // A wrong country code shows on the number it belongs to.
+      setErrors({ ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key.split('.').pop() === 'countryCode' ? 'mobile' : key.split('.').pop(), value])), form: failure.message });
       setSaving(false);
       if (failure.status === 409) onConflict?.();
     }
@@ -197,7 +205,12 @@ export function EditManualOrderModal({ order, hasProduct, onClose, onSaved, onCo
         <p className="field-static-label">The address and the note can be changed until the order is dispatched. A payment is added with “Mark as paid”; items and amounts are not edited.</p>
         <div className="asset-form-grid">
           <Text label="Recipient Name" value={address.name} onChange={set('name')} max={120} />
-          <Text label="Recipient Mobile" value={address.mobile} onChange={set('mobile')} max={10} inputMode="numeric" />
+          <div className="field-cell co-phone">
+            <span className="co-phone-label" id="co-edit-phone-mobile">Recipient Mobile</span>
+              <PhoneField ariaLabelledBy="co-edit-phone-mobile" countryCode={address.countryCode} number={address.mobile} invalid={!!errors.mobile}
+                onChange={({ countryCode, number }) => setAddress((current) => ({ ...current, countryCode, mobile: number }))} />
+            {errors.mobile ? <span className="co-field-error">{errors.mobile}</span> : null}
+          </div>
           <Text label="Address" value={address.address} onChange={set('address')} max={240} required={hasProduct} error={errors.address} full />
           <Text label="Locality" value={address.locality} onChange={set('locality')} max={120} />
           <Text label="City" value={address.city} onChange={set('city')} max={80} required={hasProduct} error={errors.city} />
@@ -245,114 +258,11 @@ export function CancelOrderModal({ order, onClose, onSaved, onConflict }) {
         The order is marked as cancelled and stays in the list. If it has a delivery that has not been dispatched, that is cancelled too.
       </p>
       <p className="field-static-label">
-        {Number(order.paid) > 0 ? <>{formatMoney(order.paid)} has been paid on it. Cancelling does not return that: record it with <strong>Refund</strong>. </> : null}
+        {Number(order.paid) > 0 ? <>{formatMoney(order.paid, { currency: order.currency })} has been paid on it. Cancelling does not return that: ask for it with <strong>Request Refund</strong>. </> : null}
         Course access and batch membership are not changed by this.
       </p>
       <div className="asset-form-grid"><Text label="Why it is cancelled" value={note} onChange={setNote} full autoFocus /></div>
       {error ? <p className="co-form-error" role="alert"><Icon className="ti ti-alert" /> {error}</p> : null}
-    </Dialog>
-  );
-}
-
-// ── Record a refund ──────────────────────────────────────────────────────────
-
-export function RefundOrderModal({ order, onClose, onSaved, onConflict }) {
-  // The payment modes switched on in Settings → Payments, and back through the gateway.
-  const modes = useRefundModes();
-  // Paise; the field is typed in rupees (up to two decimals). An order can be refunded in
-  // parts: what can still be refunded is what was paid less what has been refunded already.
-  const paid = Number(order.paid) || 0;
-  const already = Number(order.refunded) || 0;
-  const left = Math.max(0, paid - already);
-  const refunds = Array.isArray(order.refunds) ? order.refunds : [];
-  const [amount, setAmount] = useState(paiseToRupeesInput(left));
-  const [mode, setMode] = useState('');
-  const [note, setNote] = useState('');
-  const [errors, setErrors] = useState({});
-  const [saving, setSaving] = useState(false);
-  const submitOnce = useSubmitOnce();
-
-  function submit(event) {
-    event.preventDefault();
-    submitOnce(save);
-  }
-
-  async function save(idempotencyKey) {
-    const next = {};
-    const paise = rupeesToPaise(amount);
-    if (paise === null) next.amount = rupeesInputError(amount, 'Amount refunded');
-    else if (!(paise > 0)) next.amount = 'Enter the amount refunded.';
-    else if (paise > left) {
-      next.amount = already > 0
-        ? `Only ${formatMoney(left)} is left to refund: ${formatMoney(paid)} was paid and ${formatMoney(already)} has been refunded.`
-        : `Only ${formatMoney(paid)} was paid on this order.`;
-    }
-    if (!mode) next.mode = 'Choose how it was refunded.';
-    setErrors(next);
-    if (Object.keys(next).length) return;
-    setSaving(true);
-    try {
-      onSaved(await refundOrder(order.source, order.id, { amount: paise, mode, note: note.trim() }, { idempotencyKey }), paise);
-    } catch (err) {
-      const failure = apiError(err, 'Could not record the refund.');
-      setErrors({ ...apiFieldErrors(err), form: failure.message });
-      setSaving(false);
-      if (failure.status === 409 && failure.code !== 'idempotency_in_progress') onConflict?.();
-      throw err;
-    }
-  }
-
-  const whole = rupeesToPaise(amount) === left;
-
-  return (
-    <Dialog icon="ti-back-left" title={`Refund · Order #${order.orderNumber}`} label="Record refund" saving={saving} onClose={onClose} onSubmit={submit}
-      footer={(
-        <>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose} disabled={saving}>Cancel</button>
-          <button type="submit" className="legacy-btn legacy-btn-danger" disabled={saving}><Icon className="ti ti-check" /> {saving ? 'Saving…' : 'Record Refund'}</button>
-        </>
-      )}>
-      <div className="asset-form-section">
-        <p className="co-note"><Icon className="ti ti-info-alt" /> This records a refund that you have made or will make yourself. It does not send any money: nothing is returned through the payment gateway by this.</p>
-        <p className="field-static-label">
-          {formatMoney(paid)} was paid on this order{already > 0 ? <>, and {formatMoney(already)} of it has been refunded: <strong>{formatMoney(left)}</strong> can still be refunded</> : null}.
-          {' '}{whole
-            ? 'Refunding all of it marks the order as Refunded.'
-            : 'Refunding a part of it marks the order as Partially Refunded; the rest can be refunded later.'}
-          {' '}Course access and batch membership are not changed.
-        </p>
-        {refunds.length > 0 ? (
-          <ul className="co-refund-history" aria-label="Refunds recorded so far">
-            {refunds.map((entry) => (
-              <li key={entry.id}>
-                <strong>{formatMoney(entry.amount)}</strong> by {methodLabel(entry.mode)} · {fmtMoment(entry.at)}
-                {entry.by?.name ? <> · {entry.by.name}</> : null}{entry.note ? <> · {entry.note}</> : null}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <div className="asset-form-grid">
-          <label className="field-cell">
-            <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
-              <input type="number" className="float-control" autoFocus min="0.01" max={paiseToRupeesInput(left)} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
-              <span className="float-label">Amount Refunded (₹) <span className="req">*</span></span>
-            </div>
-            {errors.amount ? <span className="co-field-error">{errors.amount}</span> : null}
-          </label>
-          <div className="field-cell">
-            <div className={`float-field float-always ${errors.mode ? 'has-error' : ''}`}>
-              <Select className="float-control" value={mode} onChange={(event) => setMode(event.target.value)} aria-label="Refund mode">
-                <option value="">Choose a mode</option>
-                {modes.map((entry) => <option key={entry.code} value={entry.code}>{entry.label}</option>)}
-              </Select>
-              <span className="float-label">Refunded By <span className="req">*</span></span>
-            </div>
-            {errors.mode ? <span className="co-field-error">{errors.mode}</span> : null}
-          </div>
-          <Text label="Note (reference, reason)" value={note} onChange={setNote} full error={errors.note} />
-        </div>
-        {errors.form ? <p className="co-form-error" role="alert"><Icon className="ti ti-alert" /> {errors.form}</p> : null}
-      </div>
     </Dialog>
   );
 }
@@ -374,9 +284,10 @@ const FIELD_LABELS = {
   completed: 'Paid in full', amount: 'Amount', note: 'Note',
 };
 const PAYMENT_STATE_LABELS = { paid: 'Paid', partial: 'Partially paid', pending: 'Pending' };
-// The amounts an event stores (paise), shown as money.
+// The amounts an event stores (minor units of the order's currency), shown as money.
 const MONEY_KEYS = new Set(['unitPrice', 'subtotal', 'discount', 'extras', 'total', 'amountPaid', 'amount', 'paid', 'outstanding', 'refunded']);
 const DATE_KEYS = new Set(['orderDate', 'paidOn']);
+const PHONE_KEYS = new Set(['mobile', 'phone']);
 
 function fieldLabel(key) {
   if (FIELD_LABELS[key]) return FIELD_LABELS[key];
@@ -386,13 +297,13 @@ function fieldLabel(key) {
 }
 
 function fmtDay(value) {
-  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const shown = formatDay(value);
+  return shown === '—' ? String(value) : shown;
 }
 
-function fieldValue(key, value) {
+function fieldValue(key, value, currency) {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (MONEY_KEYS.has(key) && typeof value === 'number') return formatMoney(value);
+  if (MONEY_KEYS.has(key) && typeof value === 'number') return formatMoney(value, { currency });
   if (DATE_KEYS.has(key)) return fmtDay(value);
   if (key === 'method' || key === 'mode') return methodLabel(value);
   if (key === 'orderStatus') return orderLifecycleMeta(value).label;
@@ -411,20 +322,24 @@ function listEntry(key, entry) {
 
 // The stored values of an event as "Label: value" lines. Nested values carry the
 // labels of what they are inside ("Customer · Mobile: …"); empty ones are left out.
-function describe(values) {
+function describe(values, currency) {
   const out = [];
-  const add = (path, key, value) => {
+  const add = (path, key, value, parent) => {
     if (value === null || value === undefined || value === '') return;
+    // A number's code is shown with the number ("+91 9876543210"); the currency with each amount.
+    if (key === 'currency' || key === 'countryCode' || /.CountryCode$/.test(key)) return;
     const label = [...path, fieldLabel(key)].join(' · ');
     if (Array.isArray(value)) {
       if (value.length > 0) out.push(`${label}: ${value.map((entry) => listEntry(key, entry)).join(', ')}`);
     } else if (typeof value === 'object') {
-      Object.entries(value).forEach(([inner, innerValue]) => add([...path, fieldLabel(key)], inner, innerValue));
+      Object.entries(value).forEach(([inner, innerValue]) => add([...path, fieldLabel(key)], inner, innerValue, value));
+    } else if (PHONE_KEYS.has(key) && parent) {
+      out.push(`${label}: ${formatPhone(parent, key) || String(value)}`);
     } else {
-      out.push(`${label}: ${fieldValue(key, value)}`);
+      out.push(`${label}: ${fieldValue(key, value, parent?.currency || currency)}`);
     }
   };
-  if (values && typeof values === 'object') Object.entries(values).forEach(([key, value]) => add([], key, value));
+  if (values && typeof values === 'object') Object.entries(values).forEach(([key, value]) => add([], key, value, values));
   return out;
 }
 
@@ -460,7 +375,7 @@ export function OrderHistoryModal({ order, onClose }) {
                 <div className="opc-step-meta">
                   <span><Icon className="ti ti-user" /> {entry.actorName || entry.actor || 'System'}</span>
                   {entry.note ? <span className="opc-note"><Icon className="ti ti-comment-alt" /> {entry.note}</span> : null}
-                  {describe(entry.values).map((line) => <span key={line}>{line}</span>)}
+                  {describe(entry.values, order.currency).map((line) => <span key={line}>{line}</span>)}
                 </div>
               </div>
             </li>

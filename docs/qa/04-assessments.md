@@ -8,6 +8,107 @@ Three parts of the requested workflows do not exist in the product and could not
 
 How the checks were made: lists, filters, sorting and modal behaviour were driven through the page DOM (real React events) and read back from the page; the main write actions were also clicked with real pointer clicks where the pane allowed it; every write was confirmed in the database with a read-only query. Server-side validation was probed with `curl` using the same `X-Access-Token`.
 
+## Re-test, 2 December 2026
+
+Re-ran every FAIL and BLOCKED case from 28 Nov against the current working tree (console `http://127.0.0.1:5173`, API `http://127.0.0.1:3004`, DB `crispr_learning`), in the built-in browser with real key presses and pointer clicks where it mattered, DOM read-back, `curl` for the server checks and read-only tinker queries. Most of the defects were fixed: quiz and exam server validation, the quiz unverified/no-answer-key warning, the Exams sidebar entry, locked controls on an attempted exam, the double-submit on test series, the quiz stepper skip, Escape on Quiz Details, section-name and remove-section guards, the inverted date filter, the quiz wizard restore/decimal issues and the 1970 schedule. What still fails is the scope gaps that need an owner decision (DEF-13: no draft, schedule/visibility, marking choice or question authoring in the exam wizard, image-MCQ only in the quiz wizard), quiz edit/unpublish/delete (DEF-03) and the missing name for a test series (DEF-17). The quiz schedule has moved out of the quiz wizard into "Add to Batch Schedule" on the Quiz Listing, so EXM-161 was tested there. The three clipboard cases are still blocked by the test browser, which denies clipboard-write permission (`navigator.permissions` reports `denied`) even after a real click on a focused page.
+
+Counts: re-run 28, now PASS 16, still FAIL 9, BLOCKED 3, not re-run 0.
+
+| Case | 28 Nov | 2 Dec | Notes |
+|---|---|---|---|
+| EXM-019 | FAIL | PASS | Two `click()` calls on Create in the same tick: one `POST create-exam-series`, one series (60038), one row. Series deleted through the UI afterwards |
+| EXM-029 | BLOCKED | BLOCKED | Real click on Copy Display Key (60038): toast "Copy failed / Could not copy the display key." The pane denies clipboard-write (`permissions.query` = denied), so the success path cannot be shown here |
+| EXM-035 | FAIL | FAIL | Create drawer still has no name or description field; series still read "Series #id (not in the catalog)" (DEF-17) |
+| EXM-036 | FAIL | PASS | After ticking "Allow multiple attempts": "Wait before another attempt (hours)" and "Solutions" (Not shown / For a limited time after the exam / Between two dates / Any time after the exam). Saved on 60038 as `reAttemptPeriod` 7200, `solutionAccessType` 3. Stored only; student apps do not enforce it yet (owner parked as later scope) |
+| EXM-041 | FAIL | PASS | Sidebar Academics now has "Exams" (`/exam-listing`) right after Test Series |
+| EXM-073 | FAIL | FAIL | Still fixed text "+4 / −1 ... fixed by the exam engine" (DEF-13) |
+| EXM-081 | FAIL | PASS | With "QA Physics" present, typing "qa physics" shows "Another section is already called "qa physics". Give each section its own name." and + Add Section is disabled. The server also refuses duplicate names |
+| EXM-082 | FAIL | PASS | ✕ on a section holding 1 picked question opens "Remove Section ... The 1 question picked for it will be removed with it." with Cancel / Remove Section; confirmed, section removed. An empty section is removed without asking (nothing is lost) |
+| EXM-094 | FAIL | FAIL | No way to write a new question in the wizard; bank only (DEF-13) |
+| EXM-100 | FAIL | FAIL | No draft action; create ends in Publish, edit in Save Changes (DEF-13) |
+| EXM-101 | FAIL | FAIL | No schedule or visibility field in the wizard (DEF-13) |
+| EXM-104 | FAIL | PASS | `?edit=50080` (5 attempts): banner plus "🔒 Locked" note; step 2 ↑ ↓ Edit ✕ and the add-section form are all disabled; step 3 all 104 bank checkboxes, Random Select and Clear disabled |
+| EXM-106 | FAIL | PASS | `POST create-exam` with question 1000 in two sections and 999999: 422 "Question 1000 is in section 'A' and again in section 'B' ...; Question 999999 in section 'B' is not in the question bank." Nothing created |
+| EXM-117 | FAIL | PASS | From 8 Nov 00:00, To 5 Nov 00:00: inline "To cannot be earlier than From (8 Nov, 2026, 12:00 am). The filter was not changed." The To value is refused |
+| EXM-136 | FAIL | PASS | Quiz Details (QA Quiz E2E) closes on a real Escape key press |
+| EXM-138 | FAIL | FAIL | Row actions are View Details, Add to Batch Schedule, View Attempts; no edit of the quiz itself and no API route (DEF-03) |
+| EXM-139 | FAIL | FAIL | Every quiz still PUBLISHED; no unpublish action or route. A batch sitting (instance) can be removed, but not the quiz (DEF-03) |
+| EXM-140 | FAIL | FAIL | No delete action or route for a quiz (DEF-03) |
+| EXM-141 | FAIL | PASS | Quizzes 4, 7, 8 (`scheduledStart=1`) show "Open to all students" in the list and "OPEN —" in Details; no 1970 date |
+| EXM-155 | FAIL | PASS | Removing #1632 shows "Removed from this quiz (1)" with Restore / Restore all; Restore brings it back (count 3 → 4) |
+| EXM-158 | FAIL | FAIL | Custom questions are still image MCQ, single correct (DEF-13) |
+| EXM-160 | FAIL | PASS | Typing 2.7: "Marks must be a whole number between 1 and 100 (no decimals)." and Next is disabled |
+| EXM-161 | FAIL | PASS | The schedule is no longer in the wizard ("Batches, schedule and exam start codes ... are not set here"). In Add to Batch Schedule on quiz 16, a custom window closing before it opens gives "The window must close after it opens." and no request is sent. `add-quiz-to-batches?id=17` with end before start: 422 "End time must be after the start time." |
+| EXM-162 | FAIL | PASS | From step 2, a real click on stepper step 4 lands on step 3 with toast "Step 3 is not complete / Quiz title is required." |
+| EXM-168 | FAIL | PASS | Publishing with the Demo People bundle shows "Questions Without an Answer Key: 3 questions are not verified (#1633, #1634, #1635). 2 questions have no answer key (#1633, #1635) ..."; cancelled, nothing created |
+| EXM-169 | FAIL | PASS | `POST create-quiz` with duration 0, no questions, marks 0: 422 with field errors for duration, markingScheme, questionsData. Nothing created |
+| EXM-190 | BLOCKED | BLOCKED | Rank poster (quiz 15, Top 10) > Copy image: "Clipboard copy is not available here — use Download instead." The pane denies clipboard-write |
+| EXM-213 | BLOCKED | BLOCKED | Code chip GSQNG7: fallback toast "Could not copy / The code is GSQNG7." The pane denies clipboard-write |
+
+Still open:
+- DEF-03 (Major): a quiz still cannot be edited, unpublished or deleted (EXM-138, EXM-139, EXM-140). Only its batch sittings can be renamed or removed. QA quizzes 16 and 17 and the old leftovers still cannot be removed.
+- DEF-13 (Minor, scope gap, needs an owner decision): the exam wizard still has no draft, schedule/visibility, marking-scheme choice or question authoring (EXM-073, EXM-094, EXM-100, EXM-101). Quiz custom questions are still image MCQ only (EXM-158).
+- DEF-17 (Minor): a test series still cannot be named (EXM-035). The re-attempt wait and solution access part is fixed (EXM-036).
+- No new defects found during this re-test.
+
+Data created during this re-test:
+- Test series 60038 (Demo Practice Paper 1, Premium, multiple attempts, 2 h wait, solutions any time): created by the EXM-019 double-submit test, then deleted through the UI (soft-deleted, `deleted=1`).
+- Nothing else was saved. The quiz "QA Retest Quiz 0212 (safe to delete)" and exam "QA Retest Exam 0212" were walked up to the publish confirmation and abandoned. The `curl` probes were refused with 422, so nothing was written.
+
+
+### Owner decisions and changes after the re-test (2 December 2026)
+
+| Case | Decision | Outcome |
+|---|---|---|
+| EXM-138 | A quiz can be edited while it has no attempts and no sitting has started or ended | Built. Quiz Listing has "Edit Quiz"; it is disabled with the reason once locked, and the server refuses with 409 `quiz_locked`. Future sittings take the new content. |
+| EXM-139 | Add unpublish (moves to Draft) | Built. "Move to Draft" and "Publish" on the Quiz Listing, with a status filter. A draft is hidden from students and cannot be started. Refused while a sitting is in progress or upcoming sittings exist (they are listed, to remove first). |
+| EXM-140 | Quiz delete is expected to be absent | N/A (owner decision). |
+| EXM-073 | Marking scheme choosable; scoring follows it | Built. Per-exam marks for correct (1 to 20) and wrong (0 to −10), with presets +4/−1, +4/0, +1/0, +3/−1. Scoring, maximum marks and reports use the exam's scheme; existing exams set to +4/−1; locked after the first attempt; stored reports are never re-scored. The legacy PHP pages in the CrisprTechApp repo still score +4/−1. |
+| EXM-094 | Writing a question in the exam wizard is not expected | N/A (owner decision). |
+| EXM-100 | Draft or publish when creating; move to draft | Built. "Save as Draft" / "Publish Exam"; "Move to Draft" refused once a student has started; Drafts tile and filter; duplicates are created as drafts. |
+| EXM-101 | No schedule or visibility in the wizard is expected | N/A (owner decision). |
+| EXM-158 | Image MCQ only for custom quiz questions is expected | N/A (owner decision). |
+| EXM-035 | Name a test series | Built. Name and description on create and edit, shown in the list, the catalog picker and the schedule pickers. Students see the catalog product title, as before. |
+
+Migrations: `2026_12_12_100010_add_marking_scheme_to_exam_config`, `2026_12_12_100011_add_name_to_exam_series_config` (both run locally). QA records: quiz 29 (Draft), exam 50099 (Draft, +3/−1), series 60039.
+
+## Second re-test, 2 December 2026
+
+Verdict: the features built after the first re-test work: quiz Move to Draft / Publish (a draft is hidden from students and cannot be started), the exam marking scheme (presets, limits, max marks, lock after attempts), exam Save as Draft / Publish / Move to Draft (refused once started) and test series name and description. One new Major defect: reopening a quiz in Edit Quiz brings back every question of its bundles, including ones the quiz had dropped, so saving without noticing changes the quiz (DEF-24); EXM-138 is marked FAIL for that, although the lock and the save itself work. Run in the built-in browser on `http://127.0.0.1:5173` with real clicks and key presses, DB read-back with tinker, `curl` with the admin token, and a short-lived student token (candidate 5259, local only) for the student-side checks. Checked 12, PASS 4, still FAIL 1, BLOCKED 3, N/A (owner decision) 4.
+
+| Item | Before | Now | Notes |
+|---|---|---|---|
+| EXM-138 | FAIL | FAIL (DEF-24) | Quiz 22 (3 attempts): "Edit Quiz" disabled with "Students have already attempted this quiz (3 attempts), so it can no longer be edited."; `update-quiz?id=22` and `?id=15` give 409 `quiz_locked`. Quiz 29 (no attempts): Edit Quiz opens `/quiz-creation?edit=29`, duration changed 25 → 30, Save Changes asks to confirm, DB `duration` 30, `uniqueID` unchanged (0VSZAMGE). But step 2 showed 5 questions (#1636, #1632–#1635) while the quiz has 2 (#1636, #1632): see DEF-24. Removed the 3 by hand before saving; DB `questionsData` still the 2. |
+| EXM-139 | FAIL | PASS | Quiz 29: Publish (confirm "Publish Quiz …") → PUBLISHED; student `GET /student/quiz/details?key=81938947…` returned the quiz. Move to Draft (confirm "Students will no longer see it or be able to start it …") → DRAFT, toast "Quiz moved to Draft. Students no longer see it."; student details then `quiz_not_found`, `start-quiz` 409 `quiz_inactive`, no attempt row. Refusals: quiz 15 409 `quiz_in_progress` naming the sitting; quiz 22 409 `quiz_has_upcoming_sittings` listing the 2 sittings. Status filter "All statuses" present. |
+| EXM-140 | FAIL | N/A (owner decision) | No delete for a quiz, as decided. |
+| EXM-073 | FAIL | PASS | Wizard step 1 has presets +4/−1, +4/0, +1/0, +3/−1 and Custom. Typing 25 gives "Marks for a correct answer must be a whole number from 1 to 20."; deduction 11 gives "… from 0 to 10." Exam 50100 with +4/0 and 2 questions: Summary "Maximum Marks 8"; DB `marksCorrect` 4, `marksWrong` 0; API `maxMarks` 8. Exam 50099 opens with +3/−1 selected and editable, API `maxMarks` 6. `?edit=50094` (8 attempts): presets and both fields disabled, "Locked: students have attempted this exam, so its marking scheme cannot be changed." Server lock read in `ExamBuilderService::updateExam` (409 `exam_has_attempts`); not probed by a write, to leave the demo exam alone. Other exams untouched. |
+| EXM-094 | FAIL | N/A (owner decision) | Bank only, as decided. |
+| EXM-100 | FAIL | PASS | Summary step has "Save as Draft" and "Publish Exam". Save as Draft created 50100 with `status` 2; Drafts tile went 1 → 2. Publish Exam (confirm) → ACTIVE; Move to Draft on 50100 (no attempts, confirm) → DRAFT. Move to Draft on 50094: "Cannot Move to Draft — Students have already started "Demo Grand Mock 1" … Make it inactive instead"; API PATCH status 2 → 409 `exam_has_attempts`, status still 1. Duplicate Exam on 50100 made 50101 "(Copy)" as DRAFT (then deleted). Student start refuses an exam whose status is not 1 (`ExamAttemptService`, read in code). |
+| EXM-101 | FAIL | N/A (owner decision) | No schedule or visibility in the wizard, as decided. |
+| EXM-158 | FAIL | N/A (owner decision) | Custom quiz questions are image uploads only, as decided. |
+| EXM-035 (DEF-17) | FAIL | PASS | Create drawer has Name ("For staff. Students see the title of the catalog product …") and Description. Created 60040 "QA R2 Series 0212" with a description: list shows both. Edit Series renamed it "QA R2 Series 0212 Edited" (DB `name`, `description` checked). Catalog > New Catalog Item > Test Series picker lists "QA R2 Series 0212 Edited · 1 exam" and "QA Named Series (renamed) · 1 exam". Unnamed series show their display key there but "Series #id" in the list (not a defect, just different). |
+| EXM-029 | BLOCKED | BLOCKED | Copy Display Key on 60040 (real click): "Copy failed"; `clipboard-write` permission still `denied` in the pane. |
+| EXM-190 | BLOCKED | BLOCKED | Not re-walked: same pane-wide clipboard denial as EXM-029. |
+| EXM-213 | BLOCKED | BLOCKED | Not re-walked: same reason. |
+
+Still open
+- DEF-24 (NEW, Major, case EXM-138): Edit Quiz reloads the full contents of every bundle the quiz draws from, so questions the quiz had dropped come back.
+  - Steps: Quiz Listing > quiz 29 "QA Edit Quiz 1202 revised" (DB `questionsData` = #1636, #1632) > Edit Quiz > Next to step 2, or straight to step 4.
+  - Expected: step 2 lists the quiz's 2 questions, with #1633, #1634, #1635 under "Removed from this quiz".
+  - Actual: "Selected: 2 bundle(s), 5 question(s) ready"; step 2 "Questions from Bundles (5)" lists #1636, #1632, #1633, #1634, #1635 and no removed list; step 4 preview "Total Questions 5", "Maximum Marks 10". Saving as is would store 5 questions. Seen twice, also after a full reload. `GET /admin/quiz/get-quiz?id=29` returns the correct 2 questions, so the fault is in the page.
+  - Likely cause (not changed): in `src/pages/QuizCreationPage.jsx` the effect that picks the bundles (around line 243) sets `editBundlesAppliedRef` and calls `setInitialBundleIds(ids)`; the next effect (around line 260) runs in the same pass while `initialBundleIds` is still `[]`, so `[].every(...)` is true, `removed` is `[]` and the baseline is fixed with nothing removed.
+  - Severity: Major (an edit can quietly add questions back to a quiz).
+- DEF-13 parts EXM-094, EXM-101, EXM-158 and DEF-03 part EXM-140: closed as N/A by owner decision.
+- The three clipboard cases stay BLOCKED by the test browser.
+
+Data created
+- Exam 50100 "QA R2 Draft Exam 0212 (safe to delete)" (+4/0, section "QA Biology", questions 1000 and 1001), left as DRAFT.
+- Exam 50101 "QA R2 Draft Exam 0212 (safe to delete) (Copy)": made by Duplicate, then deleted from the console.
+- Test series 60040 "QA R2 Series 0212 (Edited)" with Demo Practice Paper 1: created, renamed, then deleted from the console.
+- Quiz 29: duration changed 25 → 30 min; published, then moved back to Draft (ends as DRAFT, 2 questions).
+- A student access token for candidate 5259, kept only in the session scratchpad (not in the project); no quiz or exam attempt was made.
+- Nothing else. A catalog item drawer was opened to read the series picker and closed without saving.
+
 ## Test cases
 
 ### Test Series (`/test-series-list`)

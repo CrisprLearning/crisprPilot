@@ -9,11 +9,28 @@ export const SURVEY_STATUS = {
   RECALLED: 2,
 };
 
+// One set of words for a survey's status, used by the status filter and the
+// badge alike: Live (taking responses), Paused (hidden until resumed),
+// Recalled (withdrawn for good; cannot be resumed).
 export const SURVEY_STATUS_LABEL = {
   0: 'Paused',
-  1: 'Active',
+  1: 'Live',
   2: 'Recalled',
 };
+
+// Closed is not a stored status: it is a Live or Paused survey whose close
+// date has passed (the server sends `closed`). It is the fourth word in the
+// same set, and the list filter passes it as status=closed.
+export const SURVEY_CLOSED = 'closed';
+export const SURVEY_CLOSED_LABEL = 'Closed';
+
+// The one word a survey shows: Recalled wins, then Closed, then Live / Paused.
+export function surveyDisplayStatus(survey) {
+  const status = Number(survey?.status ?? 1);
+  if (status === SURVEY_STATUS.RECALLED) return { key: status, label: SURVEY_STATUS_LABEL[status] };
+  if (survey?.closed) return { key: SURVEY_CLOSED, label: SURVEY_CLOSED_LABEL };
+  return { key: status, label: SURVEY_STATUS_LABEL[status] || 'Unknown' };
+}
 
 // ── Audience enum (schema) ───────────────────────────────────────────────────
 export const SURVEY_AUDIENCE = {
@@ -164,11 +181,17 @@ export function surveyFromSchema(row) {
     multipleSubmissionsAllowed: Boolean(row.multipleSubmissionsAllowed),
     audienceType: Number(row.audienceType ?? 0),
     audienceBatchIds: Array.isArray(row.audienceBatchIds) ? row.audienceBatchIds : [],
+    // The target batches with their names, from the server, so a batch that is
+    // no longer active (or no longer exists: name null) still shows.
+    audienceBatches: Array.isArray(row.audienceBatches)
+      ? row.audienceBatches.map((b) => ({ id: Number(b.id), name: b.name || null, active: Boolean(b.active) }))
+      : [],
     audienceLabel: row.audienceType === 1 && Array.isArray(row.audienceBatchIds)
-      ? `${row.audienceBatchIds.length} Batches`
+      ? `${row.audienceBatchIds.length} ${row.audienceBatchIds.length === 1 ? 'Batch' : 'Batches'}`
       : audienceLabel,
     status: Number(row.status ?? 1),
-    statusLabel: SURVEY_STATUS_LABEL[Number(row.status ?? 1)] || 'Unknown',
+    closed: Boolean(row.closed),
+    statusLabel: surveyDisplayStatus({ status: row.status, closed: Boolean(row.closed) }).label,
     createdAt: row.createdAt || null,
     createdBy: row.createdBy || '',
     responseCount: Number(row.responseCount ?? row.responsesCount ?? 0),

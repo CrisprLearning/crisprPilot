@@ -25,7 +25,8 @@ import Icon from '../components/Icon';
 import Select from '../components/Select';
 import ToastRegion from '../components/ToastRegion';
 import './HostelFeePage.css';
-import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { formatInstitute } from '../lib/instituteTime';
 
 // The hostel fee collection sheet: one row per student, a Deposit column and
 // one column per fee month. A month's cell is that month's consolidated
@@ -43,8 +44,8 @@ const STATUS_OPTIONS = [
   { value: 'paid', label: 'Fully paid' },
 ];
 
-// Every amount of the hostel fee API is in paise; shown as ₹9,500.00 (src/lib/money.js).
-const money = (paise) => formatMoney(paise);
+// Every amount of the hostel fee API is in minor units with its row's `currency`; shown with formatMoney (src/lib/money.js).
+const money = (minor, currency) => formatMoney(minor, { currency });
 
 function plural(count, noun) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -69,9 +70,7 @@ function monthName(month) {
 
 function formatTimestamp(seconds) {
   if (!seconds) return '';
-  return new Date(seconds * 1000).toLocaleString('en-IN', {
-    day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
-  });
+  return formatInstitute(seconds);
 }
 
 // 'YYYY-MM' shifted by a number of months.
@@ -167,8 +166,8 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
   // The Hostel Fee payment modes switched on in Settings → Payments.
   const modes = useHostelFeeModes();
   const balance = balanceOf(entry);
-  // The amount is typed in rupees (up to two decimals) and sent in paise.
-  const [form, setForm] = useState({ amount: paiseToRupeesInput(balance), paidOn: today, mode: '', receiptNo: '', note: '' });
+  // The amount is typed in major units (the currency's decimals at most) and sent in minor units.
+  const [form, setForm] = useState({ amount: paiseToRupeesInput(balance, { currency: entry.currency }), paidOn: today, mode: '', receiptNo: '', note: '' });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -233,8 +232,8 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
           <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
             <input
               type="number"
-              min="0.01"
-              step="0.01"
+              min="0"
+              step="any"
               max={paiseToRupeesInput(balance)}
               className="float-control"
               placeholder=" "
@@ -242,7 +241,7 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
               disabled={saving || entry.amountPaid > 0}
               onChange={(event) => setField('amount', event.target.value)}
             />
-            <span className="float-label">Amount (₹) <span className="hf-req">*</span></span>
+            <span className="float-label">Amount ({currencySymbol()}) <span className="hf-req">*</span></span>
           </div>
           <FieldError>{errors.amount}</FieldError>
           {!errors.amount && isPart && <span className="hf-hint">Part payment · {money(balance - amount)} will remain pending</span>}
@@ -413,20 +412,20 @@ function InvoiceCard({ entry, today, canRecord, paying, onStartPayment, onCancel
       <div className="hf-invoice-top">
         <div>
           <div className="hf-invoice-type">{typeLabel(entry)}</div>
-          <div className="hf-invoice-amt">{money(entry.amount)}</div>
+          <div className="hf-invoice-amt">{money(entry.amount, entry.currency)}</div>
         </div>
         <StatusBadge status={entry.status} />
       </div>
       {entry.breakdown?.length > 0 && (
         <ul className="hf-breakdown" aria-label="What the invoice is made of">
-          {entry.breakdown.map((line) => <li key={line.label}><span>{line.label}</span><span>{money(line.amount)}</span></li>)}
+          {entry.breakdown.map((line) => <li key={line.label}><span>{line.label}</span><span>{money(line.amount, line.currency)}</span></li>)}
         </ul>
       )}
       <dl className="hf-kv">
         {partPaid && (
           <>
-            <div><dt>Paid so far</dt><dd className="hf-good">{money(entry.amountPaid)}</dd></div>
-            <div><dt>Balance</dt><dd className="hf-bad">{money(balanceOf(entry))}</dd></div>
+            <div><dt>Paid so far</dt><dd className="hf-good">{money(entry.amountPaid, entry.currency)}</dd></div>
+            <div><dt>Balance</dt><dd className="hf-bad">{money(balanceOf(entry), entry.currency)}</dd></div>
           </>
         )}
         <div>
@@ -475,7 +474,7 @@ function InvoiceCard({ entry, today, canRecord, paying, onStartPayment, onCancel
 
 // ── Issue a hostel's rent invoices for a month ───────────────────────────────
 
-// In paise (₹1,00,000.00).
+// In minor units (1,00,000.00 of the institute's currency).
 const ADDITIONAL_MAX = 10000000;
 
 // A student can be invoiced when their house has a rent and the month is not invoiced yet.
@@ -572,7 +571,7 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
   const selected = eligible.filter((row) => checked[row.candidateId]);
   const invoicedCount = rows.filter((row) => row.invoice).length;
   const noFeeCount = rows.filter((row) => !row.invoice && row.rent <= 0).length;
-  // Typed in rupees (up to two decimals), added up and sent in paise.
+  // Typed in major units, added up and sent in minor units.
   const extraOf = (row) => rupeesToPaise(additional[row.candidateId] ?? '') || 0;
   const badExtra = (row) => {
     const text = additional[row.candidateId];
@@ -610,7 +609,7 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
     else if (dueOn < today) next.dueOn = 'Due date cannot be in the past.';
     else if (dueOn > latestDue) next.dueOn = `Due date cannot be more than ${DUE_WITHIN_DAYS} days away.`;
     if (preview && selected.length === 0) next.form = 'Tick at least one student to invoice.';
-    else if (selected.some(badExtra)) next.form = `An additional amount must be from ${money(0)} to ${money(ADDITIONAL_MAX)}, with at most two decimals.`;
+    else if (selected.some(badExtra)) next.form = `An additional amount must be from ${money(0)} to ${money(ADDITIONAL_MAX)}.`;
     setErrors(next);
     if (Object.keys(next).length || !preview) return;
 
@@ -705,8 +704,8 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
               <div className="hf-issue-meta">
                 <span><strong>{rows.length}</strong> mapped</span>
                 <span><strong>{invoicedCount}</strong> already invoiced for {monthName(month)}</span>
-                {preview.cautionDeposit > 0 && <span>Caution deposit <strong>{money(preview.cautionDeposit)}</strong></span>}
-                {charges.map((charge) => <span key={charge.label}>{charge.label} <strong>{money(charge.amount)}</strong></span>)}
+                {preview.cautionDeposit > 0 && <span>Caution deposit <strong>{money(preview.cautionDeposit, preview.currency)}</strong></span>}
+                {charges.map((charge) => <span key={charge.label}>{charge.label} <strong>{money(charge.amount, charge.currency)}</strong></span>)}
               </div>
               {noFeeCount > 0 && (
                 <div className="hf-issue-note hf-issue-warn">
@@ -749,16 +748,16 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
                           </td>
                           <td>{row.type || '—'}</td>
                           <td className="hf-num">
-                            {row.rent > 0 ? money(row.rent) : <span className="hf-no-fee">Not set</span>}
+                            {row.rent > 0 ? money(row.rent, row.currency) : <span className="hf-no-fee">Not set</span>}
                           </td>
-                          {charges.length > 0 && <td className="hf-num">{row.rent > 0 ? money(row.charges) : <span className="hf-empty-cell">—</span>}</td>}
+                          {charges.length > 0 && <td className="hf-num">{row.rent > 0 ? money(row.charges, row.currency) : <span className="hf-empty-cell">—</span>}</td>}
                           {charges.length > 0 && <td className="hf-num">{row.rent > 0 ? <strong>{money(amountOf(row))}</strong> : <span className="hf-empty-cell">—</span>}</td>}
                           <td className="hf-num">
                             {open ? (
                               <input
                                 type="number"
                                 min="0"
-                                step="0.01"
+                                step="any"
                                 max={paiseToRupeesInput(ADDITIONAL_MAX)}
                                 className={`hf-extra ${isChecked && badExtra(row) ? 'has-error' : ''}`}
                                 aria-label={`Additional amount for ${row.name}`}
@@ -774,7 +773,7 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
                           </td>
                           <td className="hf-check-col">
                             {row.invoice ? (
-                              <span className="hf-done" title={`Already invoiced for ${monthName(month)} · ${money(row.invoice.amount)} · ${row.invoice.status}`}>
+                              <span className="hf-done" title={`Already invoiced for ${monthName(month)} · ${money(row.invoice.amount, row.invoice.currency)} · ${row.invoice.status}`}>
                                 <Icon className="ti ti-checks" />
                                 <span className="hf-visually-hidden">Already invoiced, {row.invoice.status}</span>
                               </span>
@@ -893,7 +892,7 @@ function CustomInvoicePanel({ hostels, today, onClose, onCreated }) {
   }
 
   async function send(idempotencyKey) {
-    const amount = rupeesToPaise(form.amount); // typed in rupees, sent in paise
+    const amount = rupeesToPaise(form.amount); // typed in major units, sent in minor units
     const next = {};
     if (!form.residenceId) next.residenceId = 'Choose a hostel.';
     if (!form.candidateId) next.candidateId = 'Choose a student.';
@@ -962,8 +961,8 @@ function CustomInvoicePanel({ hostels, today, onClose, onCreated }) {
             </div>
             <label className="field-cell">
               <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
-                <input type="number" min="0.01" step="0.01" max={paiseToRupeesInput(CUSTOM_INVOICE_MAX)} className="float-control" aria-label="Amount in rupees" placeholder=" " value={form.amount} disabled={saving} onChange={(event) => setField('amount', event.target.value)} />
-                <span className="float-label">Amount (₹) <span className="hf-req">*</span></span>
+                <input type="number" min="0" step="any" max={paiseToRupeesInput(CUSTOM_INVOICE_MAX)} className="float-control" aria-label="Amount" placeholder=" " value={form.amount} disabled={saving} onChange={(event) => setField('amount', event.target.value)} />
+                <span className="float-label">Amount ({currencySymbol()}) <span className="hf-req">*</span></span>
               </div>
               <FieldError>{errors.amount}</FieldError>
             </label>
@@ -1193,7 +1192,7 @@ function HostelFeeLedger() {
     if (merged.status !== 'paid') {
       // Part payment: keep the dialog open showing paid-so-far and balance.
       setPayingId(null);
-      showToast('success', 'Part payment recorded', `${money(paidNow)} · ${where} · ${money(balanceOf(merged))} still due`);
+      showToast('success', 'Part payment recorded', `${money(paidNow)} · ${where} · ${money(balanceOf(merged), merged.currency)} still due`);
       return;
     }
 
@@ -1219,7 +1218,7 @@ function HostelFeeLedger() {
         months: Object.fromEntries(Object.entries(student.months || {}).map(([month, entries]) => [month, swap(entries)])),
       })),
     }));
-    showToast('success', 'Marked as paid', `${money(result.amount)} · ${detail.title} · ${detail.student.name} · ${plural(result.paid, 'invoice')}`);
+    showToast('success', 'Marked as paid', `${money(result.amount, result.currency)} · ${detail.title} · ${detail.student.name} · ${plural(result.paid, 'invoice')}`);
     setDetailRef(null);
     setPayingId(null);
     setPayingAll(false);
@@ -1227,7 +1226,7 @@ function HostelFeeLedger() {
 
   function onCustomCreated(invoice, studentName) {
     setCustomOpen(false);
-    showToast('success', 'Invoice raised', `${money(invoice.amount)} · ${invoice.type === 'DEPOSIT' ? 'Caution deposit' : (invoice.note || 'Custom invoice')} · ${studentName} · due ${formatDate(invoice.dueOn)}`, 7000);
+    showToast('success', 'Invoice raised', `${money(invoice.amount, invoice.currency)} · ${invoice.type === 'DEPOSIT' ? 'Caution deposit' : (invoice.note || 'Custom invoice')} · ${studentName} · due ${formatDate(invoice.dueOn)}`, 7000);
     loadLedger();
   }
 
@@ -1236,7 +1235,7 @@ function HostelFeeLedger() {
     showToast(
       'success',
       `${plural(result.created, 'invoice')} issued`,
-      `${result.residenceName} · ${monthName(result.month)} · ${money(result.total)} in all, due ${formatDate(result.dueOn)}`
+      `${result.residenceName} · ${monthName(result.month)} · ${money(result.total, result.currency)} in all, due ${formatDate(result.dueOn)}`
         + `${result.additional ? ` · ${plural(result.additional, 'additional charge')}` : ''}`
         + `${result.skipped ? ` · ${result.skipped} already invoiced` : ''}`,
       7000,
@@ -1343,7 +1342,7 @@ function HostelFeeLedger() {
               >
                 <span className={`stat-icon ${card.tone}`}><Icon className={`ti ${card.icon}`} /></span>
                 <span className="stat-info">
-                  <span className="hf-card-value">{money(card.value)}</span>
+                  <span className="hf-card-value">{money(card.value, card.currency)}</span>
                   <span className="hf-card-label">{card.label}</span>
                   <span className="hf-card-sub">{card.sub}</span>
                 </span>
@@ -1418,7 +1417,7 @@ function HostelFeeLedger() {
                         <Icon className="ti ti-home" /> {group.name}
                         <span className="hf-group-meta">
                           {plural(group.students.length, 'student')}
-                          {group.overdue > 0 ? ` · ${money(group.overdue)} overdue` : ''}
+                          {group.overdue > 0 ? ` · ${money(group.overdue, group.currency)} overdue` : ''}
                         </span>
                       </span>
                     </td>
@@ -1439,12 +1438,12 @@ function HostelFeeLedger() {
                               type="button"
                               className={`hf-amt hf-st-${cell.status}`}
                               onClick={() => openCell(student, key)}
-                              title={`${cell.status.toUpperCase()}${partPaid ? ` · ${money(cell.paid)} paid of ${money(cell.amount)}` : ''} · click for details`}
+                              title={`${cell.status.toUpperCase()}${partPaid ? ` · ${money(cell.paid, cell.currency)} paid of ${money(cell.amount, cell.currency)}` : ''} · click for details`}
                             >
                               <Icon className={`ti ${STATUS_ICON[cell.status]}`} />
                               {cell.entries.length > 1 && <span className="hf-count">{cell.entries.length}</span>}
                               {/* Part paid: strike the invoiced amount, show what is still due. */}
-                              {partPaid ? <span><s className="hf-struck">{money(cell.amount)}</s> {money(cell.amount - cell.paid)}</span> : <span>{money(cell.amount)}</span>}
+                              {partPaid ? <span><s className="hf-struck">{money(cell.amount, cell.currency)}</s> {money(cell.amount - cell.paid)}</span> : <span>{money(cell.amount, cell.currency)}</span>}
                             </button>
                           </td>
                         );
@@ -1452,9 +1451,9 @@ function HostelFeeLedger() {
                       <td className="hf-num">
                         <span
                           className={`hf-balance ${student.balance === 0 ? 'zero' : student.overdue === 0 ? 'not-due' : ''}`}
-                          title={student.overdue > 0 ? `${money(student.overdue)} overdue` : 'Nothing overdue'}
+                          title={student.overdue > 0 ? `${money(student.overdue, student.currency)} overdue` : 'Nothing overdue'}
                         >
-                          {student.balance === 0 ? 'Nil' : money(student.balance)}
+                          {student.balance === 0 ? 'Nil' : money(student.balance, student.currency)}
                         </span>
                       </td>
                     </tr>
@@ -1472,16 +1471,16 @@ function HostelFeeLedger() {
                       return (
                         <td key={key} className="hf-num">
                           {total.invoiced > 0 ? (
-                            <div title={`${money(total.paid)} collected of ${money(total.invoiced)}`}>
-                              {money(total.paid)}
-                              <div className="hf-sub">of {money(total.invoiced)}</div>
+                            <div title={`${money(total.paid, total.currency)} collected of ${money(total.invoiced, total.currency)}`}>
+                              {money(total.paid, total.currency)}
+                              <div className="hf-sub">of {money(total.invoiced, total.currency)}</div>
                               <div className="hf-progress"><div style={{ width: `${percent(total.paid, total.invoiced)}%` }} /></div>
                             </div>
                           ) : <span className="hf-empty-cell">—</span>}
                         </td>
                       );
                     })}
-                    <td className="hf-num"><span className={`hf-balance ${totals.balance === 0 ? 'zero' : ''}`}>{money(totals.balance)}</span></td>
+                    <td className="hf-num"><span className={`hf-balance ${totals.balance === 0 ? 'zero' : ''}`}>{money(totals.balance, totals.currency)}</span></td>
                   </tr>
                 </tfoot>
               )}
@@ -1512,8 +1511,8 @@ function HostelFeeLedger() {
               {detail.cell.entries.length > 1 && (
                 <div className="hf-cell-total">
                   <span>{detail.key === 'deposit' ? 'Deposit invoices' : `${detail.title} consolidated`} · {plural(detail.cell.entries.length, 'invoice')}</span>
-                  <strong>{money(detail.cell.amount)}</strong>
-                  {detail.cell.paid > 0 && detail.cell.paid < detail.cell.amount && <span className="hf-sub">{money(detail.cell.paid)} paid · {money(detail.cell.amount - detail.cell.paid)} due</span>}
+                  <strong>{money(detail.cell.amount, detail.cell.currency)}</strong>
+                  {detail.cell.paid > 0 && detail.cell.paid < detail.cell.amount && <span className="hf-sub">{money(detail.cell.paid, detail.cell.currency)} paid · {money(detail.cell.amount - detail.cell.paid)} due</span>}
                 </div>
               )}
               {canRecord && detail.cell.entries.filter((entry) => entry.status !== 'paid').length > 1 && (

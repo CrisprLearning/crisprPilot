@@ -148,3 +148,21 @@
 /* dataTable.css sets `overflow: visible !important` for its row menus; these tables have none. */
 .data-table-page.sup-tickets .students-table-container, .data-table-page.sup-reports .students-table-container { max-width: 100%; overflow-x: auto !important; }
 .sup-report-table .sup-wrap { min-width: 180px; max-width: 260px; }
+
+/* A reply WhatsApp did not take: a mark under the bubble, with Retry. */
+.message-bubble.delivery-failed { box-shadow: inset 0 0 0 1px #f5c2c2; }
+.message-delivery-failed { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; font-size: 12px; color: #b32f2f; }
+.message-delivery-failed.is-sending { color: var(--muted); }
+.message-delivery-failed-label { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.message-retry-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid #f5c2c2; border-radius: 6px; background: #fff; color: #b32f2f; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.message-retry-btn:hover:not(:disabled) { background: #fdecec; }
+.message-retry-btn:disabled { opacity: 0.6; cursor: default; }
+.message-retry-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+/* Open Tickets: headers that sort the list. */
+.sup-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.sup-table th.sortable:hover { color: var(--ink); }
+.sup-table th.sortable .sort-icon { margin-left: 4px; font-size: 12px; opacity: 0.4; vertical-align: -1px; }
+.sup-table th.sortable.active .sort-icon { opacity: 1; color: var(--brand); }
+.sup-table th.sortable button { all: unset; cursor: pointer; display: inline-flex; align-items: center; }
+.sup-table th.sortable button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }

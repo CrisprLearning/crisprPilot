@@ -27,6 +27,8 @@ import {
 import Icon from '../components/Icon';
 import { alertDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import { formatInstitute } from '../lib/instituteTime';
+import { formatPhone } from '../lib/phone';
 
 const TEMPLATE_ROOT = '/templates/id-card-student';
 
@@ -148,9 +150,12 @@ function fieldText(v) {
 // Resolve one placeholder for a student: the picked fields' values, in pick
 // order, joined with ", " (e.g. "Last Institution, Place"). Empty fields are
 // skipped. Photo placeholders take the first field that has a value.
+const PHONE_PATH = /(^|\.)(mobile|phone|\w*Mobile)$/;
+
 function resolveMapped(student, entry, placeholder) {
   const parts = mappedPaths(entry)
-    .map((path) => fieldText(getByPath(student, path)))
+    // A phone (mobile, registeredMobile, parentMobile…) prints with its country code: "+91 9876543210".
+    .map((path) => (PHONE_PATH.test(path) ? formatPhone(student, path) : fieldText(getByPath(student, path))))
     .filter(Boolean);
   if (parts.length === 0) return '';
   return isPhotoField(placeholder) ? parts[0] : parts.join(', ');
@@ -163,7 +168,7 @@ function formatTimestamp(value) {
     ? new Date(num < 1e11 ? num * 1000 : num)
     : new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-IN', {
+  return formatInstitute(d.getTime(), {
     day: '2-digit', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
@@ -525,7 +530,7 @@ export default function IcardGeneratorPage() {
         title: 'Student ID Cards',
       });
       if (openInNewTab(html)) {
-        showToast('success', 'Generated', `Opened ${students.length} ID card${students.length === 1 ? '' : 's'} as a PDF in a new tab.`);
+        showToast('success', 'Generated', `Opened ${students.length} ID card${students.length === 1 ? '' : 's'} in a new tab, ready to print.`);
         setStudentsModalOpen(false);
         recordIcardAudit(
           valid.map(({ id, cand, profile: s }) => ({
@@ -570,7 +575,7 @@ export default function IcardGeneratorPage() {
     setSingleEditValues((cur) => ({ ...cur, [p]: resolved || String(fallback) }));
   }, [singleEditStudent, template]);
 
-  // Final values used by the single-student preview + PDF: text fields from
+  // Final values used by the single-student preview + print page: text fields from
   // singleEditValues, plus a freshly-built PRINT_QR sourced from the (locked)
   // STUDENT_ID placeholder so it always tracks the ID value.
   const singleEditEffectiveValues = useMemo(() => {
@@ -605,7 +610,7 @@ export default function IcardGeneratorPage() {
         title: 'Student ID Card',
       });
       if (openInNewTab(html)) {
-        showToast('success', 'Generated', 'Opened ID card as a PDF in a new tab.');
+        showToast('success', 'Generated', 'Opened the ID card in a new tab, ready to print.');
         setSingleEditOpen(false);
 
         // Audit the EDITED values — user may have changed name/ID/etc before
@@ -709,7 +714,7 @@ export default function IcardGeneratorPage() {
         title: 'Student ID Cards',
       });
       if (openInNewTab(html)) {
-        showToast('success', 'Generated', `Opened ${students.length} ID card${students.length === 1 ? '' : 's'} as a PDF in a new tab.`);
+        showToast('success', 'Generated', `Opened ${students.length} ID card${students.length === 1 ? '' : 's'} in a new tab, ready to print.`);
         setModalOpen(false);
         // Audit one row per student.  candidateId is the EXACT id we used to
         // fetch the profile, so the row is never lost to id-field drift.
@@ -957,7 +962,7 @@ export default function IcardGeneratorPage() {
                         <td colSpan={6} style={{ color: '#6b7280', textAlign: 'center', padding: 32 }}>
                           {auditError
                             ? `No audit log available (${auditError}).`
-                            : 'No ID cards have been printed yet.'}
+                            : debouncedAuditSearch.trim() ? `No printed ID cards match "${debouncedAuditSearch.trim()}".` : 'No ID cards have been printed yet.'}
                         </td>
                       </tr>
                     )}
@@ -1061,7 +1066,7 @@ export default function IcardGeneratorPage() {
             </div>
             <div className="legacy-modal-body">
               <p style={{ margin: '0 0 12px', color: '#6b7280', fontSize: 13 }}>
-                Pick one or more batches. A PDF with front and back on separate pages (page 1, page 2…) per student will open in a new tab.
+                Pick one or more batches. A print page opens in a new tab with each student’s front and back on separate pages; print it or save it as a PDF from the browser.
               </p>
               <input
                 type="search"
@@ -1119,7 +1124,7 @@ export default function IcardGeneratorPage() {
             </div>
             <div className="legacy-modal-body">
             <p style={{ margin: '0 0 12px', color: '#6b7280', fontSize: 13 }}>
-              Search and pick one or more students. A PDF with front and back on separate pages (page 1, page 2…) per student will open in a new tab.
+              Search and pick one or more students. A print page opens in a new tab with each student’s front and back on separate pages; print it or save it as a PDF from the browser.
             </p>
             {Object.keys(selectedCandidates).length > 0 && (
               <div style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: 4, fontSize: 12, marginBottom: 10 }}>
@@ -1195,7 +1200,7 @@ export default function IcardGeneratorPage() {
                             <div style={{ fontSize: 11, color: '#6b7280' }}>ID: {id}</div>
                           </td>
                           <td style={{ ...td, color: '#374151' }}>{c.email || '—'}</td>
-                          <td style={{ ...td, color: '#374151' }}>{c.mobile || c.registeredMobile || '—'}</td>
+                          <td style={{ ...td, color: '#374151' }}>{formatPhone(c, 'mobile') || formatPhone(c, 'registeredMobile') || '—'}</td>
                         </tr>
                       );
                     })}
@@ -1269,7 +1274,7 @@ export default function IcardGeneratorPage() {
                               <div style={{ fontSize: 11, color: '#6b7280' }}>ID: {id}</div>
                             </td>
                             <td style={{ ...td, color: '#374151' }}>{c.email || '—'}</td>
-                            <td style={{ ...td, color: '#374151' }}>{c.mobile || c.registeredMobile || '—'}</td>
+                            <td style={{ ...td, color: '#374151' }}>{formatPhone(c, 'mobile') || formatPhone(c, 'registeredMobile') || '—'}</td>
                             <td style={{ ...td, textAlign: 'right' }}>
                               <span style={{ color: '#006073', fontWeight: 600 }}>
                                 {loading ? 'Loading…' : 'Preview →'}
@@ -1397,7 +1402,7 @@ export default function IcardGeneratorPage() {
                 disabled={generating}
                 style={generating ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
               >
-                <Icon className="ti ti-check" /> {generating ? 'Generating…' : 'Confirm & Generate PDF'}
+                <Icon className="ti ti-check" /> {generating ? 'Generating…' : 'Confirm & Open Print Page'}
               </button>
             </div>
           </div>

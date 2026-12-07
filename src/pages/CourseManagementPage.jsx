@@ -5,6 +5,7 @@ import ToastRegion from '../components/ToastRegion';
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
 import SelectDropdown from '../components/SelectDropdown';
+import { confirmDialog } from '../components/DialogHost';
 import { apiErrorMessage } from '../lib/api';
 import {
     assignInstructorToChapter,
@@ -16,12 +17,14 @@ import {
     listQuizOptions,
     listSyllabusOptions,
     MATERIAL_ACCEPT,
+    renameBundle,
     MATERIAL_MAX_BYTES,
     saveChapterParts as saveChapterPartsApi,
     uploadChapterMaterial,
     toggleChapter as toggleChapterApi,
 } from '../lib/courseApi';
 import { listVideos, videoThumbnailUrl } from '../lib/videoLibraryApi';
+import VideoPreview from '../components/VideoPreview';
 import { formatTimer, listRecapTests } from '../lib/recapTestsApi';
 
 const PART_ICONS = { VIDEO: 'ti-video-camera', MATERIAL: 'ti-file', RECAP: 'ti-timer' };
@@ -113,7 +116,7 @@ export default function CourseManagementPage() {
     // The chapter the URL asks for while its parts are still loading (or failed to).
     const [pendingChapterId, setPendingChapterId] = useState(null);
     const [savingParts, setSavingParts] = useState(false);
-    const [uploadingMaterial, setUploadingMaterial] = useState(false);
+    const savingPartsRef = useRef(false);
     const materialInputRef = useRef(null);
     const [togglingChapterId, setTogglingChapterId] = useState(null);
     // "Add Video Content" opens the video library (search + tiles) in a modal.
@@ -159,6 +162,14 @@ export default function CourseManagementPage() {
     // New bundle form; syllabuses come from syllabus/list when the modal opens.
     const [newBundle, setNewBundle] = useState({ title: '', bundleCode: '', syllabusId: '' });
     const [creatingBundle, setCreatingBundle] = useState(false);
+    const creatingBundleRef = useRef(false);
+    // The server's refusal of the course code (it already sells another course), shown under the field.
+    const [bundleCodeError, setBundleCodeError] = useState('');
+    // Rename of the selected bundle: { title } while the dialog is open.
+    const [renameDraft, setRenameDraft] = useState(null);
+    const [renameError, setRenameError] = useState('');
+    const [renamingBundle, setRenamingBundle] = useState(false);
+    const renamingBundleRef = useRef(false);
     const [syllabi, setSyllabi] = useState([]);
     const [syllabiState, setSyllabiState] = useState('idle'); // idle | loading | ready | error
     const [syllabiError, setSyllabiError] = useState('');
@@ -324,12 +335,13 @@ export default function CourseManagementPage() {
     function getPartTitle(part) {
         if (part.title) return part.title;
         if (part.type === 'QUIZ') {
+            // The chapter's parts come with the quiz's title; this covers a quiz that no longer exists.
             const quiz = quizIndex[String(part.ref)];
             return quiz && quiz.title ? quiz.title : `Quiz ${part.ref}`;
         }
         if (part.type === 'RECAP') return `Recap test ${part.ref}`;
         if (part.type === 'MATERIAL') {
-            // A stored material has no title of its own: name it by its file type.
+            // A material stored before file names were kept has none: name it by its file type.
             const extension = String(part.url || '').split('?')[0].split('.').pop();
             return part.url && extension && extension.length <= 4 ? `Material (${extension.toUpperCase()})` : 'Material';
         }
@@ -573,12 +585,54 @@ export default function CourseManagementPage() {
         goToView({ bundle: selectedCourseBundle, moduleKey });
     }
 
+    // The Cancel button: unsaved parts are only thrown away once staff say so.
+    async function requestCancelChapterPartsEdit() {
+        if (savingPartsRef.current) return;
+        if (hasChapterChanges()) {
+            const discard = await confirmDialog({
+                title: 'Discard unsaved changes?',
+                message: `The changes to the parts of "${editingChapterData.title}" have not been saved. Discard them?`,
+                confirmLabel: 'Discard changes',
+                cancelLabel: 'Keep editing',
+                danger: true,
+                defaultCancel: true,
+            });
+            if (!discard) return;
+        }
+        cancelChapterPartsEdit();
+    }
+
     async function saveChapterParts() {
-        if (!editingChapterData || !selectedCourseBundle || savingParts) return;
+        if (!editingChapterData || !selectedCourseBundle || savingPartsRef.current) return;
         const chapter = editingChapterData;
         const parts = getPartsArray(chapter.partsIncluded).map(({ _key, ...part }) => part);
+        savingPartsRef.current = true;
         setSavingParts(true);
         try {
+            // A material added in this edit is uploaded only now, so a file that
+            // was added and then removed or cancelled never reaches storage.
+            for (let i = 0; i < parts.length; i += 1) {
+                const part = parts[i];
+                if (!part.file) continue;
+                let material;
+                try {
+                    material = await uploadChapterMaterial(part.file);
+                    if (!material.uuid) throw new Error('The upload did not return a material.');
+                } catch (err) {
+                    showToast('error', 'Could not upload the material', `${part.title}: ${apiErrorMessage(err, 'The file could not be uploaded.')} Nothing was saved.`);
+                    return;
+                }
+                const pendingRef = part.ref;
+                const uploaded = { type: 'MATERIAL', ref: material.uuid, url: material.url || null, title: material.name || part.title, libraryId: null, duration: null };
+                parts[i] = uploaded;
+                // Kept on the editor too, so saving again does not upload the file twice.
+                setEditingChapterData(current => {
+                    if (!current || current.id !== chapter.id) return current;
+                    const next = { ...current.partsIncluded };
+                    Object.keys(next).forEach(key => { if (next[key].ref === pendingRef) next[key] = uploaded; });
+                    return { ...current, partsIncluded: next };
+                });
+            }
             await saveChapterPartsApi(selectedCourseBundle.id, chapter.segment, chapter.moduleId, chapter.chapterId, parts);
             const saved = partsToMap(parts);
             setFilteredChapters(prev => prev.map(ch => (ch.id === chapter.id ? { ...ch, partsIncluded: saved, partsState: 'ready' } : ch)));
@@ -587,6 +641,7 @@ export default function CourseManagementPage() {
         } catch (err) {
             showToast('error', 'Could not save parts', apiErrorMessage(err, 'The chapter\'s parts could not be saved.'));
         } finally {
+            savingPartsRef.current = false;
             setSavingParts(false);
         }
     }
@@ -630,17 +685,18 @@ export default function CourseManagementPage() {
             setEditingChapterData({ ...editingChapterData, partsIncluded: reindexParts(parts) });
         } else {
             const nextKey = Object.keys(parts).length + 1;
-            parts[nextKey] = { type: part.type, ref: part.ref, libraryId: part.libraryId ?? null, title: part.title ?? null, duration: part.duration ?? null, url: part.url ?? null };
+            parts[nextKey] = { type: part.type, ref: part.ref, libraryId: part.libraryId ?? null, title: part.title ?? null, duration: part.duration ?? null, url: part.url ?? null, quizId: part.quizId ?? null };
             setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
         }
     }
 
-    // Upload the chosen file as a material and add it to the chapter being
-    // edited; it is kept on the chapter when the parts are saved.
-    async function addMaterialFile(event) {
+    // Add the chosen file to the chapter being edited as a material. The file
+    // itself is uploaded when the chapter is saved (see saveChapterParts), so
+    // removing the part or cancelling the edit leaves nothing in storage.
+    function addMaterialFile(event) {
         const file = event.target.files && event.target.files[0];
         event.target.value = '';
-        if (!file || !editingChapterData || uploadingMaterial) return;
+        if (!file || !editingChapterData || savingPartsRef.current) return;
         if (!MATERIAL_ACCEPT.split(',').includes(file.type)) {
             showToast('error', 'File not allowed', 'A material must be a PDF, JPG, PNG or WEBP file.');
             return;
@@ -649,23 +705,11 @@ export default function CourseManagementPage() {
             showToast('error', 'File too large', 'A material must be 25 MB or smaller.');
             return;
         }
-        const chapterId = editingChapterData.id;
-        setUploadingMaterial(true);
-        try {
-            const material = await uploadChapterMaterial(file);
-            if (!material.uuid) throw new Error('The upload did not return a material.');
-            setEditingChapterData(current => {
-                if (!current || current.id !== chapterId) return current;
-                const parts = { ...current.partsIncluded };
-                parts[Object.keys(parts).length + 1] = { type: 'MATERIAL', ref: material.uuid, url: material.url || null, title: file.name, libraryId: null, duration: null };
-                return { ...current, partsIncluded: parts };
-            });
-            showToast('success', 'Material uploaded', `${file.name} was added. Save the chapter to keep it.`);
-        } catch (err) {
-            showToast('error', 'Could not upload the material', apiErrorMessage(err, 'The file could not be uploaded.'));
-        } finally {
-            setUploadingMaterial(false);
-        }
+        const pendingRef = `pending:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        const parts = { ...editingChapterData.partsIncluded };
+        parts[Object.keys(parts).length + 1] = { type: 'MATERIAL', ref: pendingRef, file, url: null, title: file.name, libraryId: null, duration: null };
+        setEditingChapterData({ ...editingChapterData, partsIncluded: parts });
+        showToast('info', 'Material added', `${file.name} will be uploaded when you save the chapter.`);
     }
 
     function removePartFromChapter(partKeyInMap) {
@@ -819,12 +863,15 @@ export default function CourseManagementPage() {
         if (part.type === 'VIDEO') {
             showVideoPreview({ ...part, title: getPartTitle(part) });
         } else if (part.type === 'MATERIAL') {
-            if (part.url) window.open(part.url, '_blank', 'noopener');
+            // A file picked in this edit is still in the browser; show it from there.
+            if (part.file) window.open(URL.createObjectURL(part.file), '_blank', 'noopener');
+            else if (part.url) window.open(part.url, '_blank', 'noopener');
             else showToast('info', 'File not found', 'This material\'s file is no longer stored.');
         } else if (part.type === 'QUIZ') {
             const quiz = quizIndex[String(part.ref)];
-            if (quiz && quiz.id != null) window.open(`/quiz-attempt-report?quiz=${encodeURIComponent(quiz.id)}`, '_blank', 'noopener');
-            else showToast('info', 'Quiz not loaded', 'Open the quiz from the Practice Quizzes page.');
+            const quizId = part.quizId ?? (quiz ? quiz.id : null);
+            if (quizId != null) window.open(`/quiz-attempt-report?quiz=${encodeURIComponent(quizId)}`, '_blank', 'noopener');
+            else showToast('info', 'Quiz not found', 'This quiz no longer exists. Remove it from the chapter or link another one.');
         } else if (part.type === 'RECAP') {
             window.open(`/recap-tests?code=${encodeURIComponent(part.ref)}`, '_blank', 'noopener');
         }
@@ -954,6 +1001,7 @@ export default function CourseManagementPage() {
             libraryId: null,
             title: quiz.title ?? null,
             duration: quiz.duration == null ? null : Number(quiz.duration) * 60,
+            quizId: quiz.id ?? null,
         };
         if (isPartSelected(part)) {
             showToast('info', 'Already linked', `${quiz.recap ? 'Recap test' : 'Quiz'} "${quiz.title}" is already in this chapter.`);
@@ -984,8 +1032,27 @@ export default function CourseManagementPage() {
 
     function openBundleModal() {
         setNewBundle({ title: '', bundleCode: '', syllabusId: '' });
+        setBundleCodeError('');
         setShowBundleModal(true);
         loadSyllabi();
+    }
+
+    // A click outside the dialog, its X or Escape: what was typed is only
+    // thrown away once staff say so. (The Cancel button closes at once.)
+    async function requestCloseBundleModal() {
+        if (creatingBundleRef.current) return;
+        if (newBundle.title.trim() || newBundle.bundleCode.trim() || newBundle.syllabusId) {
+            const discard = await confirmDialog({
+                title: 'Discard this new bundle?',
+                message: 'What you entered for the new course bundle has not been saved. Discard it?',
+                confirmLabel: 'Discard',
+                cancelLabel: 'Keep editing',
+                danger: true,
+                defaultCancel: true,
+            });
+            if (!discard) return;
+        }
+        setShowBundleModal(false);
     }
 
     async function saveCourseBundle() {
@@ -995,8 +1062,10 @@ export default function CourseManagementPage() {
             showToast('error', 'Error', 'Please fill in all required fields.');
             return;
         }
-        if (creatingBundle) return;
+        if (creatingBundleRef.current) return;
+        creatingBundleRef.current = true;
         setCreatingBundle(true);
+        setBundleCodeError('');
         try {
             const created = await createBundle({ courseCode, title, syllabusId: Number(newBundle.syllabusId) });
             setShowBundleModal(false);
@@ -1010,9 +1079,71 @@ export default function CourseManagementPage() {
             const bundle = list && created ? list.find(b => b.id === created.bundleId) : null;
             if (bundle) goToView({ bundle });
         } catch (err) {
-            showToast('error', 'Could not create bundle', apiErrorMessage(err, 'The course bundle could not be created.'));
+            const message = apiErrorMessage(err, 'The course bundle could not be created.');
+            // The code already sells another course: nothing was created or moved. Say so by the field.
+            if (err && err.apiError && err.apiError.code === 'course_code_in_use') {
+                setBundleCodeError(message);
+                showToast('error', 'Course code already in use', message);
+            } else {
+                showToast('error', 'Could not create bundle', message);
+            }
         } finally {
+            creatingBundleRef.current = false;
             setCreatingBundle(false);
+        }
+    }
+
+    // ===== Rename the selected bundle =====
+
+    function openRenameModal() {
+        if (!selectedCourseBundle) return;
+        setRenameDraft({ title: selectedCourseBundle.title });
+        setRenameError('');
+    }
+
+    // A click outside the dialog, its X or Escape: a changed title is only
+    // thrown away once staff say so. (The Cancel button closes at once.)
+    async function requestCloseRenameModal() {
+        if (renamingBundleRef.current || !renameDraft) return;
+        if (selectedCourseBundle && renameDraft.title.trim() !== selectedCourseBundle.title.trim()) {
+            const discard = await confirmDialog({
+                title: 'Discard changes?',
+                message: 'The new course title has not been saved. Discard it?',
+                confirmLabel: 'Discard',
+                cancelLabel: 'Keep editing',
+                danger: true,
+                defaultCancel: true,
+            });
+            if (!discard) return;
+        }
+        setRenameDraft(null);
+    }
+
+    async function saveRename() {
+        if (!renameDraft || !selectedCourseBundle) return;
+        const title = renameDraft.title.trim().replace(/\s+/g, ' ');
+        if (!title) { setRenameError('Enter a title for the course.'); return; }
+        if (title.length > 240) { setRenameError('The title must be at most 240 characters.'); return; }
+        if (title === selectedCourseBundle.title) { setRenameDraft(null); return; }
+        if (renamingBundleRef.current) return;
+        renamingBundleRef.current = true;
+        setRenamingBundle(true);
+        setRenameError('');
+        const bundleId = selectedCourseBundle.id;
+        try {
+            const saved = await renameBundle(bundleId, title);
+            const newTitle = saved?.title || title;
+            setBundles(list => list.map(b => (b.id === bundleId ? { ...b, title: newTitle } : b)));
+            setSelectedCourseBundle(current => (current && current.id === bundleId ? { ...current, title: newTitle } : current));
+            setRenameDraft(null);
+            showToast('success', 'Course renamed', `The course is now called "${newTitle}". Its course code is unchanged.`);
+        } catch (err) {
+            const message = apiErrorMessage(err, 'The course could not be renamed.');
+            setRenameError(message);
+            showToast('error', 'Could not rename the course', message);
+        } finally {
+            renamingBundleRef.current = false;
+            setRenamingBundle(false);
         }
     }
 
@@ -1219,6 +1350,15 @@ export default function CourseManagementPage() {
                                     onClick={() => (bundlePickerOpen ? closeBundlePicker(false) : openBundlePicker())}
                                 >
                                     <Icon className="ti ti-angle-down" />
+                                </button>
+                                <button
+                                    type="button"
+                                    className="cm-course-switch cm-course-rename"
+                                    title="Rename course"
+                                    aria-label="Rename course"
+                                    onClick={() => { closeBundlePicker(false); openRenameModal(); }}
+                                >
+                                    <Icon className="ti ti-pencil" />
                                 </button>
 
                                 {bundlePickerOpen && (
@@ -1532,7 +1672,7 @@ export default function CourseManagementPage() {
                                                                                         <div className="chapter-details">
                                                                                             <h4 className="chapter-title">{chapter.title}</h4>
                                                                                             <p className="chapter-meta">
-                                                                                                <span><b>Chapter {chapter.code}</b> | {partsPlaceholder(chapter) || getPartsCount(chapter.partsIncluded)} parts<Icon className="fa fa-circle separator-dot" aria-hidden="true" />{calculateChapterDuration(chapter)}</span>
+                                                                                                <span><b>Chapter {chapter.code}</b> | {partsPlaceholder(chapter) || getPartsCount(chapter.partsIncluded)} {partsPlaceholder(chapter) || getPartsCount(chapter.partsIncluded) !== 1 ? 'parts' : 'part'}<Icon className="fa fa-circle separator-dot" aria-hidden="true" />{calculateChapterDuration(chapter)}</span>
                                                                                                 <button
                                                                                                     type="button"
                                                                                                     className={`badge ${chapter.enabled ? 'badge-success' : 'badge-warning'}`}
@@ -1717,7 +1857,7 @@ export default function CourseManagementPage() {
                                                                     <span className="cm-parts-head-dot" aria-hidden="true" />
                                                                     {hasChapterChanges() ? 'Unsaved changes' : 'No changes yet'}
                                                                 </span>
-                                                                <button type="button" className="cm-btn cm-btn-ghost" onClick={cancelChapterPartsEdit} disabled={savingParts}>
+                                                                <button type="button" className="cm-btn cm-btn-ghost" onClick={requestCancelChapterPartsEdit} disabled={savingParts}>
                                                                     <Icon className="ti ti-close" /> Cancel
                                                                 </button>
                                                                 <button type="button" className="cm-btn cm-btn-primary" onClick={saveChapterParts} disabled={!hasChapterChanges() || savingParts}>
@@ -1736,7 +1876,7 @@ export default function CourseManagementPage() {
                                                                 </label>
                                                                 {getSelectedPartsCount() === 0 ? (
                                                                     <div className="alert alert-info">
-                                                                        <Icon className="ti ti-info-alt" /> No parts added yet. Select parts from the "Add More Parts" section below.
+                                                                        <Icon className="ti ti-info-alt" /> No parts added yet. Use Add Material, Add Quiz or Add Video Content below.
                                                                     </div>
                                                                 ) : (
                                                                     <div className="list-group" style={{ position: 'relative' }}>
@@ -1753,7 +1893,7 @@ export default function CourseManagementPage() {
                                                                                 onDrop={e => handleDrop(e, idx)}
                                                                                 onDragEnd={handleDragEnd}
                                                                                 onClick={() => openPart(part)}
-                                                                                title={part.type === 'VIDEO' ? 'Video details' : part.type === 'QUIZ' ? 'Open quiz in a new tab' : part.type === 'RECAP' ? 'Open recap test in a new tab' : undefined}
+                                                                                title={part.type === 'VIDEO' ? 'Video details' : part.type === 'QUIZ' ? 'Open quiz in a new tab' : part.type === 'RECAP' ? 'Open recap test in a new tab' : part.type === 'MATERIAL' ? 'Open the file in a new tab' : undefined}
                                                                                 style={{ transition: 'all 0.3s ease', position: 'relative', cursor: 'pointer' }}
                                                                             >
                                                                                 <div className="row">
@@ -1778,12 +1918,13 @@ export default function CourseManagementPage() {
                                                                                         </div>
                                                                                     </div>
                                                                                     <div className="col-md-3 text-muted" style={{ fontSize: 12 }}>
-                                                                                        {part.libraryId || part.ref}
+                                                                                        {part.file ? 'Not uploaded yet. It is stored when you save.' : part.libraryId || part.ref}
                                                                                     </div>
                                                                                     <div className="col-md-2 text-right">
                                                                                         <button
                                                                                             className="btn btn-xs btn-danger"
                                                                                             onClick={e => { e.stopPropagation(); removePartFromChapter(part._key); }}
+                                                                                            disabled={savingParts}
                                                                                         >
                                                                                             <Icon className="ti ti-trash" /> Remove
                                                                                         </button>
@@ -1798,8 +1939,8 @@ export default function CourseManagementPage() {
                                                             {/* Add more parts: Material / Quiz / Video Content */}
                                                             <div className="cm-add-parts">
                                                                 <input ref={materialInputRef} type="file" accept={MATERIAL_ACCEPT} style={{ display: 'none' }} onChange={addMaterialFile} />
-                                                                <button type="button" className="cm-btn cm-btn-outline" disabled={uploadingMaterial || savingParts} title="Upload a PDF or image (up to 25 MB) as a chapter material" onClick={() => materialInputRef.current && materialInputRef.current.click()}>
-                                                                    <Icon className="ti ti-file" /> {uploadingMaterial ? 'Uploading…' : 'Add Material'}
+                                                                <button type="button" className="cm-btn cm-btn-outline" disabled={savingParts} title="Add a PDF or image (up to 25 MB) as a chapter material. It is uploaded when you save the chapter." onClick={() => materialInputRef.current && materialInputRef.current.click()}>
+                                                                    <Icon className="ti ti-file" /> Add Material
                                                                 </button>
                                                                 <button type="button" className="cm-btn cm-btn-outline" onClick={openLinkQuizModal}>
                                                                     <Icon className="ti ti-clipboard" /> Add Quiz
@@ -1825,11 +1966,11 @@ export default function CourseManagementPage() {
 
             {/* Course Bundle Creation Modal */}
             {showBundleModal && (
-                <div className="legacy-modal-backdrop active" onClick={() => setShowBundleModal(false)}>
+                <div className="legacy-modal-backdrop active" onClick={requestCloseBundleModal}>
                     <div className="legacy-modal-dialog form-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
                         <div className="legacy-modal-header">
                             <h3>Create New Course Bundle</h3>
-                            <button type="button" className="legacy-modal-close" onClick={() => setShowBundleModal(false)}>
+                            <button type="button" className="legacy-modal-close" aria-label="Close" onClick={requestCloseBundleModal} disabled={creatingBundle}>
                                 <Icon className="ti ti-close" />
                             </button>
                         </div>
@@ -1858,11 +1999,14 @@ export default function CourseManagementPage() {
                                                     className="float-control"
                                                     placeholder=" "
                                                     value={newBundle.bundleCode}
-                                                    onChange={e => setNewBundle({ ...newBundle, bundleCode: e.target.value })}
+                                                    aria-invalid={bundleCodeError ? true : undefined}
+                                                    onChange={e => { setNewBundle({ ...newBundle, bundleCode: e.target.value }); setBundleCodeError(''); }}
                                                 />
                                                 <span className="float-label">Bundle Code <span className="req">*</span></span>
                                             </div>
-                                            <span className="field-hint">The catalog course code this bundle is sold under</span>
+                                            {bundleCodeError
+                                                ? <span className="field-error" role="alert">{bundleCodeError}</span>
+                                                : <span className="field-hint">The catalog course code this bundle is sold under. A code can sell only one course.</span>}
                                         </label>
                                         {/* div, not label: a label would forward clicks on menu rows to the trigger. */}
                                         <div className="field-cell">
@@ -1907,9 +2051,53 @@ export default function CourseManagementPage() {
                                 </div>
                             </div>
                             <div className="legacy-modal-footer">
-                                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowBundleModal(false)}>Cancel</button>
+                                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setShowBundleModal(false)} disabled={creatingBundle}>Cancel</button>
                                 <button type="submit" className="legacy-btn legacy-btn-success" disabled={creatingBundle || !newBundle.title.trim() || !newBundle.bundleCode.trim() || !newBundle.syllabusId}>
                                     {creatingBundle ? 'Creating…' : 'Create Course Bundle'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Rename Course Bundle Modal */}
+            {renameDraft && selectedCourseBundle && (
+                <div className="legacy-modal-backdrop active" onClick={requestCloseRenameModal}>
+                    <div className="legacy-modal-dialog form-modal" role="dialog" aria-modal="true" aria-label="Rename course" onClick={e => e.stopPropagation()}>
+                        <div className="legacy-modal-header">
+                            <h3>Rename Course</h3>
+                            <button type="button" className="legacy-modal-close" aria-label="Close" onClick={requestCloseRenameModal} disabled={renamingBundle}>
+                                <Icon className="ti ti-close" />
+                            </button>
+                        </div>
+                        <form className="batch-modal-form form-modal" onSubmit={e => { e.preventDefault(); saveRename(); }}>
+                            <div className="legacy-modal-body">
+                                <div className="asset-form-grid">
+                                    <label className="field-cell full-span">
+                                        <div className="float-field">
+                                            <input
+                                                type="text"
+                                                className="float-control"
+                                                placeholder=" "
+                                                autoFocus
+                                                maxLength={240}
+                                                value={renameDraft.title}
+                                                aria-invalid={renameError ? true : undefined}
+                                                onChange={e => { setRenameDraft({ title: e.target.value }); setRenameError(''); }}
+                                            />
+                                            <span className="float-label">Course Title <span className="req">*</span></span>
+                                        </div>
+                                        {renameError
+                                            ? <span className="field-error" role="alert">{renameError}</span>
+                                            : <span className="field-hint">Only the title changes. The course code{selectedCourseBundle.bundleCode ? ` (${selectedCourseBundle.bundleCode})` : ''} and the catalog item that sells it stay as they are.</span>}
+                                    </label>
+                                </div>
+                            </div>
+                            <div className="legacy-modal-footer">
+                                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setRenameDraft(null)} disabled={renamingBundle}>Cancel</button>
+                                <button type="submit" className="legacy-btn legacy-btn-success" disabled={renamingBundle || !renameDraft.title.trim()}>
+                                    {renamingBundle ? 'Saving…' : 'Save'}
                                 </button>
                             </div>
                         </form>
@@ -2067,11 +2255,7 @@ export default function CourseManagementPage() {
                         <div className="legacy-modal-body">
                             <div className="cm-video-layout">
                                 <div className="cm-video-frame">
-                                    <div>
-                                        <Icon className="ti ti-video-camera" />
-                                        <p>Preview is not available here yet</p>
-                                        <small>{selectedVideo.reference}</small>
-                                    </div>
+                                    <VideoPreview reference={selectedVideo.reference} title={selectedVideo.title} />
                                 </div>
                                 <div className="cm-video-side">
                                     <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Part Details</div>
@@ -2212,12 +2396,7 @@ export default function CourseManagementPage() {
                         </div>
                         <div className="legacy-modal-body">
                             <div className="cm-video-embed">
-                                <div className="cm-video-embed-inner">
-                                    <div>
-                                        <Icon className="ti ti-video-camera" />
-                                        <p>Video preview is not available here yet</p>
-                                    </div>
-                                </div>
+                                <VideoPreview fill sourceKey={videoPreviewPart.guid} videoId={videoPreviewPart.ref} title={videoPreviewPart.title} />
                             </div>
                             <div className="cm-video-meta">
                                 <span><Icon className="ti ti-time" /> {formatDuration(videoPreviewPart.duration)}</span>

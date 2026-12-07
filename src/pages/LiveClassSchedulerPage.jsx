@@ -19,7 +19,10 @@ import {
   isStreamSetupError,
   toLocalInputValue,
   startTimeProblem,
+  fromLocalInputValue,
+  instituteWallDate,
 } from '../lib/liveClassApi';
+import { instituteDay } from '../lib/instituteTime';
 import { api, apiErrorMessage } from '../lib/api';
 import { listAudienceBatches } from '../lib/audienceApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -143,9 +146,10 @@ function maskKey(key) {
   return key.replace(/[^-]/g, '•');
 }
 
+// Times show on the institute's clock, whatever the browser's zone.
 function formatDateTime(value) {
   if (!value) return 'Not set';
-  const d = new Date(value);
+  const d = instituteWallDate(value) || new Date(NaN);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const hours = d.getHours();
   const minutes = d.getMinutes();
@@ -157,21 +161,21 @@ function formatDateTime(value) {
 
 // "4:05 PM"
 function formatTimeOnly(value) {
-  const d = new Date(value);
+  const d = instituteWallDate(value) || new Date(NaN);
   const h12 = d.getHours() % 12 || 12;
   return `${h12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() >= 12 ? 'PM' : 'AM'}`;
 }
 
 // "12 Jun", with the year when it is not this year.
 function formatDay(value) {
-  const d = new Date(value);
+  const d = instituteWallDate(value) || new Date(NaN);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const year = d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
+  const year = d.getFullYear() === instituteWallDate(new Date()).getFullYear() ? '' : ` ${d.getFullYear()}`;
   return `${d.getDate()} ${months[d.getMonth()]}${year}`;
 }
 
 function sameDay(a, b) {
-  return new Date(a).toDateString() === new Date(b).toDateString();
+  return instituteDay(new Date(a).getTime()) === instituteDay(new Date(b).getTime());
 }
 
 // A class still "scheduled" this long after its start time is flagged as overdue.
@@ -854,7 +858,7 @@ export default function LiveClassSchedulerPage() {
     setRescheduling(true);
     setRescheduleError(null);
     try {
-      const updated = await updateLiveClass(rescheduleClass.id, { scheduled_at: new Date(rescheduleAt).toISOString() });
+      const updated = await updateLiveClass(rescheduleClass.id, { scheduled_at: fromLocalInputValue(rescheduleAt).toISOString() });
       replaceClass(updated);
       showToast('success', 'Class Rescheduled', `"${rescheduleClass.title}" now starts ${formatDateTime(updated?.scheduled_at)}.`);
       setRescheduleClass(null);
@@ -927,7 +931,7 @@ export default function LiveClassSchedulerPage() {
       if (!formScheduledAt) return failForm('time', 'Start time is required.');
       const problem = startTimeProblem(formScheduledAt);
       if (problem) return failForm('time', problem);
-      body.scheduled_at = new Date(formScheduledAt).toISOString();
+      body.scheduled_at = fromLocalInputValue(formScheduledAt).toISOString();
     }
 
     if (editing) {

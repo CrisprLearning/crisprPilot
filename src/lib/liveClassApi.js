@@ -1,4 +1,5 @@
 import { api, apiError, apiFieldErrors } from './api';
+import { csvDateTime, instituteInputToDate, instituteWallDate } from './instituteTime';
 
 // Live Class Scheduler API client.
 // Base path resolves to `<origin>/api/admin/live-classes` (the shared
@@ -76,22 +77,31 @@ export function liveClassErrorText(e) {
   return liveClassFieldError(e)?.message || e?.message || 'Request failed';
 }
 
-// "YYYY-MM-DDTHH:mm" in local time, for <input type="datetime-local"> values
-// and their `min`. Empty for no or an invalid date.
+// "YYYY-MM-DDTHH:mm" on the institute's clock (Settings → Localisation →
+// timezone, whatever the browser's zone), for <input type="datetime-local">
+// values and their `min`. Empty for no or an invalid date.
 export function toLocalInputValue(value) {
   if (!value) return '';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return csvDateTime(d.getTime()).replace(' ', 'T');
 }
+
+// A datetime-local value read as the institute's wall-clock time → Date (null when unreadable).
+export function fromLocalInputValue(inputValue) {
+  return instituteInputToDate(inputValue);
+}
+
+// A moment as a browser-local Date whose fields (getHours(), getDate() …) read
+// the institute's wall clock, for formatting by hand. null when unreadable.
+export { instituteWallDate };
 
 // What is wrong with a start time typed into a datetime-local input, or null.
 // A live class can only be set to start at a time that is still ahead.
 export function startTimeProblem(inputValue) {
   if (!inputValue) return null;
-  const when = new Date(inputValue);
-  if (Number.isNaN(when.getTime())) return 'Start time must be a valid date and time.';
+  const when = instituteInputToDate(inputValue);
+  if (!when) return 'Start time must be a valid date and time.';
   if (when.getTime() <= Date.now()) return 'Start time must be in the future.';
   return null;
 }

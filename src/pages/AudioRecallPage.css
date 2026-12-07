@@ -1,0 +1,81 @@
+/* Audio Recall. Shares the eBooks page's table, drawer and field styles
+   (EbooksPage.css); only what is its own is here. */
+
+.ar-rows { display: flex; flex-direction: column; gap: 12px; }
+
+.ar-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e5e9f0;
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+
+.ar-row.invalid { border-color: #f5c2c2; background: #fffafa; }
+
+.ar-row-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #eef2f7;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ar-row-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ar-row-line { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.ar-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ar-cell label { color: #6b7280; font-size: 12px; font-weight: 600; }
+
+.ar-cell input,
+.ar-cell select {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #dfe5eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f2937;
+  font-size: 14px;
+}
+
+.ar-cell input:focus,
+.ar-cell select:focus { border-color: var(--brand); outline: none; }
+.ar-cell input:disabled,
+.ar-cell select:disabled { background: #f3f4f6; color: #6b7280; }
+.ar-row.invalid .ar-cell:has(.eb-field-error) input { border-color: #dc2626; }
+
+.ar-cell-chapter { flex: 1 1 220px; }
+.ar-cell-title { flex: 2 1 260px; }
+.ar-cell-type { flex: 0 0 160px; }
+.ar-cell-link { flex: 1 1 280px; }
+.ar-cell-length { flex: 0 0 96px; }
+
+.ar-check-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.ar-check-link:hover { text-decoration: underline; }
+
+.ar-row-tools { display: flex; flex-direction: column; gap: 6px; }
+.ar-row-tools .ar-move:hover { background: #eef8fa; border-color: #b9dfe6; color: var(--brand); }
+
+.ar-note { display: block; margin-top: 12px; }
+
+@media (max-width: 720px) {
+  .ar-row { grid-template-columns: minmax(0, 1fr); }
+  .ar-row-number { display: none; }
+  .ar-row-tools { flex-direction: row; }
+}

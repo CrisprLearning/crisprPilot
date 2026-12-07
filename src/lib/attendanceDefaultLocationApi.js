@@ -33,23 +33,21 @@ export async function listDefaultLocations({
 //  • Students are mapped by batch    → { subjectType:'batch', subjectId: batchId, userType:1 }
 //  • Others are mapped by individual → { subjectType:'user',  subjectId: userId,  userType }
 // `anyLocation: true` means all locations are valid (locationIds ignored).
-// `notifySchedule` only applies to student/batch mappings — controls when
-// parents are auto-notified about absentees (see NOTIFY_OPTIONS in the page).
+// subjectId is sent as a string (staff ids are UUIDs). Parent notifications
+// are not set here; they belong to the batch.
 export async function createDefaultLocation({
   subjectType,
   subjectId,
   userType,
   locationIds,
   anyLocation,
-  notifySchedule,
 } = {}) {
   const { data } = await api.post(`${BASE}/add`, clean({
     subjectType,
-    subjectId,
+    subjectId: subjectId == null ? subjectId : String(subjectId),
     userType,
     locationIds: anyLocation ? undefined : locationIds,
     anyLocation: !!anyLocation,
-    notifySchedule,
   }));
   return data;
 }

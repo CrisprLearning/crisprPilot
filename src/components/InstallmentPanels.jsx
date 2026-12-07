@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import Icon from './Icon';
 import Select from './Select';
 import { apiError, apiFieldErrors } from '../lib/api';
-import { methodLabel } from '../lib/paymentsModel';
+import { formatDay, methodLabel } from '../lib/paymentsModel';
+import { formatInstitute } from '../lib/instituteTime';
 import {
   AMOUNT_MAX, NOTE_MAX, PAYMENT_EVENT_LABELS, listPaymentEvents, mergePayments, updatePaymentAmount,
 } from '../lib/ordersApi';
-import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToDecimal, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 
 // What an admin can do to an unpaid fee installment besides marking it paid
 // and moving its due date (those are in CommerceOrderPanels): change its
@@ -16,14 +17,11 @@ import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from
 
 
 function fmtDay(day) {
-  if (!day) return '—';
-  const date = new Date(`${String(day).slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? String(day) : date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatDay(day);
 }
 
 function fmtMoment(epoch) {
-  if (!epoch) return '';
-  return new Date(epoch * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return formatInstitute(epoch);
 }
 
 function Dialog({ icon, title, label, saving, onClose, wide, children, footer, onSubmit }) {
@@ -47,8 +45,9 @@ function Dialog({ icon, title, label, saving, onClose, wide, children, footer, o
 // ── Change the amount of an unpaid installment ───────────────────────────────
 
 export function AmountModal({ payment, orderNumber, onClose, onSaved, onConflict }) {
-  // Typed in rupees (up to two decimals), sent in paise.
-  const [amount, setAmount] = useState(paiseToRupeesInput(Number(payment.amount) || 0));
+  // Typed in major units (up to the currency's decimals), sent in minor units.
+  const currency = { currency: payment.currency };
+  const [amount, setAmount] = useState(paiseToRupeesInput(Number(payment.amount) || 0, currency));
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -57,9 +56,9 @@ export function AmountModal({ payment, orderNumber, onClose, onSaved, onConflict
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
-    const paise = rupeesToPaise(amount);
+    const paise = rupeesToPaise(amount, currency);
     if (paise === null || paise < 1 || paise > AMOUNT_MAX) {
-      setErrors({ amount: paise === null ? rupeesInputError(amount, 'The new amount') : `Enter an amount from ${formatMoney(1)} to ${formatMoney(AMOUNT_MAX)}.` });
+      setErrors({ amount: paise === null ? rupeesInputError(amount, 'The new amount', currency) : `Enter an amount from ${formatMoney(1, currency)} to ${formatMoney(AMOUNT_MAX, currency)}.` });
       return;
     }
     if (paise === Number(payment.amount)) {
@@ -78,7 +77,7 @@ export function AmountModal({ payment, orderNumber, onClose, onSaved, onConflict
     }
   }
 
-  const change = rupeesToPaise(amount) === null ? 0 : rupeesToPaise(amount) - Number(payment.amount);
+  const change = rupeesToPaise(amount, currency) === null ? 0 : rupeesToPaise(amount, currency) - Number(payment.amount);
 
   return (
     <Dialog icon="ti-pencil" title="Change Amount" label="Change installment amount" saving={saving} onClose={onClose} onSubmit={submit}
@@ -91,13 +90,13 @@ export function AmountModal({ payment, orderNumber, onClose, onSaved, onConflict
       <div className="asset-form-section">
         <div className="asset-form-section-title"><Icon className="ti ti-wallet" /> {payment.label}</div>
         <p className="field-static-label">
-          Now <strong>{formatMoney(payment.amount)}</strong> on order <strong>{orderNumber}</strong>{payment.dueOn ? <>, due {fmtDay(payment.dueOn)}</> : null}. The order's total changes by the same difference.
+          Now <strong>{formatMoney(payment.amount, { currency: payment.currency })}</strong> on order <strong>{orderNumber}</strong>{payment.dueOn ? <>, due {fmtDay(payment.dueOn)}</> : null}. The order's total changes by the same difference.
         </p>
         <div className="asset-form-grid">
           <label className="field-cell">
             <div className={`float-field float-always ${errors.amount ? 'has-error' : ''}`}>
-              <input type="number" className="float-control" autoFocus min="0.01" max={paiseToRupeesInput(AMOUNT_MAX)} step="0.01" inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setErrors({}); }} />
-              <span className="float-label">New Amount (₹) <span className="req">*</span></span>
+              <input type="number" className="float-control" autoFocus min={paiseToDecimal(1, currency)} max={paiseToRupeesInput(AMOUNT_MAX, currency)} step={paiseToDecimal(1, currency)} inputMode="decimal" value={amount} onChange={(event) => { setAmount(event.target.value); setErrors({}); }} />
+              <span className="float-label">New Amount ({currencySymbol(payment.currency)}) <span className="req">*</span></span>
             </div>
             {errors.amount ? <span className="co-field-error">{errors.amount}</span> : null}
           </label>
@@ -108,7 +107,7 @@ export function AmountModal({ payment, orderNumber, onClose, onSaved, onConflict
             </div>
           </label>
         </div>
-        {change !== 0 ? <p className="field-static-label">Order total {change > 0 ? 'goes up' : 'comes down'} by <strong>{formatMoney(Math.abs(change))}</strong>.</p> : null}
+        {change !== 0 ? <p className="field-static-label">Order total {change > 0 ? 'goes up' : 'comes down'} by <strong>{formatMoney(Math.abs(change), currency)}</strong>.</p> : null}
         {hasLink ? <p className="co-note"><Icon className="ti ti-info-alt" /> The payment link already shared for this installment is withdrawn, so the old amount cannot be paid. Share a new one afterwards.</p> : null}
         {errors.form ? <p className="co-form-error" role="alert"><Icon className="ti ti-alert" /> {errors.form}</p> : null}
       </div>
@@ -156,20 +155,20 @@ export function MergeModal({ payment, others, orderNumber, onClose, onSaved, onC
       <div className="asset-form-section">
         <div className="asset-form-section-title"><Icon className="ti ti-wallet" /> {payment.label}</div>
         <p className="field-static-label">
-          <strong>{formatMoney(payment.amount)}</strong> on order <strong>{orderNumber}</strong>{payment.dueOn ? <>, due {fmtDay(payment.dueOn)}</> : null}. It keeps its due date and takes the other installment's amount; the other one is cancelled. The order's total does not change.
+          <strong>{formatMoney(payment.amount, { currency: payment.currency })}</strong> on order <strong>{orderNumber}</strong>{payment.dueOn ? <>, due {fmtDay(payment.dueOn)}</> : null}. It keeps its due date and takes the other installment's amount; the other one is cancelled. The order's total does not change.
         </p>
         <div className="asset-form-grid">
           <div className="field-cell full-span">
             <div className={`float-field float-always ${error ? 'has-error' : ''}`}>
               <Select className="float-control" value={withId} onChange={(event) => { setWithId(event.target.value); setError(''); }} aria-label="Installment to merge in">
                 <option value="">Choose an installment</option>
-                {others.map((entry) => <option key={entry.id} value={entry.id}>{entry.label} · {formatMoney(entry.amount)}{entry.dueOn ? ` · due ${fmtDay(entry.dueOn)}` : ''}</option>)}
+                {others.map((entry) => <option key={entry.id} value={entry.id}>{entry.label} · {formatMoney(entry.amount, { currency: entry.currency || payment.currency })}{entry.dueOn ? ` · due ${fmtDay(entry.dueOn)}` : ''}</option>)}
               </Select>
               <span className="float-label">Merge In <span className="req">*</span></span>
             </div>
           </div>
         </div>
-        {other ? <p className="field-static-label">After merging: <strong>{payment.label}</strong> is <strong>{formatMoney(sum)}</strong>, due {fmtDay(payment.dueOn)}; {other.label} is cancelled.</p> : null}
+        {other ? <p className="field-static-label">After merging: <strong>{payment.label}</strong> is <strong>{formatMoney(sum, { currency: payment.currency })}</strong>, due {fmtDay(payment.dueOn)}; {other.label} is cancelled.</p> : null}
         {other && (payment.paymentLink?.status === 'active' || other.paymentLink?.status === 'active') ? <p className="co-note"><Icon className="ti ti-info-alt" /> Payment links already shared for these installments are withdrawn.</p> : null}
         {error ? <p className="co-form-error" role="alert"><Icon className="ti ti-alert" /> {error}</p> : null}
       </div>
@@ -181,12 +180,12 @@ export function MergeModal({ payment, others, orderNumber, onClose, onSaved, onC
 
 const FIELD_LABELS = { amount: 'Amount', dueOn: 'Due', paymentStatus: 'Status', status: 'Status', method: 'Method', paidOn: 'Paid on', gateway: 'Gateway', sentTo: 'Sent to' };
 
-function describe(values) {
+function describe(values, currency) {
   if (!values || typeof values !== 'object') return '';
   return Object.entries(values)
     .filter(([key, value]) => FIELD_LABELS[key] && value !== null && value !== '' && typeof value !== 'object')
     .map(([key, value]) => {
-      if (key === 'amount') return `${FIELD_LABELS[key]} ${formatMoney(value)}`;
+      if (key === 'amount') return `${FIELD_LABELS[key]} ${formatMoney(value, { currency: values.currency || currency })}`;
       if (key === 'dueOn' || key === 'paidOn') return `${FIELD_LABELS[key]} ${fmtDay(value)}`;
       if (key === 'method' || key === 'gateway') return `${FIELD_LABELS[key]} ${methodLabel(value)}`;
       return `${FIELD_LABELS[key]} ${value}`;
@@ -218,8 +217,8 @@ export function PaymentHistoryModal({ payment, orderNumber, onClose }) {
       {events && events.length > 0 ? (
         <ol className="opc-steps">
           {events.map((entry) => {
-            const before = describe(entry.before);
-            const after = describe(entry.after);
+            const before = describe(entry.before, payment.currency);
+            const after = describe(entry.after, payment.currency);
             return (
               <li key={entry.id} className="opc-step is-info">
                 <span className="opc-step-dot"><Icon className="ti ti-pencil" /></span>

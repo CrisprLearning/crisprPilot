@@ -17,6 +17,7 @@ import {
   enableVenue,
   disableVenue,
   validateLocation,
+  normalizeContactMobile,
   validateVenue,
   extractApiError,
 } from '../lib/locationsApi';
@@ -25,6 +26,9 @@ import Select from '../components/Select';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import { confirmDialog } from '../components/DialogHost';
 import { batchesApi } from '../lib/batchesApi';
+import PhoneField from '../components/PhoneField';
+import { codeDigits, formatPhone, mobilePlaceholder, phonePayload, telHref } from '../lib/phone';
+import { instituteCountryCode, instituteLocale } from '../lib/localisation';
 import './LocationsPage.css';
 
 const PAGE_SIZE = 100; // the API's cap per page
@@ -45,7 +49,7 @@ const DEVICE_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
 const LAT_LNG_PAIR = /^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/;
 
 const EMPTY_LOC_FORM = {
-  name: '', type: 2, address: '', latitude: '', longitude: '', contact: '', isPublicAccessible: true,
+  name: '', type: 2, address: '', latitude: '', longitude: '', contact: '', contactCountryCode: '', isPublicAccessible: true,
   centerName: '', deviceId: '', batchIds: [], batchIdsTouched: false,
 };
 
@@ -196,6 +200,11 @@ function TextField({ label, required, error, hint, full, always, children }) {
   );
 }
 
+// A location's saved country code as digits; a number saved without one is in the institute's country.
+function savedCode(location) {
+  return codeDigits(location?.contactCountryCode) || instituteCountryCode();
+}
+
 // ── Add / Edit Location ────────────────────────────────────────────────────
 function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSaved }) {
   const isEditing = Boolean(location);
@@ -207,6 +216,7 @@ function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSav
     latitude: location.latitude,
     longitude: location.longitude,
     contact: location.contact || '',
+    contactCountryCode: savedCode(location),
     isPublicAccessible: location.isPublicAccessible,
     centerName: location.centerName || '',
     deviceId: location.deviceId || '',
@@ -216,6 +226,7 @@ function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSav
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false); // set at once, so a second submit in the same instant is dropped
 
   function set(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -254,7 +265,17 @@ function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSav
   }, [allBatches, form.batchIds]);
 
   async function save() {
-    const found = { ...(validateLocation(form) || {}) };
+    if (savingRef.current) return;
+    // The number a location already has is not checked again unless it is changed.
+    const savedContact = isEditing ? (location.contact || '') : null;
+    const contactUnchanged = isEditing && savedContact.trim() !== ''
+      && normalizeContactMobile(form.contact) === normalizeContactMobile(savedContact)
+      && (codeDigits(form.contactCountryCode) || instituteCountryCode()) === savedCode(location);
+    // The number goes with its country code; one that was not changed goes back as it was saved.
+    const contact = contactUnchanged
+      ? { contact: savedContact.trim(), contactCountryCode: `+${savedCode(location)}` }
+      : phonePayload(form.contactCountryCode, form.contact, 'contact');
+    const found = { ...(validateLocation(form, { savedContact, savedCode: isEditing ? savedCode(location) : '' }) || {}) };
     const deviceId = (form.deviceId || '').trim();
     const centerName = (form.centerName || '').trim();
     if (deviceId && !DEVICE_ID_PATTERN.test(deviceId)) found.deviceId = 'Use letters, digits, dot, underscore or hyphen only.';
@@ -263,6 +284,7 @@ function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSav
     if (Object.keys(found).length) return;
     // Only send batchIds when the user changed them: the API replaces the set.
     const batchPayload = form.batchIdsTouched ? { batchIds: (form.batchIds || []).map(Number) } : {};
+    savingRef.current = true;
     setSaving(true);
     try {
       let savedId = form.id;
@@ -270,7 +292,7 @@ function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSav
         await updateLocation(form.id, {
           name: form.name.trim(),
           address: form.address.trim(),
-          contact: form.contact.trim(),
+          ...contact,
           centerName,
           deviceId,
           ...batchPayload,
@@ -282,7 +304,7 @@ function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSav
           address: form.address.trim(),
           latitude: Number(form.latitude),
           longitude: Number(form.longitude),
-          contact: form.contact.trim(),
+          ...contact,
           isPublicAccessible: !!form.isPublicAccessible,
           ...(centerName ? { centerName } : {}),
           ...(deviceId ? { deviceId } : {}),
@@ -293,9 +315,12 @@ function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSav
       onSaved(savedId, isEditing);
     } catch (err) {
       const info = extractApiError(err);
-      if (info.fields) setErrors(info.fields);
+      // A bad country code is shown on the number.
+      const fields = info.fields ? Object.fromEntries(Object.entries(info.fields).map(([key, value]) => [key === 'contactCountryCode' ? 'contact' : key, value])) : null;
+      if (fields) setErrors(fields);
       setFormError(info.fields ? 'Fix the highlighted fields to save.' : info.message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -328,9 +353,19 @@ function LocationDrawer({ location, allBatches, batchesLoadError, onClose, onSav
               </Select>
             </TextField>
           )}
-          <TextField label="Contact number" required error={errors.contact} full={isEditing}>
-            <input type="tel" className="float-control" placeholder=" " maxLength={15} value={form.contact} onChange={(e) => set('contact', e.target.value)} />
-          </TextField>
+          <div className={`field-cell loc-phone${isEditing ? ' full-span' : ''}`}>
+            <span className="loc-phone-label">Contact mobile number<span className="req"> *</span></span>
+            <PhoneField
+              countryCode={form.contactCountryCode}
+              number={form.contact}
+              ariaLabel="Contact mobile number"
+              invalid={!!errors.contact}
+              onChange={({ countryCode, number }) => { set('contactCountryCode', countryCode); set('contact', number); }}
+            />
+            {errors.contact
+              ? <span className="field-error">{errors.contact}</span>
+              : <span className="field-hint">{mobilePlaceholder(form.contactCountryCode)}.</span>}
+          </div>
           <label className="field-cell full-span">
             <div className={`float-field float-textarea ${errors.address ? 'has-error' : ''}`}>
               <textarea className="float-control" placeholder=" " maxLength={240} value={form.address} onChange={(e) => set('address', e.target.value)} />
@@ -428,6 +463,7 @@ function VenueDrawer({ venue, location, onClose, onSaved }) {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false); // set at once, so a second submit in the same instant is dropped
 
   function set(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -440,10 +476,12 @@ function VenueDrawer({ venue, location, onClose, onSaved }) {
   }
 
   async function save() {
+    if (savingRef.current) return;
     const found = validateVenue(form) || {};
     setErrors(found);
     setFormError('');
     if (Object.keys(found).length) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const payload = {
@@ -461,6 +499,7 @@ function VenueDrawer({ venue, location, onClose, onSaved }) {
       if (info.fields) setErrors(info.fields);
       setFormError(info.fields ? 'Fix the highlighted fields to save.' : info.message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -634,7 +673,7 @@ export default function LocationsPage() {
       if (statusFilter === 'open' && !l.open) return false;
       if (statusFilter === 'closed' && l.open) return false;
       if (!q) return true;
-      return [l.name, l.address, l.centerName, l.deviceId, l.contact, locationTypeLabel(l.type)]
+      return [l.name, l.address, l.centerName, l.deviceId, l.contact, formatPhone(l, 'contact'), locationTypeLabel(l.type)]
         .some((value) => String(value || '').toLowerCase().includes(q));
     });
   }, [locations, search, statusFilter]);
@@ -666,16 +705,33 @@ export default function LocationsPage() {
   const selectedStats = (selected && venueStats.get(selected.id)) || { count: 0, active: 0, seats: 0 };
 
   // ── Actions ────────────────────────────────────────────────────────
+  // One action on a location or venue at a time. The ref is set at once, so a
+  // second click in the same instant (before the buttons disable) is dropped.
+  const busyRef = useRef(false);
+
   async function toggleLocationOpen(loc) {
-    if (loc.open) {
-      const ok = await confirmDialog({
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      // A closed location can be opened again, so both ways ask first and say so.
+      const ok = await confirmDialog(loc.open ? {
         title: 'Close this location?',
-        message: `${loc.name} will be marked permanently closed. Its venues are kept, and you can re-open it later from this page.`,
+        message: `${loc.name} will be marked closed. Its details and venues are kept, and you can re-open it later from this page.`,
         confirmLabel: 'Close Location',
         danger: true,
+      } : {
+        title: 'Re-open this location?',
+        message: `${loc.name} will be marked open again, with the venues it had.`,
+        confirmLabel: 'Re-open Location',
       });
       if (!ok) return;
+      await applyLocationOpen(loc);
+    } finally {
+      busyRef.current = false;
     }
+  }
+
+  async function applyLocationOpen(loc) {
     setBusy(`loc-open-${loc.id}`);
     try {
       if (loc.open) await closeLocation(loc.id);
@@ -690,6 +746,8 @@ export default function LocationsPage() {
   }
 
   async function togglePublicAccess(loc) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(`loc-public-${loc.id}`);
     try {
       if (loc.isPublicAccessible) await disablePublicAccess(loc.id);
@@ -699,11 +757,14 @@ export default function LocationsPage() {
     } catch (err) {
       showToast('error', 'Update failed', extractApiError(err).message);
     } finally {
+      busyRef.current = false;
       setBusy('');
     }
   }
 
   async function toggleVenueActive(v) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(`venue-${v.id}`);
     try {
       if (v.active) await disableVenue(v.id);
@@ -713,6 +774,7 @@ export default function LocationsPage() {
     } catch (err) {
       showToast('error', 'Update failed', extractApiError(err).message);
     } finally {
+      busyRef.current = false;
       setBusy('');
     }
   }
@@ -778,7 +840,7 @@ export default function LocationsPage() {
         <div className="loc-stat">
           <div className="loc-stat-icon amber"><Icon className="ti ti-users" /></div>
           <div>
-            <p className="loc-stat-value">{stat(totals.seats.toLocaleString('en-IN'))}</p>
+            <p className="loc-stat-value">{stat(totals.seats.toLocaleString(instituteLocale()))}</p>
             <p className="loc-stat-label">Seats across venues in use</p>
           </div>
         </div>
@@ -901,7 +963,7 @@ export default function LocationsPage() {
                   <div className="loc-hero-main">
                     <h3>{selected.name}</h3>
                     <div className="loc-hero-pills">
-                      <span className={`loc-pill ${selected.open ? 'ok' : 'off'}`}>{selected.open ? 'Open' : 'Permanently closed'}</span>
+                      <span className={`loc-pill ${selected.open ? 'ok' : 'off'}`}>{selected.open ? 'Open' : 'Closed'}</span>
                       <span className="loc-pill plain">{locationTypeLabel(selected.type)}</span>
                       <span className="loc-pill plain">
                         <Icon className={`ti ${selected.isPublicAccessible ? 'ti-world' : 'ti-lock'}`} /> {selected.isPublicAccessible ? 'Public' : 'Private'}
@@ -919,7 +981,7 @@ export default function LocationsPage() {
                             <Icon className={`ti ${selected.isPublicAccessible ? 'ti-lock' : 'ti-world'}`} /><span>{selected.isPublicAccessible ? 'Make private' : 'Make public'}</span>
                           </button>
                           <button type="button" role="menuitem" className={`kebab-dropdown-item ${selected.open ? 'danger' : ''}`} disabled={!!busy} onClick={() => { close(); toggleLocationOpen(selected); }}>
-                            <Icon className={`ti ${selected.open ? 'ti-na' : 'ti-check'}`} /><span>{selected.open ? 'Close permanently' : 'Re-open location'}</span>
+                            <Icon className={`ti ${selected.open ? 'ti-na' : 'ti-check'}`} /><span>{selected.open ? 'Close location' : 'Re-open location'}</span>
                           </button>
                         </>
                       )}
@@ -930,7 +992,7 @@ export default function LocationsPage() {
                 {!selected.open && (
                   <div className="loc-banner" role="status">
                     <Icon className="ti ti-na" />
-                    <span>This location is marked permanently closed. Its details and venues are kept.</span>
+                    <span>This location is closed. Its details and venues are kept, and it can be re-opened.</span>
                     <button type="button" className="loc-btn" disabled={!!busy} onClick={() => toggleLocationOpen(selected)}>Re-open</button>
                   </div>
                 )}
@@ -950,7 +1012,7 @@ export default function LocationsPage() {
                   <div className="loc-fact">
                     <div className="loc-fact-label"><Icon className="fa fa-phone" /> Contact</div>
                     <div className="loc-fact-value mono">
-                      {selected.contact ? <a href={`tel:${selected.contact}`}>{selected.contact}</a> : <span className="loc-none">Not set</span>}
+                      {selected.contact ? <a href={telHref(selected, 'contact')}>{formatPhone(selected, 'contact')}</a> : <span className="loc-none">Not set</span>}
                     </div>
                   </div>
                   <div className="loc-fact">

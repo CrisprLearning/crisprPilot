@@ -1,23 +1,32 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   UserContext,
   getCachedUser, setCachedUser,
-  getLocalPrefs, setLocalPrefs, syncPrefsToServer,
   decodeToken, getInitials,
 } from '../lib/userStore';
+import {
+  MAX_PINNED_PAGES, getPreference, loadPreferences, setPreference, usePreference,
+} from '../lib/preferencesStore';
 import { ROLES } from '../lib/roles';
 import { getToken } from '../lib/auth';
 import { api } from '../lib/api';
-import { updateProfileName } from '../lib/userProfileApi';
+import { forgetAvatar, primeAvatar } from '../lib/avatarCache';
+import { removeProfilePhoto, updateProfileName, uploadProfilePhoto } from '../lib/userProfileApi';
+import { formatPhone } from '../lib/phone';
 
 export default function UserProvider({ children }) {
   const [user, setUser]   = useState(getCachedUser);
-  const [prefs, setPrefs] = useState(getLocalPrefs);
+  // The user's own preferences (src/lib/preferencesStore.js): shown at once
+  // from the copy this browser keeps, then as the server has them.
+  const pinnedPaths = usePreference('pinnedPages');
+  const prefs = useMemo(() => ({ pinnedPaths }), [pinnedPaths]);
 
   // ── Fetch user profile on mount ────────────────────────────────────
   useEffect(() => {
     const token = getToken();
     if (!token) return;
+
+    loadPreferences();
 
     // GET /admin/user-profile → { success, data: { id, name, email, mobile, role, ... } }.
     // Merged into the user (never replacing it), so the roles and permissions
@@ -27,17 +36,13 @@ export default function UserProvider({ children }) {
         const raw = res.data?.data;
         if (!res.data?.success || !raw) return;
         const fields = profileFields(raw);
+        // No photo on this account: drop any picture this browser kept.
+        if (!fields.photoUrl) forgetAvatar();
         setUser((prev) => {
           const next = { ...(prev || {}), ...fields };
           setCachedUser(next);
           return next;
         });
-        // Merge server preferences (server wins for shape; local wins for values)
-        if (raw.preferences) {
-          const merged = { ...getLocalPrefs(), ...raw.preferences };
-          setLocalPrefs(merged);
-          setPrefs(merged);
-        }
       })
       .catch(() => {
         // Fallback: decode JWT payload
@@ -67,7 +72,8 @@ export default function UserProvider({ children }) {
             roles,
             permissions: Array.isArray(me.permissions) ? me.permissions : [],
             email: me.email || prev?.email || '',
-            phone: me.mobile || prev?.phone || '',
+            // "+91 9876543210": the number with its own country code.
+            phone: formatPhone(me, 'mobile') || prev?.phone || '',
             name,
             initials: getInitials(name),
             ...(roles.length > 0 ? { roleLabel: roles.map(roleLabelOf).join(', '), badgeColor: roleBadgeColor(roles[0]) } : {}),
@@ -82,33 +88,24 @@ export default function UserProvider({ children }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Preferences helpers ────────────────────────────────────────────
-  const updatePrefs = useCallback((next) => {
-    setLocalPrefs(next);
-    setPrefs(next);
-    syncPrefsToServer(next);
-  }, []);
-
+  // ── Pinned pages ───────────────────────────────────────────────────
+  // Saved per user on the server; the change shows at once.
+  // Returns { ok: false, reason: 'limit' } when no more pages can be pinned.
   const togglePin = useCallback((path) => {
-    setPrefs((prev) => {
-      const pins = prev.pinnedPaths || [];
-      const next = pins.includes(path)
-        ? pins.filter((p) => p !== path)
-        : [...pins, path];
-      const updated = { ...prev, pinnedPaths: next };
-      setLocalPrefs(updated);
-      syncPrefsToServer(updated);
-      return updated;
-    });
+    const pins = getPreference('pinnedPages') || [];
+    if (pins.includes(path)) {
+      setPreference('pinnedPages', pins.filter((p) => p !== path));
+      return { ok: true, pinned: false };
+    }
+    if (pins.length >= MAX_PINNED_PAGES) {
+      return { ok: false, reason: 'limit', limit: MAX_PINNED_PAGES };
+    }
+    setPreference('pinnedPages', [...pins, path]);
+    return { ok: true, pinned: true };
   }, []);
 
   const reorderPins = useCallback((newOrder) => {
-    setPrefs((prev) => {
-      const updated = { ...prev, pinnedPaths: newOrder };
-      setLocalPrefs(updated);
-      syncPrefsToServer(updated);
-      return updated;
-    });
+    setPreference('pinnedPages', newOrder);
   }, []);
 
   // ── Profile update ─────────────────────────────────────────────────
@@ -132,8 +129,35 @@ export default function UserProvider({ children }) {
     }
   }, [user]);
 
+  // ── Profile photo ──────────────────────────────────────────────────
+  // `blob` is the cropped, compressed square the profile dialog prepared.
+  // Both answer with the saved profile; errors are left to the caller.
+  const applyProfile = useCallback((raw) => {
+    if (!raw) return;
+    setUser((prev) => {
+      const next = { ...(prev || {}), ...profileFields(raw) };
+      setCachedUser(next);
+      return next;
+    });
+  }, []);
+
+  const setPhoto = useCallback(async (blob) => {
+    const res = await uploadProfilePhoto(blob);
+    const url = res?.data?.photoUrl || null;
+    // Keep the picture just uploaded, so showing it never reaches the CDN.
+    await primeAvatar(url, blob);
+    applyProfile(res?.data);
+    return url;
+  }, [applyProfile]);
+
+  const removePhoto = useCallback(async () => {
+    const res = await removeProfilePhoto();
+    forgetAvatar();
+    applyProfile(res?.data);
+  }, [applyProfile]);
+
   return (
-    <UserContext.Provider value={{ user, prefs, togglePin, updatePrefs, reorderPins, updateUser }}>
+    <UserContext.Provider value={{ user, prefs, togglePin, reorderPins, updateUser, setPhoto, removePhoto }}>
       {children}
     </UserContext.Provider>
   );
@@ -161,7 +185,10 @@ function profileFields(raw) {
     initials: getInitials(name),
     ...(raw.role ? { roleLabel: roleLabelOf(raw.role), badgeColor: roleBadgeColor(raw.role) } : {}),
     email: raw.email || '',
-    phone: raw.mobile || '',
+    phone: formatPhone(raw, 'mobile'),
+    // The profile photo's address (null: show initials). A new photo always
+    // has a new address, so the address is also its version.
+    photoUrl: raw.photoUrl || null,
   };
 }
 
@@ -181,6 +208,6 @@ function normalizeUser(raw) {
     roleLabel: raw.roleLabel || roleMeta.label,
     badgeColor: roleMeta.badgeColor,
     email:     raw.email || '',
-    phone:     raw.phone || raw.mobile || raw.phoneNumber || raw.contactNumber || '',
+    phone:     formatPhone(raw, 'mobile') || raw.phone || raw.phoneNumber || raw.contactNumber || '',
   };
 }

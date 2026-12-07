@@ -45,9 +45,9 @@ test('a typed rupee amount becomes paise, and more than two decimals is refused'
   assert.equal(rupeesToPaise('abc'), null);
   assert.equal(rupeesToPaise('-5'), null);
   assert.equal(rupeesToPaise('-5.25', { allowNegative: true }), -525);
-  assert.equal(rupeesInputError('12.345', 'Discount'), 'Discount can have at most two decimals (paise).');
+  assert.equal(rupeesInputError('12.345', 'Discount'), 'Discount can have at most two decimals.');
   assert.equal(rupeesInputError('', 'Discount'), 'Discount is required.');
-  assert.equal(rupeesInputError('ten'), 'Amount must be an amount in rupees, like 1250.50.');
+  assert.equal(rupeesInputError('ten'), 'Amount must be an amount, like 1250.50.');
   assert.equal(rupeesInputError('1,250.50'), '');
 });
 

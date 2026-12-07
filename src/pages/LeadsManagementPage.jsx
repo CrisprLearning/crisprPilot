@@ -23,6 +23,13 @@ import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import MoveToInterestModal from '../components/admission/MoveToInterestModal';
 import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
+import AddFollowUpTaskButton from '../components/tasks/AddFollowUpTaskButton';
+import { LeadReferral } from '../components/ReferralPanels';
+import PhoneField from '../components/PhoneField';
+import { apiFieldErrors } from '../lib/api';
+import { formatPhone, mobileProblem, phonePayload, telHref, whatsappDigits } from '../lib/phone';
+import { instituteCountryCode, instituteLocale } from '../lib/localisation';
+import { formatInstitute, instituteToday } from '../lib/instituteTime';
 import './LeadsManagementPage.css';
 
 function getPageNumbers(currentPage, totalPages) {
@@ -98,25 +105,18 @@ const interestRank = { Low: 0, Neutral: 1, High: 2 };
 // 'In Progress' → 'in-progress': the data-tone the table pills colour by.
 const toneOf = (value) => String(value || '').toLowerCase().replace(/\s+/g, '-');
 
-/* ── Date helpers (the viewer's own calendar day, not UTC) ── */
-function localDate(d = new Date()) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/* ── Date helpers (days of the institute's calendar, YYYY-MM-DD) ── */
+function todayStr() { return instituteToday(); }
+
+function dateFromToday(days) {
+  const d = new Date(`${instituteToday()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
-function todayStr() { return localDate(); }
 
 /* ── Suggested next follow-up: High tomorrow, Neutral in 3 days, Low in a week ── */
 function nextFollowUpDate(interest) {
-  const days = interest === 'High' ? 1 : interest === 'Neutral' ? 3 : 7;
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return localDate(d);
-}
-
-function dateFromToday(days) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return localDate(d);
+  return dateFromToday(interest === 'High' ? 1 : interest === 'Neutral' ? 3 : 7);
 }
 
 /* ── How far off a follow-up date is, in words ── */
@@ -192,6 +192,7 @@ export default function LeadsManagementPage() {
   const [dateFilter, setDateFilter] = useState('');      // '' = no filter, 'today', 'tomorrow', 'overdue' or 'range'
   const [rangeFrom, setRangeFrom] = useState('');
   const [rangeTo, setRangeTo] = useState('');
+  const rangeInverted = Boolean(rangeFrom && rangeTo && rangeFrom > rangeTo);
   const [followUpMenuOpen, setFollowUpMenuOpen] = useState(false);
   const followUpRef = useRef(null);
 
@@ -209,6 +210,8 @@ export default function LeadsManagementPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  // Two clicks delivered in the same tick both read `isSaving` as false; a ref stops the second.
+  const savingRef = useRef(false);
   const [isExporting, setIsExporting] = useState(false);
 
   // Stats (from server)
@@ -217,6 +220,10 @@ export default function LeadsManagementPage() {
   // Modals
   const [selectedLead, setSelectedLead] = useState(null);
   const [editingLead, setEditingLead] = useState(null);
+  // What is wrong with the lead form's phone (typed, or the API's 422 on `phone` / `countryCode`).
+  const [leadPhoneError, setLeadPhoneError] = useState('');
+  const editingLeadKey = editingLead ? (editingLead.id ?? 'new') : null;
+  useEffect(() => { setLeadPhoneError(''); }, [editingLeadKey]);
   const [reassignLead, setReassignLead] = useState(null);
   // Marking a lead Converted (needs the course bought) or Lost (optional reason)
   const [statusDialog, setStatusDialog] = useState(null);   // { lead, status, course, note, error }
@@ -310,11 +317,12 @@ export default function LeadsManagementPage() {
     interest: interestFilter !== 'all' ? interestFilter : '',
     associateId: associateIdFilter,
     source: sourceFilter !== 'all' ? sourceFilter : '',
-    ...(dateFilter === 'range' ? { followUpFrom: rangeFrom, followUpTo: rangeTo } : {}),
+    // A range typed back to front is read the right way round.
+    ...(dateFilter === 'range' ? (rangeInverted ? { followUpFrom: rangeTo, followUpTo: rangeFrom } : { followUpFrom: rangeFrom, followUpTo: rangeTo }) : {}),
     ...(dateFilter && dateFilter !== 'range' ? { followUp: dateFilter, today: todayStr() } : {}),
     sortBy,
     sortDir,
-  }), [debouncedSearch, statusFilter, interestFilter, associateIdFilter, sourceFilter, dateFilter, rangeFrom, rangeTo, sortBy, sortDir]);
+  }), [debouncedSearch, statusFilter, interestFilter, associateIdFilter, sourceFilter, dateFilter, rangeFrom, rangeTo, rangeInverted, sortBy, sortDir]);
 
   // ── Server-side list fetch
   // `quiet` refreshes the rows in place, without the loading skeleton.
@@ -430,12 +438,21 @@ export default function LeadsManagementPage() {
   // ── Handlers ──
   const handleSaveLead = async (e) => {
     e.preventDefault();
-    if (isSaving) return;
+    if (isSaving || savingRef.current) return;
     if (!editingLead.name || !editingLead.phone) {
       showToast('error', 'Error', 'Name and phone are required.');
       return;
     }
+    const problem = mobileProblem(editingLead.countryCode, editingLead.phone);
+    if (problem) {
+      setLeadPhoneError(problem);
+      showToast('error', 'Check the phone number', problem);
+      return;
+    }
+    // { countryCode: '+971', phone: '501234567' }
+    const phonePair = phonePayload(editingLead.countryCode, editingLead.phone, 'phone');
     const isNew = !editingLead.id;
+    savingRef.current = true;
     setIsSaving(true);
     try {
       // Resolve associate name → id (the API expects associateId)
@@ -443,13 +460,12 @@ export default function LeadsManagementPage() {
       const associateId = editingLead.associateId || assoc?.id;
       if (isNew && !associateId) {
         showToast('error', 'Error', 'Please pick an associate.');
-        setIsSaving(false);
         return;
       }
       if (isNew) {
         const payload = {
           name: editingLead.name,
-          phone: editingLead.phone,
+          ...phonePair,
           email: editingLead.email || '',
           source: editingLead.source,
           interest: editingLead.interest,
@@ -463,7 +479,7 @@ export default function LeadsManagementPage() {
       } else {
         const payload = {
           name: editingLead.name,
-          phone: editingLead.phone,
+          ...phonePair,
           email: editingLead.email || '',
           source: editingLead.source,
           interest: editingLead.interest,
@@ -480,8 +496,11 @@ export default function LeadsManagementPage() {
       await reloadLeads();
       reloadStats();
     } catch (err) {
+      const fieldErrors = apiFieldErrors(err);
+      setLeadPhoneError(fieldErrors.phone || fieldErrors.countryCode || '');
       showToast('error', 'Save Failed', extractApiError(err, 'Failed to save lead.'));
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -544,10 +563,16 @@ export default function LeadsManagementPage() {
       setStatusDialog({ ...statusDialog, error: 'Select the course or program the lead bought.' });
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
-    const done = await handleStatusChange(lead.id, status, { convertedCourse: status === 'Converted' ? course : '', note: note.trim() });
-    setIsSaving(false);
-    if (done) setStatusDialog(null);
+    try {
+      const done = await handleStatusChange(lead.id, status, { convertedCourse: status === 'Converted' ? course : '', note: note.trim() });
+      if (done) setStatusDialog(null);
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
+    }
   };
 
   // Show the new interest at once, undo on failure. `nextFollowUp` moves the
@@ -724,7 +749,7 @@ export default function LeadsManagementPage() {
   const openNewLead = () => {
     const first = associates[0];
     setEditingLead({
-      name: '', phone: '', email: '', source: 'Phone',
+      name: '', countryCode: instituteCountryCode(), phone: '', email: '', source: 'Phone',
       interest: 'Neutral', status: 'Received',
       associate: first?.name || '',
       associateId: first?.id || '',
@@ -774,7 +799,7 @@ export default function LeadsManagementPage() {
         columns: ['Lead Name', 'Mobile', 'Source', 'Status', 'Interest', 'Associate', 'Mapped Course', 'Age of Lead', 'Next Follow-up Date', 'Notes Count'].map((label) => ({ label })),
         rows: all.map((lead) => [
           lead.name || '',
-          lead.phone || '',
+          formatPhone(lead, 'phone'),
           sourceLabel(lead.source),
           lead.status || '',
           lead.interest || '',
@@ -793,8 +818,14 @@ export default function LeadsManagementPage() {
     }
   };
 
-  const formatDate = (d) => { if (!d) return '-'; try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
-  const formatDateTime = (d) => { if (!d) return '-'; try { return new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return d; } };
+  // A follow-up day (YYYY-MM-DD) is written as that calendar day; a moment on the institute's clock.
+  const formatDate = (d) => {
+    if (!d) return '-';
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T00:00:00Z`) : null;
+    if (day) return Number.isNaN(day.getTime()) ? d : day.toLocaleDateString(instituteLocale(), { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    return formatInstitute(new Date(d).getTime(), { day: '2-digit', month: 'short', year: 'numeric' }) || d;
+  };
+  const formatDateTime = (d) => { if (!d) return '-'; return formatInstitute(new Date(d).getTime(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || d; };
 
   const catalogMap = useMemo(() => {
     const m = {};
@@ -820,7 +851,7 @@ export default function LeadsManagementPage() {
       )}
 
       {/* Page Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
+      <div className="leads-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-bullhorn" /></span>
           <div>
@@ -830,7 +861,7 @@ export default function LeadsManagementPage() {
             <p style={{ margin: 0, opacity: 0.9, fontSize: '14px', color: 'rgba(255,255,255,0.9)' }}>Track incoming leads, assign associates, and manage follow-ups.</p>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div className="leads-page-header-actions" style={{ display: 'flex', gap: '10px' }}>
           <button onClick={handleExport} disabled={isExporting} title="Download the leads the current filters match, as CSV (opens in Excel)" style={{ background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: isExporting ? 'wait' : 'pointer', opacity: isExporting ? 0.7 : 1, fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Icon className="ti ti-export" /> {isExporting ? 'Exporting…' : 'Export Leads'}
           </button>
@@ -924,6 +955,9 @@ export default function LeadsManagementPage() {
                     <label style={rangeLabelStyle}>To
                       <input type="date" value={rangeTo} min={rangeFrom || undefined} onChange={e => { setRangeTo(e.target.value); setCurrentPage(1); }} style={rangeInputStyle} />
                     </label>
+                    {rangeInverted && (
+                      <span role="status" style={{ fontSize: '12px', color: '#b45309' }}>"From" is after "To", so the dates between the two are shown.</span>
+                    )}
                   </div>
                 )}
               </div>
@@ -1044,7 +1078,7 @@ export default function LeadsManagementPage() {
                         </Link>
                       ))}
                     </td>
-                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{lead.phone}</td>
+                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{formatPhone(lead, 'phone')}</td>
                     <td style={tdStyle}>
                       <span className="lm-source"><Icon className={`ti ${sourceIcon(lead.source)}`} />{sourceLabel(lead.source)}</span>
                     </td>
@@ -1187,7 +1221,7 @@ export default function LeadsManagementPage() {
         const lostEvent = lead.status === 'Lost' ? [...lead.timeline].reverse().find(e => e.type === 'status' && e.to === 'Lost') : null;
         const events = lead.timeline.slice().reverse().filter(e => timelineFilter === 'all' || e.type === 'followup');
         const prefs = [lead.preferredTimeSlot, lead.preferredComm].filter(Boolean).join(' · ');
-        const waNumber = String(lead.phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1');
+        const waNumber = whatsappDigits(lead, 'phone');
         const prefers = (mode) => lead.preferredComm === mode;
         // Step 3 of the path is whichever way the lead ended, or both while it is open.
         const steps = [
@@ -1212,8 +1246,8 @@ export default function LeadsManagementPage() {
               {/* Reach the lead */}
               <div className="ld-actions">
                 {lead.phone && (
-                  <a className={`ld-action${prefers('Phone Call') ? ' is-preferred' : ''}`} href={`tel:${lead.phone}`}>
-                    <Icon className="ti ti-mobile" /><span><small>Call</small>{lead.phone}</span>
+                  <a className={`ld-action${prefers('Phone Call') ? ' is-preferred' : ''}`} href={telHref(lead, 'phone')}>
+                    <Icon className="ti ti-mobile" /><span><small>Call</small>{formatPhone(lead, 'phone')}</span>
                   </a>
                 )}
                 {waNumber && (
@@ -1312,6 +1346,10 @@ export default function LeadsManagementPage() {
                     </button>
                   </dd>
                 </div>
+                <div>
+                  <dt>Tasks</dt>
+                  <dd><AddFollowUpTaskButton entity={{ type: 'lead', id: lead.id, label: lead.name }} showToast={showToast} /></dd>
+                </div>
                 <div className="is-wide">
                   <dt>Mapped courses / test series</dt>
                   <dd>
@@ -1347,6 +1385,8 @@ export default function LeadsManagementPage() {
                   </dd>
                 </div>
               </dl>
+
+              <LeadReferral lead={{ id: lead.id, name: lead.name, countryCode: lead.countryCode, phone: lead.phone }} showToast={showToast} />
 
               {lead.description && (
                 <blockquote className="ld-enquiry">
@@ -1511,8 +1551,16 @@ export default function LeadsManagementPage() {
                       <input type="text" className="form-control" required value={editingLead.name} onChange={e => setEditingLead({ ...editingLead, name: e.target.value })} placeholder="Lead name" />
                     </div>
                     <div className="form-group">
-                      <label>Phone <span className="required">*</span></label>
-                      <input type="text" className="form-control" required value={editingLead.phone} onChange={e => setEditingLead({ ...editingLead, phone: e.target.value })} placeholder="Mobile number" />
+                      <label id="lead-phone-label">Phone <span className="required">*</span></label>
+                      <PhoneField
+                        ariaLabelledBy="lead-phone-label"
+                        required
+                        countryCode={editingLead.countryCode}
+                        number={editingLead.phone || ''}
+                        invalid={Boolean(leadPhoneError)}
+                        onChange={({ countryCode, number }) => { setLeadPhoneError(''); setEditingLead({ ...editingLead, countryCode, phone: number }); }}
+                      />
+                      {leadPhoneError ? <small className="field-error" role="alert" style={{ color: '#b91c1c' }}>{leadPhoneError}</small> : null}
                     </div>
                   </div>
                   <div className="form-row">
@@ -1719,7 +1767,7 @@ export default function LeadsManagementPage() {
 
 /* ── One timeline event as the drawer shows it ── */
 function describeEvent(evt) {
-  const shortDate = (d) => { if (!d) return 'not set'; try { return new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
+  const shortDate = (d) => { if (!d) return 'not set'; try { return new Date(`${d}T00:00:00`).toLocaleDateString(instituteLocale(), { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
   switch (evt.type) {
     case 'created':
       return { icon: 'ti-plus', title: 'Lead created', body: `Source: ${sourceLabel(evt.source)}`, dot: '#0284c7' };

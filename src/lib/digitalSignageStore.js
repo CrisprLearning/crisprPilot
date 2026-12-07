@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react';
 import { Alerts, BrandingKits, Loops, Media, Schedules, Screens, SignageError, dashboard as fetchDashboard, contentTypes as fetchContentTypes } from './signageApi';
 import { listLocations } from './locationsApi';
+import { instituteTimeZone } from './localisation';
 
 // ─── Static option pools (used by the page; unchanged) ───────────────
 export const ORIENTATIONS = ['landscape', 'portrait'];
@@ -26,13 +27,18 @@ export const RESOLUTIONS  = [
   { id: '2560x1440', label: 'QHD · 2560 × 1440' },
   { id: '3840x2160', label: '4K · 3840 × 2160' },
 ];
-// Every IANA zone the browser knows, the ones Crispr branches use first.
+// Every IANA zone the browser knows: the institute's first (Settings →
+// Localisation; read on each call, it can change), then the ones Crispr
+// branches use, then the rest.
 const COMMON_TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Qatar', 'Asia/Singapore', 'UTC'];
-export const TIMEZONES = (() => {
-  let all = [];
-  try { all = Intl.supportedValuesOf('timeZone'); } catch { /* older browsers: the common ones only */ }
-  return [...COMMON_TIMEZONES, ...all.filter((z) => !COMMON_TIMEZONES.includes(z))];
-})();
+let allZones = null;
+export function timezones() {
+  if (!allZones) {
+    try { allZones = Intl.supportedValuesOf('timeZone'); } catch { allZones = []; /* older browsers: the common ones only */ }
+  }
+  const first = [instituteTimeZone(), ...COMMON_TIMEZONES.filter((z) => z !== instituteTimeZone())];
+  return [...first, ...allZones.filter((z) => !first.includes(z))];
+}
 
 export const TRANSITIONS = [
   { id: 'fade',      label: 'Fade',      icon: 'ti-arrows-shrink-1' },
@@ -247,7 +253,7 @@ async function ensureLoaded(slice) {
         code:     l.code || '',
         city:     l.city || '',
         address:  l.address || '',
-        timezone: l.timezone || 'Asia/Kolkata',
+        timezone: l.timezone || instituteTimeZone(),
         active:   l.open !== false,
         raw:      l,
       }));

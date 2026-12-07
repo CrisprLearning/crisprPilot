@@ -6,7 +6,10 @@ import { downloadXlsx } from '../../lib/xlsxExport';
 import Icon from '../Icon';
 import Select from '../Select';
 import { SourceIcon, StatusChip } from './SupportTicketsTab';
+import { formatPhone } from '../../lib/phone';
+import { instituteToday } from '../../lib/instituteTime';
 import './support.css';
+import { instituteLocale } from '../../lib/localisation';
 
 // Support Reports: the tickets created in a window (a date range, a month or
 // a financial year), filtered by type, status, assignee and source, with the
@@ -14,12 +17,12 @@ import './support.css';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const localYmd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const fyOf = (d) => (d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1); // FY starts 1 April
-const TODAY = new Date();
-const CURRENT_FY = fyOf(TODAY);
-const FY_OPTIONS = [CURRENT_FY, CURRENT_FY - 1, CURRENT_FY - 2, CURRENT_FY - 3];
+// The financial year (it starts 1 April) a YYYY-MM-DD day falls in.
+const fyOf = (ymd) => { const [year, month] = ymd.split('-').map(Number); return month >= 4 ? year : year - 1; };
+// Today and the current financial year are the institute's calendar, read when the tab opens.
+const fyOptions = (current) => [current, current - 1, current - 2, current - 3];
 const fyLabel = (start) => `FY ${start}–${String((start + 1) % 100).padStart(2, '0')}`;
-const dayLabel = (ymd) => formatDay(`${ymd}T00:00:00`);
+const dayLabel = (ymd) => formatDay(ymd);
 
 const PERIOD_MODES = [
   { value: 'range', label: 'Custom', icon: 'ti-direction-alt' },
@@ -36,7 +39,7 @@ function resolvePeriod({ mode, from, to, month, fy }) {
   if (mode === 'month') {
     if (!month) return { error: 'Pick a month.' };
     const [year, m] = month.split('-').map(Number);
-    return { from: `${year}-${pad2(m)}-01`, to: localYmd(new Date(year, m, 0)), label: new Date(year, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) };
+    return { from: `${year}-${pad2(m)}-01`, to: localYmd(new Date(year, m, 0)), label: new Date(year, m - 1, 1).toLocaleDateString(instituteLocale(), { month: 'long', year: 'numeric' }) };
   }
   return { from: `${fy}-04-01`, to: `${fy + 1}-03-31`, label: `${fyLabel(fy)} (Apr ${fy} – Mar ${fy + 1})` };
 }
@@ -55,7 +58,8 @@ const COLUMNS = [
   { label: 'Time Taken', numeric: true },
 ];
 
-const userCell = (row) => [row.customerName || 'Unknown', row.mobile].filter(Boolean).join(' · ');
+// A row's `mobile` is the WhatsApp id; `countryCode` and `nationalNumber` are its parts.
+const userCell = (row) => [row.customerName || 'Unknown', formatPhone(row)].filter(Boolean).join(' · ');
 // Who worked on it: the assignee, and whoever resolved it when that was someone else.
 const workedBy = (row) => {
   const names = [row.assigneeName, row.resolvedByName].filter(Boolean);
@@ -79,11 +83,12 @@ function textRow(row) {
 }
 
 export default function SupportReportsTab({ associates }) {
+  const [today] = useState(instituteToday);
   const [mode, setMode] = useState('month');
-  const [from, setFrom] = useState(localYmd(new Date(TODAY.getFullYear(), TODAY.getMonth(), 1)));
-  const [to, setTo] = useState(localYmd(TODAY));
-  const [month, setMonth] = useState(`${TODAY.getFullYear()}-${pad2(TODAY.getMonth() + 1)}`);
-  const [fy, setFy] = useState(CURRENT_FY);
+  const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
+  const [to, setTo] = useState(today);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [fy, setFy] = useState(() => fyOf(today));
   const [tag, setTag] = useState('');
   const [status, setStatus] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
@@ -212,7 +217,7 @@ export default function SupportReportsTab({ associates }) {
               <label>
                 <span>Financial year</span>
                 <Select className="legacy-select" aria-label="Financial year" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
-                  {FY_OPTIONS.map((start) => <option key={start} value={start}>{fyLabel(start)} (Apr {start} – Mar {start + 1})</option>)}
+                  {fyOptions(fyOf(today)).map((start) => <option key={start} value={start}>{fyLabel(start)} (Apr {start} – Mar {start + 1})</option>)}
                 </Select>
               </label>
             )}
@@ -319,7 +324,7 @@ export default function SupportReportsTab({ associates }) {
                       <tr key={row.id}>
                         <td className="sup-code">{row.ticketCode}</td>
                         <td className="sup-nowrap">{formatDateTime(row.createdAt)}</td>
-                        <td>{row.customerName || 'Unknown'}{row.mobile ? <div className="sup-muted">{row.mobile}</div> : null}</td>
+                        <td>{row.customerName || 'Unknown'}{row.mobile ? <div className="sup-muted">{formatPhone(row)}</div> : null}</td>
                         <td><SourceIcon source={row.source} /></td>
                         <td>{tagLabel(row.tag)}</td>
                         <td className="sup-wrap">{row.topic}</td>

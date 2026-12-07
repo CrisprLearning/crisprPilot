@@ -1,3 +1,6 @@
+import { formatInstitute } from './instituteTime.js';
+import { instituteLocale } from './localisation.js';
+
 // What the Support screens share: the fixed values of a ticket and how they
 // are shown.
 
@@ -28,14 +31,19 @@ export function toDate(value) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+// A moment on the institute's clock (lib/instituteTime.js), never the browser's.
 export function formatDateTime(value) {
   const d = toDate(value);
-  return d ? d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  return d ? formatInstitute(d.getTime(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 }
 
+/** A moment's day on the institute's calendar; a bare YYYY-MM-DD is that calendar day as it is. */
 export function formatDay(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Intl.DateTimeFormat(instituteLocale(), { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${value}T00:00:00Z`));
+  }
   const d = toDate(value);
-  return d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  return d ? formatInstitute(d.getTime(), { day: '2-digit', month: 'short', year: 'numeric' }) : '';
 }
 
 // Created to resolved, as the report shows it: hours under two days, days after.

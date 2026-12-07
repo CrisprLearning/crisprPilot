@@ -1,0 +1,10 @@
+/* Page-level section tabs (Expenses, Reconciliation, Referrals, Daily Digest):
+   the underlined tabs Library and the Staff screens use for the sections of a
+   page. Status filters with counts stay the pill tabs (rf-tabs). */
+.section-tabs { display: flex; gap: 4px; margin: 4px 0 18px; border-bottom: 1px solid #e2e8f0; overflow-x: auto; }
+.section-tabs > button { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: #64748b; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.section-tabs > button:hover { color: #0f172a; }
+.section-tabs > button.is-on { color: var(--brand); border-bottom-color: var(--brand); }
+.section-tabs > button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 6px 6px 0 0; }
+.section-tabs > button > span { padding: 1px 8px; border-radius: 999px; background: #eef2f6; color: #475569; font-size: 12px; font-weight: 700; }
+.section-tabs > button.is-on > span { background: rgba(0, 86, 106, 0.1); color: var(--brand); }

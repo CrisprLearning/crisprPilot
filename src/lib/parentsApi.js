@@ -8,7 +8,7 @@
 //     status: 'active' | 'blocked' | 'inactive', createdOn, lastLoginAt (epoch
 //     seconds of the last completed OTP login, or null), studentCount,
 //     primaryFor (how many students they are the primary contact of),
-//     students: [{ id, name, photo, mobile, batches: [{ id, name }],
+//     students: [{ id, name, photo, countryCode, mobile, batches: [{ id, name }],
 //       status: 'active' | 'blocked' | 'inactive',
 //       linkStatus: 'linked' | 'unlinked', isPrimary, linkedOn, unlinkedOn }] }
 // Linked students come first; 'unlinked' ones are links that were removed.
@@ -18,59 +18,18 @@
 // linked parent has exactly one.
 
 import { api } from './api';
+import { COUNTRY_CODES, mobileProblem } from './phone';
 
 const BASE = '/admin/people/parents';
 
 // Relations a parent profile added by staff can carry (StudentParentLinkService::RELATIONS).
 export const PARENT_RELATIONS = ['Father', 'Mother', 'Guardian', 'Grandparent', 'Sibling', 'Relative', 'Other'];
 
-// Country codes offered when adding a parent; the API takes any code.
-export const PARENT_COUNTRY_CODES = [
-  { value: '91', label: '+91 India' },
-  { value: '971', label: '+971 UAE' },
-  { value: '966', label: '+966 Saudi Arabia' },
-  { value: '974', label: '+974 Qatar' },
-  { value: '965', label: '+965 Kuwait' },
-  { value: '968', label: '+968 Oman' },
-  { value: '973', label: '+973 Bahrain' },
-  { value: '65', label: '+65 Singapore' },
-  { value: '60', label: '+60 Malaysia' },
-  { value: '44', label: '+44 United Kingdom' },
-  { value: '1', label: '+1 USA / Canada' },
-  { value: '61', label: '+61 Australia' },
-  { value: '64', label: '+64 New Zealand' },
-  { value: '353', label: '+353 Ireland' },
-  { value: '49', label: '+49 Germany' },
-  { value: '33', label: '+33 France' },
-  { value: '39', label: '+39 Italy' },
-  { value: '31', label: '+31 Netherlands' },
-  { value: '41', label: '+41 Switzerland' },
-  { value: '27', label: '+27 South Africa' },
-  { value: '94', label: '+94 Sri Lanka' },
-  { value: '960', label: '+960 Maldives' },
-  { value: '977', label: '+977 Nepal' },
-  { value: '880', label: '+880 Bangladesh' },
-];
-
-// The API's rule (PrimaryParentContactService::mobileError, the same one the
-// parent's OTP login applies): an Indian mobile is 10 digits starting 6 to 9,
-// the Gulf countries have fixed lengths, any other is 6 digits up to what E.164
-// allows after the country code (15 digits with the code). Returns
-// the problem in words, or '' when the number is fine.
-const NATIONAL_DIGITS = { 971: 9, 966: 9, 973: 8, 965: 8, 968: 8, 974: 8 };
+// Country codes and the mobile rule are shared with every phone field (lib/phone.js).
+export const PARENT_COUNTRY_CODES = COUNTRY_CODES;
 
 export function parentMobileProblem(countryCode, mobile) {
-  const code = String(countryCode || '91');
-  const digits = String(mobile || '').replace(/\D+/g, '');
-  if (!digits) return 'Enter the mobile number.';
-  if (code === '91') {
-    return /^[6-9]\d{9}$/.test(digits) ? '' : 'Enter a valid 10 digit Indian mobile number.';
-  }
-  if (NATIONAL_DIGITS[code]) {
-    return digits.length === NATIONAL_DIGITS[code] ? '' : `Enter a valid ${NATIONAL_DIGITS[code]} digit mobile number for +${code}.`;
-  }
-  const most = 15 - code.length;
-  return digits.length >= 6 && digits.length <= most ? '' : `Enter a valid mobile number for +${code} (6 to ${most} digits, without the country code).`;
+  return mobileProblem(countryCode, mobile);
 }
 
 // GET /?search=&student=&children=&primary=&status=&page=&size=

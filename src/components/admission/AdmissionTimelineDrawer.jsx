@@ -4,13 +4,15 @@ import { apiError } from '../../lib/api';
 import Icon from '../Icon';
 import { Drawer } from './AdmissionModals';
 import { formatMoney } from '../../lib/money';
+import { formatPhone } from '../../lib/phone';
+import { instituteDateFormat } from '../../lib/instituteTime';
 
 const POOL_TITLE = { interest: 'Interest Pool', shortlist: 'Shortlist Pool', selection: 'Selection Pool' };
 const RESULT = { pass: 'Pass', fail: 'Fail', pending: 'Pending' };
 
 function formatDateTime(value) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return Number.isNaN(date.getTime()) ? '' : instituteDateFormat({ day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
 /** What happened, in words, with the icon for its kind. */
@@ -26,7 +28,7 @@ export function describeAdmissionEvent(event) {
     case 'payment': return {
       icon: 'ti-wallet',
       title: 'Payment done, moved to Selection Pool',
-      detail: event.meta?.orderId ? `Order #${event.meta.orderId} · ${formatMoney(event.meta.amount ?? 0)}` : '',
+      detail: event.meta?.orderId ? `Order #${event.meta.orderId} · ${formatMoney(event.meta.amount ?? 0, { currency: event.meta.currency })}` : '',
     };
     case 'batch_added': return { icon: 'ti-layout-grid2', title: `Added to batch ${event.meta?.batchName || ''}`.trim() };
     default: return { icon: 'ti-info-alt', title: event.type };
@@ -55,7 +57,7 @@ export default function AdmissionTimelineDrawer({ row, course, onClose }) {
           <span className="status-pill status-info">{POOL_TITLE[application.stage]}</span>
           {course && <span className="status-pill status-info">{course.title}</span>}
         </div>
-        <p className="field-static-label adm-tl-contact">{[application.mobile, application.email].filter(Boolean).join(' · ') || 'No contact details'}</p>
+        <p className="field-static-label adm-tl-contact">{[formatPhone(application), application.email].filter(Boolean).join(' · ') || 'No contact details'}</p>
         {application.rejectReason && <p className="field-hint">Rejected: {application.rejectReason}</p>}
       </div>
 

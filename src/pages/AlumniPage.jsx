@@ -11,6 +11,8 @@ import Icon from '../components/Icon';
 import ToastRegion from '../components/ToastRegion';
 import './AlumniPage.css';
 import Select from '../components/Select';
+import { formatPhone } from '../lib/phone';
+import { formatInstitute } from '../lib/instituteTime';
 
 const BASE = '/admin/people/candidate/alumni';
 const COLUMN_COUNT = 6;
@@ -32,7 +34,7 @@ function resultLabel(result) {
 
 function formatDate(seconds) {
   if (!seconds) return 'Unknown';
-  return new Date(seconds * 1000).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatInstitute(seconds, { year: 'numeric', month: 'short', day: 'numeric' }) || '—';
 }
 
 function pageNumbers(current, total) {
@@ -61,6 +63,8 @@ function ResultsModal({ student, onClose, onChanged, showToast }) {
   const [form, setForm] = useState(EMPTY_RESULT_FORM);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  // Two clicks in the same tick both read `saving` as false; a ref stops the second.
+  const savingRef = useRef(false);
   const editing = form.id !== null;
 
   const thisYear = new Date().getFullYear();
@@ -87,8 +91,9 @@ function ResultsModal({ student, onClose, onChanged, showToast }) {
     event.preventDefault();
     const found = validate();
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0 || savingRef.current) return;
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const rank = Number(form.rank);
@@ -106,6 +111,7 @@ function ResultsModal({ student, onClose, onChanged, showToast }) {
     } catch (error) {
       showToast('error', 'Not saved', apiError(error, 'The result could not be saved.').message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -466,7 +472,7 @@ export default function AlumniPage() {
                       <div className="contact-info"><Icon className="ti ti-email" /> {student.email}</div>
                     )}
                     <div className="contact-info">
-                      <Icon className="ti ti-mobile" /> {student.registeredMobile || student.communicationMobile || 'Unknown'}
+                      <Icon className="ti ti-mobile" /> {formatPhone(student, 'registeredMobile') || formatPhone(student, 'communicationMobile') || 'Unknown'}
                     </div>
                   </td>
                   <td>

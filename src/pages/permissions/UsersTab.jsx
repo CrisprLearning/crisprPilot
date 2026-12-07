@@ -9,12 +9,18 @@ import {
   createUser,
   updateUser,
   setUserActive,
+  previewUserPasswordReset,
   resetUserPassword,
   extractApiError,
   validateUser,
 } from '../../lib/userAccountsApi';
+import EmailPreviewDialog from '../../components/EmailPreviewDialog';
 import Icon from '../../components/Icon';
 import Select from '../../components/Select';
+import { confirmDialog } from '../../components/DialogHost';
+import { formatInstitute } from '../../lib/instituteTime';
+import PhoneField from '../../components/PhoneField';
+import { codeDigits, formatPhone, phonePayload } from '../../lib/phone';
 
 function getInitials(name) {
   if (!name) return '??';
@@ -44,7 +50,7 @@ function formatLastLogin(value) {
   if (diffHr < 24) return `${diffHr}h ago`;
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 30) return `${diffDay}d ago`;
-  return d.toLocaleDateString();
+  return formatInstitute(d.getTime(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 // Normalize a raw user record into our canonical multi-role shape.
@@ -62,6 +68,7 @@ function normalizeUser(u) {
     id: u.id,
     name: u.name || '',
     email: u.email || '',
+    countryCode: codeDigits(u.countryCode),
     mobile: u.mobile || u.phone || '',
     roles,
     roleIds: roles.map((r) => r.id),
@@ -105,6 +112,11 @@ export default function UsersTab({ roles, showToast }) {
   const [saving, setSaving] = useState(false);
 
   const [activeKebabId, setActiveKebabId] = useState(null);
+  const [resetUser, setResetUser] = useState(null);
+  // Locks that hold from the click itself, before React has re-rendered: one
+  // confirmation at a time, and one reset request per confirmation.
+  const resetAskingRef = useRef(false);
+  const resetSendingRef = useRef(false);
   const kebabRef = useRef(null);
 
   // Direct link / Spotlight result: /user-accounts?id=<id> opens that user.
@@ -185,7 +197,7 @@ export default function UsersTab({ roles, showToast }) {
 
   function openCreateModal() {
     setEditMode(false);
-    setCurrent({ name: '', email: '', mobile: '', roleIds: [], active: true });
+    setCurrent({ name: '', email: '', countryCode: '', mobile: '', roleIds: [], active: true });
     setFormErrors({});
     setModalOpen(true);
   }
@@ -195,6 +207,7 @@ export default function UsersTab({ roles, showToast }) {
       id: user.id,
       name: user.name,
       email: user.email,
+      countryCode: user.countryCode,
       mobile: user.mobile,
       roleIds: [...user.roleIds],
       _originalRoleIds: [...user.roleIds],
@@ -220,6 +233,30 @@ export default function UsersTab({ roles, showToast }) {
     return b.every((x) => s.has(String(x)));
   }
 
+  // Change one field of the form. A message under that field goes as soon
+  // as the new value is acceptable (one sent back by the server, such as
+  // "already taken", goes on the first change).
+  function setField(field, value) {
+    setFields({ [field]: value }, field);
+  }
+
+  // The mobile's two parts change together; a message on either goes with them.
+  function setPhone({ countryCode, number }) {
+    setFields({ countryCode, mobile: number }, 'mobile', 'countryCode');
+  }
+
+  function setFields(patch, field, alsoClear) {
+    const next = { ...(current || {}), ...patch };
+    setCurrent((c) => ({ ...c, ...patch }));
+    setFormErrors((errs) => {
+      const cleared = alsoClear && errs[alsoClear] ? (({ [alsoClear]: _code, ...others }) => others)(errs) : errs;
+      if (!cleared[field]) return cleared;
+      const { [field]: _gone, ...rest } = cleared;
+      const still = (validateUser(next) || {})[field];
+      return still ? { ...rest, [field]: still } : rest;
+    });
+  }
+
   async function saveUser() {
     if (!current) return;
     const errs = validateUser(current) || {};
@@ -233,7 +270,7 @@ export default function UsersTab({ roles, showToast }) {
     const payload = {
       name: current.name.trim(),
       email: current.email.trim(),
-      mobile: current.mobile?.trim() || null,
+      ...phonePayload(current.countryCode, current.mobile),
       roleIds: current.roleIds,
       active: !!current.active,
     };
@@ -258,6 +295,9 @@ export default function UsersTab({ roles, showToast }) {
     }
   }
 
+  // A reset locks the person out of their current password and emails them a
+  // temporary one, so it is confirmed first; then the email is shown, and
+  // only "Reset & Send" in that popup resets anything.
   async function resetPassword(user) {
     setActiveKebabId(null);
     if (isSelf(user)) {
@@ -268,11 +308,37 @@ export default function UsersTab({ roles, showToast }) {
       showToast('error', 'Cannot reset password', 'This user has no mobile number on file.');
       return;
     }
+    if (!user.email) {
+      showToast('error', 'Cannot reset password', 'This user has no email address on file.');
+      return;
+    }
+    if (resetAskingRef.current || resetSendingRef.current) return;
+    resetAskingRef.current = true;
     try {
-      const resp = await resetUserPassword(user.mobile);
+      const confirmed = await confirmDialog({
+        title: 'Reset Password',
+        message: `Reset the password of ${user.name || user.email}? Their current password stops working at once, and a new temporary password is emailed to ${user.email}.`,
+        confirmLabel: 'Reset Password',
+        confirmIcon: 'ti-key',
+        danger: true,
+        defaultCancel: true,
+      });
+      if (confirmed) setResetUser(user);
+    } finally {
+      resetAskingRef.current = false;
+    }
+  }
+
+  async function confirmResetPassword() {
+    const user = resetUser;
+    if (!user || resetSendingRef.current) return;
+    resetSendingRef.current = true;
+    try {
+      const resp = await resetUserPassword(user.mobile, user.countryCode);
       const delivered = resp?.data?.emailDelivered;
+      setResetUser(null);
       showToast(
-        'success',
+        delivered === false ? 'error' : 'success',
         'Password reset',
         delivered === false
           ? `Password rotated for ${user.name}, but the email could not be delivered.`
@@ -281,7 +347,10 @@ export default function UsersTab({ roles, showToast }) {
     } catch (err) {
       const info = extractApiError(err);
       if (info.status === 401) { navigate('/login', { replace: true }); return; }
+      setResetUser(null);
       showToast('error', 'Reset failed', info.message);
+    } finally {
+      resetSendingRef.current = false;
     }
   }
 
@@ -417,7 +486,7 @@ export default function UsersTab({ roles, showToast }) {
                         <div><div className="profile-name">{user.name}</div></div>
                       </div>
                     </td>
-                    <td>{user.mobile || <span style={{ color: '#9ca3af' }}>—</span>}</td>
+                    <td>{formatPhone(user) || <span style={{ color: '#9ca3af' }}>—</span>}</td>
                     <td className="mentor-small-copy">{user.email}</td>
                     <td><RoleChips list={user.roles} /></td>
                     <td className="mentor-small-copy">{formatLastLogin(user.lastLogin)}</td>
@@ -515,7 +584,7 @@ export default function UsersTab({ roles, showToast }) {
                       className="float-control"
                       placeholder=" "
                       value={current?.name || ''}
-                      onChange={(e) => setCurrent((c) => ({ ...c, name: e.target.value }))}
+                      onChange={(e) => setField('name', e.target.value)}
                     />
                     <span className="float-label">Name <span className="req">*</span></span>
                   </div>
@@ -528,25 +597,24 @@ export default function UsersTab({ roles, showToast }) {
                       className="float-control"
                       placeholder=" "
                       value={current?.email || ''}
-                      onChange={(e) => setCurrent((c) => ({ ...c, email: e.target.value }))}
+                      onChange={(e) => setField('email', e.target.value)}
                     />
                     <span className="float-label">Email <span className="req">*</span></span>
                   </div>
                   {formErrors.email && <span className="field-error">{formErrors.email}</span>}
                 </label>
-                <label className="field-cell">
-                  <div className={`float-field ${formErrors.mobile ? 'has-error' : ''}`}>
-                    <input
-                      type="tel"
-                      className="float-control"
-                      placeholder=" "
-                      value={current?.mobile || ''}
-                      onChange={(e) => setCurrent((c) => ({ ...c, mobile: e.target.value }))}
-                    />
-                    <span className="float-label">Mobile</span>
-                  </div>
+                <div className="field-cell">
+                  <span className="ua-phone-label">Mobile</span>
+                  <PhoneField
+                    countryCode={current?.countryCode || ''}
+                    number={current?.mobile || ''}
+                    invalid={!!(formErrors.mobile || formErrors.countryCode)}
+                    ariaLabel="Mobile"
+                    onChange={setPhone}
+                  />
                   {formErrors.mobile && <span className="field-error">{formErrors.mobile}</span>}
-                </label>
+                  {formErrors.countryCode && <span className="field-error">{formErrors.countryCode}</span>}
+                </div>
               </div>
             </div>
 
@@ -558,7 +626,7 @@ export default function UsersTab({ roles, showToast }) {
                   <MultiRoleSelect
                     roles={roles}
                     value={current?.roleIds || []}
-                    onChange={(ids) => setCurrent((c) => ({ ...c, roleIds: ids }))}
+                    onChange={(ids) => setField('roleIds', ids)}
                     disabled={editMode && current ? isSelf(current) : false}
                   />
                   {editMode && current && isSelf(current) && (
@@ -600,8 +668,21 @@ export default function UsersTab({ roles, showToast }) {
         .ua-toggle input:checked + .ua-toggle-slider::before { transform: translateX(16px); }
         .ua-inline-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         .ua-form-error { color: #b91c1c; font-size: 12px; margin-top: 4px; }
+        .ua-phone-label { display: block; font-size: 12px; font-weight: 600; color: #6b7280; margin-bottom: 4px; }
         .ua-form-hint { color: #6b7280; font-size: 12px; margin-top: 4px; }
       `}</style>
+      {resetUser ? (
+        <EmailPreviewDialog
+          title="Review before resetting the password"
+          recipients={[{ key: formatPhone(resetUser), name: resetUser.name, email: resetUser.email }]}
+          loadPreview={() => previewUserPasswordReset(resetUser.mobile, resetUser.countryCode)}
+          notice={<p>This replaces <strong>{resetUser.name}</strong>'s password with a temporary one and emails it to them. The temporary password is made at that moment, so it is hidden here.</p>}
+          sendLabel="Reset & Send"
+          sendIcon="ti-key"
+          onSend={confirmResetPassword}
+          onClose={() => setResetUser(null)}
+        />
+      ) : null}
     </section>
   );
 }

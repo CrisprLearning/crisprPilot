@@ -1,4 +1,5 @@
 import { api, apiError, apiFieldErrors } from './api';
+import { codeDigits, mobileProblem } from './phone';
 
 const BASE = '/admin/user-account';
 
@@ -22,7 +23,7 @@ export async function listUsers(params = {}) {
 
 /**
  * Create an admin user.
- * @param {{ name: string, email: string, mobile?: string|null, roleIds: number[], active?: boolean }} payload
+ * @param {{ name: string, email: string, countryCode?: string|null, mobile?: string|null, roleIds: number[], active?: boolean }} payload
  */
 export async function createUser(payload) {
   const { data } = await api.post(BASE, payload);
@@ -32,7 +33,7 @@ export async function createUser(payload) {
 /**
  * Update an admin user. `roleIds` (if sent) REPLACES the user's full role set.
  * @param {number|string} id seq id
- * @param {{ name: string, email: string, mobile?: string|null, roleIds: number[], active?: boolean }} payload
+ * @param {{ name: string, email: string, countryCode?: string|null, mobile?: string|null, roleIds: number[], active?: boolean }} payload
  */
 export async function updateUser(id, payload) {
   const { data } = await api.put(`${BASE}/${id}`, payload);
@@ -54,9 +55,22 @@ export async function assignUserRoles(id, roleIds) {
   return ensureOk(data);
 }
 
-export async function resetUserPassword(mobile) {
-  const { data } = await api.put(`${BASE}/reset-password`, null, { params: { mobile } });
+// The email a password reset would send ({ to: { name, email }, subject, html }),
+// with the temporary password masked. Changes nothing.
+// `countryCode` is the mobile's ("+971" / "971"); the institute's when left out.
+export async function previewUserPasswordReset(mobile, countryCode) {
+  const { data } = await api.get(`${BASE}/reset-password-preview`, { params: resetParams(mobile, countryCode) });
+  return ensureOk(data)?.data;
+}
+
+export async function resetUserPassword(mobile, countryCode) {
+  const { data } = await api.put(`${BASE}/reset-password`, null, { params: resetParams(mobile, countryCode) });
   return ensureOk(data);
+}
+
+function resetParams(mobile, countryCode) {
+  const code = codeDigits(countryCode);
+  return code ? { mobile, countryCode: `+${code}` } : { mobile };
 }
 
 // { message, code, status, fields } for a failed call. `code` is the API's
@@ -68,13 +82,15 @@ export function extractApiError(err) {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MOBILE_REGEX = /^\+?[0-9\s-]{7,15}$/;
-
-export function validateUser({ name, email, mobile, roleIds }) {
+// `mobile` is the national number, `countryCode` its code (digits; empty is the institute's).
+export function validateUser({ name, email, countryCode, mobile, roleIds }) {
   const fields = {};
   if (!name || !name.trim()) fields.name = 'Name is required.';
   if (!email || !EMAIL_REGEX.test(email.trim())) fields.email = 'Valid email is required.';
-  if (mobile && !MOBILE_REGEX.test(mobile.trim())) fields.mobile = 'Invalid mobile number.';
+  if (mobile && String(mobile).trim()) {
+    const problem = mobileProblem(countryCode, mobile);
+    if (problem) fields.mobile = problem;
+  }
   if (!Array.isArray(roleIds) || roleIds.length === 0) {
     fields.roleIds = 'At least one role is required.';
   }

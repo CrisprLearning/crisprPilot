@@ -1,14 +1,16 @@
 import { escapeHtml } from './html';
-import { EXPORT_MONEY_NOTE, formatMoney, paiseToDecimal } from './money';
+import { exportMoneyNote, formatMoney, paiseToDecimal } from './money';
+import { formatInstitute } from './instituteTime';
 
 // A table as a CSV download or a printable page (Save as PDF from the print
 // dialog). Both take the same `columns` ([{ label, numeric, money }]) and `rows`
 // (arrays of cells, one per column).
 //
-// A column marked `money: true` holds amounts in PAISE. The printed page shows
-// them as ₹1,25,000.50; the CSV writes a plain rupee number with two decimals
-// (1250.50, not paise) so a spreadsheet stays readable, and says so in a line
-// above the table.
+// A column marked `money: true` holds amounts in MINOR units (paise for INR)
+// of the column's `currency` (the institute's when it has none). The printed
+// page shows them as "₹1,25,000.50"; the CSV writes a plain major-unit number
+// with the currency's decimals (1250.50, not paise) so a spreadsheet stays
+// readable, and says so in a line above the table.
 const isAmount = (column, cell) => Boolean(column?.money) && typeof cell === 'number';
 
 function csvCell(value) {
@@ -28,10 +30,10 @@ export function downloadCsv(filename, { meta = [], columns, rows }) {
   const hasMoney = columns.some((column) => column.money);
   const lines = [
     ...meta.map(([label, value]) => [label, value].map(csvCell).join(',')),
-    ...(hasMoney ? [csvCell(EXPORT_MONEY_NOTE)] : []),
+    ...(hasMoney ? [csvCell(exportMoneyNote(columns.find((column) => column.money)?.currency))] : []),
     ...(meta.length || hasMoney ? [''] : []),
     columns.map((column) => csvCell(column.label)).join(','),
-    ...rows.map((row) => row.map((cell, index) => csvCell(isAmount(columns[index], cell) ? paiseToDecimal(cell) : cell)).join(',')),
+    ...rows.map((row) => row.map((cell, index) => csvCell(isAmount(columns[index], cell) ? paiseToDecimal(cell, { currency: columns[index].currency }) : cell)).join(',')),
   ];
   // BOM so Excel opens UTF-8 correctly.
   const url = URL.createObjectURL(new Blob(['﻿', lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
@@ -50,7 +52,7 @@ export function printReport({ title, documentTitle, meta = [], highlights = [], 
   const esc = escapeHtml;
   const cellClass = (index) => (columns[index].numeric ? 'num' : '');
   const head = columns.map((column, index) => `<th class="${cellClass(index)}">${esc(column.label)}</th>`).join('');
-  const body = rows.map((row) => `<tr>${row.map((cell, index) => `<td class="${cellClass(index)}">${esc(isAmount(columns[index], cell) ? formatMoney(cell) : (cell ?? ''))}</td>`).join('')}</tr>`).join('');
+  const body = rows.map((row) => `<tr>${row.map((cell, index) => `<td class="${cellClass(index)}">${esc(isAmount(columns[index], cell) ? formatMoney(cell, { currency: columns[index].currency }) : (cell ?? ''))}</td>`).join('')}</tr>`).join('');
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(documentTitle || title)}</title>
 <style>
@@ -76,7 +78,7 @@ export function printReport({ title, documentTitle, meta = [], highlights = [], 
   ${meta.map(([label, value]) => `<p class="meta"><strong>${esc(label)}:</strong> ${esc(value)}</p>`).join('')}
   ${highlights.length ? `<div class="highlights">${highlights.map((item) => `<div class="highlight"><small>${esc(item.label)}</small><strong>${esc(item.value)}</strong></div>`).join('')}</div>` : ''}
   <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
-  <p class="footer">Generated on ${esc(new Date().toLocaleString('en-IN'))}. Computer-generated report, no signature required.</p>
+  <p class="footer">Generated on ${esc(formatInstitute(Date.now()))}. Computer-generated report, no signature required.</p>
   <script>window.onload = function () { window.print(); };</script>
 </body></html>`;
 

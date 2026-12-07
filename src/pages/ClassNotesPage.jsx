@@ -9,25 +9,33 @@ import { apiError, apiErrorMessage } from '../lib/api';
 import {
   IDEAL_SIZE_TIERS,
   MAX_PDF_BYTES,
+  MAX_TITLE_LENGTH,
+  TITLE_HINT,
+  courseLabel,
   defaultTitleFromFileName,
   deleteClassNote,
+  eligibleCourses,
   findClassNoteByChecksum,
-  flattenSyllabusChapters,
   formatBytes,
+  journeyOf,
+  journeysOf,
   listClassNoteBatches,
-  listClassNoteCourses,
+  listClassNoteSyllabi,
   listClassNotes,
-  sanitizeTitle,
   saveClassNoteMetadata,
   setClassNoteHidden,
   sha256Hex,
-  updateClassNoteVisibility,
+  suggestTitle,
+  syllabusLabel,
+  titleProblem,
+  updateClassNote,
   uploadClassNotePdf,
 } from '../lib/classNotesApi';
 import Icon from '../components/Icon';
 import PdfPrepPanel, { usePdfPrep } from '../components/PdfPrepPanel';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import { formatInstitute } from '../lib/instituteTime';
 
 // Standard 7-slot pagination window with '…' ellipsis, shared across pages.
 function getPageNumbers(currentPage, totalPages) {
@@ -53,7 +61,7 @@ const HIDDEN_FILTER_OPTIONS = [
 
 function fmtDate(epochSeconds) {
   if (!epochSeconds) return '—';
-  return new Date(epochSeconds * 1000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatInstitute(epochSeconds, { day: '2-digit', month: 'short', year: 'numeric' }) || '—';
 }
 
 // Size tone against the guidance tiers: fine up to the 20–25-page ideal
@@ -82,14 +90,10 @@ function SelectedChips({ ids, getLabel, onRemove, chipClassName = '', disabled =
   );
 }
 
-/**
- * Edit where an already-uploaded note lives: its chapter, the courses it is
- * published under, and the batches it is visible to. The file itself is
- * immutable — re-upload to replace the PDF.
- */
-// Searchable chapter picker: type a chapter number, title or subject. The
-// syllabus has hundreds of chapters, which a plain <select> makes hard to find.
-function ChapterPicker({ chapters, value, onChange, disabled = false, id }) {
+// Searchable chapter picker: type a chapter number, title or subject. A
+// syllabus has a hundred chapters or more, which a plain <select> makes hard
+// to find. `chapters` are those of the chosen syllabus, from the API.
+function ChapterPicker({ chapters, value, onChange, disabled = false, id, placeholder = 'Search for the chapter…' }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -152,7 +156,7 @@ function ChapterPicker({ chapters, value, onChange, disabled = false, id }) {
             <small>{selected.subject} · {selected.segment}</small>
           </span>
         ) : (
-          <span className="cn-chapter-trigger-text">Search for the chapter…</span>
+          <span className="cn-chapter-trigger-text">{placeholder}</span>
         )}
         <Icon className="ti ti-angle-down" />
       </button>
@@ -198,85 +202,261 @@ function ChapterPicker({ chapters, value, onChange, disabled = false, id }) {
   );
 }
 
-function VisibilityModal({ note, chapterGroups, courses, courseById, batches, batchById, saving, onClose, onSave }) {
-  const [chapterId, setChapterId] = useState(String(note.chapterId ?? ''));
-  const [courseIds, setCourseIds] = useState(() => (note.courses || []).map((c) => String(c.id)));
-  const [batchIds, setBatchIds] = useState(() => (note.batches || []).map((b) => String(b.id)));
+// The title field of the upload drawer and of the edit dialog. Nothing is
+// rewritten while typing: what is not allowed is named under the field, with
+// a button that applies the nearest allowed title when staff want it.
+function TitleField({ id, value, onChange, disabled = false, placeholder, showProblem = true }) {
+  const problem = titleProblem(value);
+  const suggestion = problem && value.trim() ? suggestTitle(value) : '';
+  const canSuggest = !!suggestion && suggestion !== value && !titleProblem(suggestion);
+  return (
+    <div className="cn-field">
+      <label htmlFor={id}>Title <span className="cn-required">*</span></label>
+      <input
+        id={id}
+        type="text"
+        className={`cn-title-input${problem && showProblem ? ' is-invalid' : ''}`}
+        value={value}
+        maxLength={MAX_TITLE_LENGTH}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        aria-invalid={problem && showProblem ? 'true' : undefined}
+        aria-describedby={`${id}-help`}
+      />
+      <span id={`${id}-help`} className={problem && showProblem ? 'cn-field-error' : 'cn-field-hint'} role={problem && showProblem ? 'alert' : undefined}>
+        {problem && showProblem ? problem : TITLE_HINT}
+        {canSuggest && showProblem ? (
+          <>
+            {' '}
+            <button type="button" className="cn-link-btn" onClick={() => onChange(suggestion)} disabled={disabled}>
+              Use “{suggestion}” instead
+            </button>
+          </>
+        ) : null}
+      </span>
+    </div>
+  );
+}
 
-  const canSave = !!chapterId && courseIds.length > 0 && !saving;
+// Where a note sits: prep journey, then a syllabus of that journey, then a
+// chapter of that syllabus, then the courses that hold the chapter and the
+// batches that may see it. Shared by the upload drawer and the edit dialog.
+//
+// `value` is { journey, syllabusId, chapterId, courseIds, batchIds }. A
+// choice higher up clears what no longer fits below it, so the chapter on
+// screen is always a chapter of the syllabus on screen.
+const EMPTY_PLACEMENT = { journey: '', syllabusId: '', chapterId: '', courseIds: [], batchIds: [] };
+
+function placementCourses(syllabi, placement) {
+  return eligibleCourses(syllabi, placement.syllabusId, placement.chapterId);
+}
+
+function PlacementFields({ idPrefix, syllabi, syllabiState, onRetrySyllabi, value, onChange, batches, batchById, disabled = false }) {
+  const journeys = useMemo(() => journeysOf(syllabi), [syllabi]);
+  const journey = journeys.find((j) => j.type === value.journey) || null;
+  const syllabus = journey?.syllabi.find((s) => s.id === value.syllabusId) || null;
+  const courses = useMemo(() => placementCourses(syllabi, value), [syllabi, value]);
+  const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
+  const otherSyllabusCourses = syllabus ? courses.filter((c) => c.syllabusId !== syllabus.id).length : 0;
+
+  const pickJourney = (type) => {
+    const next = journeys.find((j) => j.type === type) || null;
+    // A journey with one syllabus needs no second choice.
+    const only = next && next.syllabi.length === 1 ? next.syllabi[0].id : '';
+    onChange({ ...value, journey: type, syllabusId: only, chapterId: '', courseIds: [] });
+  };
+  const pickSyllabus = (syllabusId) => onChange({ ...value, syllabusId, chapterId: '', courseIds: [] });
+  const pickChapter = (chapterId) => {
+    const allowed = new Set(eligibleCourses(syllabi, value.syllabusId, chapterId).map((c) => c.id));
+    onChange({ ...value, chapterId, courseIds: value.courseIds.filter((id) => allowed.has(id)) });
+  };
+
+  if (syllabiState.error) {
+    return (
+      <div className="cn-field" role="alert">
+        <span className="cn-field-error">The prep journeys and syllabuses could not be loaded: {syllabiState.error}</span>
+        <button type="button" className="legacy-btn legacy-btn-default" onClick={onRetrySyllabi} style={{ alignSelf: 'flex-start' }}>
+          <Icon className="ti ti-reload" /> Try Again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="cn-field">
+        <label htmlFor={`${idPrefix}-journey`}>Prep journey <span className="cn-required">*</span></label>
+        <Select id={`${idPrefix}-journey`} className="cn-select" value={value.journey} onChange={(e) => pickJourney(e.target.value)} disabled={disabled || syllabiState.loading}>
+          <option value="">{syllabiState.loading ? 'Loading…' : 'Select the prep journey…'}</option>
+          {journeys.map((j) => <option key={j.type} value={j.type}>{j.label}</option>)}
+        </Select>
+        {!syllabiState.loading && journeys.length === 0 ? (
+          <span className="cn-field-error">No syllabus has been created yet. Create one under Syllabus first.</span>
+        ) : null}
+      </div>
+      {journey && journey.syllabi.length > 1 ? (
+        <div className="cn-field">
+          <label htmlFor={`${idPrefix}-syllabus`}>Syllabus <span className="cn-required">*</span></label>
+          <Select id={`${idPrefix}-syllabus`} className="cn-select" value={value.syllabusId} onChange={(e) => pickSyllabus(e.target.value)} disabled={disabled}>
+            <option value="">Select the syllabus…</option>
+            {journey.syllabi.map((s) => (
+              <option key={s.id} value={s.id}>{syllabusLabel(s)} · {s.chapters.length} chapters, {s.courses.length} {s.courses.length === 1 ? 'course' : 'courses'}</option>
+            ))}
+          </Select>
+          <span className="cn-field-hint">{journey.label} has {journey.syllabi.length} syllabuses. The chapters below are those of the one you pick.</span>
+        </div>
+      ) : null}
+      <div className="cn-field">
+        <label htmlFor={`${idPrefix}-chapter`}>Chapter <span className="cn-required">*</span></label>
+        <ChapterPicker
+          id={`${idPrefix}-chapter`}
+          chapters={syllabus?.chapters || []}
+          value={value.chapterId}
+          onChange={pickChapter}
+          disabled={disabled || !syllabus}
+          placeholder={!journey ? 'Pick the prep journey first' : !syllabus ? 'Pick the syllabus first' : 'Search for the chapter…'}
+        />
+        {syllabus ? (
+          <span className="cn-field-hint">
+            {syllabus.chapters.length === 0
+              ? `${syllabusLabel(syllabus)} has no chapters yet.`
+              : `Chapters of ${syllabusLabel(syllabus)}.`}
+          </span>
+        ) : null}
+      </div>
+      <div className="cn-field">
+        <label>Courses <span className="cn-required">*</span></label>
+        <MultiSelectDropdown
+          value={value.courseIds}
+          onChange={(courseIds) => onChange({ ...value, courseIds })}
+          options={courses.map((c) => c.id)}
+          getLabel={(id) => courseLabel(courseById.get(String(id))) || id}
+          allLabel={!syllabus ? 'Pick the syllabus first' : 'Select courses…'}
+          plural="courses"
+          searchPlaceholder="Search courses by name or code…"
+          disabled={disabled || !syllabus}
+          buttonClassName={value.courseIds.length ? '' : 'is-placeholder'}
+        />
+        <SelectedChips
+          ids={value.courseIds}
+          getLabel={(id) => courseLabel(courseById.get(String(id))) || id}
+          onRemove={(id) => onChange({ ...value, courseIds: value.courseIds.filter((x) => x !== id) })}
+          chipClassName="cn-course-chip"
+          disabled={disabled}
+        />
+        {syllabus ? (
+          <span className="cn-field-hint">
+            {courses.length === 0
+              ? 'No active course is built on this syllabus yet.'
+              : otherSyllabusCourses > 0
+                ? `Courses built on this syllabus, and ${otherSyllabusCourses} on another ${journey.label} syllabus that has this same chapter.`
+                : 'Courses built on this syllabus. A course with no code yet is marked Draft.'}
+          </span>
+        ) : null}
+      </div>
+      <div className="cn-field">
+        <label>Visible to batches</label>
+        <MultiSelectDropdown
+          value={value.batchIds}
+          onChange={(batchIds) => onChange({ ...value, batchIds })}
+          options={batches.map((b) => String(b.id))}
+          getLabel={(id) => batchById.get(String(id))?.name || id}
+          allLabel="All batches"
+          plural="batches"
+          searchPlaceholder="Search batches…"
+          disabled={disabled}
+          buttonClassName={value.batchIds.length ? '' : 'is-placeholder'}
+        />
+        <SelectedChips
+          ids={value.batchIds}
+          getLabel={(id) => batchById.get(String(id))?.name || id}
+          onRemove={(id) => onChange({ ...value, batchIds: value.batchIds.filter((x) => x !== id) })}
+          disabled={disabled}
+        />
+      </div>
+    </>
+  );
+}
+
+// Whether every required part of a placement is chosen.
+const placementReady = (p) => !!p.journey && !!p.syllabusId && !!p.chapterId && p.courseIds.length > 0;
+
+/**
+ * Edit an already-uploaded note: its title, and where it sits (prep journey,
+ * syllabus, chapter, the courses it is published under and the batches it is
+ * visible to). The file itself is immutable: re-upload to replace the PDF.
+ */
+function EditNoteModal({ note, syllabi, syllabiState, onRetrySyllabi, batches, batchById, saving, onClose, onSave }) {
+  const [title, setTitle] = useState(note.displayName || '');
+  // Filled in once the syllabuses are here: the note's own syllabus, its
+  // chapter if that syllabus still has it, and its courses that can still
+  // take the note.
+  const [placement, setPlacement] = useState(null);
+  const [dropped, setDropped] = useState([]);
+  useEffect(() => {
+    if (placement || syllabiState.loading || syllabiState.error) return;
+    const syllabus = syllabi.find((s) => s.id === String(note.syllabusId)) || null;
+    const chapterId = syllabus?.chapters.some((c) => String(c.id) === String(note.chapterId)) ? String(note.chapterId) : '';
+    const allowed = new Set(eligibleCourses(syllabi, syllabus?.id, chapterId).map((c) => c.id));
+    const mine = (note.courses || []).map((c) => String(c.id));
+    setDropped((note.courses || []).filter((c) => !allowed.has(String(c.id))));
+    setPlacement({
+      journey: journeyOf(syllabus),
+      syllabusId: syllabus?.id || '',
+      chapterId,
+      courseIds: mine.filter((id) => allowed.has(id)),
+      batchIds: (note.batches || []).map((b) => String(b.id)),
+    });
+  }, [placement, syllabi, syllabiState.loading, syllabiState.error, note]);
+
+  const value = placement || EMPTY_PLACEMENT;
+  const problem = titleProblem(title);
+  const canSave = !!placement && placementReady(value) && !problem && !saving;
 
   return (
     <div className="crispr-modal-backdrop active" role="presentation" onClick={onClose}>
       <div className="crispr-modal-dialog cn-visibility-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="crispr-modal-header">
-          <h3><Icon className="ti ti-eye" /> Visibility — {note.displayName}</h3>
-          <button type="button" className="crispr-modal-close" onClick={onClose}><Icon className="ti ti-close" /></button>
+          <h3><Icon className="ti ti-pencil" /> Edit note — {note.displayName}</h3>
+          <button type="button" className="crispr-modal-close" aria-label="Close" onClick={onClose} disabled={saving}><Icon className="ti ti-close" /></button>
         </div>
         <form
           className="form-modal"
           onSubmit={(e) => {
             e.preventDefault();
-            if (canSave) onSave({ chapterId: Number(chapterId), courseIds, batchIds });
+            if (canSave) onSave({ displayName: title, ...value });
           }}
         >
           <div className="crispr-modal-body cn-visibility-body">
-            <div className="cn-field">
-              <label>Chapter <span className="cn-required">*</span></label>
-              <Select className="cn-select" value={chapterId} onChange={(e) => setChapterId(e.target.value)} disabled={saving}>
-                <option value="">Select the chapter…</option>
-                {chapterGroups.map((g) => (
-                  <optgroup key={g.group} label={g.group}>
-                    {g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </optgroup>
-                ))}
-              </Select>
-            </div>
-            <div className="cn-field">
-              <label>Courses <span className="cn-required">*</span></label>
-              <MultiSelectDropdown
-                value={courseIds}
-                onChange={setCourseIds}
-                options={courses.map((c) => String(c.id))}
-                getLabel={(id) => courseById.get(String(id))?.title || id}
-                allLabel="Select courses…"
-                plural="courses"
-                searchPlaceholder="Search courses…"
-                disabled={saving}
-                buttonClassName={courseIds.length ? '' : 'is-placeholder'}
-              />
-              <SelectedChips
-                ids={courseIds}
-                getLabel={(id) => courseById.get(String(id))?.title || id}
-                onRemove={(id) => setCourseIds((cur) => cur.filter((x) => x !== id))}
-                chipClassName="cn-course-chip"
-                disabled={saving}
-              />
-            </div>
-            <div className="cn-field">
-              <label>Visible to batches</label>
-              <MultiSelectDropdown
-                value={batchIds}
-                onChange={setBatchIds}
-                options={batches.map((b) => String(b.id))}
-                getLabel={(id) => batchById.get(String(id))?.name || id}
-                allLabel="All batches"
-                plural="batches"
-                searchPlaceholder="Search batches…"
-                disabled={saving}
-                buttonClassName={batchIds.length ? '' : 'is-placeholder'}
-              />
-              <SelectedChips
-                ids={batchIds}
-                getLabel={(id) => batchById.get(String(id))?.name || id}
-                onRemove={(id) => setBatchIds((cur) => cur.filter((x) => x !== id))}
-                disabled={saving}
-              />
-            </div>
+            <TitleField id="cn-edit-title" value={title} onChange={setTitle} disabled={saving} placeholder="Title shown to students" />
+            {!note.syllabusId && placement ? (
+              <span className="cn-field-hint">This note was uploaded before notes were kept against a prep journey. Pick its journey and chapter to save it.</span>
+            ) : null}
+            {note.syllabusId && placement && !value.chapterId && value.syllabusId ? (
+              <span className="cn-field-error">Its chapter “{note.chapterTitle}” is no longer in this syllabus. Pick the chapter it belongs to now.</span>
+            ) : null}
+            <PlacementFields
+              idPrefix="cn-edit"
+              syllabi={syllabi}
+              syllabiState={syllabiState}
+              onRetrySyllabi={onRetrySyllabi}
+              value={value}
+              onChange={setPlacement}
+              batches={batches}
+              batchById={batchById}
+              disabled={saving || !placement}
+            />
+            {dropped.length > 0 ? (
+              <span className="cn-field-hint">
+                No longer offered for this chapter, and left out when you save: {dropped.map((c) => courseLabel(c)).join(', ')}.
+              </span>
+            ) : null}
           </div>
           <div className="crispr-modal-footer">
             <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose} disabled={saving}>Cancel</button>
             <button type="submit" className="legacy-btn legacy-btn-success" disabled={!canSave}>
-              <Icon className="ti ti-check" /> {saving ? 'Saving…' : 'Save Visibility'}
+              <Icon className="ti ti-check" /> {saving ? 'Saving…' : 'Save Changes'}
             </button>
           </div>
         </form>
@@ -288,13 +468,6 @@ function VisibilityModal({ note, chapterGroups, courses, courseById, batches, ba
 export default function ClassNotesPage() {
   const { can } = usePermission();
   const canEdit = can(PERMS.CLASS_NOTES_EDIT);
-  const chapters = useMemo(() => flattenSyllabusChapters(), []);
-  const chapterById = useMemo(() => {
-    const m = new Map();
-    chapters.forEach((c) => m.set(String(c.id), c));
-    return m;
-  }, [chapters]);
-
   // Toasts
   const [toasts, setToasts] = useState([]);
   const toastIdRef = useRef(0);
@@ -326,32 +499,39 @@ export default function ClassNotesPage() {
     return m;
   }, [batches]);
 
-  // ── Courses ─────────────────────────────────────────────────────────
-  const [courses, setCourses] = useState([]);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const rows = await listClassNoteCourses();
-        if (!cancelled) setCourses(rows);
-      } catch (err) {
-        if (cancelled) return;
-        showToast('error', 'Could not load courses', apiErrorMessage(err, 'Could not load the courses.'));
-      }
-    })();
-    return () => { cancelled = true; };
+  // ── Prep journeys, syllabuses, chapters, courses ────────────────────
+  // Live from the API: each syllabus with its journey, its chapters and the
+  // courses built on it. Every picker and filter below is filled from this.
+  const [syllabi, setSyllabi] = useState([]);
+  const [syllabiState, setSyllabiState] = useState({ loading: true, error: '' });
+  const loadSyllabi = useCallback(async () => {
+    setSyllabiState({ loading: true, error: '' });
+    try {
+      setSyllabi(await listClassNoteSyllabi());
+      setSyllabiState({ loading: false, error: '' });
+    } catch (err) {
+      const message = apiErrorMessage(err, 'Could not load the syllabuses.');
+      setSyllabi([]);
+      setSyllabiState({ loading: false, error: message });
+      showToast('error', 'Could not load syllabuses', message);
+    }
   }, [showToast]);
-  const courseById = useMemo(() => {
-    const m = new Map();
-    courses.forEach((c) => m.set(String(c.id), c));
-    return m;
-  }, [courses]);
+  useEffect(() => { loadSyllabi(); }, [loadSyllabi]);
+  const syllabusById = useMemo(() => new Map(syllabi.map((s) => [s.id, s])), [syllabi]);
+  const courses = useMemo(() => syllabi.flatMap((s) => s.courses), [syllabi]);
+  const courseById = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
 
   // ── Upload form ─────────────────────────────────────────────────────
-  const [formChapterId, setFormChapterId] = useState('');
-  const [formCourseIds, setFormCourseIds] = useState([]);
-  const [formBatchIds, setFormBatchIds] = useState([]);
+  // Where the note goes: { journey, syllabusId, chapterId, courseIds, batchIds }.
+  const [placement, setPlacement] = useState(EMPTY_PLACEMENT);
+  // With a single journey that has a single syllabus there is nothing to choose.
+  useEffect(() => {
+    if (placement.journey || syllabi.length !== 1) return;
+    setPlacement((cur) => (cur.journey ? cur : { ...cur, journey: journeyOf(syllabi[0]), syllabusId: syllabi[0].id }));
+  }, [syllabi, placement.journey]);
   const [title, setTitle] = useState('');
+  // One upload at a time, even for two clicks in the same tick.
+  const uploadingRef = useRef(false);
   // Checksum + duplicate probe of a processed file: { file, checksum, duplicateOf }.
   const [probe, setProbe] = useState(null);
   const [uploading, setUploading] = useState(false);
@@ -379,12 +559,20 @@ export default function ClassNotesPage() {
   const [pageSize, setPageSize] = useState(20);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebouncedValue(searchQuery, 400);
+  const [filterSyllabus, setFilterSyllabus] = useState('');
   const [filterChapter, setFilterChapter] = useState('');
   const [filterCourse, setFilterCourse] = useState('');
   const [filterBatch, setFilterBatch] = useState('');
   const [filterHidden, setFilterHidden] = useState('');
+  // The syllabus whose chapters the chapter filter lists: the one picked, or
+  // the only one there is. A chapter id means nothing without its syllabus.
+  const chapterSource = syllabusById.get(filterSyllabus) || (syllabi.length === 1 ? syllabi[0] : null);
+  const chapterSourceId = chapterSource?.id || '';
+  // How many notes match the search and filters but are hidden from students,
+  // counted only when the list comes back empty with hidden notes left out.
+  const [hiddenMatches, setHiddenMatches] = useState(0);
 
-  // Row kebab menu + visibility modal
+  // Row kebab menu + edit dialog
   const [openKebabId, setOpenKebabId] = useState(null);
   const [visibilityNote, setVisibilityNote] = useState(null);
   const [visibilitySaving, setVisibilitySaving] = useState(false);
@@ -394,36 +582,50 @@ export default function ClassNotesPage() {
     return () => document.removeEventListener('click', close);
   }, []);
 
+  // Only the newest request may fill the list.
+  const loadRequestRef = useRef(0);
   const loadNotes = useCallback(async () => {
+    const request = loadRequestRef.current + 1;
+    loadRequestRef.current = request;
     setIsLoading(true);
     setLoadError('');
+    const filters = {
+      syllabusId: filterSyllabus || (filterChapter ? chapterSourceId : '') || undefined,
+      chapterId: filterChapter || undefined,
+      courseId: filterCourse || undefined,
+      batchId: filterBatch || undefined,
+      searchKey: debouncedSearch.trim() || undefined,
+    };
     try {
-      const res = await listClassNotes({
-        page,
-        size: pageSize,
-        chapterId: filterChapter || undefined,
-        courseId: filterCourse || undefined,
-        batchId: filterBatch || undefined,
-        searchKey: debouncedSearch.trim() || undefined,
-        includeHidden: filterHidden === 'all',
-      });
+      const res = await listClassNotes({ ...filters, page, size: pageSize, includeHidden: filterHidden === 'all' });
+      // Nothing to show with hidden notes left out: are there hidden ones that match?
+      let hidden = 0;
+      if (res.total === 0 && filterHidden !== 'all') {
+        hidden = (await listClassNotes({ ...filters, page: 1, size: 1, includeHidden: true })).total;
+      }
+      if (loadRequestRef.current !== request) return;
       setNotes(res.rows);
       setTotal(res.total);
       setTotalPages(res.totalPages);
+      setHiddenMatches(hidden);
     } catch (err) {
+      if (loadRequestRef.current !== request) return;
       const message = apiErrorMessage(err, 'Could not load the class notes.');
       setNotes([]);
       setTotal(0);
       setTotalPages(1);
+      setHiddenMatches(0);
       setLoadError(message);
       showToast('error', 'Could not load class notes', message);
     } finally {
-      setIsLoading(false);
+      if (loadRequestRef.current === request) setIsLoading(false);
     }
-  }, [page, pageSize, filterChapter, filterCourse, filterBatch, filterHidden, debouncedSearch, showToast]);
+  }, [page, pageSize, filterSyllabus, filterChapter, chapterSourceId, filterCourse, filterBatch, filterHidden, debouncedSearch, showToast]);
 
   useEffect(() => { loadNotes(); }, [loadNotes]);
-  useEffect(() => { setPage(1); }, [debouncedSearch, filterChapter, filterCourse, filterBatch, filterHidden]);
+  useEffect(() => { setPage(1); }, [debouncedSearch, filterSyllabus, filterChapter, filterCourse, filterBatch, filterHidden]);
+  // A chapter belongs to one syllabus: changing the syllabus drops the chapter filter.
+  const pickFilterSyllabus = useCallback((value) => { setFilterSyllabus(value); setFilterChapter(''); }, []);
 
   // ── File selection + checksum + duplicate probe ─────────────────────
   // Runs on the processed PDF (compressed / watermarked, within the limit)
@@ -467,14 +669,19 @@ export default function ClassNotesPage() {
   }, [prep.clear]);
 
   // ── Upload ──────────────────────────────────────────────────────────
-  const canSubmit = !!file && !!title && !!formChapterId && formCourseIds.length > 0 && !!checksum && !preparing && !duplicateOf && !uploading;
+  const titleError = titleProblem(title);
+  const formSyllabus = syllabusById.get(placement.syllabusId) || null;
+  const selectedChapter = formSyllabus?.chapters.find((c) => String(c.id) === String(placement.chapterId)) || null;
+  const canSubmit = !!file && !titleError && placementReady(placement) && !!selectedChapter && !!checksum && !preparing && !duplicateOf && !uploading;
 
   const handleUpload = useCallback(async () => {
-    if (!file || !title || !formChapterId || formCourseIds.length === 0) {
+    if (!file || titleError || !placementReady(placement) || !selectedChapter) {
       showToast('error', 'Missing details',
         !file ? 'Attach a PDF to upload.'
-        : !title ? 'Give the note a title.'
-        : !formChapterId ? 'Pick the chapter this note belongs to.'
+        : titleError ? titleError
+        : !placement.journey ? 'Pick the prep journey this note is for.'
+        : !placement.syllabusId ? 'Pick the syllabus.'
+        : !selectedChapter ? 'Pick the chapter this note belongs to.'
         : 'Pick at least one course the note is published under.');
       return;
     }
@@ -483,7 +690,8 @@ export default function ClassNotesPage() {
       showToast('error', 'Duplicate PDF', 'This file already exists — it was not uploaded again.');
       return;
     }
-    const chapter = chapterById.get(String(formChapterId));
+    if (uploadingRef.current) return;
+    uploadingRef.current = true;
     setUploading(true);
     setUploadPhase('uploading');
     setProgress(0);
@@ -493,18 +701,20 @@ export default function ClassNotesPage() {
         onProgress: setProgress,
       });
       setUploadPhase('saving');
-      await saveClassNoteMetadata({
-        chapterId: Number(formChapterId),
-        courseIds: formCourseIds,
+      const saved = await saveClassNoteMetadata({
+        syllabusId: Number(placement.syllabusId),
+        chapterId: Number(placement.chapterId),
+        courseIds: placement.courseIds,
         fileUrl: stored.fileUrl,
         fileName: stored.fileName,
         displayName: title,
         fileSize: stored.fileSize,
         checksumSha256: checksum,
-        batchIds: formBatchIds,
+        batchIds: placement.batchIds,
       });
-      showToast('success', 'Class note uploaded', `“${title}” is now in ${chapter?.title || 'the chapter'}. The chapter, courses and batches are kept for your next note.`);
-      // Keep chapter, courses and batches: notes usually go up several at a time for the same class.
+      // Named from what the server stored, which is what the list will show.
+      showToast('success', 'Class note uploaded', `“${title}” is now in ${saved?.chapterTitle || selectedChapter.title}. The journey, chapter, courses and batches are kept for your next note.`);
+      // Keep the placement: notes usually go up several at a time for the same class.
       clearFile();
       setPage(1);
       loadNotes();
@@ -514,29 +724,36 @@ export default function ClassNotesPage() {
         showToast('error', 'Duplicate PDF', e.message || 'This exact file has already been uploaded.');
       } else {
         showToast('error', 'Upload failed', e.message);
+        // The chapter or a course changed under the form: fetch them again.
+        if (['chapter_not_in_syllabus', 'chapter_not_in_course', 'chapter_differs_in_course'].includes(e.code)) loadSyllabi();
       }
     } finally {
+      uploadingRef.current = false;
       setUploading(false);
       setProgress(0);
     }
-  }, [file, title, formChapterId, formCourseIds, formBatchIds, checksum, preparing, duplicateOf, chapterById, clearFile, loadNotes, showToast]);
+  }, [file, title, titleError, placement, selectedChapter, checksum, preparing, duplicateOf, clearFile, loadNotes, loadSyllabi, showToast]);
 
-  const handleVisibilitySave = useCallback(async ({ chapterId, courseIds, batchIds }) => {
+  const editSavingRef = useRef(false);
+  const handleEditSave = useCallback(async ({ displayName, syllabusId, chapterId, courseIds, batchIds }) => {
     const note = visibilityNote;
-    if (!note) return;
-    const chapter = chapterById.get(String(chapterId));
+    if (!note || editSavingRef.current) return;
+    editSavingRef.current = true;
     setVisibilitySaving(true);
     try {
-      await updateClassNoteVisibility({ id: note.id, chapterId, courseIds, batchIds });
-      showToast('success', 'Visibility updated', `“${note.displayName}” now sits under ${chapter?.title || 'the selected chapter'}.`);
+      const saved = await updateClassNote({ id: note.id, displayName, syllabusId: Number(syllabusId), chapterId: Number(chapterId), courseIds, batchIds });
+      showToast('success', 'Note updated', `“${saved?.displayName || displayName}” sits under ${saved?.chapterTitle || 'the selected chapter'}.`);
       setVisibilityNote(null);
       loadNotes();
     } catch (err) {
-      showToast('error', 'Update failed', apiErrorMessage(err, 'Could not update the visibility.'));
+      const e = apiError(err, 'Could not update the note.');
+      showToast('error', 'Update failed', e.message);
+      if (['chapter_not_in_syllabus', 'chapter_not_in_course', 'chapter_differs_in_course'].includes(e.code)) loadSyllabi();
     } finally {
+      editSavingRef.current = false;
       setVisibilitySaving(false);
     }
-  }, [visibilityNote, chapterById, loadNotes, showToast]);
+  }, [visibilityNote, loadNotes, loadSyllabi, showToast]);
 
   const handleToggleHidden = useCallback(async (note) => {
     setOpenKebabId(null);
@@ -553,10 +770,12 @@ export default function ClassNotesPage() {
 
   const handleDelete = useCallback(async (note) => {
     setOpenKebabId(null);
-    if (!(await confirmDialog({ title: 'Delete Note', message: `Delete “${note.displayName}”? Students will no longer see it.`, confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Delete Note', message: `Delete “${note.displayName}”? Students will no longer see it, and its PDF is removed from storage. This cannot be undone.`, confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true }))) return;
     try {
-      await deleteClassNote(note.id);
-      showToast('success', 'Note deleted', `“${note.displayName}” was deleted.`);
+      const fileRemoved = await deleteClassNote(note.id);
+      showToast('success', 'Note deleted', fileRemoved
+        ? `“${note.displayName}” and its PDF were deleted.`
+        : `“${note.displayName}” was deleted. Its PDF could not be removed from storage just now; the technical team can see this in the server log.`);
       loadNotes();
     } catch (err) {
       showToast('error', 'Delete failed', apiErrorMessage(err, 'Could not delete the note.'));
@@ -570,26 +789,29 @@ export default function ClassNotesPage() {
       .catch(() => showToast('error', 'Copy failed', 'Could not copy the link.'));
   }, [showToast]);
 
-  // Grouped options for the chapter filter (and flat groups for the form select).
-  const chapterGroups = useMemo(() => {
+  // The syllabus filter, grouped by prep journey, and the chapters of the
+  // syllabus it points at, grouped by subject.
+  const syllabusFilterOptions = useMemo(
+    () => [{ value: '', label: 'All Syllabuses' }, ...journeysOf(syllabi).map((j) => ({
+      group: j.label,
+      options: j.syllabi.map((s) => ({ value: s.id, label: syllabusLabel(s) })),
+    }))],
+    [syllabi]
+  );
+  const chapterFilterOptions = useMemo(() => {
     const groups = [];
     const idx = new Map();
-    chapters.forEach((c) => {
+    (chapterSource?.chapters || []).forEach((c) => {
       if (!idx.has(c.group)) {
         idx.set(c.group, { group: c.group, options: [] });
         groups.push(idx.get(c.group));
       }
       idx.get(c.group).options.push({ value: String(c.id), label: c.label });
     });
-    return groups;
-  }, [chapters]);
-
-  const chapterFilterOptions = useMemo(
-    () => [{ value: '', label: 'All Chapters' }, ...chapterGroups],
-    [chapterGroups]
-  );
+    return [{ value: '', label: 'All Chapters' }, ...groups];
+  }, [chapterSource]);
   const courseFilterOptions = useMemo(
-    () => [{ value: '', label: 'All Courses' }, ...courses.map((c) => ({ value: String(c.id), label: c.title }))],
+    () => [{ value: '', label: 'All Courses' }, ...courses.map((c) => ({ value: String(c.id), label: courseLabel(c) }))],
     [courses]
   );
   const batchFilterOptions = useMemo(
@@ -597,9 +819,10 @@ export default function ClassNotesPage() {
     [batches]
   );
 
-  const hasFilters = Boolean(searchQuery || filterChapter || filterCourse || filterBatch || filterHidden);
+  const hasFilters = Boolean(searchQuery || filterSyllabus || filterChapter || filterCourse || filterBatch || filterHidden);
   const clearAllFilters = useCallback(() => {
     setSearchQuery('');
+    setFilterSyllabus('');
     setFilterChapter('');
     setFilterCourse('');
     setFilterBatch('');
@@ -608,13 +831,12 @@ export default function ClassNotesPage() {
   }, []);
 
   const start = total === 0 ? 0 : (page - 1) * pageSize;
-  const selectedChapter = formChapterId ? chapterById.get(String(formChapterId)) : null;
   // Step 2 opens once step 1 has a PDF ready to upload: processed, within the
   // size limit and not a duplicate.
   const pdfReady = !!file && !!checksum && !preparing && !duplicateOf;
   const detailsLocked = uploading || !pdfReady;
-  const courseNames = formCourseIds.map((id) => courseById.get(String(id))?.title || id);
-  const batchNames = formBatchIds.map((id) => batchById.get(String(id))?.name || id);
+  const courseNames = placement.courseIds.map((id) => courseLabel(courseById.get(String(id))) || id);
+  const batchNames = placement.batchIds.map((id) => batchById.get(String(id))?.name || id);
   const listNames = (names, max = 2) => (names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} +${names.length - max} more`);
   // Shown on the size line in place of the size verdict.
   const duplicateVerdict = duplicateOf
@@ -668,64 +890,25 @@ export default function ClassNotesPage() {
             {/* ── Step 2: where it goes ───────────────────────────────── */}
             <div className={`cn-step${pdfReady ? '' : ' is-locked'}`} aria-disabled={!pdfReady}>
               <div className="cn-step-title"><span className="cn-step-num">2</span> Details</div>
-              <div className="cn-field">
-                <label htmlFor="cn-title-input">Title <span className="cn-required">*</span></label>
-                <input
-                  id="cn-title-input"
-                  type="text"
-                  className="cn-title-input"
-                  value={title}
-                  maxLength={120}
-                  placeholder={original ? 'Title shown to students' : 'Filled in from the file name'}
-                  onChange={(e) => setTitle(sanitizeTitle(e.target.value.replace(/\s+/g, '_')))}
-                  disabled={detailsLocked}
-                />
-              </div>
-              <div className="cn-field">
-                <label htmlFor="cn-chapter-picker">Chapter <span className="cn-required">*</span></label>
-                <ChapterPicker id="cn-chapter-picker" chapters={chapters} value={formChapterId} onChange={setFormChapterId} disabled={detailsLocked} />
-              </div>
-              <div className="cn-field">
-                <label>Courses <span className="cn-required">*</span></label>
-                <MultiSelectDropdown
-                  value={formCourseIds}
-                  onChange={setFormCourseIds}
-                  options={courses.map((c) => String(c.id))}
-                  getLabel={(id) => courseById.get(String(id))?.title || id}
-                  allLabel="Select courses…"
-                  plural="courses"
-                  searchPlaceholder="Search courses…"
-                  disabled={detailsLocked}
-                  buttonClassName={formCourseIds.length ? '' : 'is-placeholder'}
-                />
-                <SelectedChips
-                  ids={formCourseIds}
-                  getLabel={(id) => courseById.get(String(id))?.title || id}
-                  onRemove={(id) => setFormCourseIds((cur) => cur.filter((x) => x !== id))}
-                  chipClassName="cn-course-chip"
-                  disabled={detailsLocked}
-                />
-              </div>
-              <div className="cn-field">
-                <label>Visible to batches</label>
-                <MultiSelectDropdown
-                  value={formBatchIds}
-                  onChange={setFormBatchIds}
-                  options={batches.map((b) => String(b.id))}
-                  getLabel={(id) => batchById.get(String(id))?.name || id}
-                  allLabel="All batches"
-                  plural="batches"
-                  searchPlaceholder="Search batches…"
-                  disabled={detailsLocked}
-                  buttonClassName={formBatchIds.length ? '' : 'is-placeholder'}
-                />
-                <SelectedChips
-                  ids={formBatchIds}
-                  getLabel={(id) => batchById.get(String(id))?.name || id}
-                  onRemove={(id) => setFormBatchIds((cur) => cur.filter((x) => x !== id))}
-                  disabled={detailsLocked}
-                />
-              </div>
+              <TitleField
+                id="cn-title-input"
+                value={title}
+                onChange={setTitle}
+                disabled={detailsLocked}
+                placeholder={original ? 'Title shown to students' : 'Filled in from the file name'}
+                showProblem={pdfReady}
+              />
+              <PlacementFields
+                idPrefix="cn-upload"
+                syllabi={syllabi}
+                syllabiState={syllabiState}
+                onRetrySyllabi={loadSyllabi}
+                value={placement}
+                onChange={setPlacement}
+                batches={batches}
+                batchById={batchById}
+                disabled={detailsLocked}
+              />
             </div>
           </div>
 
@@ -747,7 +930,8 @@ export default function ClassNotesPage() {
                 <Icon className="ti ti-check" />
                 <span>
                   <strong>{title}</strong> goes to <strong>Ch {selectedChapter?.chapterNumber} — {selectedChapter?.title}</strong>
-                  {' '}in {listNames(courseNames)}, visible to {formBatchIds.length ? listNames(batchNames) : 'all batches'}.
+                  {' '}({selectedChapter?.group}; {syllabusLabel(formSyllabus)})
+                  {' '}in {listNames(courseNames)}, visible to {placement.batchIds.length ? listNames(batchNames) : 'all batches'}.
                 </span>
               </span>
             )}
@@ -771,7 +955,12 @@ export default function ClassNotesPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <FilterDropdown label="All Chapters" value={filterChapter} options={chapterFilterOptions} maxHeight="300px" onChange={setFilterChapter} />
+        {syllabi.length > 1 ? (
+          <FilterDropdown label="All Syllabuses" value={filterSyllabus} options={syllabusFilterOptions} maxHeight="300px" ariaLabel="Filter by syllabus" onChange={pickFilterSyllabus} />
+        ) : null}
+        {chapterSource ? (
+          <FilterDropdown label="All Chapters" value={filterChapter} options={chapterFilterOptions} maxHeight="300px" ariaLabel="Filter by chapter" onChange={setFilterChapter} />
+        ) : null}
         <FilterDropdown label="All Courses" value={filterCourse} options={courseFilterOptions} maxHeight="280px" onChange={setFilterCourse} />
         <FilterDropdown label="All Batches" value={filterBatch} options={batchFilterOptions} maxHeight="280px" onChange={setFilterBatch} />
         <FilterDropdown label="Visible notes" value={filterHidden} options={HIDDEN_FILTER_OPTIONS} onChange={setFilterHidden} />
@@ -822,9 +1011,12 @@ export default function ClassNotesPage() {
             ) : (
               <tbody>
                 {notes.map((n) => {
-                  const chapter = chapterById.get(String(n.chapterId));
-                  const chapterTitle = n.chapterTitle || chapter?.title || `Chapter #${n.chapterId}`;
-                  const subject = n.subject || chapter?.subject || '';
+                  // What the server stored is what is shown; the live syllabus only adds the segment.
+                  const noteSyllabus = syllabusById.get(n.syllabusId) || null;
+                  const chapter = noteSyllabus?.chapters.find((c) => String(c.id) === String(n.chapterId) && c.title === n.chapterTitle) || null;
+                  const chapterTitle = n.chapterTitle || `Chapter #${n.chapterId}`;
+                  const subject = n.subject || '';
+                  const journeyLine = [n.prepJourneyType, noteSyllabus ? syllabusLabel(noteSyllabus) : ''].filter(Boolean).join(' · ');
                   return (
                     <tr key={n.id}>
                       <td>
@@ -839,6 +1031,7 @@ export default function ClassNotesPage() {
                       <td>
                         <span>{chapterTitle}</span>
                         {subject ? <div className="profile-subtext">{subject}{chapter?.segment ? ` · ${chapter.segment}` : ''}</div> : null}
+                        {journeyLine ? <div className="profile-subtext">{journeyLine}</div> : null}
                       </td>
                       <td>
                         {(n.courses || []).length === 0 ? (
@@ -846,8 +1039,8 @@ export default function ClassNotesPage() {
                         ) : (
                           <div className="cn-batch-chips">
                             {n.courses.map((c) => (
-                              <span key={c.id} className="cn-batch-chip cn-course-chip" title={c.title || courseById.get(String(c.id))?.title}>
-                                {c.title || courseById.get(String(c.id))?.title || c.id}
+                              <span key={c.id} className="cn-batch-chip cn-course-chip" title={courseLabel(c)}>
+                                {courseLabel(c)}
                               </span>
                             ))}
                           </div>
@@ -902,7 +1095,7 @@ export default function ClassNotesPage() {
                                   className="kebab-dropdown-item"
                                   onClick={() => { setVisibilityNote(n); setOpenKebabId(null); }}
                                 >
-                                  <Icon className="ti ti-eye" /> Visibility
+                                  <Icon className="ti ti-pencil" /> Edit
                                 </button>
                                 <button type="button" className="kebab-dropdown-item" onClick={() => handleToggleHidden(n)}>
                                   <Icon className={`ti ${n.hidden ? 'ti-eye' : 'ti-na'}`} /> {n.hidden ? 'Show to students' : 'Hide from students'}
@@ -946,7 +1139,14 @@ export default function ClassNotesPage() {
         <div className="empty-state">
           <Icon className="fa fa-file-pdf-o" />
           <h4>No Class Notes Found</h4>
-          {hasFilters ? (
+          {hiddenMatches > 0 ? (
+            <p>
+              {hasFilters
+                ? `No visible note matches your search or filters, but ${hiddenMatches} hidden ${hiddenMatches === 1 ? 'note does' : 'notes do'}.`
+                : `${hiddenMatches === 1 ? '1 note exists but is' : `${hiddenMatches} notes exist but are`} hidden from students.`}
+              {' '}<button type="button" onClick={() => setFilterHidden('all')}>Include hidden notes</button> to see {hiddenMatches === 1 ? 'it' : 'them'}.
+            </p>
+          ) : hasFilters ? (
             <p>No class notes match your search or filters. <button type="button" onClick={clearAllFilters}>Clear all filters</button> to see every note.</p>
           ) : (
             <p>No class notes have been uploaded yet. Use Upload Note to add the first PDF.</p>
@@ -955,16 +1155,17 @@ export default function ClassNotesPage() {
       )}
 
       {visibilityNote ? (
-        <VisibilityModal
+        <EditNoteModal
+          key={visibilityNote.id}
           note={visibilityNote}
-          chapterGroups={chapterGroups}
-          courses={courses}
-          courseById={courseById}
+          syllabi={syllabi}
+          syllabiState={syllabiState}
+          onRetrySyllabi={loadSyllabi}
           batches={batches}
           batchById={batchById}
           saving={visibilitySaving}
           onClose={() => !visibilitySaving && setVisibilityNote(null)}
-          onSave={handleVisibilitySave}
+          onSave={handleEditSave}
         />
       ) : null}
     </section>
