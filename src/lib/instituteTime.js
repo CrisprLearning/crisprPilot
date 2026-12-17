@@ -19,6 +19,11 @@
 import { instituteLocale, instituteTimeZone } from './localisation.js';
 
 function toDate(epoch) {
+  // An ISO date-time string from the API (e.g. live classes) is a moment too.
+  if (typeof epoch === 'string' && epoch.trim() && !/^\d+(\.\d+)?$/.test(epoch.trim())) {
+    const ms = Date.parse(epoch);
+    return Number.isFinite(ms) ? new Date(ms) : null;
+  }
   const n = Number(epoch);
   if (!Number.isFinite(n) || n <= 0) return null;
   return new Date(n > 20000000000 ? n : n * 1000); // milliseconds or seconds

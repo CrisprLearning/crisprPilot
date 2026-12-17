@@ -1,11 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, apiError, apiErrorMessage } from '../lib/api';
-import { setToken } from '../lib/auth';
+import { readRememberedUsername, rememberUsername, setToken } from '../lib/auth';
+import { consumeSignedOutNotice } from '../lib/idleLogout';
 import { fetchResetIdentity, requestAdminOtp, resetAdminPassword, verifyAdminOtp } from '../lib/adminAuthApi';
 import { defaultProtectedRoute } from '../lib/legacyScreens';
-import { brandName, useSettings } from '../lib/settingsStore';
 import { usePageTitle } from '../lib/pageTitle';
+import {
+  ArrowLeft, ArrowRight, CircleAlert, CircleCheck, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Smartphone, UserRound,
+} from 'lucide-react';
+import LoginBrandPanel from './login/LoginBrandPanel';
+import PilotMark from './login/PilotMark';
+import './login/login.css';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -33,7 +39,10 @@ export default function LoginPage() {
   const [view, setView] = useState('password');
 
   // Form fields
-  const [username, setUsername] = useState('');
+  // "Remember me" keeps only the username on this browser to prefill the
+  // form next time; the session itself is stored the same way either way.
+  const [username, setUsername] = useState(() => readRememberedUsername());
+  const [rememberMe, setRememberMe] = useState(() => Boolean(readRememberedUsername()));
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
 
@@ -49,11 +58,9 @@ export default function LoginPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [state, setState] = useState({ loading: false, error: '', success: '' });
+  const [state, setState] = useState(() => ({ loading: false, error: '', success: consumeSignedOutNotice() }));
 
-  // Signed out, the brand is the one last read on this browser.
   usePageTitle('Sign in');
-  const brand = brandName(useSettings());
 
   // Handle countdown for OTP
   useEffect(() => {
@@ -261,61 +268,96 @@ export default function LoginPage() {
 
   const [showPassword, setShowPassword] = useState(false);
 
-  const brandPanel = (
-    <div className="login-brand-side">
-      <div className="login-brand-orb orb-a" aria-hidden="true" />
-      <div className="login-brand-orb orb-b" aria-hidden="true" />
-      <div className="login-brand-grid" aria-hidden="true" />
+  // Inline messages for empty fields on the password form, shown before any
+  // request is made. The API still validates everything.
+  const [fieldErrors, setFieldErrors] = useState({});
 
-      <div className="login-brand-logo-block">
-        <img
-          src="/assets/logo/crispr-logo-for-dark-bg.png"
-          alt={`${brand} Logo`}
-          className="login-brand-logo-img"
-          onError={(e) => { e.target.style.display = 'none'; }}
-        />
-        <span className="login-brand-wordmark">PILOT</span>
-      </div>
-
-      <div className="login-brand-content">
-        <h2>Run your institute from one cockpit.</h2>
-        <p className="desc">
-          Courses, batches, attendance, exams and payouts — everything your team needs, in a single console.
-        </p>
-      </div>
-
-      <ul className="login-brand-points">
-        <li><span className="dot" />Role-based access for every team</li>
-        <li><span className="dot" />Live class scheduling & attendance</li>
-        <li><span className="dot" />Exams, quizzes & question banks</li>
-      </ul>
-
-      <div className="login-brand-footer">© {new Date().getFullYear()} {brand} Pilot</div>
-    </div>
-  );
+  function submitPasswordForm(e) {
+    e.preventDefault();
+    const errors = {};
+    if (!username.trim()) errors.username = 'Enter your username or email.';
+    if (!password) errors.password = 'Enter your password.';
+    setFieldErrors(errors);
+    if (errors.username || errors.password) return;
+    rememberUsername(rememberMe ? username.trim() : '');
+    handlePasswordLogin();
+  }
 
   const renderAlerts = () => (
     <>
       {state.error && (
-        <div className="login-alert error" role="alert">
-          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-11.5a.75.75 0 00-1.5 0v4a.75.75 0 001.5 0v-4zM10 14a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" /></svg>
+        <div className="pl-alert pl-alert--error" role="alert">
+          <CircleAlert aria-hidden="true" strokeWidth={2} />
           <span>{state.error}</span>
         </div>
       )}
       {state.success && (
-        <div className="login-alert success" role="status">
-          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.7-9.3a1 1 0 00-1.4-1.4L9 10.6 7.7 9.3a1 1 0 00-1.4 1.4l2 2a1 1 0 001.4 0l4-4z" clipRule="evenodd" /></svg>
+        <div className="pl-alert pl-alert--success" role="status">
+          <CircleCheck aria-hidden="true" strokeWidth={2} />
           <span>{state.success}</span>
         </div>
       )}
     </>
   );
 
+  const renderFieldError = (id, message) => (message ? (
+    <p className="pl-field-error" id={id}>
+      <CircleAlert aria-hidden="true" strokeWidth={2} />
+      {message}
+    </p>
+  ) : null);
+
+  // Primary button: label + arrow, or spinner + busy label while loading.
+  const renderSubmit = (label, busyLabel) => (
+    <button type="submit" className="pl-btn" disabled={state.loading} aria-busy={state.loading || undefined}>
+      {state.loading ? (
+        <>
+          <svg className="pl-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2.5" />
+            <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+          {busyLabel}
+        </>
+      ) : (
+        <>
+          {label}
+          <ArrowRight className="pl-btn-arrow" aria-hidden="true" strokeWidth={2} />
+        </>
+      )}
+    </button>
+  );
+
+  const renderUsernameField = ({ label, placeholder, Icon = UserRound, disabled = false, error, autoFocus = false }) => (
+    <div className="pl-field">
+      <label className="pl-label" htmlFor="pl-username">{label}</label>
+      <div className="pl-input-wrap">
+        <Icon className="pl-input-icon" aria-hidden="true" strokeWidth={1.9} />
+        <input
+          id="pl-username"
+          className="pl-input"
+          placeholder={placeholder}
+          autoComplete="username"
+          value={username}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            if (fieldErrors.username) setFieldErrors((f) => ({ ...f, username: '' }));
+          }}
+          disabled={disabled}
+          autoFocus={autoFocus}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={error ? 'pl-username-error' : undefined}
+        />
+      </div>
+      {renderFieldError('pl-username-error', error)}
+    </div>
+  );
+
   const renderCodeInput = () => (
-    <label className="login-field">
-      <span className="login-label">6-digit code</span>
+    <div className="pl-field">
+      <label className="pl-label" htmlFor="pl-otp">6-digit code</label>
       <input
-        className="login-input login-otp-input"
+        id="pl-otp"
+        className="pl-input pl-otp-input"
         placeholder="000000"
         inputMode="numeric"
         autoComplete="one-time-code"
@@ -324,238 +366,233 @@ export default function LoginPage() {
         maxLength={6}
         autoFocus
       />
-    </label>
+    </div>
+  );
+
+  const renderPasswordInput = ({ id, label, value, onChange, placeholder, autoComplete, autoFocus = false }) => (
+    <div className="pl-field">
+      <label className="pl-label" htmlFor={id}>{label}</label>
+      <div className="pl-input-wrap">
+        <LockKeyhole className="pl-input-icon" aria-hidden="true" strokeWidth={1.9} />
+        <input
+          id={id}
+          className="pl-input"
+          type="password"
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          autoFocus={autoFocus}
+        />
+      </div>
+    </div>
   );
 
   // Resend countdown (from the API's resendAfter / retryAfterSeconds), then a
   // resend link; plus a way to change the username.
   const renderResendRow = (purpose) => (
-    <div className="login-options">
+    <div className="pl-row">
       {otpTimer > 0 ? (
-        <span className="timer-text">Resend in {Math.floor(otpTimer / 60)}:{(otpTimer % 60).toString().padStart(2, '0')}</span>
+        <span className="pl-timer">Resend in {Math.floor(otpTimer / 60)}:{(otpTimer % 60).toString().padStart(2, '0')}</span>
       ) : (
-        <button type="button" className="text-btn" onClick={() => sendCode(purpose)} disabled={state.loading}>Resend code</button>
+        <button type="button" className="pl-link" onClick={() => sendCode(purpose)} disabled={state.loading}>Resend code</button>
       )}
-      <button type="button" className="text-btn" onClick={() => switchView(view)}>Change username</button>
+      <button type="button" className="pl-link" onClick={() => switchView(view)}>Change username</button>
+    </div>
+  );
+
+  const renderBack = (label) => (
+    <div className="pl-secondary">
+      <button type="button" className="pl-link pl-link--back" onClick={() => switchView('password')}>
+        <ArrowLeft aria-hidden="true" strokeWidth={2} />
+        {label}
+      </button>
+    </div>
+  );
+
+  const renderWelcome = (title, text) => (
+    <div className="pl-welcome">
+      <h1>{title}</h1>
+      <p>{text}</p>
     </div>
   );
 
   return (
-    <div className="login-wrapper">
-      <div className="login-card">
-        {brandPanel}
+    <div className="pl-page">
+      <div className="pl-shell">
+        <LoginBrandPanel />
 
-        {/* Right Side: Form Panel */}
-        <div className="login-form-side">
+        <main className="pl-form-side">
+          <div className="pl-form-top">
+            <PilotMark tone="dark" size="md" />
+          </div>
 
-          {view === 'password' && (
-            <div className="login-form-inner fade-in" key="password">
-              <div className="login-header">
-                <span className="login-eyebrow">Admin console</span>
-                <h3>Welcome back</h3>
-                <p>Sign in with your registered credentials</p>
-              </div>
+          <div className="pl-form-body">
+            {view === 'password' && (
+              <div className="pl-view" key="password">
+                {renderWelcome('Welcome back.', 'Sign in to continue to your institute workspace.')}
 
-              <form onSubmit={handlePasswordLogin}>
-                <label className="login-field">
-                  <span className="login-label">Username or email</span>
-                  <div className="login-input-wrap">
-                    <svg className="login-input-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 10a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 1114 0H3z" /></svg>
-                    <input
-                      className="login-input"
-                      placeholder="you@institute.com"
-                      autoComplete="username"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                    />
+                <form className="pl-form" onSubmit={submitPasswordForm} noValidate>
+                  {renderUsernameField({
+                    label: 'Username or email',
+                    placeholder: 'Enter your username or email',
+                    error: fieldErrors.username,
+                  })}
+
+                  <div className="pl-field">
+                    <label className="pl-label" htmlFor="pl-password">Password</label>
+                    <div className="pl-input-wrap">
+                      <LockKeyhole className="pl-input-icon" aria-hidden="true" strokeWidth={1.9} />
+                      <input
+                        id="pl-password"
+                        className="pl-input has-trailing"
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder="Enter your password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (fieldErrors.password) setFieldErrors((f) => ({ ...f, password: '' }));
+                        }}
+                        aria-invalid={fieldErrors.password ? 'true' : undefined}
+                        aria-describedby={fieldErrors.password ? 'pl-password-error' : undefined}
+                      />
+                      <button
+                        type="button"
+                        className="pl-eye"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                      >
+                        <Eye className={showPassword ? 'is-off' : ''} aria-hidden="true" strokeWidth={1.9} />
+                        <EyeOff className={showPassword ? '' : 'is-off'} aria-hidden="true" strokeWidth={1.9} />
+                      </button>
+                    </div>
+                    {renderFieldError('pl-password-error', fieldErrors.password)}
                   </div>
-                </label>
 
-                <label className="login-field">
-                  <span className="login-label">Password</span>
-                  <div className="login-input-wrap">
-                    <svg className="login-input-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" /></svg>
-                    <input
-                      className="login-input has-trailing"
-                      type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="login-input-trailing"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      tabIndex={-1}
-                    >
-                      {showPassword ? (
-                        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3.3 2.3a1 1 0 00-1.4 1.4l14.4 14.4a1 1 0 001.4-1.4l-2-2A10.9 10.9 0 0019 10s-2.5-6-9-6a8.7 8.7 0 00-3.5.7L3.3 2.3zM1 10s2.5 6 9 6a9 9 0 002.7-.4l-2-2a3 3 0 01-3.9-3.9L4.4 7.3A11.3 11.3 0 001 10z" /></svg>
-                      ) : (
-                        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 4C3.5 4 1 10 1 10s2.5 6 9 6 9-6 9-6-2.5-6-9-6zm0 9a3 3 0 110-6 3 3 0 010 6z" /></svg>
-                      )}
-                    </button>
+                  <div className="pl-row">
+                    <label className="pl-check">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                      />
+                      Remember me
+                    </label>
+                    <button type="button" className="pl-link" onClick={() => switchView('forgot')}>Forgot password?</button>
                   </div>
-                </label>
 
-                {renderAlerts()}
+                  {renderAlerts()}
 
-                <button type="submit" className="login-btn primary" disabled={state.loading}>
-                  {state.loading ? <><span className="login-spinner" />Logging in…</> : 'Login'}
-                </button>
+                  {renderSubmit('Sign in', 'Signing in…')}
 
-                <div className="login-options">
-                  <button type="button" className="text-btn" onClick={() => switchView('otp')}>Login with OTP</button>
-                  <button type="button" className="text-btn" onClick={() => switchView('forgot')}>Forgot password?</button>
-                </div>
-              </form>
-            </div>
-          )}
-
-          {view === 'otp' && (
-            <div className="login-form-inner fade-in" key="otp">
-              <div className="login-header">
-                <span className="login-eyebrow">One-time password</span>
-                <h3>Login with OTP</h3>
-                <p>{otpSent ? 'Enter the 6-digit code from your email.' : 'We will send a one-time code to your registered email.'}</p>
+                  <button type="button" className="pl-link pl-link--center" onClick={() => switchView('otp')}>
+                    Sign in with OTP
+                  </button>
+                </form>
               </div>
+            )}
 
-              <form onSubmit={otpSent ? handleOtpLogin : handleSendOtp}>
-                <label className="login-field">
-                  <span className="login-label">Mobile number or email</span>
-                  <div className="login-input-wrap">
-                    <svg className="login-input-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 10a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 1114 0H3z" /></svg>
-                    <input
-                      className="login-input"
-                      placeholder="you@institute.com"
-                      autoComplete="username"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      disabled={otpSent}
-                    />
-                  </div>
-                </label>
+            {view === 'otp' && (
+              <div className="pl-view" key="otp">
+                {renderWelcome(
+                  'Sign in with OTP',
+                  otpSent ? 'Enter the 6-digit code from your email.' : 'We will send a one-time code to your registered email.',
+                )}
 
-                {otpSent && renderCodeInput()}
-                {otpSent && renderResendRow('login')}
+                <form className="pl-form" onSubmit={otpSent ? handleOtpLogin : handleSendOtp}>
+                  {renderUsernameField({
+                    label: 'Mobile number or email',
+                    placeholder: 'Enter your mobile number or email',
+                    Icon: Smartphone,
+                    disabled: otpSent,
+                    autoFocus: !otpSent,
+                  })}
 
-                {renderAlerts()}
+                  {otpSent && renderCodeInput()}
+                  {otpSent && renderResendRow('login')}
 
-                <button type="submit" className="login-btn primary" disabled={state.loading}>
-                  {state.loading ? <><span className="login-spinner" />Processing…</> : (otpSent ? 'Login' : 'Send OTP')}
-                </button>
-              </form>
+                  {renderAlerts()}
 
-              <div className="login-secondary-actions">
-                <button type="button" className="text-btn with-arrow" onClick={() => switchView('password')}>
-                  <span aria-hidden="true">←</span> Login with password
-                </button>
+                  {renderSubmit(otpSent ? 'Sign in' : 'Send OTP', 'Processing…')}
+                </form>
+
+                {renderBack('Sign in with password')}
               </div>
-            </div>
-          )}
+            )}
 
-          {view === 'forgot' && (
-            <div className="login-form-inner fade-in" key="forgot">
-              <div className="login-header">
-                <span className="login-eyebrow">Account recovery</span>
-                <h3>Recover password</h3>
-                <p>{otpSent ? 'Enter the 6-digit code from your email to set a new password.' : 'Enter your registered mobile number or email and we will send a one-time code.'}</p>
+            {view === 'forgot' && (
+              <div className="pl-view" key="forgot">
+                {renderWelcome(
+                  'Recover password',
+                  otpSent
+                    ? 'Enter the 6-digit code from your email to set a new password.'
+                    : 'Enter your registered mobile number or email and we will send a one-time code.',
+                )}
+
+                <form className="pl-form" onSubmit={otpSent ? handleVerifyResetCode : handleForgotPassword}>
+                  {renderUsernameField({
+                    label: 'Mobile number or email',
+                    placeholder: 'Enter your mobile number or email',
+                    Icon: Mail,
+                    disabled: otpSent,
+                    autoFocus: !otpSent,
+                  })}
+
+                  {otpSent && renderCodeInput()}
+                  {otpSent && renderResendRow('reset')}
+
+                  {renderAlerts()}
+
+                  {renderSubmit(otpSent ? 'Verify code' : 'Send code', 'Processing…')}
+                </form>
+
+                {renderBack('Back to sign in')}
               </div>
+            )}
 
-              <form onSubmit={otpSent ? handleVerifyResetCode : handleForgotPassword}>
-                <label className="login-field">
-                  <span className="login-label">Mobile number or email</span>
-                  <div className="login-input-wrap">
-                    <svg className="login-input-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 4h14a1 1 0 011 1v.4l-8 4.6-8-4.6V5a1 1 0 011-1zm-1 3.7V15a1 1 0 001 1h14a1 1 0 001-1V7.7l-8 4.6-8-4.6z" /></svg>
-                    <input
-                      className="login-input"
-                      placeholder="you@institute.com"
-                      autoComplete="username"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      disabled={otpSent}
-                    />
-                  </div>
-                </label>
+            {view === 'reset' && (
+              <div className="pl-view" key="reset">
+                {renderWelcome(
+                  'Set a new password',
+                  `${resetUser?.name ? `For ${resetUser.name}${resetUser.email ? ` (${resetUser.email})` : ''}. ` : ''}Every signed-in session will be signed out.`,
+                )}
 
-                {otpSent && renderCodeInput()}
-                {otpSent && renderResendRow('reset')}
+                <form className="pl-form" onSubmit={handleSetNewPassword}>
+                  {renderPasswordInput({
+                    id: 'pl-new-password',
+                    label: 'New password',
+                    value: newPassword,
+                    onChange: setNewPassword,
+                    placeholder: 'At least 8 characters',
+                    autoComplete: 'new-password',
+                    autoFocus: true,
+                  })}
+                  {renderPasswordInput({
+                    id: 'pl-confirm-password',
+                    label: 'Confirm new password',
+                    value: confirmPassword,
+                    onChange: setConfirmPassword,
+                    placeholder: 'Repeat the new password',
+                    autoComplete: 'new-password',
+                  })}
 
-                {renderAlerts()}
+                  {renderAlerts()}
 
-                <button type="submit" className="login-btn primary" disabled={state.loading}>
-                  {state.loading ? <><span className="login-spinner" />Processing…</> : (otpSent ? 'Verify code' : 'Send code')}
-                </button>
-              </form>
+                  {renderSubmit('Set new password', 'Saving…')}
+                </form>
 
-              <div className="login-secondary-actions">
-                <button type="button" className="text-btn with-arrow" onClick={() => switchView('password')}>
-                  <span aria-hidden="true">←</span> Back to login
-                </button>
+                {renderBack('Back to sign in')}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {view === 'reset' && (
-            <div className="login-form-inner fade-in" key="reset">
-              <div className="login-header">
-                <span className="login-eyebrow">Account recovery</span>
-                <h3>Set a new password</h3>
-                <p>
-                  {resetUser?.name ? `For ${resetUser.name}${resetUser.email ? ` (${resetUser.email})` : ''}. ` : ''}
-                  Every signed-in session will be signed out.
-                </p>
-              </div>
-
-              <form onSubmit={handleSetNewPassword}>
-                <label className="login-field">
-                  <span className="login-label">New password</span>
-                  <div className="login-input-wrap">
-                    <svg className="login-input-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" /></svg>
-                    <input
-                      className="login-input"
-                      type="password"
-                      placeholder="At least 8 characters"
-                      autoComplete="new-password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-                </label>
-
-                <label className="login-field">
-                  <span className="login-label">Confirm new password</span>
-                  <div className="login-input-wrap">
-                    <svg className="login-input-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" /></svg>
-                    <input
-                      className="login-input"
-                      type="password"
-                      placeholder="Repeat the new password"
-                      autoComplete="new-password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                    />
-                  </div>
-                </label>
-
-                {renderAlerts()}
-
-                <button type="submit" className="login-btn primary" disabled={state.loading}>
-                  {state.loading ? <><span className="login-spinner" />Saving…</> : 'Set new password'}
-                </button>
-              </form>
-
-              <div className="login-secondary-actions">
-                <button type="button" className="text-btn with-arrow" onClick={() => switchView('password')}>
-                  <span aria-hidden="true">←</span> Back to login
-                </button>
-              </div>
-            </div>
-          )}
-
-        </div>
+          <footer className="pl-security">
+            <ShieldCheck aria-hidden="true" strokeWidth={1.9} />
+            <span>Secure access · Powered by Crispr Learning</span>
+          </footer>
+        </main>
       </div>
     </div>
   );

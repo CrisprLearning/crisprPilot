@@ -71,9 +71,9 @@ returns to the form with the screen code filled in.
 | --- | --- |
 | `VITE_API_BASE` | Backend **origin** (no `/api`, no trailing slash). Optional. |
 
-Without it the player resolves the API like the admin console does:
-`localhost`/`127.0.0.1` → `http://127.0.0.1:3004`, any other host →
-`https://crisprtech.app`. All calls go to `<origin>/api/system/signage/player`.
+Without it the player resolves the API like the admin console does: every
+host, localhost included, calls the stage backend `https://stage.crisprtech.app`
+(local is `http://127.0.0.1:3004`, production `https://crisprtech.app`). All calls go to `<origin>/api/system/signage/player`.
 
 ## Run and build
 

@@ -113,7 +113,6 @@ The controller is now correctly configured to handle the **actual API response f
 
 ### 3. Documentation Created
 - **INSTRUCTOR_API_INTEGRATION.md**: Complete API integration guide
-- **TOKEN_SETUP.md**: Token management guide
 - **API_INTEGRATION_COMPLETE.md**: This file
 
 ## Testing Checklist
@@ -154,7 +153,7 @@ Loaded 4 instructors
 
 GET request to list-instructors.php should show:
 - **URL**: `http://localhost:3000/restricted/people/list-instructors.php?page=1&size=10&sortBy=name`
-- **Headers**: `X-Access-Token: p0KvoohF9...`
+- **Headers**: `X-Access-Token: <your session token>`
 - **Response**: `{status: "success", meta: {...}, data: [...]}`
 
 ## Common Issues & Solutions

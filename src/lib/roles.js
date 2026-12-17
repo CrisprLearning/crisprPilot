@@ -14,7 +14,7 @@ export const ROLES = {
     paths: [
       '/landing',
       '/candidate-profile', '/candidate-detail', '/at-risk',
-      '/inventory', '/orders', '/delivery-orders', '/payments', '/refunds', '/payout-requests', '/hostel-fee', '/commerce-reports', '/expenses', '/reconciliation', '/scholarships', '/referrals',
+      '/inventory', '/orders', '/delivery-orders', '/payments', '/refunds', '/payout-requests', '/hostel-fee', '/wallet', '/wallet-ledger', '/commerce-reports', '/expenses', '/reconciliation', '/scholarships', '/referrals',
       '/courses-list', '/course-view', '/course-management', '/catalog', '/video-content', '/bunny-admin', '/class-notes', '/ebooks', '/audio-recall', '/daily-practice', '/batch-performance',
       '/quiz-listing', '/quiz-creation', '/quiz-attempt-report', '/recap-tests', '/question-bank', '/practice-questions',
       '/exam-listing', '/exam-creation-wizard', '/exam-attempt-report', '/test-series-list',
@@ -23,7 +23,7 @@ export const ROLES = {
       '/leads-management', '/batch', '/batch-detail', '/admission-workflow',
       '/residences',
       '/leave-tracker', '/enrollments',
-      '/syllabus-coverage',
+      '/syllabus-coverage', '/progress-reports',
       '/offline-attendance',
       '/assets', '/library', '/login-attempts', '/email-templates', '/digital-signage',
       '/settings',
@@ -40,7 +40,7 @@ export const ROLES = {
       '/quiz-listing', '/quiz-creation', '/quiz-attempt-report', '/recap-tests',
       '/exam-listing', '/exam-creation-wizard', '/exam-attempt-report',
       '/test-series-list',
-      '/syllabus-coverage',
+      '/syllabus-coverage', '/progress-reports',
       '/staff-leave',
     ],
   },
@@ -76,6 +76,8 @@ export const ROLES = {
       '/offline-attendance',
       // The syllabus coverage of their own class (syllabusCoverage.own.view).
       '/syllabus-coverage',
+      // The progress reports of their own class (progressReports.own.view).
+      '/progress-reports',
       // Their own leave (staffLeave.request).
       '/staff-leave',
     ],

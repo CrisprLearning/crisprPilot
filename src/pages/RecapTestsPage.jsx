@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import LatexText, { hasLatex } from '../components/LatexText';
@@ -13,6 +12,7 @@ import {
 } from '../lib/recapTestsApi';
 import './RecapTestsPage.css';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 const MAX_TITLE = 160;
 const MAX_BRIEF = 500;
@@ -50,6 +50,7 @@ function useDebounced(value, delay = 350) {
 }
 
 export default function RecapTestsPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.COURSE_AUTHORING_EDIT);
 
@@ -67,8 +68,6 @@ export default function RecapTestsPage() {
   const [editor, setEditor] = useState(null);
   // The test being previewed (a list row), or null.
   const [preview, setPreview] = useState(null);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const requestRef = useRef(0);
   const searchKey = useDebounced(search.trim());
 
@@ -78,13 +77,6 @@ export default function RecapTestsPage() {
     };
     document.addEventListener('click', closeMenus);
     return () => document.removeEventListener('click', closeMenus);
-  }, []);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5000);
   }, []);
 
   const load = useCallback(async () => {
@@ -153,7 +145,6 @@ export default function RecapTestsPage() {
 
   return (
     <section className="quiz-listing-page data-table-page recap-tests-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

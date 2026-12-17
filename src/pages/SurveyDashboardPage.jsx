@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -31,6 +30,7 @@ import Select from '../components/Select';
 import { confirmDialog } from '../components/DialogHost';
 import { formatInstitute, instituteDay, instituteToday } from '../lib/instituteTime';
 import { instituteInputToDate } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function formatDateTime(value) {
@@ -279,13 +279,8 @@ function timeWindowLabel(survey) {
 }
 
 export default function SurveyDashboardPage() {
+  const showToast = useToast();
   const { can } = usePermission();
-  const [toasts, setToasts] = useState([]);
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5000);
-  }
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [currentView, setCurrentView] = useState('list'); // 'list' | 'create' | 'responses'
@@ -725,7 +720,6 @@ export default function SurveyDashboardPage() {
 
   return (
     <div className="quiz-attempt-report-page data-table-page" style={{ minHeight: '100vh' }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       {(currentView === 'list' || currentView === 'create') && (
         <section className="courses-list-page" style={{ padding: 0 }}>

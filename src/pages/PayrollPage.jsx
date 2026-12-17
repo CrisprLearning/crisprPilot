@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import { confirmDialog } from '../components/DialogHost';
-import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, StatCard, StatRow, fmtMoment, monthLabel, openBlob, shiftMonth, todayInstitute, useToasts } from '../components/staff/StaffKit';
+import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, StatCard, StatRow, fmtMoment, monthLabel, openBlob, shiftMonth, todayInstitute } from '../components/staff/StaffKit';
 import { apiError, apiFieldErrors, newIdempotencyKey } from '../lib/api';
 import { currencySymbol, exportMoneyNote, formatMoney, paiseToRupeesNumber, rupeesInputError, rupeesToPaise } from '../lib/money';
 import { currencyInfo } from '../lib/localisation';
@@ -16,6 +15,7 @@ import {
   getPayslip, getStaffOptions, listPayrollRuns, listStaff, markPayrollLinePaid, payPayrollLine, payPayrollRun, payrollRunAction, removePayrollAdjustment, removePayrollLine, setPayrollApprovers, setPayrollLop,
 } from '../lib/staffApi';
 import './OrdersPage.css';
+import { useToast } from '../lib/toast';
 
 // People → Payroll (crispr-api /api/admin/payroll). A run is the salary of one
 // month for one centre or for every centre. It is prepared as a draft
@@ -38,13 +38,12 @@ function gatewayReady(line) {
 }
 
 export default function PayrollPage() {
+  const showToast = useToast();
   const [openRunId, setOpenRunId] = useState(null);
   const [leftOut, setLeftOut] = useState(null); // who a run just prepared left out, and why
   const [listVersion, setListVersion] = useState(0);
-  const { toasts, showToast, dismiss } = useToasts();
   return (
     <section className="orders-page refunds-page stf-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={dismiss} />
       {openRunId
         ? <RunDetail runId={openRunId} leftOut={leftOut} showToast={showToast} onBack={() => { setOpenRunId(null); setLeftOut(null); setListVersion((v) => v + 1); }} />
         : <RunList version={listVersion} showToast={showToast} onOpen={(id, skipped) => { setLeftOut(skipped?.length ? skipped : null); setOpenRunId(id); }} />}

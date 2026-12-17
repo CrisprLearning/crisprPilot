@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, apiError, apiFieldErrors } from '../lib/api';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -24,6 +23,7 @@ import { getHostelFeeStatement } from '../lib/hostelFeeApi';
 import HostelReportsDrawer from '../components/hostel/HostelReportsDrawer';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import './ResidenceManagementPage.css';
 import { currencySymbol, formatMoney, paiseToRupeesInput, rupeesToPaise } from '../lib/money';
@@ -31,6 +31,7 @@ import PhoneField from '../components/PhoneField';
 import { codeDigits, formatPhone, phonePayload } from '../lib/phone';
 import { instituteCountryCode } from '../lib/localisation';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
@@ -298,6 +299,7 @@ function getPageNumbers(currentPage, totalPages) {
 }
 
 export default function ResidenceManagementPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const [residences, setResidences] = useState([]);
   const [total, setTotal] = useState(0);
@@ -357,22 +359,9 @@ export default function ResidenceManagementPage() {
   const [reportsResidence, setReportsResidence] = useState(null);
   const canSeeFees = can(PERMS.HOSTEL_FEE_VIEW);
 
-  const [confirmAction, setConfirmAction] = useState(null); // { kind, payload, title, message }
-  const [isConfirming, setIsConfirming] = useState(false);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const kebabRef = useRef(null);
   const candidateBoxRef = useRef(null);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((t) => t.id !== id));
-    }, 4500);
-  }, []);
 
   const loadResidences = useCallback(async (signal = { cancelled: false }) => {
     setIsLoading(true);
@@ -760,7 +749,7 @@ export default function ResidenceManagementPage() {
 
   function askDisable(residence) {
     setActiveKebabId(null);
-    setConfirmAction({
+    askConfirm({
       kind: 'disable',
       payload: residence,
       title: 'Disable Residence',
@@ -772,7 +761,7 @@ export default function ResidenceManagementPage() {
 
   function askEnable(residence) {
     setActiveKebabId(null);
-    setConfirmAction({
+    askConfirm({
       kind: 'enable',
       payload: residence,
       title: 'Enable Residence',
@@ -828,20 +817,32 @@ export default function ResidenceManagementPage() {
     }
   }
 
-  async function runConfirm() {
-    if (!confirmAction) return;
-    setIsConfirming(true);
+  // Asks with the shared confirm dialog, which stays open (busy) while the
+  // change runs and stays open, with the reason in a toast, when it fails.
+  function askConfirm(action) {
+    return confirmDialog({
+      title: action.title || 'Confirm',
+      message: action.message,
+      danger: Boolean(action.danger),
+      tone: action.danger ? undefined : 'success',
+      confirmLabel: action.confirmLabel || 'Confirm',
+      busyLabel: 'Working...',
+      onConfirm: () => runConfirm(action),
+    });
+  }
+
+  async function runConfirm(action) {
     try {
-      if (confirmAction.kind === 'disable') {
-        const r = confirmAction.payload;
+      if (action.kind === 'disable') {
+        const r = action.payload;
         await disableResidence(r.id);
         showToast('success', 'Residence Disabled', `${r.name} has been disabled.`);
         loadResidences();
         if (detailsModalOpen && selectedResidence?.id === r.id) {
           setSelectedResidence((cur) => (cur ? { ...cur, status: 0, active: false } : cur));
         }
-      } else if (confirmAction.kind === 'enable') {
-        const r = confirmAction.payload;
+      } else if (action.kind === 'enable') {
+        const r = action.payload;
         await enableResidence(r.id);
         showToast('success', 'Residence Enabled', `${r.name} takes allotments again.`);
         loadResidences();
@@ -849,11 +850,10 @@ export default function ResidenceManagementPage() {
           setSelectedResidence((cur) => (cur ? { ...cur, status: 1, active: true } : cur));
         }
       }
-      setConfirmAction(null);
+      return true;
     } catch (error) {
       showToast('error', 'Action failed', apiError(error, 'Could not complete action.').message);
-    } finally {
-      setIsConfirming(false);
+      return false;
     }
   }
 
@@ -978,7 +978,6 @@ export default function ResidenceManagementPage() {
 
   return (
     <section className="batch-management-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -2422,31 +2421,6 @@ export default function ResidenceManagementPage() {
         />
       )}
 
-      {/* ── Confirm Dialog ────────────────────────────────────────────── */}
-      <div className={`legacy-modal-backdrop ${confirmAction ? 'active' : ''}`} onClick={() => !isConfirming && setConfirmAction(null)}>
-        <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-          <div className={`legacy-modal-header ${confirmAction?.danger ? 'legacy-danger-header' : ''}`}>
-            <h3>{confirmAction?.danger && <Icon className="ti ti-alert" />} {confirmAction?.title || 'Confirm'}</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => !isConfirming && setConfirmAction(null)}>
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <div className="legacy-modal-body">
-            <p className="legacy-confirm-copy">{confirmAction?.message}</p>
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" disabled={isConfirming} onClick={() => setConfirmAction(null)}>Cancel</button>
-            <button
-              type="button"
-              className={`legacy-btn ${confirmAction?.danger ? 'legacy-btn-danger' : 'legacy-btn-success'}`}
-              disabled={isConfirming}
-              onClick={runConfirm}
-            >
-              {isConfirming ? 'Working...' : (confirmAction?.confirmLabel || 'Confirm')}
-            </button>
-          </div>
-        </div>
-      </div>
     </section>
   );
 }

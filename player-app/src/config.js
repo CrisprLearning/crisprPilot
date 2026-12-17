@@ -6,14 +6,12 @@ export const MOUNT_ID = 'player-root';
 
 // API origin, resolved exactly like the admin console (src/lib/api.js there):
 //   1. VITE_API_BASE (backend ORIGIN only, no trailing slash, no /api) wins.
-//   2. Otherwise localhost → the local Laravel backend, anything else → production.
-// A production build without env therefore calls the real API host, never the
-// static host the player itself is served from.
+//   2. Otherwise every host, localhost included, calls the STAGE backend
+//      (local is http://127.0.0.1:3004, production is https://crisprtech.app).
+// A build without env therefore calls the API host, never the static host
+// the player itself is served from.
 const ENV_API_BASE = import.meta.env?.VITE_API_BASE;
-const host = typeof window !== 'undefined' ? window.location.hostname : '';
-const API_ORIGIN = ENV_API_BASE
-  ? String(ENV_API_BASE).replace(/\/+$/, '')
-  : (host === 'localhost' || host === '127.0.0.1' ? 'http://127.0.0.1:3004' : 'https://crisprtech.app');
+const API_ORIGIN = String(ENV_API_BASE || 'https://stage.crisprtech.app').replace(/\/+$/, '');
 
 export const API_BASE = `${API_ORIGIN}/api/system/signage/player`;
 

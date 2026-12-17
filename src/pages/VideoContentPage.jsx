@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import { apiErrorMessage } from '../lib/api';
@@ -10,6 +9,7 @@ import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
 import Select from '../components/Select';
 import VideoPreview from '../components/VideoPreview';
+import { useToast } from '../lib/toast';
 
 // The library classifies a video by two numbers: classificationLevel1 is the
 // subject and classificationLevel2 the chapter's number within that subject.
@@ -492,6 +492,7 @@ const EMPTY_FILTERS = { instructors: [], subjects: [], chapterNumbers: [], class
 
 // ---- Main Page ----
 export default function VideoContentPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canDelete = can(PERMS.VIDEOS_DELETE);
   const [videos, setVideos] = useState([]);
@@ -516,17 +517,6 @@ export default function VideoContentPage() {
   const [viewVideo, setViewVideo] = useState(null);
   const [saving, setSaving] = useState(false);
   const [linkRowErrors, setLinkRowErrors] = useState({});
-  const [toasts, setToasts] = useState([]);
-
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4000);
-  }
-
-  function dismissToast(id) {
-    setToasts((cur) => cur.filter((t) => t.id !== id));
-  }
 
   // The search box is sent to the server once typing pauses.
   useEffect(() => {
@@ -744,7 +734,6 @@ export default function VideoContentPage() {
 
   return (
     <section className="video-content-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={dismissToast} />
 
       {/* ── Standard Page Header ── */}
       <div className="page-header-section">

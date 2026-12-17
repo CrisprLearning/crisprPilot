@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
+import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../components/Icon';
 import SettlementsTab from '../components/reconciliation/SettlementsTab';
 import IssuesTab from '../components/reconciliation/IssuesTab';
@@ -17,6 +16,7 @@ import '../components/RefundPanels.css';
 import './ExpensesPage.css';
 import './ReconciliationPage.css';
 import '../components/sectionTabs.css';
+import { useToast } from '../lib/toast';
 
 // Commerce → Reconciliation (crispr-api /api/admin/reconciliation,
 // src/lib/reconciliationApi.js). One screen with five tabs: the gateway
@@ -27,6 +27,7 @@ import '../components/sectionTabs.css';
 // Nothing on this screen changes a payment.
 
 export default function ReconciliationPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canView = can(PERMS.RECONCILIATION_VIEW);
   const canManage = can(PERMS.RECONCILIATION_MANAGE);
@@ -41,15 +42,6 @@ export default function ReconciliationPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Where the open tab draws its actions: inside the page header.
   const [headerSlot, setHeaderSlot] = useState(null);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 6000);
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,7 +69,6 @@ export default function ReconciliationPage() {
 
   return (
     <section className="orders-page refunds-page commerce-reports-page expenses-page recon-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

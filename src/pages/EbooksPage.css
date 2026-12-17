@@ -2,10 +2,6 @@
 
 .eb-page { padding-bottom: 32px; }
 
-/* Toasts are raised from inside the modals here, so they sit above the modal
-   backdrop (9999) and below the confirm dialog (10100). */
-.eb-page .toast-region { z-index: 10050; }
-
 /* ── List ──────────────────────────────────────────────────────────── */
 
 .eb-cell-book { display: flex; align-items: center; gap: 12px; min-width: 220px; }

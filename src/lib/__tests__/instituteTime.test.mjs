@@ -17,3 +17,13 @@ test('moments are read on the institute\'s clock, whatever the browser\'s', () =
   assert.equal(instituteInputToDate('2026-06-09T00:00').getTime(), 1780948800 * 1000);
   setLocalisation(null);
 });
+
+test('an ISO date-time string is read as the same moment as its epoch', async () => {
+  const { instituteWallDate, formatInstitute } = await import('../instituteTime.js');
+  setLocalisation({ timezone: 'Asia/Kolkata' });
+  const wall = instituteWallDate('2026-06-08T20:00:00Z');
+  assert.deepEqual([wall.getDate(), wall.getHours(), wall.getMinutes()], [9, 1, 30]);
+  assert.equal(formatInstitute('2026-06-08T20:00:00Z'), formatInstitute(1780948800));
+  assert.equal(instituteWallDate('not a date'), null);
+  setLocalisation(null);
+});

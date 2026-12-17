@@ -86,7 +86,8 @@ export function holidaysOn(list, date) {
 // ── The Institutional Holidays page ────────────────────────────────────────
 
 // GET /list → [{ date, weekday, holidays: [{ name, allCenters, locationIds,
-//   locations: [{ id, name }], updatedAt, updatedBy, updatedByName }] }]
+//   locations: [{ id, name }], updatedAt, updatedBy, updatedByName, createdAt, createdBy, createdByName, createdByNames, changedByName }] }]
+// The two names are the admin's, or "System" / "System (<seeder>)" for a holiday no admin wrote.
 export async function listHolidayDays({ from, to, locationIds } = {}) {
   const wanted = ids(locationIds);
   const { data } = await api.get(`${BASE}/list`, { params: { from, to, ...(wanted.length ? { locationIds: wanted.join(',') } : {}) } });

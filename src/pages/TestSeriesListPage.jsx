@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
@@ -21,6 +20,7 @@ import {
 } from '../lib/examApi';
 import { csvDateTime, formatInstitute } from '../lib/instituteTime';
 import { instituteInputToDate } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // Test series (GET /admin/exam/series): a list of exams, each with how it may
 // be taken. Students see a series under the title of the catalog product that
@@ -124,6 +124,7 @@ function entryProblem(entry) {
 }
 
 export default function TestSeriesListPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.EXAMS_EDIT);
   const canDelete = can(PERMS.EXAMS_DELETE);
@@ -147,16 +148,7 @@ export default function TestSeriesListPage() {
   // null (closed), { series: null } (create) or { series } (edit).
   const [editor, setEditor] = useState(null);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const tableRef = useRef(null);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5000);
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -284,7 +276,6 @@ export default function TestSeriesListPage() {
 
   return (
     <section className="test-series-list-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

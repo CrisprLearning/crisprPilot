@@ -10,7 +10,6 @@ import {
 } from '../lib/enrollmentApi';
 import { confirmDialog } from '../components/DialogHost';
 import useDebouncedValue from '../hooks/useDebouncedValue';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Avatar from '../components/Avatar';
 import { Can, usePermission } from '../lib/userStore';
@@ -20,6 +19,7 @@ import Select from '../components/Select';
 import { formatMoney } from '../lib/money';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // A candidate/list row is the stored registered_candidates row plus
 // statusText ('Active' | 'Inactive' | 'Blocked') and the enrollment counts.
@@ -110,7 +110,6 @@ function toApiDate(value) {
   return year && month && day ? `${day}-${month}-${year}` : '';
 }
 
-
 function getPageNumbers(currentPage, totalPages) {
   const maxVisible = 5;
   let start = Math.max(1, currentPage - Math.floor(maxVisible / 2));
@@ -137,6 +136,7 @@ function statusBadgeClass(status) {
 }
 
 export default function StudentManagementPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const [students, setStudents] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -171,18 +171,7 @@ export default function StudentManagementPage() {
   const [courseSearchQuery, setCourseSearchQuery] = useState('');
   const debouncedCourseSearchQuery = useDebouncedValue(courseSearchQuery);
   const [activeKebabId, setActiveKebabId] = useState(null);
-  const [toasts, setToasts] = useState([]);
   const kebabRef = useRef(null);
-  const toastIdRef = useRef(0);
-
-  const showToast = (type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, 5000);
-  };
 
   useEffect(() => {
     const handleClick = (event) => {
@@ -405,7 +394,6 @@ export default function StudentManagementPage() {
 
   return (
     <section className="candidate-profile-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

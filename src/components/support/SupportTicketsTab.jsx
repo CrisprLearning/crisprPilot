@@ -58,8 +58,9 @@ export function SourceIcon({ source, withLabel = false }) {
   );
 }
 
-export function StatusChip({ status }) {
-  return <span className={`ticket-status-chip status-${String(status).toLowerCase()}`}>{statusLabel(status)}</span>;
+// A ticket that was resolved and opened again reads "Re-opened" until it is next resolved.
+export function StatusChip({ status, reopenedAt = null }) {
+  return <span className={`ticket-status-chip status-${String(status).toLowerCase()}`}>{reopenedAt && status !== 'RESOLVED' ? 'Re-opened' : statusLabel(status)}</span>;
 }
 
 // The User Name column. The server's sort=customerName orders by this same
@@ -233,7 +234,7 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
                     </td>
                     <td>{ticket.assigneeId ? ticket.assigneeName : <span className="sup-muted">Unassigned</span>}</td>
                     <td>{ticket.tag && ticket.tag !== 'None' ? <span className="sup-tag">{tagLabel(ticket.tag)}</span> : <span className="sup-muted">—</span>}</td>
-                    <td><StatusChip status={ticket.status} /></td>
+                    <td><StatusChip status={ticket.status} reopenedAt={ticket.reopenedAt} /></td>
                     <td className="sup-nowrap">{formatDateTime(ticket.lastMessageAt || ticket.updatedAt) || '—'}</td>
                     <td>
                       <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={(event) => { event.stopPropagation(); setOpenTicket(ticket); }}>
@@ -375,7 +376,7 @@ function TicketDrawer({ ticket, associates, onClose, onChanged, onOpenConversati
         <div className="legacy-modal-header">
           <h3>
             <Icon className="ti ti-ticket" /> {ticket.ticketCode}
-            <span style={{ marginLeft: 10 }}><StatusChip status={ticket.status} /></span>
+            <span style={{ marginLeft: 10 }}><StatusChip status={ticket.status} reopenedAt={ticket.reopenedAt} /></span>
           </h3>
           <button type="button" className="legacy-modal-close" onClick={onClose} aria-label="Close"><Icon className="ti ti-close" /></button>
         </div>

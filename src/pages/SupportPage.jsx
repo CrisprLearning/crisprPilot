@@ -24,7 +24,8 @@ import { api, apiErrorMessage } from '../lib/api';
 import { useUser, usePermission } from '../lib/userStore';
 import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
-import { alertDialog } from '../components/DialogHost';
+import { alertDialog, confirmDialog } from '../components/DialogHost';
+import { useToast } from '../lib/toast';
 import Select from '../components/Select';
 import SupportTicketsTab from '../components/support/SupportTicketsTab';
 import SupportReportsTab from '../components/support/SupportReportsTab';
@@ -247,6 +248,7 @@ function sourceOf(thread) {
 }
 
 export default function SupportPage() {
+  const showToast = useToast();
   const userCtx = useUser();
   const currentUserName = userCtx?.user?.name || 'You';
   const { can } = usePermission();
@@ -292,6 +294,8 @@ export default function SupportPage() {
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState('All');
+  // The conversation's status: '' for all, or In Progress / Re-opened / Closed.
+  const [statusFilter, setStatusFilter] = useState('');
   const [showPendingOnly, setShowPendingOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -358,50 +362,43 @@ export default function SupportPage() {
   // What the customer sent before support answered their earlier message: held back until a reply goes out.
   const queuedCount = useMemo(() => localMessages.filter(m => m.queued).length, [localMessages]);
   const [blocking, setBlocking] = useState(false);
-  // 'block' | 'unblock' | null — drives the confirmation modal.
-  const [confirmBlockAction, setConfirmBlockAction] = useState(null);
 
-  const requestBlockThread = () => {
-    if (!selectedThread || blocking || isThreadBlocked) return;
-    setConfirmBlockAction('block');
+  // Asks first, then blocks or unblocks the open thread. The dialog stays open
+  // (with the reason in a toast) when the change does not go through.
+  const changeThreadBlock = async (block) => {
+    if (!selectedThread || blocking || isThreadBlocked === block) return;
+    const thread = selectedThread;
+    await confirmDialog({
+      title: block ? 'Block WhatsApp Number' : 'Unblock WhatsApp Number',
+      icon: block ? 'ti-na' : 'ti-check',
+      message: block
+        ? 'Block this WhatsApp number? They will no longer be able to message Support.'
+        : 'Unblock this WhatsApp number? They will be able to message Support again.',
+      danger: block,
+      tone: block ? undefined : 'success',
+      confirmIcon: block ? 'ti-na' : 'ti-check',
+      confirmLabel: block ? 'Block' : 'Unblock',
+      busyLabel: block ? 'Blocking…' : 'Unblocking…',
+      onConfirm: async () => {
+        setBlocking(true);
+        try {
+          await (block ? apiBlockThread(thread.id) : apiUnblockThread(thread.id));
+        } catch (err) {
+          showToast('error', block ? 'Block Failed' : 'Unblock Failed', extractApiError(err, block ? 'Failed to block this thread.' : 'Failed to unblock this thread.'));
+          return false;
+        } finally {
+          setBlocking(false);
+        }
+        const blockedThread = block ? 1 : 0;
+        setLocalMessages(prev => prev.map(m => ({ ...m, blockedThread })));
+        setThreads(prev => prev.map(c => c.id === thread.id ? { ...c, blockedThread } : c));
+        bumpThreadsRefresh();
+        return true;
+      },
+    });
   };
-
-  const requestUnblockThread = () => {
-    if (!selectedThread || blocking || !isThreadBlocked) return;
-    setConfirmBlockAction('unblock');
-  };
-
-  const handleBlockThread = async () => {
-    if (!selectedThread || blocking || isThreadBlocked) return;
-    setBlocking(true);
-    try {
-      await apiBlockThread(selectedThread.id);
-      setLocalMessages(prev => prev.map(m => ({ ...m, blockedThread: 1 })));
-      setThreads(prev => prev.map(c => c.id === selectedThread.id ? { ...c, blockedThread: 1 } : c));
-      bumpThreadsRefresh();
-      setConfirmBlockAction(null);
-    } catch (err) {
-      alertDialog({ title: 'Block Failed', message: extractApiError(err, 'Failed to block this thread.'), danger: true });
-    } finally {
-      setBlocking(false);
-    }
-  };
-
-  const handleUnblockThread = async () => {
-    if (!selectedThread || blocking || !isThreadBlocked) return;
-    setBlocking(true);
-    try {
-      await apiUnblockThread(selectedThread.id);
-      setLocalMessages(prev => prev.map(m => ({ ...m, blockedThread: 0 })));
-      setThreads(prev => prev.map(c => c.id === selectedThread.id ? { ...c, blockedThread: 0 } : c));
-      bumpThreadsRefresh();
-      setConfirmBlockAction(null);
-    } catch (err) {
-      alertDialog({ title: 'Unblock Failed', message: extractApiError(err, 'Failed to unblock this thread.'), danger: true });
-    } finally {
-      setBlocking(false);
-    }
-  };
+  const requestBlockThread = () => changeThreadBlock(true);
+  const requestUnblockThread = () => changeThreadBlock(false);
 
   // ---------- Effects: data loading ----------
 
@@ -414,7 +411,7 @@ export default function SupportPage() {
   // Reset to page 1 whenever filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, assigneeFilter, showPendingOnly]);
+  }, [searchQuery, assigneeFilter, statusFilter, showPendingOnly]);
 
   // The list's query, and what the last load of that same query showed: a
   // poll that brings a thread not seen before, started since then, is a new
@@ -424,9 +421,10 @@ export default function SupportPage() {
     size: itemsPerPage,
     search: searchQuery,
     assignee: assigneeFilter === 'All' ? '' : assigneeFilter,
+    status: statusFilter,
     pendingOnly: showPendingOnly,
     sort: '-lastUpdate',
-  }), [currentPage, searchQuery, assigneeFilter, showPendingOnly]);
+  }), [currentPage, searchQuery, assigneeFilter, statusFilter, showPendingOnly]);
   const threadsRequestRef = useRef(0);
   const shownThreadsRef = useRef({ key: null, ids: new Set(), since: 0 });
   // Loads the agent asked for that are still running; a quiet re-read waits for them.
@@ -552,7 +550,7 @@ export default function SupportPage() {
         setAssociates(list);
       } catch (err) {
         // non-fatal — UI falls back to whatever name is denormalised on each ticket
-        console.error('Failed to load associates', err);
+        console.error('Failed to load associates', err?.message || err);
       }
     })();
   }, []);
@@ -1001,7 +999,7 @@ export default function SupportPage() {
         const { items } = await listTicketNotes(activeTicket.id);
         setTicketNotes(items);
       } catch (innerErr) {
-        console.error('Failed to load notes', innerErr);
+        console.error('Failed to load notes', innerErr?.message || innerErr);
       }
     } finally {
       setNotesLoading(false);
@@ -1054,7 +1052,7 @@ export default function SupportPage() {
       const { items } = await listThreadTickets(selectedThread.id, { size: 50 });
       setPreviousTickets(items);
     } catch (err) {
-      console.error('Failed to load previous tickets', err);
+      console.error('Failed to load previous tickets', err?.message || err);
     } finally {
       setPreviousTicketsLoading(false);
     }
@@ -1069,7 +1067,7 @@ export default function SupportPage() {
       // GET /tickets/:id embeds notes[] per the contract — use it directly.
       if (Array.isArray(t?.notes)) setDrillNotes(t.notes);
     } catch (err) {
-      console.error('Failed to load ticket', err);
+      console.error('Failed to load ticket', err?.message || err);
     }
   };
 
@@ -1086,7 +1084,7 @@ export default function SupportPage() {
         const { items } = await listTicketNotes(drillTicket.id);
         setDrillNotes(items);
       } catch (err) {
-        console.error('Failed to load ticket notes', err);
+        console.error('Failed to load ticket notes', err?.message || err);
       } finally {
         setDrillNotesLoading(false);
       }
@@ -1097,9 +1095,10 @@ export default function SupportPage() {
 
   const totalPages = Math.max(1, threadsMeta.totalPages || 1);
 
-  const renderStatusChip = (status) => (
+  // A ticket that was resolved and opened again reads "Re-opened" until it is next resolved.
+  const renderStatusChip = (status, reopenedAt = null) => (
     <span className={`ticket-status-chip status-${status.toLowerCase()}`}>
-      {TICKET_STATUS_LABEL[status] || status}
+      {reopenedAt && status !== 'RESOLVED' ? 'Re-opened' : (TICKET_STATUS_LABEL[status] || status)}
     </span>
   );
 
@@ -1161,6 +1160,18 @@ export default function SupportPage() {
                 {assigneeFilterOptions.map(a => <option key={a} value={a}>{a}</option>)}
               </Select>
 
+              <Select
+                className="legacy-select support-filter-select"
+                aria-label="Conversation status"
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+              >
+                <option value="">All Statuses</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Re-opened">Re-opened</option>
+                <option value="Closed">Closed</option>
+              </Select>
+
               <label className="support-toggle-label">
                 <input
                   type="checkbox"
@@ -1219,7 +1230,8 @@ export default function SupportPage() {
                             const showTag = tag && tag !== 'None';
                             return (
                               <span className="chat-label chat-label-progress">
-                                {TICKET_STATUS_LABEL[at?.status] || 'In Progress'}{showTag ? ` - ${tagLabel(tag)}` : ''}
+                                {/* Resolved once and opened again: Re-opened until it is next resolved. */}
+                                {chat.status === 'Re-opened' || at?.reopenedAt ? 'Re-opened' : (TICKET_STATUS_LABEL[at?.status] || 'In Progress')}{showTag ? ` - ${tagLabel(tag)}` : ''}
                               </span>
                             );
                           })()}
@@ -1291,7 +1303,7 @@ export default function SupportPage() {
                     ) : (
                       selectedThread.studentName
                     )}
-                    {activeTicket && renderStatusChip(activeTicket.status)}
+                    {activeTicket && renderStatusChip(activeTicket.status, activeTicket.reopenedAt)}
                   </h3>
                 </div>
                 <div className="thread-user-meta thread-user-meta-right">
@@ -1590,7 +1602,7 @@ export default function SupportPage() {
                       <Icon className="ti ti-ticket" style={{ marginRight: '6px' }} />
                       {activeTicket.ticketCode}
                       <span style={{ marginLeft: '10px' }}>
-                        {renderStatusChip(activeTicket.status)}
+                        {renderStatusChip(activeTicket.status, activeTicket.reopenedAt)}
                       </span>
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1768,51 +1780,6 @@ export default function SupportPage() {
         </div>
       </div>
 
-      {/* Block / Unblock confirmation Modal */}
-      {confirmBlockAction && (
-        <div className="legacy-modal-backdrop active" onClick={() => !blocking && setConfirmBlockAction(null)}>
-          <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
-            <div className="legacy-modal-header">
-              <h3>
-                <Icon className={`ti ${confirmBlockAction === 'block' ? 'ti-na' : 'ti-check'}`} />
-                {confirmBlockAction === 'block' ? ' Block WhatsApp Number' : ' Unblock WhatsApp Number'}
-              </h3>
-              <button type="button" className="legacy-modal-close" onClick={() => setConfirmBlockAction(null)} disabled={blocking}>
-                <Icon className="ti ti-close" />
-              </button>
-            </div>
-            <div className="legacy-modal-body">
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: '#16353c' }}>
-                {confirmBlockAction === 'block'
-                  ? 'Block this WhatsApp number? They will no longer be able to message Support.'
-                  : 'Unblock this WhatsApp number? They will be able to message Support again.'}
-              </p>
-            </div>
-            <div className="legacy-modal-footer">
-              <button
-                type="button"
-                className="legacy-btn legacy-btn-default"
-                onClick={() => setConfirmBlockAction(null)}
-                disabled={blocking}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={`legacy-btn ${confirmBlockAction === 'block' ? 'legacy-btn-danger' : 'legacy-btn-success'}`}
-                onClick={confirmBlockAction === 'block' ? handleBlockThread : handleUnblockThread}
-                disabled={blocking}
-              >
-                <Icon className={`ti ${confirmBlockAction === 'block' ? 'ti-na' : 'ti-check'}`} />
-                {blocking
-                  ? (confirmBlockAction === 'block' ? ' Blocking…' : ' Unblocking…')
-                  : (confirmBlockAction === 'block' ? ' Block' : ' Unblock')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Profile Modal */}
       {showProfileModal && (
         <StudentProfileModal thread={showProfileModal} onClose={() => setShowProfileModal(null)} />
@@ -1963,7 +1930,7 @@ export default function SupportPage() {
                     </div>
                     <div className="ticket-form-row">
                       <label className="ticket-form-label">Status</label>
-                      <div>{renderStatusChip(drillTicket.status)}</div>
+                      <div>{renderStatusChip(drillTicket.status, drillTicket.reopenedAt)}</div>
                     </div>
                     <div className="ticket-form-row">
                       <label className="ticket-form-label">Created</label>
@@ -2025,7 +1992,7 @@ export default function SupportPage() {
                         <span className="previous-ticket-row-title">{t.title}</span>
                       </div>
                       <div className="previous-ticket-row-meta">
-                        {renderStatusChip(t.status)}
+                        {renderStatusChip(t.status, t.reopenedAt)}
                         <span>{t.assigneeName || 'Unassigned'}</span>
                         <span>{formatInstitute(toDate(t.createdAt)?.getTime(), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                       </div>

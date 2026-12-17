@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import { PreparationJourneys } from '../lib/preparationJourneysApi';
 import Icon from '../components/Icon';
 import { getAppMetadata, saveAppMetadata } from '../lib/appMetadataApi';
@@ -9,6 +8,7 @@ import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { confirmDialog } from '../components/DialogHost';
 import { instituteCountryCode } from '../lib/localisation';
+import { useToast } from '../lib/toast';
 
 // How a login OTP can be delivered by default in a country.
 const OTP_MODES = ['SMS', 'WHATSAPP'];
@@ -41,7 +41,7 @@ function formatExamMonth(iso) {
 }
 
 export default function MobileAppSettingsPage() {
-  const [toasts, setToasts] = useState([]);
+  const showToast = useToast();
 
   // App startup metadata (GET /public/app/metadata): version policy, home
   // screen sliders and login countries. Changing them needs appSettings.edit.
@@ -195,12 +195,6 @@ export default function MobileAppSettingsPage() {
     return () => document.removeEventListener('click', close);
   }, []);
 
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 4000);
-  }
-
   /* ── Preparation journeys ── */
   const loadJourneys = useCallback(async (filter) => {
     setJourneysLoading(true);
@@ -295,7 +289,6 @@ export default function MobileAppSettingsPage() {
 
   return (
     <section className="mobile-app-settings-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <style>{`
         .mobile-app-settings-page .mas-version-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #006073; font-size: 14px; }

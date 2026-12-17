@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import {
   CONTENT_TYPES, CONTENT_TYPE_MAP, ORIENTATIONS, RESOLUTIONS, timezones,
   TRANSITIONS, SEVERITIES, WEEKDAYS, SCOPE_STYLES,
@@ -15,7 +14,7 @@ import {
   fmtBytes, fmtRelTime, fmtDuration,
 } from '../lib/digitalSignageStore';
 import { listLocations } from '../lib/locationsApi';
-import { SIGNAGE_FOLDER, listBunnyMedia, uploadBunnyMedia, deleteBunnyMedia, validateUpload, bunnyErrorMessage } from '../lib/bunnyMediaApi';
+import { SIGNAGE_FOLDER, listBunnyMedia, uploadBunnyMedia, deleteBunnyMedia, validateUpload, bunnyErrorMessage, buildBunnyFileName } from '../lib/bunnyMediaApi';
 import { BrandingScreen } from '../features/branding';
 import Icon from '../components/Icon';
 import { alertDialog, confirmDialog } from '../components/DialogHost';
@@ -25,7 +24,7 @@ import { csvDateTime, formatInstitute, instituteToday } from '../lib/instituteTi
 import { instituteInputToDate } from '../lib/instituteTime';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
-
+import { useToast } from '../lib/toast';
 
 // ─── Animated Branding catalog ────────────────────────────────────────
 // Six brand colour themes and six named animation presets. The player
@@ -76,12 +75,12 @@ const TABS = [
 const VALID_TABS = TABS.map((t) => t.id);
 
 export default function DigitalSignagePage() {
+  const showToast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   // The URL ?tab= param is the source of truth so a refresh restores the tab.
   const tabParam = searchParams.get('tab');
   const tab = VALID_TABS.includes(tabParam) ? tabParam : 'overview';
 
-  const [toasts, setToasts] = useState([]);
   const oldSchedules = useSchedules();
   const loadErrors = useLoadErrors();
   const tabs = TABS.filter((t) => !t.legacy || oldSchedules.length > 0 || tab === t.id);
@@ -149,13 +148,6 @@ export default function DigitalSignagePage() {
     }
   }, [tabParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function showToast(type, title, message = '') {
-    const id = Date.now() + Math.random();
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 3500);
-  }
-  function removeToast(id) { setToasts((cur) => cur.filter((t) => t.id !== id)); }
-
   function openTimelineEditor(id) {
     setEditingTimelineId(id);
     setTab('timelines');
@@ -163,7 +155,6 @@ export default function DigitalSignagePage() {
 
   return (
     <section className="data-table-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: 40 }}>
-      <ToastRegion toasts={toasts} onDismiss={removeToast} />
       <PageHeader />
 
       {loadErrors.length > 0 && (
@@ -637,7 +628,10 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
                     </div>
                   </td>
                   <td style={tdStyle}>
-                    <div>{branch?.name || s.location_name || <em style={{ color: 'var(--muted)' }}>Unknown branch</em>}</div>
+                    <div>
+                      {branch?.name || s.location_name || <em style={{ color: 'var(--muted)' }}>Branch removed</em>}
+                      {(branch ? branch.active === false : s.location_state === 'closed') ? <span style={{ color: 'var(--muted)' }}> (closed)</span> : null}
+                    </div>
                     {s.placement && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{s.placement}</div>}
                   </td>
                   <td style={tdStyle}><StatusBadge status={s.device_status} /></td>
@@ -1074,12 +1068,28 @@ function loopScheduleText(t) {
     : 'All day';
   return `${days} · ${hours}`;
 }
+// The branches a loop or an alert is for, by name. A branch that has been
+// closed is still named (marked closed); one that no longer exists is
+// "Branch removed". An item whose only branch was removed is never "All branches".
+function branchTargetNames(item, branches) {
+  const names = (item.branch_ids || []).map((id) => {
+    const branch = branches.find((b) => b.id === id);
+    if (!branch) return `Branch #${id}`;
+    return branch.active === false ? `${branch.name} (closed)` : branch.name;
+  });
+  const removed = (item.removed_location_ids || []).length;
+  if (removed) names.push(removed === 1 ? 'Branch removed' : `${removed} branches removed`);
+  return names;
+}
+// True when the item names no branch and no screen, so it is for every screen.
+function targetsEverything(item) {
+  return (item.branch_ids || []).length === 0 && (item.screen_ids || []).length === 0 && (item.removed_location_ids || []).length === 0;
+}
 // Where a loop plays, in words.
 function loopTargetText(t, branches, screens) {
-  const branchIds = t.branch_ids || [];
   const screenIds = t.screen_ids || [];
-  if (branchIds.length === 0 && screenIds.length === 0) return 'All branches';
-  const names = branchIds.map((id) => branches.find((b) => b.id === id)?.name || `Branch #${id}`);
+  if (targetsEverything(t)) return 'All branches';
+  const names = branchTargetNames(t, branches);
   const parts = [];
   if (names.length) parts.push(names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '));
   if (screenIds.length) {
@@ -1105,7 +1115,7 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
       if (!branchFilter) return true;
       const branchIds = (t.branch_ids || []).map(String);
       const screenBranches = (t.screen_ids || []).map((id) => String(screens.find((s) => s.id === id)?.branch_id || ''));
-      return (branchIds.length === 0 && screenBranches.length === 0) || branchIds.includes(String(branchFilter)) || screenBranches.includes(String(branchFilter));
+      return targetsEverything(t) || branchIds.includes(String(branchFilter)) || screenBranches.includes(String(branchFilter));
     })
     .filter((t) => !statusFilter || (statusFilter === 'published') === !!t.is_active),
   [timelines, branchFilter, statusFilter, screens]);
@@ -1370,6 +1380,9 @@ function LoopSettingsDrawer({ timeline, onClose, onSave }) {
                 placeholder="Add branches…"
                 onChange={(ids, labels) => { setBranchIds(ids); setBranchLabels(labels); }}
               />
+              {(timeline?.removed_location_ids || []).length > 0 && branchIds.length === 0 ? (
+                <span className="field-error">The branch this loop was made for has been removed, so it plays nowhere now. Choose its branches; saving with none chosen will play it at every branch.</span>
+              ) : null}
               <span className="field-hint">Leave empty to play at every branch.</span>
               {errors.location_ids && <span className="field-error">{errors.location_ids}</span>}
 
@@ -2684,7 +2697,6 @@ function UploadMediaModal({ onClose, onUploaded, onError }) {
   );
 }
 
-
 // ───────────────────────── Branding Kit ───────────────────────────────
 const TAGLINE_MAX = 120;
 
@@ -2945,7 +2957,6 @@ function BrandingKitModal({ kit, onClose, onSave }) {
   );
 }
 
-
 // ───────────────────────── Schedules ──────────────────────────────────
 function SchedulesTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast }) {
   const schedules = useSchedules();
@@ -3161,7 +3172,7 @@ function AlertsTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast
   const [, setTick] = useState(0);
   useEffect(() => { const timer = setInterval(() => setTick((n) => n + 1), 15000); return () => clearInterval(timer); }, []);
 
-  const filtered = useMemo(() => branchFilter ? alerts.filter((a) => a.branch_ids.length === 0 || a.branch_ids.some((id) => String(id) === String(branchFilter))) : alerts, [alerts, branchFilter]);
+  const filtered = useMemo(() => branchFilter ? alerts.filter((a) => (a.branch_ids.length === 0 && !(a.removed_location_ids || []).length) || a.branch_ids.some((id) => String(id) === String(branchFilter))) : alerts, [alerts, branchFilter]);
   const live = filtered.filter((a) => alertState(a) === 'live');
   const rest = filtered.filter((a) => alertState(a) !== 'live');
 
@@ -3282,7 +3293,8 @@ function AlertCard({ alert: a, branches, canBroadcast, busy, onBroadcast, onDism
   const sev = SEVERITIES.find((s) => s.id === a.severity) || SEVERITIES[1];
   const state = alertState(a);
   const pill = ALERT_STATE_PILLS[state];
-  const branchNames = a.branch_ids.length === 0 ? 'All branches' : a.branch_ids.map((id) => branches.find((b) => b.id === id)?.name || `Branch #${id}`).join(', ');
+  // An alert for a branch that was removed is not an alert for every branch.
+  const branchNames = a.branch_ids.length === 0 && !(a.removed_location_ids || []).length ? 'All branches' : branchTargetNames(a, branches).join(', ');
   return (
     <div style={{ border: `1px solid ${state === 'live' ? '#fca5a5' : 'var(--line)'}`, borderRadius: 10, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, background: state === 'live' ? '#fef2f2' : '#fff' }}>
       <div style={{ width: 38, height: 38, borderRadius: 8, background: sev.bg, color: sev.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flex: '0 0 auto' }}>
@@ -3422,6 +3434,9 @@ function AlertModal({ alert, branches, onClose, onSave }) {
                 placeholder="Add branches…"
                 onChange={(ids, labels) => { setBranchIds(ids); setBranchLabels(labels); }}
               />
+              {(alert?.removed_location_ids || []).length > 0 && branchIds.length === 0 ? (
+                <span className="field-error">The branch this alert was made for has been removed, so it shows nowhere now. Choose its branches; saving with none chosen will show it at every branch.</span>
+              ) : null}
               <span className="field-hint">Leave empty to show it at every branch.</span>
               {errors.location_ids && <span className="field-error">{errors.location_ids}</span>}
             </div>

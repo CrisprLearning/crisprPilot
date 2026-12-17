@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import ToastRegion from '../components/ToastRegion';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { listMappings, createMapping, revokeMapping, listUnmappedPunches } from '../lib/attendanceMappingApi';
@@ -14,10 +13,12 @@ import UnmappedPunchesPanel from '../components/attendance/UnmappedPunchesPanel'
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
 import { instituteInputToDate } from '../lib/instituteTime';
 import { formatPhone } from '../lib/phone';
+import { useToast } from '../lib/toast';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
 
@@ -107,6 +108,7 @@ function getPageNumbers(currentPage, totalPages) {
 }
 
 export default function AttendanceMappingPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const canEditMapping = usePermission().can(PERMS.ATTENDANCE_MAPPING_EDIT);
 
@@ -153,16 +155,11 @@ export default function AttendanceMappingPage() {
   const [locations, setLocations] = useState([]);
   const [batches, setBatches] = useState([]);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
   // Row kebab menu
   const [activeKebabId, setActiveKebabId] = useState(null);
   const kebabRef = useRef(null);
 
   // Revoke confirmation
-  const [revokeTarget, setRevokeTarget] = useState(null);
-  const [revoking, setRevoking] = useState(false);
 
   function toggleKebab(id, event) {
     event.stopPropagation();
@@ -177,13 +174,6 @@ export default function AttendanceMappingPage() {
     };
     document.addEventListener('click', handleClick);
     return () => document.removeEventListener('click', handleClick);
-  }, []);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
   }, []);
 
   // ── Load locations ───────────────────────────────────────────────────────
@@ -316,23 +306,33 @@ export default function AttendanceMappingPage() {
 
   function handleRevoke(row) {
     setActiveKebabId(null);
-    setRevokeTarget(row);
-  }
-
-  async function confirmRevoke() {
-    if (!revokeTarget) return;
-    setRevoking(true);
-    try {
-      await revokeMapping(revokeTarget.id);
-      showToast('success', 'Access Revoked', `Biometric ID ${revokeTarget.key} revoked.`);
-      setRevokeTarget(null);
-      loadMappings();
-    } catch (error) {
-      const msg = apiErrorMessage(error, 'Failed to revoke mapping.');
-      showToast('error', 'Failed to Revoke', msg);
-    } finally {
-      setRevoking(false);
-    }
+    return confirmDialog({
+      title: 'Revoke Access',
+      icon: 'ti-alert',
+      danger: true,
+      message: (
+        <>
+          Are you sure you want to revoke attendance access for Biometric ID{' '}
+          <strong>{row.key}</strong>
+          {row.userName ? <> ({row.userName})</> : null}
+          {row.locationName ? <> at {row.locationName}</> : null}? The device will stop recording attendance for this ID.
+        </>
+      ),
+      confirmIcon: 'ti-ban',
+      confirmLabel: 'Revoke Access',
+      busyLabel: 'Revoking…',
+      onConfirm: async () => {
+        try {
+          await revokeMapping(row.id);
+        } catch (error) {
+          showToast('error', 'Failed to Revoke', apiErrorMessage(error, 'Failed to revoke mapping.'));
+          return false;
+        }
+        showToast('success', 'Access Revoked', `Biometric ID ${row.key} revoked.`);
+        loadMappings();
+        return true;
+      },
+    });
   }
 
   return (
@@ -345,7 +345,6 @@ export default function AttendanceMappingPage() {
         .attendance-mapping-page .am-table-scroll:has(.kebab-dropdown.active) { overflow: visible; }
         .attendance-mapping-page .cell-active-menu { overflow: visible; }
       `}</style>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       {/* ── Standard Page Header ── */}
       <div className="page-header-section">
@@ -475,40 +474,6 @@ export default function AttendanceMappingPage() {
           onSubmit={handleAddSubmit}
           prefill={addPrefill}
         />
-      )}
-
-      {/* ── Revoke Confirmation Modal ── */}
-      {revokeTarget && (
-        <div
-          className="legacy-modal-backdrop active"
-          role="presentation"
-          onMouseDown={(e) => { if (e.target === e.currentTarget && !revoking) setRevokeTarget(null); }}
-        >
-          <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true">
-            <div className="legacy-modal-header">
-              <h3><Icon className="ti ti-alert" /> Revoke Access</h3>
-              <button type="button" className="legacy-modal-close" disabled={revoking} onClick={() => setRevokeTarget(null)}>
-                <Icon className="ti ti-close" />
-              </button>
-            </div>
-            <div className="legacy-modal-body">
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: '#334155' }}>
-                Are you sure you want to revoke attendance access for Biometric ID{' '}
-                <strong>{revokeTarget.key}</strong>
-                {revokeTarget.userName ? <> ({revokeTarget.userName})</> : null}
-                {revokeTarget.locationName ? <> at {revokeTarget.locationName}</> : null}? The device will stop recording attendance for this ID.
-              </p>
-            </div>
-            <div className="legacy-modal-footer">
-              <button type="button" className="legacy-btn legacy-btn-default" disabled={revoking} onClick={() => setRevokeTarget(null)}>
-                Cancel
-              </button>
-              <button type="button" className="legacy-btn legacy-btn-danger" disabled={revoking} onClick={confirmRevoke}>
-                <Icon className="ti ti-ban" /> {revoking ? 'Revoking…' : 'Revoke Access'}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* ── Table ── */}

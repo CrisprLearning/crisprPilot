@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
@@ -22,6 +21,7 @@ import {
   uploadVideo,
 } from '../lib/bunnyStreamApi';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // Video hosting (Bunny Stream) through /api/admin/video-hosting: the library's
 // totals, its collections (shown as folders) and its videos. Files upload from
@@ -308,6 +308,7 @@ function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function BunnyAdminPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.VIDEO_HOSTING_EDIT);
   const canDelete = can(PERMS.VIDEO_HOSTING_DELETE);
@@ -336,15 +337,6 @@ export default function BunnyAdminPage() {
   const [detailsVideo, setDetailsVideo] = useState(null);
   const [moveVideo, setMoveVideo] = useState(null);
   const [moving, setMoving] = useState(false);
-  const [toasts, setToasts] = useState([]);
-
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, 4000);
-  }
 
   const loadSummary = useCallback(() => {
     setSummaryState('loading');
@@ -513,7 +505,6 @@ export default function BunnyAdminPage() {
 
   return (
     <div className="ba-bunny-admin-wrapper data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

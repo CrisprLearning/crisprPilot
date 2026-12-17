@@ -10,6 +10,7 @@ import {
   attLabel, attTone, formatDate, hours, initials, num1, plural, scoreTone,
 } from './BatchPerformanceWidgets';
 import './BatchPerformancePage.css';
+import BatchCommunity from '../components/engagement/BatchCommunity';
 import Select from '../components/Select';
 import { currencySymbol, formatMoneyCompact, paiseToDecimal } from '../lib/money';
 import { instituteLocale } from '../lib/localisation';
@@ -19,7 +20,9 @@ import { formatInstitute } from '../lib/instituteTime';
  * Batch Performance — one screen that tells a batch head, class teacher or
  * founder how a batch (or every batch in a course) is doing: scores against
  * everyone else, how the students answer, attendance, lectures and app
- * activity, who is in the batch, and a roster that says who needs attention.
+ * activity, the app's Community tab for everyone at once (leaderboards,
+ * rings, streaks, badges), who is in the batch, and a roster that says who
+ * needs attention.
  *
  * Selection lives in the URL (?batchIds=1,2&courseId=3 | &courseCode=XX) so
  * the Batch Management and Courses pages can deep-link here. The page shell
@@ -746,6 +749,14 @@ export default function BatchPerformancePage() {
               )}
             </Card>
           </div>
+
+          {/* ── Community: the app's leaderboards, rings, streaks and badges ── */}
+          <BatchCommunity
+            batchIds={report.scope.batches.map((b) => b.id)}
+            courseId={selectedBatchIds.length ? undefined : courseIdParam || undefined}
+            courseCode={selectedBatchIds.length ? undefined : courseCodeParam || undefined}
+            onOpen={openStudent}
+          />
 
           {/* ── The batch ── */}
           <div className="bp-section"><h2>The batch</h2><p>Who the students are, who mentors them and who stays in the hostel</p></div>

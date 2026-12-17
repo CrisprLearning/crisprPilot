@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import LocationPicker from '../components/LocationPicker';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
@@ -22,6 +21,7 @@ import { formatInstitute, timeZoneLabel } from '../lib/instituteTime';
 import { downloadXlsx } from '../lib/xlsxExport';
 import './OrdersPage.css';
 import './AssetsPage.css';
+import { useToast } from '../lib/toast';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
 
@@ -67,6 +67,7 @@ const EXPORT_COLUMNS = [
 ];
 
 export default function AssetsPage() {
+  const notify = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.ASSETS_EDIT);
   const canExport = can(PERMS.ASSETS_EXPORT);
@@ -104,15 +105,6 @@ export default function AssetsPage() {
   const [qrPeek, setQrPeek] = useState(null); // asset
   const [menuId, setMenuId] = useState(null);
   const menuRef = useRef(null);
-
-  const [toasts, setToasts] = useState([]);
-  const toastId = useRef(0);
-  const notify = useCallback((type, title, message) => {
-    toastId.current += 1;
-    const id = toastId.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQ(search.trim()), 300);
@@ -353,7 +345,6 @@ export default function AssetsPage() {
 
   return (
     <section className="assets-page orders-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import {
   LOCATION_TYPES,
   VENUE_TYPES,
@@ -30,6 +29,12 @@ import PhoneField from '../components/PhoneField';
 import { codeDigits, formatPhone, mobilePlaceholder, phonePayload, telHref } from '../lib/phone';
 import { instituteCountryCode, instituteLocale } from '../lib/localisation';
 import './LocationsPage.css';
+import { useToast } from '../lib/toast';
+import { STATION_TYPES, CREDIT_CAP_MAX, NAME_MAX as STATION_NAME_MAX, listStations, saveStation, setStationActive, stationTypeLabel } from '../lib/walletApi';
+import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { usePermission } from '../lib/userStore';
+import useSubmitOnce from '../lib/useSubmitOnce';
+import StationMenuEditor from '../components/StationMenuEditor';
 
 const PAGE_SIZE = 100; // the API's cap per page
 
@@ -561,8 +566,138 @@ function VenueDrawer({ venue, location, onClose, onSaved }) {
   );
 }
 
+// ── Add / Edit Vending Station ────────────────────────────────────────────
+// A cafe or counter where students pay with their Crispr Wallet card. Credit
+// lets one sale take the wallet below zero, by at most the cap; the student
+// pays it back at the next recharge.
+function StationDrawer({ station, location, onClose, onSaved, onMenuChanged }) {
+  const isEditing = Boolean(station);
+  const [form, setForm] = useState(() => ({
+    name: station?.name || '',
+    type: station?.type || 'CAFE',
+    creditAllowed: !!station?.creditAllowed,
+    creditCap: station?.creditAllowed ? paiseToRupeesInput(station.creditCap) : '20',
+  }));
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const submitOnce = useSubmitOnce();
+
+  function set(field, value) {
+    setForm((f) => ({ ...f, [field]: value }));
+    setErrors((e) => ({ ...e, [field]: undefined }));
+  }
+
+  function validate() {
+    const found = {};
+    if (!form.name.trim()) found.name = 'Give the station a name, e.g. "Ground floor cafe".';
+    if (form.creditAllowed) {
+      const problem = rupeesInputError(form.creditCap, 'Credit cap');
+      const cap = rupeesToPaise(form.creditCap);
+      if (problem) found.creditCap = problem;
+      else if (cap < 100 || cap > CREDIT_CAP_MAX) found.creditCap = `Credit cap is from ${formatMoney(100)} to ${formatMoney(CREDIT_CAP_MAX)}.`;
+    }
+    return found;
+  }
+
+  function save() {
+    const found = validate();
+    setErrors(found);
+    setFormError('');
+    if (Object.keys(found).length) return;
+    submitOnce(async (idempotencyKey) => {
+      setSaving(true);
+      try {
+        const saved = await saveStation({
+          id: station?.id,
+          locationId: location.id,
+          name: form.name.trim(),
+          type: form.type,
+          creditAllowed: form.creditAllowed,
+          creditCap: form.creditAllowed ? rupeesToPaise(form.creditCap) : 0,
+        }, { idempotencyKey });
+        onSaved(saved, isEditing);
+      } catch (err) {
+        const info = extractApiError(err);
+        if (info.fields) setErrors(info.fields);
+        setFormError(info.message);
+        throw err;
+      } finally {
+        setSaving(false);
+      }
+    });
+  }
+
+  return (
+    <Drawer
+      icon={isEditing ? 'ti-pencil' : 'ti-plus'}
+      title={isEditing ? 'Edit Vending Station' : 'New Vending Station'}
+      onClose={onClose}
+      busy={saving}
+      onSubmit={save}
+      footer={(
+        <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving}>
+          <Icon className="ti ti-check" /> {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Station'}
+        </button>
+      )}
+    >
+      <p className="loc-form-lead">At <strong>{location.name}</strong>. Students pay here with their Crispr Wallet card and PIN, on the staff app.</p>
+      {formError ? <div className="loc-form-error" role="alert"><Icon className="ti ti-alert" /><span>{formError}</span></div> : null}
+
+      <div className="asset-form-section">
+        <div className="asset-form-section-title"><Icon className="ti ti-info-circle" /> Details</div>
+        <div className="asset-form-grid">
+          <TextField label="Name" required error={errors.name} full>
+            <input type="text" className="float-control" placeholder=" " maxLength={STATION_NAME_MAX} autoFocus value={form.name} onChange={(e) => set('name', e.target.value)} />
+          </TextField>
+          <TextField label="Type" required always error={errors.type}>
+            <Select className="float-control" value={form.type} onChange={(e) => set('type', e.target.value)}>
+              {STATION_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </Select>
+          </TextField>
+        </div>
+      </div>
+
+      <div className="asset-form-section">
+        <div className="asset-form-section-title"><Icon className="ti ti-wallet" /> Credit</div>
+        <div className="loc-amenity-list">
+          <div className={`loc-amenity ${form.creditAllowed ? 'on' : ''}`} onClick={() => set('creditAllowed', !form.creditAllowed)}>
+            <div>
+              <strong>Allow credit</strong>
+              <small>When a student is a little short, staff can give the difference on credit, once. It is taken back at the next recharge.</small>
+            </div>
+            <span onClick={(e) => e.stopPropagation()}>
+              <Switch on={form.creditAllowed} label="Allow credit" onChange={(v) => set('creditAllowed', v)} />
+            </span>
+          </div>
+        </div>
+        {form.creditAllowed ? (
+          <div className="asset-form-grid" style={{ marginTop: 12 }}>
+            <TextField label="Credit cap (₹)" required error={errors.creditCap} hint="The most one sale can be short by.">
+              <input type="text" inputMode="decimal" className="float-control" placeholder=" " maxLength={8} value={form.creditCap} onChange={(e) => set('creditCap', e.target.value)} />
+            </TextField>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="asset-form-section">
+        <div className="asset-form-section-title"><Icon className="ti ti-menu-alt" /> Menu</div>
+        {isEditing ? (
+          <>
+            <p className="loc-form-lead" style={{ marginTop: 0 }}>What this counter sells. Staff tap these on the staff app to make the bill. Changes here are saved at once.</p>
+            <StationMenuEditor stationId={station.id} stationType={form.type} onChanged={onMenuChanged} />
+          </>
+        ) : (
+          <p className="loc-form-lead" style={{ marginTop: 0 }}>Create the station first; its menu (Tea ₹10, Pen ₹5, …) is added right after.</p>
+        )}
+      </div>
+    </Drawer>
+  );
+}
+
 // ── Page ───────────────────────────────────────────────────────────────────
 export default function LocationsPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = Number(searchParams.get('id')) || null;
@@ -579,19 +714,16 @@ export default function LocationsPage() {
 
   const [locDrawer, setLocDrawer] = useState(null); // 'new' | location
   const [venueDrawer, setVenueDrawer] = useState(null); // 'new' | venue
+  const [stationDrawer, setStationDrawer] = useState(null); // 'new' | station
+  const [stations, setStations] = useState([]);
+  const [stationsError, setStationsError] = useState('');
+  const { can } = usePermission();
+  const canEditStations = can('locations.edit');
   const [busy, setBusy] = useState(''); // key of the toggle in flight
 
   // Batches for "Batches running here" (offline batches first)
   const [allBatches, setAllBatches] = useState([]);
   const [batchesLoadError, setBatchesLoadError] = useState('');
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = ++toastIdRef.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   const select = useCallback((id, replace = false) => {
     setSearchParams(id ? { id: String(id) } : {}, { replace });
@@ -627,6 +759,16 @@ export default function LocationsPage() {
 
   useEffect(() => { loadLocations(); }, [loadLocations]);
   useEffect(() => { loadVenues(); }, [loadVenues]);
+
+  const loadStations = useCallback(async () => {
+    try {
+      setStations(await listStations());
+      setStationsError('');
+    } catch (err) {
+      setStationsError(extractApiError(err).message);
+    }
+  }, []);
+  useEffect(() => { loadStations(); }, [loadStations]);
 
   useEffect(() => {
     let cancelled = false;
@@ -701,6 +843,10 @@ export default function LocationsPage() {
   const selectedVenues = useMemo(
     () => (selected ? venues.filter((v) => v.locationId === selected.id) : []),
     [venues, selected]
+  );
+  const selectedStations = useMemo(
+    () => (selected ? stations.filter((s) => s.locationId === selected.id) : []),
+    [stations, selected]
   );
   const selectedStats = (selected && venueStats.get(selected.id)) || { count: 0, active: 0, seats: 0 };
 
@@ -779,6 +925,29 @@ export default function LocationsPage() {
     }
   }
 
+  async function toggleStationActive(st) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(`station-${st.id}`);
+    try {
+      await setStationActive(st.id, !st.active);
+      showToast('success', st.active ? 'Station switched off' : 'Station switched on', st.active ? `${st.name} takes no sales now.` : `${st.name} can take sales again.`);
+      await loadStations();
+    } catch (err) {
+      showToast('error', 'Update failed', extractApiError(err).message);
+    } finally {
+      busyRef.current = false;
+      setBusy('');
+    }
+  }
+
+  function onStationSaved(saved, wasEdit) {
+    // A new station stays open so its menu can be added straight away.
+    setStationDrawer(wasEdit ? null : saved);
+    showToast('success', wasEdit ? 'Station updated' : 'Station added', wasEdit ? 'Your changes are saved.' : `Now add what ${saved.name} sells to its menu.`);
+    loadStations();
+  }
+
   async function copyAddress(loc) {
     try {
       await navigator.clipboard.writeText(loc.address || '');
@@ -807,7 +976,6 @@ export default function LocationsPage() {
 
   return (
     <section className="locations-page mentor-profiles-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -1109,6 +1277,83 @@ export default function LocationsPage() {
               <div className="loc-card">
                 <div className="loc-card-head">
                   <div>
+                    <h4>Vending stations</h4>
+                    <p>Cafes and counters here where students pay with their Crispr Wallet card.</p>
+                  </div>
+                  {canEditStations && selectedStations.length > 0 && (
+                    <button type="button" className="loc-btn primary" onClick={() => setStationDrawer('new')}>
+                      <Icon className="ti ti-plus" /> Add Station
+                    </button>
+                  )}
+                </div>
+                {stationsError ? (
+                  <div className="loc-venues-empty" role="alert">
+                    <Icon className="ti ti-alert" />
+                    <p>Could not load the vending stations. {stationsError}</p>
+                    <button type="button" className="loc-btn" onClick={loadStations}><Icon className="ti ti-reload" /> Retry</button>
+                  </div>
+                ) : selectedStations.length === 0 ? (
+                  <div className="loc-venues-empty">
+                    <Icon className="ti ti-cup" />
+                    <p>No vending stations here yet.</p>
+                    {canEditStations ? (
+                      <button type="button" className="loc-btn primary" onClick={() => setStationDrawer('new')}>
+                        <Icon className="ti ti-plus" /> Add Station
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="loc-venue-grid">
+                    {selectedStations.map((st) => (
+                      <article key={st.id} className={`loc-venue ${st.active ? '' : 'is-off'}`}>
+                        <div className="loc-venue-top">
+                          <span className={`loc-tile ${st.active ? '' : 'closed'}`}>
+                            <Icon className={`ti ${STATION_TYPES.find((t) => t.value === st.type)?.icon || 'ti-shopping-cart'}`} />
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="loc-venue-name" title={st.name}>{st.name}</div>
+                            <div className="loc-venue-type">{stationTypeLabel(st.type)}</div>
+                          </div>
+                          {canEditStations ? (
+                            <button type="button" className="loc-icon-btn" title="Edit station" aria-label={`Edit ${st.name}`} onClick={() => setStationDrawer(st)}>
+                              <Icon className="ti ti-pencil" />
+                            </button>
+                          ) : null}
+                        </div>
+                        <div className="loc-venue-cap">
+                          {st.creditAllowed
+                            ? <>Credit up to <strong>{formatMoney(st.creditCap)}</strong></>
+                            : <span className="loc-none">No credit</span>}
+                        </div>
+                        <div className="loc-venue-menu">
+                          <Icon className="ti ti-menu-alt" />
+                          {st.menuCount ? `${st.menuCount} ${st.menuCount === 1 ? 'item' : 'items'} on the menu` : <span className="loc-none">No menu yet</span>}
+                          {canEditStations ? (
+                            <button type="button" className="loc-link-btn" onClick={() => setStationDrawer(st)}>
+                              {st.menuCount ? 'Edit menu' : 'Add menu'}
+                            </button>
+                          ) : null}
+                        </div>
+                        <div className="loc-venue-foot">
+                          <label>
+                            <Switch
+                              on={st.active}
+                              disabled={!canEditStations || busy === `station-${st.id}`}
+                              label={`${st.name} takes sales`}
+                              onChange={() => toggleStationActive(st)}
+                            />
+                            {st.active ? 'Taking sales' : 'Switched off'}
+                          </label>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="loc-card">
+                <div className="loc-card-head">
+                  <div>
                     <h4>Offline attendance</h4>
                     <p>The biometric device here and the batches it marks attendance for.</p>
                   </div>
@@ -1152,6 +1397,17 @@ export default function LocationsPage() {
           batchesLoadError={batchesLoadError}
           onClose={() => setLocDrawer(null)}
           onSaved={onLocationSaved}
+        />
+      ) : null}
+
+      {stationDrawer && selected ? (
+        <StationDrawer
+          key={stationDrawer === 'new' ? 'new' : stationDrawer.id}
+          station={stationDrawer === 'new' ? null : stationDrawer}
+          location={selected}
+          onClose={() => setStationDrawer(null)}
+          onSaved={onStationSaved}
+          onMenuChanged={loadStations}
         />
       ) : null}
 

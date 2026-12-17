@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { apiErrorMessage, handleUnauthorized } from '../lib/api';
 import { changePassword } from '../lib/userProfileApi';
 import { listAttendanceRecords, listDailyAttendance } from '../lib/attendanceApi';
@@ -23,6 +22,7 @@ import MyDaySection from '../components/tasks/MyDaySection';
 import DigestGlanceCard from '../components/digest/DigestGlanceCard';
 import { instituteWallDate } from '../lib/instituteTime';
 import { instituteLocale } from '../lib/localisation';
+import { useToast } from '../lib/toast';
 
 // The institute's wall clock now (Settings → Localisation → timezone) as a
 // browser-local Date, so getHours(), getDate() and the calendar grid below
@@ -40,6 +40,7 @@ function getGreeting(date) {
 }
 
 export default function LandingPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const { user, prefs, togglePin } = useUser() || {};
 
@@ -234,16 +235,6 @@ export default function LandingPage() {
   const canOpenCalendar = can('/schedules');
   const openDay = (date) => navigate(`/schedules?date=${toIsoDate(date)}`);
 
-  // ── Toasts ──────────────────────────────────────────────────────────
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
-
   // ── Topbar profile popdown ─────────────────────────────────────────
   const [profilePopdownOpen, setProfilePopdownOpen] = useState(false);
   const profilePopdownRef = useRef(null);
@@ -302,7 +293,6 @@ export default function LandingPage() {
 
   return (
     <section className="home-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       {/* ── Greeting row ── */}
       <header className="home-top">

@@ -35,3 +35,21 @@ export async function getBatchPerformance({ batchIds = [], courseId, courseCode 
   else if (courseCode) params.courseCode = courseCode;
   return unwrap(await api.get('/admin/academics/batch-performance', { params, signal }));
 }
+
+/**
+ * The student app's Community tab for the same selection, for staff:
+ * `GET /admin/academics/batch-performance/community`.
+ * → { scope, goals: { learnMinutes, questions }, today, week: [×7], streaks, points, badges,
+ *     leaderboards: { community | practice: { week | season: { source: 'ranked' | 'points', generatedAt, entries: [{ id, rank, score }] } } },
+ *     consistency: { generatedAt, entries: [{ id, rank, learnProgress, practiceProgress, targetProgress, streak }] },
+ *     online: { count, learning, practicing },
+ *     students: [{ id, name, photo, batchIds, today: { learn, practice, learnSeconds, questions }, week: [{ date, learn, practice } ×7],
+ *       streak, bestStreak, activeDays7, lastActiveOn, points, weekPoints, badges: [{ type, count }], badgeCount, online, activity }] }
+ */
+export async function getBatchCommunity({ batchIds = [], courseId, courseCode } = {}, { signal } = {}) {
+  const params = {};
+  if (batchIds.length) params.batchIds = batchIds.join(',');
+  if (courseId) params.courseId = courseId;
+  else if (courseCode) params.courseCode = courseCode;
+  return unwrap(await api.get('/admin/academics/batch-performance/community', { params, signal }));
+}

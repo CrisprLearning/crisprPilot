@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icon';
+import { confirmDialog } from '../DialogHost';
 import { apiError } from '../../lib/api';
 import { batchesApi } from '../../lib/batchesApi';
 import { plural } from '../../lib/batchModel';
@@ -44,7 +45,6 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
   // Set while a change is on its way, so a second click in the same tick does nothing.
   const busyRef = useRef(false);
   const [removal, setRemoval] = useState(null); // { ids, preview, isLoading, error }
-  const [revocation, setRevocation] = useState(null); // { member, course }: the access a Revoke click asks to confirm
   const [grantWarning, setGrantWarning] = useState(null); // the preview of a bulk grant that would reach students whose access was removed
 
   const batchId = open ? batch?.id : null;
@@ -76,7 +76,6 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
     setAccess(initialAccess);
     setSelected({});
     setRemoval(null);
-    setRevocation(null);
     setGrantWarning(null);
     load();
   }, [batchId, initialAccess, load]);
@@ -87,20 +86,28 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
     [courseId],
   );
 
+  // Waiting to be given a course: lacks one that was never given or has run
+  // out. A course that was taken away (revoked) is a decision, not a wait.
+  const isWaiting = useCallback(
+    (member) => member.missingCourseIds.some((id) => (!courseId || id === Number(courseId)) && !member.revokedCourseIds.includes(id)),
+    [courseId],
+  );
+
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
     const inState = (member, ids) => (courseId ? ids.includes(Number(courseId)) : ids.length > 0);
     return members.filter((member) => {
       if (access === 'pending' && !lacks(member)) return false;
+      if (access === 'waiting' && !isWaiting(member)) return false;
       if (access === 'granted' && lacks(member)) return false;
       if (access === 'revoked' && !inState(member, member.revokedCourseIds)) return false;
       if (access === 'expired' && !inState(member, member.expiredCourseIds)) return false;
       if (!query) return true;
       return [member.name, member.email, member.mobile, member.candidateKey].some((value) => String(value || '').toLowerCase().includes(query));
     });
-  }, [members, search, access, lacks, courseId]);
+  }, [members, search, access, lacks, isWaiting, courseId]);
 
-  const pendingCount = useMemo(() => members.filter((member) => member.missingCourseIds.length > 0).length, [members]);
+  const waitingCount = useMemo(() => members.filter((member) => member.missingCourseIds.some((id) => !member.revokedCourseIds.includes(id))).length, [members]);
   const revokedCount = useMemo(() => members.filter((member) => member.revokedCourseIds.length > 0).length, [members]);
   const expiredCount = useMemo(() => members.filter((member) => member.expiredCourseIds.length > 0).length, [members]);
   const selectedIds = Object.keys(selected).map(Number);
@@ -139,7 +146,7 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
         granted += result.granted;
         skipped += result.skippedRevoked;
       }
-      const left = skipped > 0 ? ` ${plural(skipped, 'enrollment')} with access removed ${skipped === 1 ? 'was' : 'were'} left out.` : '';
+      const left = skipped > 0 ? ` ${plural(skipped, 'enrollment')} whose access was revoked ${skipped === 1 ? 'was' : 'were'} left out.` : '';
       showToast('success', 'Access Given', granted === 0
         ? `${skipped > 0 ? 'Nobody else was waiting.' : 'Everyone already had access.'}${left}`
         : `${plural(granted, 'enrollment')} activated in ${plural(courseIds.length, 'course')}.${left}`);
@@ -175,23 +182,34 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
   }
 
   // Revoke asks first: the student stops seeing the course straight away.
-  async function confirmRevocation() {
-    if (!revocation || busyRef.current) return;
-    const { member, course } = revocation;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      await batchesApi.revokeAccess(batch.id, course.id, [member.id]);
-      showToast('success', 'Access Revoked', `${member.name} no longer has access to ${course.title}.`);
-      setRevocation(null);
-      await afterChange();
-    } catch (err) {
-      setRevocation(null);
-      onActionError(err, 'Could not revoke access.');
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
+  // Asks first; the dialog stays busy while the access is revoked, then
+  // closes either way (a refusal is reported by onActionError).
+  function askRevocation(member, course) {
+    return confirmDialog({
+      title: 'Revoke Access',
+      icon: 'ti-na',
+      danger: true,
+      message: `Do you want to revoke ${member.name}'s access to "${courseTitle(course.id)}"? It disappears from the student's app straight away. The student stays in ${batch?.batchName || 'the batch'}, and you can give the access back from this list.`,
+      confirmIcon: 'ti-na',
+      confirmLabel: 'Revoke Access',
+      busyLabel: 'Revoking…',
+      onConfirm: async () => {
+        if (busyRef.current) return false;
+        busyRef.current = true;
+        setBusy(true);
+        try {
+          await batchesApi.revokeAccess(batch.id, course.id, [member.id]);
+          showToast('success', 'Access Revoked', `${member.name} no longer has access to ${course.title}.`);
+          await afterChange();
+        } catch (err) {
+          onActionError(err, 'Could not revoke access.');
+        } finally {
+          busyRef.current = false;
+          setBusy(false);
+        }
+        return true;
+      },
+    });
   }
 
   async function openRemoval() {
@@ -268,25 +286,33 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
                   </div>
                 )}
 
-                {!isLoading && !error && pendingCount > 0 && (
+                {!isLoading && !error && waitingCount > 0 && (
                   <div className="batch-notice warning" role="status">
                     <Icon className="ti ti-alert" />
                     <div>
-                      <strong>{plural(pendingCount, 'student')} {pendingCount === 1 ? 'does' : 'do'} not have access to every course of this batch.</strong>
+                      <strong>{plural(waitingCount, 'student')} {waitingCount === 1 ? 'is' : 'are'} waiting for access to a course of this batch.</strong>
                       <span> Access is given to the students who are in the batch when a course is linked; anyone added later has to be given it.</span>
-                      {revokedCount + expiredCount > 0 && (
-                        <span>
-                          {' '}Of these, {[
-                            revokedCount > 0 ? `${revokedCount} had access removed` : '',
-                            expiredCount > 0 ? `${expiredCount} hold${expiredCount === 1 ? 's' : ''} access that has expired` : '',
-                          ].filter(Boolean).join(' and ')}.
-                        </span>
+                      {expiredCount > 0 && (
+                        <span> {expiredCount} of them hold{expiredCount === 1 ? 's' : ''} access that has expired.</span>
                       )}
                     </div>
                     {editable && (
                       <button type="button" className="legacy-btn legacy-btn-success legacy-btn-small" disabled={busy} onClick={grantToAll}>
                         Give access to all
                       </button>
+                    )}
+                  </div>
+                )}
+
+                {!isLoading && !error && revokedCount > 0 && (
+                  <div className="batch-notice info" role="status">
+                    <Icon className="ti ti-na" />
+                    <div>
+                      <strong>{plural(revokedCount, 'student')} had access revoked.</strong>
+                      <span> Someone took it away on purpose, so {revokedCount === 1 ? 'this student is' : 'these students are'} not counted as waiting and "Give access to all" leaves them out unless you choose to include them. Use "Give access back" on a student to restore it.</span>
+                    </div>
+                    {access !== 'revoked' && (
+                      <button type="button" className="legacy-btn legacy-btn-small" onClick={() => setAccess('revoked')}>Show</button>
                     )}
                   </div>
                 )}
@@ -310,8 +336,8 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
                     <Select className="search-input" aria-label="Access" value={access} onChange={(event) => setAccess(event.target.value)} style={{ paddingLeft: '36px' }}>
                       <option value="all">All students</option>
                       <option value="granted">Has access</option>
-                      <option value="pending">Without access</option>
-                      <option value="revoked">Access removed</option>
+                      <option value="waiting">Waiting for access</option>
+                      <option value="revoked">Access revoked</option>
                       <option value="expired">Access expired</option>
                     </Select>
                   </div>
@@ -391,7 +417,7 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
                                   {accessStateOf(member, pickedCourse.id) === 'none' ? 'Give access' : 'Give access back'}
                                 </button>
                               ) : (
-                                <button type="button" className="batch-link-button danger" disabled={busy} onClick={() => setRevocation({ member, course: pickedCourse })}>Revoke</button>
+                                <button type="button" className="batch-link-button danger" disabled={busy} onClick={() => askRevocation(member, pickedCourse)}>Revoke</button>
                               ))}
                             </div>
                           ) : (
@@ -406,13 +432,15 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
                                   {member.revokedCourseIds.length + member.expiredCourseIds.length > 0 && (
                                     <span className="batch-access-detail">
                                       {[
-                                        member.revokedCourseIds.length > 0 ? `${member.revokedCourseIds.length} removed` : '',
+                                        member.revokedCourseIds.length > 0 ? `${member.revokedCourseIds.length} revoked` : '',
                                         member.expiredCourseIds.length > 0 ? `${member.expiredCourseIds.length} expired` : '',
                                       ].filter(Boolean).join(', ')}
                                     </span>
                                   )}
                                   {editable && (
-                                    <button type="button" className="batch-link-button" disabled={busy} onClick={() => grant(member.missingCourseIds, [member.id])}>Give access</button>
+                                    <button type="button" className="batch-link-button" disabled={busy} onClick={() => grant(member.missingCourseIds, [member.id])}>
+                                      {member.missingCourseIds.every((id) => member.revokedCourseIds.includes(id)) ? 'Give access back' : 'Give access'}
+                                    </button>
                                   )}
                                 </>
                               )}
@@ -452,31 +480,6 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
         onCancel={() => setGrantWarning(null)}
         onConfirm={(includeRevoked) => grant(courses.map((course) => course.id), undefined, { includeRevoked })}
       />
-
-      <div className={`legacy-modal-backdrop ${revocation ? 'active' : ''}`} onClick={() => !busy && setRevocation(null)}>
-        <div className="legacy-modal-dialog legacy-confirm" role="alertdialog" aria-modal="true" aria-label="Revoke access" onClick={(event) => event.stopPropagation()}>
-          <div className="legacy-modal-header legacy-danger-header">
-            <h3>Revoke Access</h3>
-            <button type="button" className="legacy-modal-close" aria-label="Close" onClick={() => !busy && setRevocation(null)}>
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <div className="legacy-modal-body">
-            {revocation ? (
-              <p className="batch-freeze-copy">
-                {`Do you want to revoke ${revocation.member.name}'s access to "${courseTitle(revocation.course.id)}"? It disappears from the student's app straight away. The student stays in ${batch?.batchName || 'the batch'}, and you can give the access back from this list.`}
-              </p>
-            ) : null}
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" disabled={busy} onClick={() => setRevocation(null)}>Cancel</button>
-            <button type="button" className="legacy-btn legacy-btn-danger" disabled={busy} onClick={confirmRevocation}>
-              <Icon className="ti ti-na" />
-              {busy ? 'Revoking…' : 'Revoke Access'}
-            </button>
-          </div>
-        </div>
-      </div>
 
       <div className={`legacy-modal-backdrop ${removal ? 'active' : ''}`} onClick={() => !busy && setRemoval(null)}>
         <div className="legacy-modal-dialog legacy-large" role="alertdialog" aria-modal="true" aria-label="Remove students" onClick={(event) => event.stopPropagation()}>

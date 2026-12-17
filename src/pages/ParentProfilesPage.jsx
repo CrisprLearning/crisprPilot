@@ -14,11 +14,11 @@ import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import ParentProfileForm from '../components/ParentProfileForm';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import { formatPhone, telHref } from '../lib/phone';
 import { formatInstitute } from '../lib/instituteTime';
 import { instituteLocale } from '../lib/localisation';
 import './ParentProfilesPage.css';
+import { useToast } from '../lib/toast';
 
 const MAX_PAGE_BUTTONS = 5;
 const TYPEAHEAD_DEBOUNCE_MS = 300;
@@ -80,6 +80,7 @@ function PrimaryTag({ title }) {
 }
 
 export default function ParentProfilesPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.PARENTS_EDIT);
   const canOpenStudent = can(PERMS.STUDENT_DETAIL_VIEW);
@@ -105,15 +106,6 @@ export default function ParentProfilesPage() {
 
   const [openId, setOpenId] = useState(null);
   const [adding, setAdding] = useState(false);
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 6000);
-  }, []);
 
   const requestRef = useRef(0);
   const load = useCallback(async ({ quiet = false } = {}) => {
@@ -165,7 +157,6 @@ export default function ParentProfilesPage() {
 
   return (
     <section className="candidate-profile-page data-table-page parent-profiles-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

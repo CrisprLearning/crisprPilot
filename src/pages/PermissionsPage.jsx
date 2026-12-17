@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { listRoles, getPermissionTree, extractApiError } from '../lib/rbacApi';
 import PermissionsMatrixTab from './permissions/PermissionsMatrixTab';
 import Icon from '../components/Icon';
 import DesignatedUsersDrawer from '../components/DesignatedUsersDrawer';
+import { useToast } from '../lib/toast';
 
 function normalizeRole(r) {
   return {
@@ -18,6 +18,7 @@ function normalizeRole(r) {
 }
 
 export default function PermissionsPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
 
   const [roles, setRoles] = useState([]);
@@ -26,15 +27,6 @@ export default function PermissionsPage() {
   const [treeLoading, setTreeLoading] = useState(true);
   // The users designated to approve refunds: named users, set beside the role permissions.
   const [designatedOpen, setDesignatedOpen] = useState(false);
-
-  // ── Toasts ───────────────────────────────────────────────────────────
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = ++toastIdRef.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   const refetchRoles = useCallback(async () => {
     setRolesLoading(true);
@@ -93,10 +85,6 @@ export default function PermissionsPage() {
 
       {designatedOpen ? <DesignatedUsersDrawer onClose={() => setDesignatedOpen(false)} showToast={showToast} /> : null}
 
-      <ToastRegion
-        toasts={toasts}
-        onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))}
-      />
     </div>
   );
 }

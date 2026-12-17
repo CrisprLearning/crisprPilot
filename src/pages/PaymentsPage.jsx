@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
-import ToastRegion from '../components/ToastRegion';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
 import {
@@ -13,12 +12,13 @@ import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { methodIcon, methodLabel, statusMeta } from '../lib/paymentsModel';
 import {
-  SOURCE_LABELS, getCommerceFilters, getPaymentSummary, listPayments,
+  SOURCE_LABELS, getCommerceFilters, getOrder, getPaymentSummary, listPayments,
 } from '../lib/ordersApi';
 import './OrdersPage.css';
 import { hasOpenAttention } from '../lib/orderAttention';
 import { formatMoney } from '../lib/money';
 import { formatPhone } from '../lib/phone';
+import { useToast } from '../lib/toast';
 
 // Every payment the API knows (crispr-api /api/admin/commerce/payments): each
 // installment of a course fee schedule, paid or still due, and the payment of
@@ -62,6 +62,7 @@ function getPageNumbers(current, total) {
 }
 
 export default function PaymentsPage() {
+  const showToast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const { can } = usePermission();
   const canRecord = can(PERMS.PAYMENTS_RECORD);
@@ -84,17 +85,25 @@ export default function PaymentsPage() {
   const [openKebabId, setOpenKebabId] = useState(null);
   const [drawer, setDrawer] = useState(null); // { target, highlightPaymentId }
   const [recordTarget, setRecordTarget] = useState(null);
+  // The later unpaid installments of the payment being recorded, so a part
+  // payment can carry the rest to the next one (as it can from the order drawer).
+  const [recordLater, setRecordLater] = useState([]);
+  async function openRecord(p) {
+    let later = [];
+    if (p.source === 'fee') {
+      try {
+        const order = await getOrder('fee', p.id);
+        later = (order?.payments || []).filter((entry) => entry.source === 'fee' && entry.status !== 'paid'
+          && entry.id !== p.id && entry.installmentNo > p.installmentNo);
+      } catch {
+        later = [];
+      }
+    }
+    setRecordLater(later);
+    setRecordTarget(p);
+  }
   const [dueTarget, setDueTarget] = useState(null);
   const [refundTarget, setRefundTarget] = useState(null);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   // Filters live in the URL so other pages (Orders, student detail) can deep-link.
   const filterOrder = searchParams.get('order') || '';
@@ -218,7 +227,6 @@ export default function PaymentsPage() {
 
   return (
     <section className="orders-page payments-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -370,7 +378,7 @@ export default function PaymentsPage() {
                               <Link className="kebab-dropdown-item" to="/refunds" onClick={() => setOpenKebabId(null)}><Icon className="ti ti-agenda" /> View Refund Requests</Link>
                             ) : null}
                             {canChange ? (
-                              <button type="button" className="kebab-dropdown-item" onClick={() => { setRecordTarget(p); setOpenKebabId(null); }}><Icon className="ti ti-check" /> Mark as Paid</button>
+                              <button type="button" className="kebab-dropdown-item" onClick={() => { setOpenKebabId(null); openRecord(p); }}><Icon className="ti ti-check" /> Mark as Paid</button>
                             ) : null}
                             {canChange && p.status !== 'failed' ? (
                               <button type="button" className="kebab-dropdown-item" onClick={() => { setDueTarget(p); setOpenKebabId(null); }}><Icon className="ti ti-calendar" /> Change Due Date</button>
@@ -429,6 +437,7 @@ export default function PaymentsPage() {
         <RecordPaymentModal
           payment={recordTarget}
           orderNumber={recordTarget.orderNumber}
+          later={recordLater}
           onClose={() => setRecordTarget(null)}
           onConflict={() => setReloadKey((key) => key + 1)}
           onRecorded={(payment) => afterChange('Payment Recorded', `${formatMoney(payment.amount, { currency: payment.currency })} · ${payment.label} · ${payment.orderNumber}`)}

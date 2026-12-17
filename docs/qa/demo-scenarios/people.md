@@ -114,7 +114,7 @@ Who is who: student IDs are `STORY-001` to `STORY-066` (no 060). Student mobiles
 ## Alumni (`/alumni`)
 
 - Ranks are recorded: Alan Thomas (IAT 2026, rank 312), Bhagya Lakshmi (NEST 2026, rank 88), Gokul Das (IAT 2026, rank 640) and Sana Fathima (IAT 2026, rank 455).
-- The page lists a student as an alumnus only when they have an **expired paid course enrollment**. Until the enrollments Story seeder gives the 2026 batch its course, the story alumni do not appear there.
+- The page lists a student as an alumnus when a paid course of theirs is over (its end date passed, or their batch concluded or was archived) and they are not studying now. The 2026 batch's alumni appear there (Alan Thomas, Bhagya Lakshmi, Gokul Das, Merin Jose, Sana Fathima); Rahul Raj does not, as he is in the running online batch. A student whose access was revoked mid-course (Rizwan K, Bilal Ahmed) is not listed.
 - There is no testimonial store in the app. Alan Thomas's testimonial is not seeded.
 
 ## Signing in as a mentor (limited view)

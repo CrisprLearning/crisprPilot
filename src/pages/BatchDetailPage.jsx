@@ -10,8 +10,8 @@ import { downloadCsv, fileSlug, printReport } from '../lib/reportExport';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import AddStudentsModal from '../components/batch/AddStudentsModal';
 import BatchCoursesModal from '../components/batch/BatchCoursesModal';
 import BatchStudentsModal from '../components/batch/BatchStudentsModal';
@@ -24,6 +24,7 @@ import './BatchManagementPage.css';
 import './BatchDetailPage.css';
 import { formatPhone, telHref } from '../lib/phone';
 import { formatInstitute, instituteDay, instituteToday } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // The page of one batch (/batch-detail?id=): who is in it, what they have
 // access to, how they attend and perform, who teaches it and what was done
@@ -293,8 +294,8 @@ function MoreMenu({ items }) {
 const ACCESS_PILLS = {
   active: ['is-held', 'ti-check', 'has access'],
   expired: ['is-expired', 'ti-alarm-clock', 'access has expired'],
-  revoked: ['is-revoked', 'ti-na', 'access was removed'],
-  none: ['is-pending', 'ti-time', 'pending access'],
+  revoked: ['is-revoked', 'ti-na', 'access was revoked'],
+  none: ['is-pending', 'ti-time', 'waiting for access'],
 };
 
 const STUDENT_SORTS = {
@@ -341,7 +342,7 @@ function StudentsTab({ batch, refreshKey, canEdit, onAdd, onManage, onGranted, s
       <div className="bd-toolbar">
         <SearchBox value={search} onChange={setSearch} placeholder="Search by name, mobile or email…" />
         <div className="bd-segment" role="group" aria-label="Course access">
-          {[['', 'All'], ['granted', 'With access'], ['pending', 'Pending access']].map(([value, label]) => (
+          {[['', 'All'], ['granted', 'With access'], ['waiting', 'Waiting for access'], ['revoked', 'Access revoked']].map(([value, label]) => (
             <button key={value} type="button" className={access === value ? 'active' : ''} aria-pressed={access === value} onClick={() => setAccess(value)}>{label}</button>
           ))}
         </div>
@@ -391,7 +392,7 @@ function StudentsTab({ batch, refreshKey, canEdit, onAdd, onManage, onGranted, s
                               const [tone, icon, label] = ACCESS_PILLS[accessStateOf(member, course.id)];
                               return (
                                 <span key={course.id} className={`bd-access-pill ${tone}`} title={`${course.title}: ${label}`}>
-                                  <Icon className={`ti ${icon}`} /> {course.title}{tone === 'is-expired' ? ' (expired)' : tone === 'is-revoked' ? ' (removed)' : ''}
+                                  <Icon className={`ti ${icon}`} /> {course.title}{tone === 'is-expired' ? ' (expired)' : tone === 'is-revoked' ? ' (revoked)' : ''}
                                 </span>
                               );
                             })}
@@ -434,10 +435,11 @@ function CourseAccessCard({ batch, course, canGrant, onGranted, showToast, onAct
   const [grantWarning, setGrantWarning] = useState(null); // the preview of a bulk grant that would reach students whose access was removed
   const blocked = lockedReason(batch);
   const total = course.granted + course.pending;
-  const lapsed = [
-    course.expired > 0 ? `${course.expired} expired` : '',
-    course.revoked > 0 ? `${course.revoked} removed` : '',
-  ].filter(Boolean).join(', ');
+  // Waiting to be given the course (never had it, or it ran out) is not the
+  // same as having had it taken away: a bulk grant leaves the revoked out.
+  const revoked = Math.min(course.revoked || 0, course.pending);
+  const waiting = course.pending - revoked;
+  const lapsed = course.expired > 0 ? `${course.expired} expired` : '';
   const share = total > 0 ? Math.round((course.granted / total) * 100) : 0;
 
   const loadPending = useCallback(async () => {
@@ -465,7 +467,7 @@ function CourseAccessCard({ batch, course, canGrant, onGranted, showToast, onAct
     setBusy(true);
     try {
       const { granted, skippedRevoked } = await batchesApi.grantAccess(batch.id, course.id, studentIds, { includeRevoked });
-      const left = skippedRevoked > 0 ? ` ${plural(skippedRevoked, 'student')} with access removed ${skippedRevoked === 1 ? 'was' : 'were'} left out.` : '';
+      const left = skippedRevoked > 0 ? ` ${plural(skippedRevoked, 'student')} whose access was revoked ${skippedRevoked === 1 ? 'was' : 'were'} left out.` : '';
       showToast('success', 'Access Granted', `${plural(granted, 'student')} now ${granted === 1 ? 'has' : 'have'} access to ${course.title}${batch.accessExpiry ? ` until ${formatAccessDay(batch.accessExpiry)}` : ''}.${left}`);
       setSelected({});
       setGrantWarning(null);
@@ -507,7 +509,8 @@ function CourseAccessCard({ batch, course, canGrant, onGranted, showToast, onAct
         <div className="bd-course-counts">
           <div><span>Total Students</span><strong>{total}</strong></div>
           <div><span>With Access</span><strong className="tone-good">{course.granted}</strong></div>
-          <div><span>Pending Access</span><strong className={course.pending > 0 ? 'tone-fair' : 'tone-muted'}>{course.pending}</strong></div>
+          <div><span>Waiting for Access</span><strong className={waiting > 0 ? 'tone-fair' : 'tone-muted'}>{waiting}</strong></div>
+          {revoked > 0 ? <div><span>Access Revoked</span><strong className="tone-muted">{revoked}</strong></div> : null}
         </div>
       </div>
 
@@ -518,14 +521,18 @@ function CourseAccessCard({ batch, course, canGrant, onGranted, showToast, onAct
       {course.pending > 0 ? (
         <div className="bd-course-pending">
           <span className="bd-pending-text">
-            <Icon className="ti ti-alert" /> {plural(course.pending, 'student')} without access to {course.title}{lapsed ? ` (${lapsed})` : ''}
+            <Icon className="ti ti-alert" />{' '}
+            {[
+              waiting > 0 ? `${plural(waiting, 'student')} waiting for access to ${course.title}${lapsed ? ` (${lapsed})` : ''}` : '',
+              revoked > 0 ? `${plural(revoked, 'student')} had access ${waiting > 0 ? '' : `to ${course.title} `}revoked` : '',
+            ].filter(Boolean).join(' · ')}
           </span>
           <button type="button" className="legacy-btn legacy-btn-default" aria-expanded={isOpen} onClick={() => setIsOpen((value) => !value)}>
             <Icon className={`ti ${isOpen ? 'ti-angle-up' : 'ti-angle-down'}`} /> {isOpen ? 'Hide List' : 'View List'}
           </button>
           {canGrant ? (
             <button type="button" className="legacy-btn legacy-btn-success" disabled={busy || Boolean(blocked)} title={blocked || undefined} onClick={grantToAll}>
-              <Icon className="ti ti-key" /> Grant Access to All {course.pending}
+              <Icon className="ti ti-key" /> {waiting > 0 ? `Grant Access to All ${waiting}` : 'Give Access Back…'}
             </button>
           ) : null}
         </div>
@@ -615,10 +622,28 @@ function CoursesTab({ batch, access, canGrant, canEditCourses, onManage, onGrant
 
 /* ─────────────────────────── Quizzes / Exams ─────────────────────────── */
 
+// A schedule value that is not a real date (0, or a legacy placeholder such as
+// 1 or 2: anything before the year 2000) counts as not set.
+function realSchedule(seconds) {
+  const n = Number(seconds);
+  return n >= 946684800 ? n : 0;
+}
+
 function quizWindow(quiz, now = Date.now() / 1000) {
-  if (quiz.scheduledStart && now < quiz.scheduledStart) return ['Upcoming', 'is-upcoming'];
-  if (quiz.scheduledEnd && now > quiz.scheduledEnd) return ['Closed', 'is-closed'];
+  const start = realSchedule(quiz.scheduledStart);
+  const end = realSchedule(quiz.scheduledEnd);
+  if (start && now < start) return ['Upcoming', 'is-upcoming'];
+  if (end && now > end) return ['Closed', 'is-closed'];
   return ['Open', 'is-open'];
+}
+
+function quizWindowText(quiz) {
+  const start = realSchedule(quiz.scheduledStart);
+  const end = realSchedule(quiz.scheduledEnd);
+  if (!start && !end) return 'Schedule not set';
+  if (!start) return `Until ${formatDateTime(end)}`;
+  if (!end) return `From ${formatDateTime(start)}`;
+  return `${formatDateTime(start)} to ${formatDateTime(end)}`;
 }
 
 function AssessmentsTab({ batch }) {
@@ -654,7 +679,7 @@ function AssessmentsTab({ batch }) {
                         <td><div className="batch-name">{quiz.title}</div><div className="course-info muted">{plural(quiz.totalQuestions, 'question')} · {quiz.duration} min</div></td>
                         <td>
                           <span className={`bd-chip ${tone}`}>{label}</span>
-                          <div className="course-info muted">{formatDateTime(quiz.scheduledStart)} to {formatDateTime(quiz.scheduledEnd)}</div>
+                          <div className="course-info muted">{quizWindowText(quiz)}</div>
                         </td>
                         <td><Meter percent={share(quiz.attempted, data.members)} label={`${quiz.attempted} / ${data.members}`} /></td>
                         <td className="center-align">{dash(quiz.averageScore)}</td>
@@ -1223,6 +1248,7 @@ function PageSkeleton() {
 }
 
 export default function BatchDetailPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1236,20 +1262,7 @@ export default function BatchDetailPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [attendanceWindow, setAttendanceWindow] = useState('last30Days');
   const [openModal, setOpenModal] = useState(null); // 'students' | 'addStudents' | 'courses' | 'teachers'
-  const [statusChange, setStatusChange] = useState(null); // 'freeze' | 'unfreeze' | 'archive' | 'unarchive'
-  const [isChangingStatus, setIsChangingStatus] = useState(false);
-  // Stops a second click on the confirm button that lands in the same tick.
-  const changingStatusRef = useRef(false);
-  const [toasts, setToasts] = useState([]);
-  const toastId = useRef(0);
   const tabRefs = useRef({});
-
-  const showToast = useCallback((type, title, message) => {
-    toastId.current += 1;
-    const id = toastId.current;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5500);
-  }, []);
 
   const load = useCallback(async () => {
     if (!batchId) {
@@ -1308,34 +1321,27 @@ export default function BatchDetailPage() {
     tabRefs.current[target.id]?.focus();
   }
 
-  async function confirmStatusChange() {
-    if (!statusChange || changingStatusRef.current) return;
+  // Runs a freeze / unfreeze / archive / unarchive the person has confirmed.
+  // A refusal closes the dialog and says why (the batch may have changed).
+  async function runStatusChange(kind) {
     const name = overview.batch.batchName;
-    changingStatusRef.current = true;
-    setIsChangingStatus(true);
     try {
-      if (statusChange === 'freeze' || statusChange === 'unfreeze') await batchesApi.setFrozen(batchId, statusChange === 'freeze');
-      else await batchesApi.setArchived(batchId, statusChange === 'archive');
-      const done = { freeze: 'frozen', unfreeze: 'unfrozen', archive: 'archived', unarchive: 'unarchived' }[statusChange];
+      if (kind === 'freeze' || kind === 'unfreeze') await batchesApi.setFrozen(batchId, kind === 'freeze');
+      else await batchesApi.setArchived(batchId, kind === 'archive');
+      const done = { freeze: 'frozen', unfreeze: 'unfrozen', archive: 'archived', unarchive: 'unarchived' }[kind];
       showToast('success', 'Batch Updated', `${name} has been ${done}.`);
-      setStatusChange(null);
       refresh();
     } catch (error) {
-      setStatusChange(null);
       showActionError(error, 'Could not change the status of the batch.');
-    } finally {
-      changingStatusRef.current = false;
-      setIsChangingStatus(false);
     }
+    return true;
   }
 
   const popupBlocked = () => showToast('error', 'Pop-up Blocked', 'Allow pop-ups for this site to open the printable report.');
-  const toastRegion = <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />;
 
   if (isLoading || !overview) {
     return (
       <section className="batch-management-page batch-detail-page data-table-page">
-        {toastRegion}
         {isLoading ? <PageSkeleton /> : (
           <>
             <Link className="bd-crumb is-plain" to="/batch"><Icon className="ti ti-angle-left" /> Batch Management</Link>
@@ -1361,14 +1367,17 @@ export default function BatchDetailPage() {
   const canEditStudents = can(PERMS.BATCHES_STUDENTS_EDIT);
   const addBlocked = blocked || (isFull ? FULL_REASON : '');
   const accessShare = access.students > 0 ? Math.round((access.granted / access.students) * 100) : 0;
+  // Waiting to be given a course, as opposed to having had one taken away on purpose.
+  const accessRevoked = access.revoked || 0;
+  const accessWaiting = access.waiting ?? access.pending;
 
   const moreItems = can(PERMS.BATCHES_FREEZE) ? [
     ...(batch.isArchived ? [] : [batch.isFrozen
-      ? { label: 'Unfreeze Batch', hint: 'Allow changes again', icon: 'ti-unlock', onClick: () => setStatusChange('unfreeze') }
-      : { label: 'Freeze Batch', hint: 'Stop every change for now', icon: 'ti-lock', onClick: () => setStatusChange('freeze') }]),
+      ? { label: 'Unfreeze Batch', hint: 'Allow changes again', icon: 'ti-unlock', onClick: () => askStatusChange('unfreeze') }
+      : { label: 'Freeze Batch', hint: 'Stop every change for now', icon: 'ti-lock', onClick: () => askStatusChange('freeze') }]),
     batch.isArchived
-      ? { label: 'Unarchive Batch', hint: 'Make it an active batch again', icon: 'ti-back-left', onClick: () => setStatusChange('unarchive') }
-      : { label: 'Archive Batch', hint: 'Read-only, out of the batch list', icon: 'ti-archive', danger: true, onClick: () => setStatusChange('archive') },
+      ? { label: 'Unarchive Batch', hint: 'Make it an active batch again', icon: 'ti-back-left', onClick: () => askStatusChange('unarchive') }
+      : { label: 'Archive Batch', hint: 'Read-only, out of the batch list', icon: 'ti-archive', danger: true, onClick: () => askStatusChange('archive') },
   ] : [];
 
   const STATUS_COPY = {
@@ -1378,9 +1387,23 @@ export default function BatchDetailPage() {
     unarchive: ['Unarchive Batch', `Unarchive "${batch.batchName}"? It becomes an active batch again.`, 'ti-back-left', false],
   };
 
+  function askStatusChange(kind) {
+    const [title, message, icon, danger] = STATUS_COPY[kind];
+    return confirmDialog({
+      title,
+      message,
+      icon,
+      danger,
+      tone: danger ? undefined : 'success',
+      confirmIcon: icon,
+      confirmLabel: title,
+      busyLabel: 'Saving…',
+      onConfirm: () => runStatusChange(kind),
+    });
+  }
+
   return (
     <section className="batch-management-page batch-detail-page data-table-page">
-      {toastRegion}
 
       <header className="bd-hero">
         <Link className="bd-crumb" to="/batch"><Icon className="ti ti-angle-left" /> Batch Management</Link>
@@ -1470,19 +1493,25 @@ export default function BatchDetailPage() {
           <button type="button" className="bd-kpi-link" onClick={() => selectTab('performance')}>Performance report <Icon className="ti ti-angle-right" /></button>
         </div>
 
-        <div className={`bd-card bd-kpi ${access.pending > 0 ? 'is-attention' : ''}`}>
+        <div className={`bd-card bd-kpi ${accessWaiting > 0 ? 'is-attention' : ''}`}>
           <div className="bd-kpi-head"><span><Icon className="ti ti-key" /> Course Access</span></div>
           {access.courses.length === 0 ? <div className="bd-kpi-sub">No course is assigned to this batch.</div> : (
             <>
               <div className="bd-kpi-pair">
                 <div><div className="bd-kpi-figure tone-good">{access.granted}</div><span>Granted</span></div>
-                <div><div className={`bd-kpi-figure ${access.pending > 0 ? 'tone-fair' : 'tone-muted'}`}>{access.pending}</div><span>Pending</span></div>
+                <div><div className={`bd-kpi-figure ${accessWaiting > 0 ? 'tone-fair' : 'tone-muted'}`}>{accessWaiting}</div><span>Waiting</span></div>
+                {accessRevoked > 0 ? <div><div className="bd-kpi-figure tone-muted">{accessRevoked}</div><span>Revoked</span></div> : null}
               </div>
               <div className="bd-split-bar is-access"><div className="bd-split-fill" style={{ width: `${accessShare}%` }} /></div>
-              <div className="bd-kpi-sub">{access.pending > 0 ? `${plural(access.pending, 'student')} pending access` : 'Every student has access to every course'}</div>
+              <div className="bd-kpi-sub">
+                {[
+                  accessWaiting > 0 ? `${plural(accessWaiting, 'student')} waiting for access` : '',
+                  accessRevoked > 0 ? `${plural(accessRevoked, 'student')} had access revoked` : '',
+                ].filter(Boolean).join(' · ') || 'Every student has access to every course'}
+              </div>
             </>
           )}
-          <button type="button" className="bd-kpi-link" onClick={() => selectTab('courses')}>{access.pending > 0 && canEditStudents ? 'Review and grant access' : 'Courses and access'} <Icon className="ti ti-angle-right" /></button>
+          <button type="button" className="bd-kpi-link" onClick={() => selectTab('courses')}>{accessWaiting > 0 && canEditStudents ? 'Review and grant access' : 'Courses and access'} <Icon className="ti ti-angle-right" /></button>
         </div>
 
         <div className="bd-card bd-kpi">
@@ -1517,7 +1546,7 @@ export default function BatchDetailPage() {
           >
             <Icon className={`ti ${tab.icon}`} /> {tab.label}
             {tab.id === 'students' ? <span className="bd-tab-count">{batch.mappedCandidates}</span> : null}
-            {tab.id === 'courses' ? <span className={`bd-tab-count ${access.pending > 0 ? 'warn' : ''}`} title={access.pending > 0 ? `${plural(access.pending, 'student')} pending access` : 'Courses assigned'}>{access.pending > 0 ? `${access.pending} pending` : access.courses.length}</span> : null}
+            {tab.id === 'courses' ? <span className={`bd-tab-count ${accessWaiting > 0 ? 'warn' : ''}`} title={accessWaiting > 0 ? `${plural(accessWaiting, 'student')} waiting for access` : 'Courses assigned'}>{accessWaiting > 0 ? `${accessWaiting} waiting` : access.courses.length}</span> : null}
             {tab.id === 'teachers' ? <span className="bd-tab-count">{batch.classTeachers.length}</span> : null}
           </button>
         ))}
@@ -1606,25 +1635,6 @@ export default function BatchDetailPage() {
         onActionError={showActionError}
       />
 
-      <div className={`legacy-modal-backdrop ${statusChange ? 'active' : ''}`} onClick={() => setStatusChange(null)}>
-        <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-          {statusChange ? (
-            <>
-              <div className={`legacy-modal-header ${STATUS_COPY[statusChange][3] ? 'legacy-danger-header' : ''}`}>
-                <h3>{STATUS_COPY[statusChange][0]}</h3>
-                <button type="button" className="legacy-modal-close" aria-label="Close" onClick={() => setStatusChange(null)}><Icon className="ti ti-close" /></button>
-              </div>
-              <div className="legacy-modal-body"><p className="batch-freeze-copy">{STATUS_COPY[statusChange][1]}</p></div>
-              <div className="legacy-modal-footer">
-                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setStatusChange(null)}>Cancel</button>
-                <button type="button" className={`legacy-btn ${STATUS_COPY[statusChange][3] ? 'legacy-btn-danger' : 'legacy-btn-success'}`} disabled={isChangingStatus} onClick={confirmStatusChange}>
-                  <Icon className={`ti ${STATUS_COPY[statusChange][2]}`} /> {STATUS_COPY[statusChange][0]}
-                </button>
-              </div>
-            </>
-          ) : null}
-        </div>
-      </div>
     </section>
   );
 }

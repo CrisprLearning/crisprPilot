@@ -154,6 +154,10 @@ export async function createLiveClass(body) {
   return data.data;
 }
 
+// → the class, plus `youtube_sync_error`: why a YouTube class's broadcast did
+// not take the new title or start time (the change itself is saved), or null.
+// A live class keeps its start time, host, audience and mode: changing one is
+// 409 class_is_live.
 export async function updateLiveClass(id, body) {
   const { data } = await api.patch(`${BASE}/${id}`, body);
   return data.data;

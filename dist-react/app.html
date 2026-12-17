@@ -1,24 +1,26 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta http-equiv="Content-Security-Policy" content="default-src &#39;self&#39;; script-src &#39;self&#39;; style-src &#39;self&#39; &#39;unsafe-inline&#39; https://fonts.googleapis.com; font-src &#39;self&#39; data: https://fonts.gstatic.com; img-src &#39;self&#39; data: blob: https:; media-src &#39;self&#39; blob: https:; connect-src &#39;self&#39; https://crisprtech.app http://127.0.0.1:3004 https://*.b-cdn.net https://video.bunnycdn.com blob: data:; worker-src &#39;self&#39; blob:; frame-src &#39;self&#39; blob:; object-src &#39;none&#39;; base-uri &#39;self&#39;; form-action &#39;self&#39;">
+  <meta http-equiv="Content-Security-Policy" content="default-src &#39;self&#39;; script-src &#39;self&#39;; style-src &#39;self&#39; &#39;unsafe-inline&#39; https://fonts.googleapis.com; font-src &#39;self&#39; data: https://fonts.gstatic.com; img-src &#39;self&#39; data: blob: https:; media-src &#39;self&#39; blob: https:; connect-src &#39;self&#39; https://crisprtech.app http://127.0.0.1:3004 https://*.b-cdn.net https://video.bunnycdn.com blob: data:; worker-src &#39;self&#39; blob:; frame-src &#39;self&#39; blob: https://iframe.mediadelivery.net; object-src &#39;none&#39;; base-uri &#39;self&#39;; form-action &#39;self&#39;">
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>VegaPilot React Migration</title>
+  <title>Crispr Pilot</title>
   <link rel="icon" href="/assets/favicon-CJe8UUsX.png">
   <!-- Bootstrap 3 + Theme (same as Angular shell) -->
   <!-- Icons -->
-  <!-- Student 360 display typeface (scoped to .student360-page) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script type="module" crossorigin src="/assets/main-BpICo0Ho.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/_commonjsHelpers-C5lxYuLu.js">
-  <link rel="modulepreload" crossorigin href="/assets/client-DwwcH6o9.js">
+  <!-- The two text weights every screen paints with: fetched alongside the
+       stylesheet instead of after it has been parsed. -->
+  <link rel="preload" href="/fonts/SourceSansPro-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/SourceSansPro-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+  <script type="module" crossorigin src="/assets/main-Bb1NLq8q.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="modulepreload" crossorigin href="/assets/preload-helper-BXl3LOEh.js">
-  <link rel="stylesheet" crossorigin href="/assets/main-CD4xf9Dk.css">
+  <link rel="modulepreload" crossorigin href="/assets/react-3d3j5yTl.js">
+  <link rel="modulepreload" crossorigin href="/assets/vendor-BTH81BLW.js">
+  <link rel="modulepreload" crossorigin href="/assets/icons-oS6o70Zy.js">
+  <link rel="stylesheet" crossorigin href="/assets/main-BWEWRYWc.css">
 </head>
 <body>
   <div id="root"></div>

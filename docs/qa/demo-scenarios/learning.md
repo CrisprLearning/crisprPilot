@@ -25,7 +25,7 @@ Other batches:
 ## Batch detail — Batches → open a story batch
 
 - **Courses** tab: Kochi Morning A and Calicut → IAT 2027 Complete Classroom Program + IAT 2027 All-India Test Series; NEST Evening B → NEST 2027 Evening Program + NEST 2027 Mock Test Series; Online Weekend → IAT 2027 Online Weekend Program + IAT 2027 All-India Test Series; IAT 2026 Kochi - Concluded → IAT 2026 Final Lap Crash Course.
-- Online Weekend shows **1 pending access**: Ebin Jose has neither course. Calicut also shows 1: Rizwan K (access revoked on 10 Nov for non-payment).
+- On the batch list, Online Weekend shows **1 waiting for access**: Ebin Jose was never given either course. Calicut shows **1 access revoked** instead: Rizwan K (taken away on 10 Nov for non-payment), who is not counted as waiting. Each chip opens Batch Students on that filter ("Waiting for access" / "Access revoked"). Batch detail → Courses shows the same split per course (Waiting for Access / Access Revoked).
 - **Activity** tab (Courses / Access filters): "course linked" on the link days in June/July; Kochi Morning A has "access granted" for Pranav Unnikrishnan (5 Oct) and Sanjay Gopinath (1 Sep, transferred from Calicut); Calicut has "access revoked" for Rizwan K (10 Nov).
 - Members list: Bilal Ahmed's access is revoked (left on 20 Nov).
 
@@ -56,13 +56,13 @@ Search `story.crispr` or a name:
 - `Vaishnavi Anil` → NEST 2027 Mock Test Series, Premium, granted directly (not through a batch), expires 31 May 2027.
 - `Sanjay Gopinath` → enrolled 8 Jun (through Calicut), still Active, expires with Kochi Morning A (30 Apr 2027).
 - `Pranav Unnikrishnan` → enrolled 5 Oct 2026.
-- Filter Access = Free → 50 story rows of the free previous-year papers, expiring a year after they were taken. Every story row's source is **Granted** (batch or admin access carries no order id; purchases belong to the commerce area).
+- Filter Access = Free → 50 story rows of the free previous-year papers, expiring a year after they were taken. The Source column names the order that paid for the access, found by student and course: `Malavika Unni` → Complete Classroom Program "Batch · Order #…" (her fee schedule, opens on the Orders page); her test series, given through the batch with no order of its own, reads "Granted through a batch". Student 360 shows the same under each course.
 
 ## Alumni — `/alumni`
 
 - Alan Thomas, Bhagya Lakshmi, Gokul Das, Merin Jose, Sana Fathima: last course "IAT 2026 Final Lap Crash Course", ended 10 May 2026, with their results (ranks 312, 88, 640, 455; Merin has none yet → "+ Add result").
 - Rahul Raj (also of the 2026 batch) is **not** listed: he is repeating with the online batch, so he has a current paid course.
-- Bilal Ahmed and Rizwan K **are** listed (see Edge cases).
+- Bilal Ahmed and Rizwan K are **not** listed: their access was taken away while the course is still running, which is not the same as finishing it.
 
 ## Student 360 — `/student-360?id=<id>`
 
@@ -80,13 +80,12 @@ Search `story.crispr` or a name:
 
 ## Edge cases to try
 
-- `/alumni` lists **Rizwan K** (access revoked for non-payment) and **Bilal Ahmed** (withdrew): the page counts any paid course with no current one, so a suspended student shows up as an alumnus. Probably not intended.
-- Batch list "pending access" counts a revoked student (Rizwan) the same as one never given access (Ebin).
-- Grant access on Online Weekend for Ebin Jose (safe to change) → pending goes to 0; revoke again from the members list.
-- Restore Rizwan K's suspended enrollment on `/enrollments` → he leaves `/alumni`. Suspend it again afterwards.
+- `/alumni` rule: a paid course that is over (its end date has passed, or the student's batch concluded or was archived), no current paid course, and not a member of a running batch. **Rizwan K** (revoked for non-payment, still in Calicut) and **Bilal Ahmed** (withdrew; his course runs to 30 Apr 2027) are therefore not alumni.
+- "Give access to all" on Calicut (Batch Students or Batch detail → Courses) does not quietly give Rizwan K his access back: with nobody waiting it names him and asks whether to include him. Cancel it.
+- Grant access on Online Weekend for Ebin Jose (safe to change) → "waiting for access" goes to 0; revoke again from the members list (he then shows as "access revoked", not waiting: a reset + re-seed puts him back to never given).
 - Try linking a course to **IAT 2026 Kochi - Concluded** → refused: the batch has concluded/archived.
 - Batch Performance with the archived 2026 batch by id: no 2026 tests exist, so it shows "no tests".
 - The running PYQ and quiz attempts are frozen at the seeding moment; re-running the seeder after a reset makes fresh ones.
-- Batch Performance's "General" subject is the quizzes' single section name.
+- Batch Performance's Subject Average counts a quiz under the subject of its questions' chapters (the Motion in a Straight Line quiz under Physics). "General" appears only for quiz questions that carry no chapter; the story has none.
 
 Safe to change: any story enrollment, attempt or survey answer (a reset + re-seed puts them back). Not seeded: class note views (the app does not track them), star ratings (`feedbacks` belong to the support area), form submissions, Audio Recall.

@@ -63,6 +63,10 @@ export const PERMS = {
   SYLLABUS_COVERAGE_MANAGE: 'syllabusCoverage.manage',
   SYLLABUS_COVERAGE_OWN_VIEW: 'syllabusCoverage.own.view', // a class teacher's own batches
   SYLLABUS_COVERAGE_OWN_MANAGE: 'syllabusCoverage.own.manage',
+  PROGRESS_REPORTS_VIEW: 'progressReports.view',
+  PROGRESS_REPORTS_MANAGE: 'progressReports.manage',
+  PROGRESS_REPORTS_OWN_VIEW: 'progressReports.own.view', // a class teacher's own batches
+  PROGRESS_REPORTS_OWN_MANAGE: 'progressReports.own.manage',
 
   // People
   STUDENTS_VIEW: 'students.view',

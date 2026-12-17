@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import { confirmDialog } from '../components/DialogHost';
@@ -18,6 +17,7 @@ import { currencySymbol, formatMoney, paiseToRupeesInput } from '../lib/money';
 import { CURRENCIES, instituteCountryCode, instituteCurrency, instituteLocale, instituteTimeZone } from '../lib/localisation';
 import { codeDigits, countryOptions, formatPhoneParts } from '../lib/phone';
 import { instituteToday } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // The console's settings, one section at a time. Each section is a group of
 // the Settings API and is saved on its own. Gateway credentials are never
@@ -1122,6 +1122,7 @@ const SECTION_VIEWS = { brand: BrandSection, invoice: InvoiceSection, payments: 
 
 // ── Page ───────────────────────────────────────────────────────────────────
 export default function SettingsPage() {
+  const toast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.SETTINGS_EDIT);
 
@@ -1133,15 +1134,6 @@ export default function SettingsPage() {
   const [errors, setErrors] = useState({});     // by group
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState('');
-
-  const [toasts, setToasts] = useState([]);
-  const toastId = useRef(0);
-  const toast = useCallback((type, title, message) => {
-    toastId.current += 1;
-    const id = toastId.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   const adopt = useCallback((group, values) => {
     const draft = toDraft(group, values);
@@ -1229,7 +1221,6 @@ export default function SettingsPage() {
 
   return (
     <section className="settings-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

@@ -1,0 +1,84 @@
+/* Crispr Wallet (Finance): on top of the shared data-table-page styles. */
+
+.wallet-page .wl-head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+.wallet-page .wl-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.wallet-page .wl-stat { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.wallet-page .wl-stat > i, .wallet-page .wl-stat > .ti { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; background: #e0f0f3; color: var(--brand, #006073); font-size: 18px; }
+.wallet-page .wl-stat.warn > i, .wallet-page .wl-stat.warn > .ti { background: #fff4de; color: #8a5a00; }
+.wallet-page .wl-stat.good > i, .wallet-page .wl-stat.good > .ti { background: #e6f6ec; color: #1a7f43; }
+.wallet-page .wl-stat-value { margin: 0; font-size: 20px; font-weight: 700; color: #0f172a; }
+.wallet-page .wl-stat-label { margin: 2px 0 0; font-size: 12.5px; color: #64748b; }
+@media (max-width: 900px) { .wallet-page .wl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.wallet-page .wl-seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: #eef2f6; }
+.wallet-page .wl-seg > button { border: 0; background: none; padding: 7px 12px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; }
+.wallet-page .wl-seg > button.is-on { background: #fff; color: var(--brand, #006073); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+
+.wallet-page .wl-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.wallet-page .wl-date { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: #475569; }
+.wallet-page .wl-date input { padding: 7px 8px; border: 1px solid #d5dde5; border-radius: 8px; font: inherit; }
+.wallet-page .wl-sums { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 12px; font-size: 13.5px; color: #334155; }
+
+.wallet-page .wl-click { cursor: pointer; }
+.wallet-page .wl-click:hover td { background: #f6fafb; }
+.wallet-page .wl-pager { display: flex; gap: 8px; }
+
+/* Shared by the page and its drawers (drawers render inside .wallet-page). */
+.wl-num { text-align: right; white-space: nowrap; }
+.wl-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.04em; }
+.wl-sub { font-size: 12px; color: #64748b; margin-top: 3px; }
+.wl-muted { color: #64748b; font-size: 13px; padding: 8px 0; }
+.wl-when { white-space: nowrap; }
+.wl-balance { font-weight: 700; color: #0f172a; white-space: nowrap; }
+.wl-balance small { font-weight: 600; font-size: 0.8em; }
+.wl-balance.is-credit { color: #b45309; }
+.wl-balance.is-large { font-size: 28px; }
+.wl-amount { text-align: right; font-weight: 700; white-space: nowrap; }
+.wl-amount.is-in { color: #1a7f43; }
+.wl-amount.is-out { color: #0f172a; }
+.wl-row-reversed td { opacity: 0.6; }
+.wl-row-reversed .wl-amount { text-decoration: line-through; }
+.wl-actions { text-align: right; white-space: nowrap; }
+
+.wl-tag { display: inline-flex; align-items: center; gap: 4px; margin: 4px 6px 0 0; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.wl-tone-good { background: #e6f6ec; color: #1a7f43; }
+.wl-tone-bad { background: #fdecea; color: #b42318; }
+.wl-tone-warn { background: #fff4de; color: #8a5a00; }
+.wl-tone-muted { background: #eef1f3; color: #55676d; }
+
+.wl-drawer-wide { width: min(760px, 100vw) !important; max-width: 100vw; }
+.wl-lead { margin: 0 0 14px; color: #334155; font-size: 14px; }
+.wl-error { margin-bottom: 12px; }
+.wl-section-title { margin: 20px 0 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; }
+.wl-section-title small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.wl-label { font-size: 12.5px; color: #64748b; margin-bottom: 2px; }
+.wl-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; border-radius: 12px; background: #f3f8f9; }
+.wl-banner { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fff4de; color: #7a4d00; font-size: 13.5px; }
+
+.wl-card { padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px; }
+.wl-card-main { display: flex; align-items: center; gap: 12px; }
+.wl-card-main > .ti { font-size: 22px; color: var(--brand, #006073); }
+.wl-card-main > div { flex: 1; min-width: 0; }
+.wl-uid { font-size: 16px; font-weight: 700; }
+.wl-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.wl-card-empty { display: flex; justify-content: space-between; align-items: center; color: #64748b; }
+
+.wl-pin-notice { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; }
+.wl-pin-notice.is-good { background: #e6f6ec; color: #135c31; }
+.wl-pin-notice.is-warn { background: #eef4ff; color: #1e3a8a; }
+.wl-dev-pin { margin-top: 4px; }
+.wl-dev-pin strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; letter-spacing: 0.2em; }
+
+.wl-done { text-align: center; padding: 18px 0 6px; }
+.wl-done > .ti { display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 50%; background: #e6f6ec; color: #1a7f43; font-size: 26px; }
+.wl-done h4 { margin: 12px 0 4px; }
+.wl-done p { margin: 0; color: #64748b; }
+
+.wl-search { margin-bottom: 8px; }
+.wl-results { display: flex; flex-direction: column; gap: 6px; }
+.wl-result { display: flex; flex-direction: column; align-items: flex-start; padding: 9px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+.wl-result:hover { border-color: var(--brand, #006073); background: #f3f8f9; }
+.wl-result small, .wl-picked small { color: #64748b; font-size: 12px; }
+.wl-picked { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: #f3f8f9; }
+.wl-picked > div { display: flex; flex-direction: column; }

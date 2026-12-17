@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
@@ -11,6 +10,7 @@ import {
 } from '../lib/holidaysApi';
 import './InstitutionalHolidaysPage.css';
 import { instituteToday } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // Institutional Holidays (Tools): the days each centre is closed, marked on a
 // month calendar for all centres or the ones picked at the top. Attendance
@@ -74,6 +74,7 @@ function coversAll(entries, selected, centerIds) {
 }
 
 export default function InstitutionalHolidaysPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.HOLIDAYS_EDIT);
 
@@ -91,15 +92,6 @@ export default function InstitutionalHolidaysPage() {
 
   const [editor, setEditor] = useState(null); // { dates, name }
   const [drag, setDrag] = useState(null); // { from, to } while the mouse is down on the grid
-
-  const [toasts, setToasts] = useState([]);
-  const toastId = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    toastId.current += 1;
-    const id = toastId.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   const centerById = useMemo(() => new Map(centers.map((c) => [c.id, c])), [centers]);
   const centerIds = useMemo(() => centers.map((c) => c.id), [centers]);
@@ -160,6 +152,14 @@ export default function InstitutionalHolidaysPage() {
     return ids.length > 2 ? `${ids.length} centres` : ids.map(centerName).join(', ');
   }, [selected, centerName]);
   const entryCentresFull = useCallback((entry) => (entry.allCenters ? 'All centres' : entry.locationIds.map(centerName).join(', ')), [centerName]);
+  // Who recorded a holiday, and who changed it since when that is someone else.
+  // The server names a seeder or the system too ("System (…)"), so this is
+  // blank only for an account that no longer exists.
+  const entryBy = (entry) => {
+    const added = (entry.createdByNames?.length ? entry.createdByNames : [entry.createdByName || entry.updatedByName]).filter(Boolean);
+    if (!added.length) return '';
+    return `added by ${added.join(', ')}${entry.changedByName && !added.includes(entry.changedByName) ? `; changed by ${entry.changedByName}` : ''}`;
+  };
 
   const cells = useMemo(() => {
     const lead = weekdayOf(isoOf(year, month, 1));
@@ -316,7 +316,6 @@ export default function InstitutionalHolidaysPage() {
 
   return (
     <section className="ih-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -484,7 +483,10 @@ export default function InstitutionalHolidaysPage() {
                       {entries.map((h) => (
                         <span key={`${h.name}-${h.allCenters ? 'all' : h.locationIds.join('-')}`} className="ih-list-entry">
                           <strong>{h.name}</strong>
-                          <small title={entryCentresFull(h)}>{entryCentresFull(h)}</small>
+                          <small title={[entryCentresFull(h), entryBy(h)].filter(Boolean).join(' · ')}>
+                            {h.allCenters ? <span className="ih-all-tag">All centres</span> : entryCentresFull(h)}
+                            {entryBy(h) ? ` · ${entryBy(h)}` : ''}
+                          </small>
                         </span>
                       ))}
                     </span>
@@ -549,7 +551,7 @@ export default function InstitutionalHolidaysPage() {
                         <li key={`${iso}-${entry.name}-${entry.allCenters ? 'all' : entry.locationIds.join('-')}`}>
                           <strong>{entry.name}</strong>
                           <span>{editor.dates.length > 1 ? `${longDate(iso)} · ` : ''}{entryCentresFull(entry)}</span>
-                          {entry.updatedByName ? <small>by {entry.updatedByName}</small> : null}
+                          {entryBy(entry) ? <small>{entryBy(entry)}</small> : null}
                         </li>
                       ))}
                     </ul>

@@ -14,6 +14,18 @@ import Icon from './Icon';
  * `defaultCancel: true`: the cancel button (the safe choice) then has the
  * focus, so Enter keeps things as they are.
  *
+ * A confirmation that does the work itself passes `onConfirm`: the dialog
+ * stays open with a busy button (`busyLabel`) while it runs, closes when it
+ * finishes, and stays open when it throws or returns false (the caller has
+ * already said what went wrong), so the person can try again or cancel:
+ *
+ *   await confirmDialog({
+ *     title: 'Freeze batch', message: '…', danger: true, busyLabel: 'Freezing…',
+ *     onConfirm: async () => { try { await api.freeze(id); } catch (e) { showToast('error', …); return false; } },
+ *   });
+ *
+ * `tone: 'success'` draws the confirm button green (an undo, a restore).
+ *
  * <DialogHost /> is mounted once at the app root; requests made while a
  * dialog is open queue up and show one after another.
  */
@@ -33,6 +45,9 @@ function open(kind, options) {
 export const confirmDialog = (options) => open('confirm', options);
 export const alertDialog = (options) => open('alert', options);
 export const promptDialog = (options) => open('prompt', options);
+
+// 'ti-lock' is a themify icon; a full class list ('fa fa-sign-out') is used as is.
+const iconClass = (name) => (/\s/.test(name) ? name : `ti ${name}`);
 
 const DEFAULTS = {
   confirm: { title: 'Please Confirm', icon: 'ti-help-alt', confirmLabel: 'Confirm', cancel: false },
@@ -67,12 +82,29 @@ function Dialog({ request, onClose }) {
   const hasCancel = request.kind !== 'alert';
   const danger = !!request.danger;
   const [value, setValue] = useState(request.defaultValue ?? '');
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const confirmRef = useRef(null);
   const cancelRef = useRef(null);
   const inputRef = useRef(null);
 
-  const cancel = () => onClose(defaults.cancel);
-  const confirm = () => onClose(isPrompt ? value : request.kind === 'confirm' ? true : undefined);
+  const cancel = () => { if (!busyRef.current) onClose(defaults.cancel); };
+  const confirm = async () => {
+    if (busyRef.current) return;
+    const result = isPrompt ? value : request.kind === 'confirm' ? true : undefined;
+    if (typeof request.onConfirm !== 'function') { onClose(result); return; }
+    busyRef.current = true;
+    setBusy(true);
+    let done = false;
+    try {
+      done = (await request.onConfirm(result)) !== false;
+    } catch {
+      done = false;
+    }
+    busyRef.current = false;
+    if (done) onClose(result);
+    else setBusy(false);
+  };
 
   useEffect(() => {
     // Focus after the current key event finishes: when Enter closes one dialog
@@ -104,8 +136,8 @@ function Dialog({ request, onClose }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className={`legacy-modal-header ${danger ? 'legacy-danger-header' : ''}`}>
-          <h3 id="app-dialog-title"><Icon className={`ti ${icon}`} /> {request.title || defaults.title}</h3>
-          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={cancel}>
+          <h3 id="app-dialog-title"><Icon className={iconClass(icon)} /> {request.title || defaults.title}</h3>
+          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={cancel} disabled={busy}>
             <Icon className="ti ti-close" />
           </button>
         </div>
@@ -133,17 +165,18 @@ function Dialog({ request, onClose }) {
           </div>
           <div className="legacy-modal-footer">
             {hasCancel && (
-              <button ref={cancelRef} type="button" className="legacy-btn legacy-btn-default" onClick={cancel}>
+              <button ref={cancelRef} type="button" className="legacy-btn legacy-btn-default" onClick={cancel} disabled={busy}>
                 {request.cancelLabel || 'Cancel'}
               </button>
             )}
             <button
               ref={confirmRef}
               type="submit"
-              className={`legacy-btn ${danger ? 'legacy-btn-danger' : 'legacy-btn-primary'}`}
-              disabled={isPrompt && request.required !== false && !value.trim()}
+              className={`legacy-btn ${request.tone === 'success' ? 'legacy-btn-success' : danger ? 'legacy-btn-danger' : 'legacy-btn-primary'}`}
+              disabled={busy || (isPrompt && request.required !== false && !value.trim())}
+              aria-busy={busy || undefined}
             >
-              {request.confirmIcon && <Icon className={`ti ${request.confirmIcon}`} />} {request.confirmLabel || defaults.confirmLabel}
+              {request.confirmIcon && <Icon className={iconClass(request.confirmIcon)} />} {busy && request.busyLabel ? request.busyLabel : (request.confirmLabel || defaults.confirmLabel)}
             </button>
           </div>
         </form>

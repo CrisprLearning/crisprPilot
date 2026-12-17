@@ -7,7 +7,6 @@ import { AddToBatchModal, NoteModal, ScreeningModal } from '../components/admiss
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import SelectDropdown from '../components/SelectDropdown';
-import ToastRegion from '../components/ToastRegion';
 import * as client from '../lib/admissionsApi';
 import { POOLS, SCREENING_RESULTS, SCREENING_TYPES } from '../lib/admissionsApi';
 import { apiError } from '../lib/api';
@@ -17,6 +16,7 @@ import './AdmissionWorkflowPage.css';
 import { formatMoney } from '../lib/money';
 import { formatPhone } from '../lib/phone';
 import { instituteDateFormat } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 const POOL_ICONS = { interest: 'ti-heart', shortlist: 'ti-star', selection: 'ti-medall' };
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -50,6 +50,7 @@ function plural(count, word) {
 }
 
 export default function AdmissionWorkflowPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.ADMISSIONS_EDIT);
   const canManage = can(PERMS.ADMISSIONS_MANAGE);
@@ -72,19 +73,11 @@ export default function AdmissionWorkflowPage() {
   const busyRef = useRef(false);
   // { kind: 'email' | 'shortlist' | 'screening' | 'remove' | 'moveBack' | 'batch' | 'timeline' | 'setup', rows, template? }
   const [panel, setPanel] = useState(null);
-  const [toasts, setToasts] = useState([]);
-  const toastId = useRef(0);
 
   const courseParam = Number(searchParams.get('courseId')) || null;
   const courseId = courses.some((c) => c.id === courseParam) ? courseParam : courses[0]?.id ?? null;
   const course = courses.find((c) => c.id === courseId);
   const pool = POOLS.some((p) => p.id === searchParams.get('pool')) ? searchParams.get('pool') : 'interest';
-
-  const showToast = useCallback((type, title, message) => {
-    const id = ++toastId.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5500);
-  }, []);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
@@ -270,7 +263,6 @@ export default function AdmissionWorkflowPage() {
 
   return (
     <section className="admission-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

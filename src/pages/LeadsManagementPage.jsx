@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
 import { listAllCatalog } from '../lib/catalogApi';
 import {
@@ -31,6 +30,7 @@ import { formatPhone, mobileProblem, phonePayload, telHref, whatsappDigits } fro
 import { instituteCountryCode, instituteLocale } from '../lib/localisation';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
 import './LeadsManagementPage.css';
+import { useToast } from '../lib/toast';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -87,17 +87,34 @@ const interestConfig = {
 const statusConfig = {
   Received:      { color: '#0284c7', bg: '#e0f2fe' },
   'In Progress': { color: '#ca8a04', bg: '#fef9c3' },
+  // Tried and could not get through: still open, still in the follow-up lists.
+  'Not Reachable': { color: '#7c3aed', bg: '#ede9fe' },
   Converted:     { color: '#16a34a', bg: '#dcfce7' },
   Lost:          { color: '#dc2626', bg: '#fee2e2' },
+  // The same person as another lead or a student: closed, but not lost.
+  Duplicate:     { color: '#475569', bg: '#e2e8f0' },
 };
 const statusOptions = Object.keys(statusConfig);
-// Status moves forward only; a Lost lead can be re-opened. The API sends the
-// same list per lead as `nextStatuses` and enforces it.
+// Statuses in which a lead is still being worked.
+const OPEN_STATUSES = ['Received', 'In Progress', 'Not Reachable'];
+const isOpenStatus = (status) => OPEN_STATUSES.includes(status);
+// Status moves forward only; a Lost or Duplicate lead can be re-opened. The
+// API sends the same list per lead as `nextStatuses` and enforces it.
 const statusTransitions = {
-  Received: ['In Progress'],
-  'In Progress': ['Converted', 'Lost'],
+  Received: ['In Progress', 'Not Reachable', 'Duplicate'],
+  'In Progress': ['Converted', 'Lost', 'Not Reachable', 'Duplicate'],
+  'Not Reachable': ['In Progress', 'Lost', 'Duplicate'],
   Lost: ['In Progress'],
+  Duplicate: ['In Progress'],
   Converted: [],
+};
+// What a status move is called on a button or menu item.
+const moveLabel = (lead, status) => {
+  if (status !== 'In Progress') return `Mark as ${status}`;
+  if (lead.status === 'Lost') return 'Re-open lead';
+  if (lead.status === 'Duplicate') return 'Not a duplicate: re-open';
+  if (lead.status === 'Not Reachable') return 'Reached: move to In Progress';
+  return 'Move to In Progress';
 };
 const nextStatusesOf = (lead) => (Array.isArray(lead?.nextStatuses) ? lead.nextStatuses : statusTransitions[lead?.status] || []);
 const interestRank = { Low: 0, Neutral: 1, High: 2 };
@@ -174,6 +191,7 @@ function adaptLead(srv) {
 }
 
 export default function LeadsManagementPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   // Moving leads into a course's Interest Pool is admissions work.
   const canAdmit = can(PERMS.ADMISSIONS_EDIT);
@@ -183,7 +201,6 @@ export default function LeadsManagementPage() {
   const [picked, setPicked] = useState(() => new Map());
   const [admitLeads, setAdmitLeads] = useState(null);   // leads being moved to an Interest Pool
   const [associates, setAssociates] = useState([]);
-  const [toasts, setToasts] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [interestFilter, setInterestFilter] = useState('all');
@@ -215,7 +232,7 @@ export default function LeadsManagementPage() {
   const [isExporting, setIsExporting] = useState(false);
 
   // Stats (from server)
-  const [stats, setStats] = useState({ total: 0, received: 0, inProgress: 0, converted: 0, lost: 0 });
+  const [stats, setStats] = useState({ total: 0, received: 0, inProgress: 0, notReachable: 0, converted: 0, lost: 0, duplicate: 0 });
 
   // Modals
   const [selectedLead, setSelectedLead] = useState(null);
@@ -225,8 +242,9 @@ export default function LeadsManagementPage() {
   const editingLeadKey = editingLead ? (editingLead.id ?? 'new') : null;
   useEffect(() => { setLeadPhoneError(''); }, [editingLeadKey]);
   const [reassignLead, setReassignLead] = useState(null);
-  // Marking a lead Converted (needs the course bought) or Lost (optional reason)
-  const [statusDialog, setStatusDialog] = useState(null);   // { lead, status, course, note, error }
+  // Marking a lead Converted (needs the course bought), Lost or Not Reachable
+  // (optional note) or Duplicate (optionally of which lead or student)
+  const [statusDialog, setStatusDialog] = useState(null);   // { lead, status, course, note, duplicateType, duplicateId, error }
   // Interest raised: offer the sooner follow-up date that goes with it
   const [interestPrompt, setInterestPrompt] = useState(null); // { lead, interest, date }
 
@@ -271,12 +289,6 @@ export default function LeadsManagementPage() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [drawerIsTop]);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts(c => [...c, { id, type, title, message }]);
-    setTimeout(() => setToasts(c => c.filter(t => t.id !== id)), 4000);
-  }, []);
 
   const followUpLabel = useMemo(() => {
     const short = (value) => {
@@ -364,8 +376,10 @@ export default function LeadsManagementPage() {
         total: Number(s.total) || 0,
         received: Number(s.received) || 0,
         inProgress: Number(s.inProgress) || 0,
+        notReachable: Number(s.notReachable) || 0,
         converted: Number(s.converted) || 0,
         lost: Number(s.lost) || 0,
+        duplicate: Number(s.duplicate) || 0,
       });
     } catch (err) {
       // Stats are non-critical; surface silently.
@@ -545,12 +559,13 @@ export default function LeadsManagementPage() {
     }
   };
 
-  // Converted needs the course bought and Lost takes a reason, so both ask
-  // first; the other moves happen at once.
+  // Converted needs the course bought, Lost and Not Reachable take a note and
+  // Duplicate can say what it duplicates, so these ask first; the other
+  // moves happen at once.
   const requestStatusChange = (lead, newStatus) => {
     if (!lead || !newStatus || newStatus === lead.status) return;
-    if (newStatus === 'Converted' || newStatus === 'Lost') {
-      setStatusDialog({ lead, status: newStatus, course: '', note: '', error: '' });
+    if (['Converted', 'Lost', 'Not Reachable', 'Duplicate'].includes(newStatus)) {
+      setStatusDialog({ lead, status: newStatus, course: '', note: '', duplicateType: 'lead', duplicateId: '', error: '' });
       return;
     }
     handleStatusChange(lead.id, newStatus);
@@ -563,11 +578,25 @@ export default function LeadsManagementPage() {
       setStatusDialog({ ...statusDialog, error: 'Select the course or program the lead bought.' });
       return;
     }
+    // What it duplicates is optional; when an ID is typed it must be a number.
+    const duplicateId = String(statusDialog.duplicateId || '').trim();
+    if (status === 'Duplicate' && duplicateId && !/^\d+$/.test(duplicateId)) {
+      setStatusDialog({ ...statusDialog, error: `Enter the ${statusDialog.duplicateType === 'student' ? 'student' : 'lead'} ID as a number, or leave it empty.` });
+      return;
+    }
+    if (status === 'Duplicate' && statusDialog.duplicateType === 'lead' && duplicateId === String(lead.id)) {
+      setStatusDialog({ ...statusDialog, error: 'A lead cannot be a duplicate of itself.' });
+      return;
+    }
     if (savingRef.current) return;
     savingRef.current = true;
     setIsSaving(true);
     try {
-      const done = await handleStatusChange(lead.id, status, { convertedCourse: status === 'Converted' ? course : '', note: note.trim() });
+      const done = await handleStatusChange(lead.id, status, {
+        convertedCourse: status === 'Converted' ? course : '',
+        note: note.trim(),
+        ...(status === 'Duplicate' && duplicateId ? { duplicateOf: { type: statusDialog.duplicateType, id: Number(duplicateId) } } : {}),
+      });
       if (done) setStatusDialog(null);
     } finally {
       savingRef.current = false;
@@ -840,7 +869,6 @@ export default function LeadsManagementPage() {
 
   return (
     <div className="container-fluid data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts(c => c.filter(t => t.id !== id))} />
       {admitLeads && (
         <MoveToInterestModal
           leads={admitLeads}
@@ -872,13 +900,16 @@ export default function LeadsManagementPage() {
       </div>
 
       {/* Stats Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '15px', marginBottom: '25px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '15px', marginBottom: '25px' }}>
         {[
           { label: 'Total Leads', value: stats.total, icon: 'ti-layers-alt', bg: '#e7f5f7', color: '#006073' },
           { label: 'Received', value: stats.received, icon: 'ti-import', bg: '#e0f2fe', color: '#075985' },
           { label: 'In Progress', value: stats.inProgress, icon: 'ti-reload', bg: '#fff3cd', color: '#856404' },
+          { label: 'Not Reachable', value: stats.notReachable, icon: 'ti-headphone-alt', bg: '#ede9fe', color: '#5b21b6' },
           { label: 'Converted', value: stats.converted, icon: 'ti-check-box', bg: '#d4edda', color: '#155724' },
           { label: 'Lost', value: stats.lost, icon: 'ti-na', bg: '#f8d7da', color: '#721c24' },
+          // Duplicates are not counted in Total Leads: the same person entered twice.
+          { label: 'Duplicate', value: stats.duplicate, icon: 'ti-files', bg: '#e2e8f0', color: '#334155' },
         ].map(s => (
           <div key={s.label} style={{ background: 'white', borderRadius: '8px', padding: '20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', gap: '15px' }}>
             <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: s.bg, color: s.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', flexShrink: 0 }}>
@@ -1041,7 +1072,7 @@ export default function LeadsManagementPage() {
               {paginated.map((lead) => {
                 const age = leadAge(lead.createdAt);
                 const nextStatuses = nextStatusesOf(lead);
-                const isOpen = lead.status === 'Received' || lead.status === 'In Progress';
+                const isOpen = isOpenStatus(lead.status);
                 const overdue = isOpen && lead.nextFollowUp && lead.nextFollowUp < today;
                 return (
                   <tr key={lead.id} style={{ borderBottom: '1px solid #e9ecef', transition: 'background 0.15s' }} className="lm-tr-hover">
@@ -1145,8 +1176,8 @@ export default function LeadsManagementPage() {
                             <button type="button" className="kebab-dropdown-item" onClick={() => { setAdmitLeads([lead]); setActiveDropdown(null); }}><Icon className="ti ti-direction-alt" /> Move to Interest Pool</button>
                           )}
                           {nextStatuses.map(s => (
-                            <button key={s} type="button" className="kebab-dropdown-item" style={{ color: statusConfig[s].color }} onClick={() => { requestStatusChange(lead, s); setActiveDropdown(null); }}>
-                              {lead.status === 'Lost' ? 'Re-open lead' : `Mark as ${s}`}
+                            <button key={s} type="button" className="kebab-dropdown-item" style={{ color: (statusConfig[s] || {}).color }} onClick={() => { requestStatusChange(lead, s); setActiveDropdown(null); }}>
+                              {moveLabel(lead, s)}
                             </button>
                           ))}
                         </div>
@@ -1209,7 +1240,7 @@ export default function LeadsManagementPage() {
         const lead = selectedLead;
         const sc = statusConfig[lead.status] || {};
         const age = leadAge(lead.createdAt);
-        const isOpen = lead.status === 'Received' || lead.status === 'In Progress';
+        const isOpen = isOpenStatus(lead.status);
         const due = followUpInfo(lead.nextFollowUp, today);
         const nextStatuses = nextStatusesOf(lead);
         const mappedCodes = lead.catalogItems || [];
@@ -1226,7 +1257,7 @@ export default function LeadsManagementPage() {
         // Step 3 of the path is whichever way the lead ended, or both while it is open.
         const steps = [
           { label: 'Received', state: lead.status === 'Received' ? 'current' : 'done' },
-          { label: 'In Progress', state: lead.status === 'In Progress' ? 'current' : lead.status === 'Received' ? 'todo' : 'done' },
+          { label: lead.status === 'Not Reachable' ? 'Not Reachable' : 'In Progress', state: lead.status === 'In Progress' || lead.status === 'Not Reachable' ? 'current' : lead.status === 'Received' ? 'todo' : 'done' },
           { label: isOpen ? 'Converted / Lost' : lead.status, state: isOpen ? 'todo' : lead.status === 'Converted' ? 'won' : 'lost' },
         ];
         return (
@@ -1303,6 +1334,28 @@ export default function LeadsManagementPage() {
                 <div className="ld-next is-lost">
                   <Icon className="ti ti-na" />
                   <div><small>Lost</small><strong>{lostEvent?.note || 'No reason recorded'}</strong></div>
+                </div>
+              )}
+              {lead.status === 'Duplicate' && (
+                <div className="ld-next is-lost">
+                  <Icon className="ti ti-files" />
+                  <div>
+                    <small>Duplicate</small>
+                    <strong>
+                      {lead.duplicateOf ? (
+                        <>
+                          Same person as {lead.duplicateOf.type === 'student' ? 'student' : 'lead'}{' '}
+                          <a
+                            href={lead.duplicateOf.type === 'student' ? `/candidate-detail?id=${lead.duplicateOf.id}` : `/leads-management?lead=${lead.duplicateOf.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {lead.duplicateOf.name || `#${lead.duplicateOf.id}`} (ID {lead.duplicateOf.id})
+                          </a>
+                        </>
+                      ) : 'Marked as a duplicate; the original was not recorded'}
+                    </strong>
+                  </div>
                 </div>
               )}
               {isOpen && (
@@ -1516,6 +1569,12 @@ export default function LeadsManagementPage() {
               <button type="button" className="legacy-btn legacy-btn-default" onClick={closeLeadDetail}>Close</button>
               <div className="ld-footer-actions" role="group" aria-label="Change status">
                 {nextStatuses.length === 0 && <span className="ld-footer-note">Converted is the final status.</span>}
+                {nextStatuses.includes('Duplicate') && (
+                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => requestStatusChange(lead, 'Duplicate')}><Icon className="ti ti-files" /> Duplicate</button>
+                )}
+                {nextStatuses.includes('Not Reachable') && (
+                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => requestStatusChange(lead, 'Not Reachable')}><Icon className="ti ti-headphone-alt" /> Not Reachable</button>
+                )}
                 {nextStatuses.includes('Lost') && (
                   <button type="button" className="legacy-btn ld-btn-lost" onClick={() => requestStatusChange(lead, 'Lost')}><Icon className="ti ti-na" /> Mark as Lost</button>
                 )}
@@ -1524,7 +1583,7 @@ export default function LeadsManagementPage() {
                 )}
                 {nextStatuses.includes('In Progress') && (
                   <button type="button" className="legacy-btn legacy-btn-primary" onClick={() => requestStatusChange(lead, 'In Progress')}>
-                    <Icon className="ti ti-reload" /> {lead.status === 'Lost' ? 'Re-open Lead' : 'Move to In Progress'}
+                    <Icon className="ti ti-reload" /> {lead.status === 'Lost' ? 'Re-open Lead' : moveLabel(lead, 'In Progress')}
                   </button>
                 )}
               </div>
@@ -1694,15 +1753,41 @@ export default function LeadsManagementPage() {
         <div className="crispr-modal-backdrop active" onClick={() => !isSaving && setStatusDialog(null)}>
           <div className="crispr-modal-dialog" style={{ maxWidth: '460px' }} role="dialog" aria-modal="true" aria-label={`Mark as ${statusDialog.status}`} onClick={e => e.stopPropagation()}>
             <div className="crispr-modal-header">
-              <h3><Icon className={`ti ${statusDialog.status === 'Converted' ? 'ti-check-box' : 'ti-na'}`} /> Mark as {statusDialog.status}</h3>
+              <h3><Icon className={`ti ${{ Converted: 'ti-check-box', 'Not Reachable': 'ti-headphone-alt', Duplicate: 'ti-files' }[statusDialog.status] || 'ti-na'}`} /> Mark as {statusDialog.status}</h3>
               <button type="button" className="crispr-modal-close" aria-label="Close" onClick={() => setStatusDialog(null)}><Icon className="ti ti-close" /></button>
             </div>
             <div className="crispr-modal-body">
               <p style={{ margin: '0 0 14px 0', color: '#475569', fontSize: '14px' }}>
                 {statusDialog.status === 'Converted'
                   ? <>Which course or program did <strong>{statusDialog.lead.name}</strong> buy? A converted lead cannot be moved again.</>
-                  : <><strong>{statusDialog.lead.name}</strong> did not convert. The lead can be re-opened later.</>}
+                  : statusDialog.status === 'Not Reachable'
+                    ? <><strong>{statusDialog.lead.name}</strong> could not be reached. The lead stays open and keeps its follow-up date, so it is tried again.</>
+                    : statusDialog.status === 'Duplicate'
+                      ? <><strong>{statusDialog.lead.name}</strong> is the same person as another lead or a student. The lead is closed and leaves the follow-up lists; it can be re-opened later.</>
+                      : <><strong>{statusDialog.lead.name}</strong> did not convert. The lead can be re-opened later.</>}
               </p>
+              {statusDialog.status === 'Duplicate' && (
+                <div className="ld-field" style={{ marginBottom: '14px' }}>
+                  <span className="ld-label">Duplicate of (optional)</span>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <Select aria-label="Duplicate of a lead or a student" value={statusDialog.duplicateType} onChange={e => setStatusDialog({ ...statusDialog, duplicateType: e.target.value, error: '' })}>
+                      <option value="lead">Lead</option>
+                      <option value="student">Student</option>
+                    </Select>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="ld-input"
+                      style={{ flex: 1 }}
+                      aria-label={statusDialog.duplicateType === 'student' ? 'Student ID' : 'Lead ID'}
+                      placeholder={statusDialog.duplicateType === 'student' ? 'Student ID' : 'Lead ID'}
+                      value={statusDialog.duplicateId}
+                      onChange={e => setStatusDialog({ ...statusDialog, duplicateId: e.target.value, error: '' })}
+                    />
+                  </div>
+                  <span className="ld-hint">The ID of the existing {statusDialog.duplicateType === 'student' ? 'student (shown on the Students list)' : 'lead (shown in its details)'}. Leave it empty if you do not have it.</span>
+                </div>
+              )}
               {statusDialog.status === 'Converted' && (
                 <div className="ld-field" style={{ marginBottom: '14px' }}>
                   <span className="ld-label">Converted course / program <span className="required">*</span></span>
@@ -1717,7 +1802,7 @@ export default function LeadsManagementPage() {
               )}
               <div className="ld-field">
                 <label className="ld-label" htmlFor="lm-status-note">{statusDialog.status === 'Lost' ? 'Reason (optional)' : 'Note (optional)'}</label>
-                <textarea id="lm-status-note" className="ld-textarea" style={{ minHeight: '64px' }} value={statusDialog.note} onChange={e => setStatusDialog({ ...statusDialog, note: e.target.value })} placeholder={statusDialog.status === 'Lost' ? 'Why the lead was lost' : 'Anything worth keeping on the timeline'} />
+                <textarea id="lm-status-note" className="ld-textarea" style={{ minHeight: '64px' }} value={statusDialog.note} onChange={e => setStatusDialog({ ...statusDialog, note: e.target.value })} placeholder={statusDialog.status === 'Lost' ? 'Why the lead was lost' : statusDialog.status === 'Not Reachable' ? 'When and how you tried' : 'Anything worth keeping on the timeline'} />
               </div>
               {statusDialog.error && <p className="ld-error" role="alert">{statusDialog.error}</p>}
             </div>
@@ -1772,10 +1857,11 @@ function describeEvent(evt) {
     case 'created':
       return { icon: 'ti-plus', title: 'Lead created', body: `Source: ${sourceLabel(evt.source)}`, dot: '#0284c7' };
     case 'status': {
-      const final = evt.to === 'Converted' || evt.to === 'Lost';
+      const final = evt.to === 'Converted' || evt.to === 'Lost' || evt.to === 'Duplicate';
       return {
-        icon: evt.to === 'Converted' ? 'ti-check-box' : evt.to === 'Lost' ? 'ti-na' : 'ti-reload',
-        title: evt.to === 'Converted' ? 'Converted' : evt.to === 'Lost' ? 'Marked as lost' : evt.from === 'Lost' ? 'Re-opened' : 'Status changed',
+        icon: evt.to === 'Converted' ? 'ti-check-box' : evt.to === 'Lost' ? 'ti-na' : evt.to === 'Duplicate' ? 'ti-files' : evt.to === 'Not Reachable' ? 'ti-headphone-alt' : 'ti-reload',
+        title: evt.to === 'Converted' ? 'Converted' : evt.to === 'Lost' ? 'Marked as lost' : evt.to === 'Duplicate' ? 'Marked as a duplicate' : evt.to === 'Not Reachable' ? 'Could not be reached'
+          : evt.from === 'Lost' || evt.from === 'Duplicate' ? 'Re-opened' : 'Status changed',
         body: evt.convertedCourse ? <>Bought <strong>{evt.convertedCourse.title}</strong></> : <>{evt.from} → <strong>{evt.to}</strong></>,
         note: evt.note || null,
         dot: (statusConfig[evt.to] || {}).color,

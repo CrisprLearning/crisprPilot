@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import './SyllabusPage.css';
 import Icon from '../components/Icon';
-import ToastRegion from '../components/ToastRegion';
 import { WizardFooter, WizardStepper } from '../components/Wizard';
 import { alertDialog, confirmDialog } from '../components/DialogHost';
 import { apiError } from '../lib/api';
@@ -17,6 +16,7 @@ import {
 } from '../lib/syllabusApi';
 import Select from '../components/Select';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // Admin wizard for the syllabus tree (segment → module → chapter). Laid out
 // like the student-facing IAT syllabus page so admins edit what students see.
@@ -257,6 +257,7 @@ function AddRow({ placeholder, buttonLabel, onAdd }) {
 }
 
 export default function SyllabusPage() {
+  const showToast = useToast();
   const [loading, setLoading] = useState(true);
   const [source, setSource] = useState(null);
   const [syllabi, setSyllabi] = useState([]);
@@ -275,8 +276,6 @@ export default function SyllabusPage() {
   const [pasteText, setPasteText] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const idParam = searchParams.get('id');
   const viewParam = searchParams.get('view');
@@ -292,12 +291,6 @@ export default function SyllabusPage() {
     if (index > 0) params.view = STEPS[index].id;
     setSearchParams(params, { replace });
   }, [setSearchParams]);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = ++toastIdRef.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   // Load the syllabus named by `ref` (?id=: code or numeric id; default: the
   // one picked last time, else the one most courses use), or the bundled copy
@@ -564,7 +557,6 @@ export default function SyllabusPage() {
   if (!draft || !meta) {
     return (
       <section className="syllabus-page data-table-page">
-        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
         <PageHeader subtitle="No syllabus exists yet. Create the first one." />
         {source === 'api' && <NewSyllabusForm current={null} onCreate={handleCreate} />}
       </section>
@@ -576,7 +568,6 @@ export default function SyllabusPage() {
 
   return (
     <section className="syllabus-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
       <div className="syl-wrap">
         <PageHeader
           subtitle={`${draft.name || 'Untitled syllabus'}${draft.code ? ` (${draft.code})` : ''} — update its segments, modules and chapters step by step.`}

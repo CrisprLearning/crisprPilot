@@ -15,10 +15,10 @@ import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import { formatPhone } from '../lib/phone';
 import { instituteLocale } from '../lib/localisation';
 import './EnrollmentsPage.css';
+import { useToast } from '../lib/toast';
 
 // Every enrollment across all courses: who has which course, at what access
 // level and until when. Access can be suspended (and restored) per student
@@ -95,6 +95,7 @@ function Pagination({ page, pageSize, total, totalPages, onPage, onPageSize }) {
 }
 
 export default function EnrollmentsPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.ENROLLMENTS_EDIT);
   const canExport = can(PERMS.ENROLLMENTS_EXPORT);
@@ -119,16 +120,7 @@ export default function EnrollmentsPage() {
 
   const [busyId, setBusyId] = useState(null);
   const [exporting, setExporting] = useState(false);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const loadIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message, duration = 5000) => {
-    toastIdRef.current += 1;
-    const id = toastIdRef.current;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), duration);
-  }, []);
 
   // A range typed back to front cannot match anything; hold the request until it is fixed.
   const rangeError = expiryFrom && expiryTo && expiryFrom > expiryTo ? 'The "to" date is before the "from" date.' : '';
@@ -248,7 +240,6 @@ export default function EnrollmentsPage() {
 
   return (
     <section className="enrollments-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -354,7 +345,18 @@ export default function EnrollmentsPage() {
                     <td className="en-nowrap">{formatDate(row.enrolledOn)}</td>
                     <td className="en-nowrap">{row.expiresOn ? formatDate(row.expiresOn) : <span className="en-sub">No expiry</span>}</td>
                     <td><span className={`en-pill en-state-${row.state}`}>{STATE_LABEL[row.state] || row.state}</span></td>
-                    <td>{row.source}</td>
+                    <td>
+                      {/* Purchase / Batch with the order that paid for it, or Granted when nothing was paid. */}
+                      {row.source}{row.source === 'Granted' && row.viaBatch ? ' through a batch' : ''}
+                      {row.order ? (
+                        <>
+                          {' · '}
+                          <a className="en-student-link" href={`/orders?order=${row.order.source}:${row.order.id}`} target="_blank" rel="noopener noreferrer" title="Open the order that paid for this access">
+                            Order #{row.order.number}
+                          </a>
+                        </>
+                      ) : null}
+                    </td>
                     <td className="en-action-column">
                       {!canEdit ? <span className="en-sub">—</span> : row.state === 'suspended' ? (
                         <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" disabled={busyId === row.id} onClick={() => changeAccess(row, false)}>

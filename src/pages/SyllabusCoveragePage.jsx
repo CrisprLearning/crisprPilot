@@ -4,7 +4,6 @@ import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import SelectDropdown from '../components/SelectDropdown';
-import ToastRegion from '../components/ToastRegion';
 import { BuildPlanDrawer, CoverageLogDrawer, EditPlanDrawer, ExamDateDrawer, MarkCoverageDrawer } from '../components/coverage/CoveragePanels';
 import { apiError } from '../lib/api';
 import { getCoverageOverview, getCoverageTracker } from '../lib/syllabusCoverageApi';
@@ -15,6 +14,7 @@ import { downloadXlsx } from '../lib/xlsxExport';
 import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import './SyllabusCoveragePage.css';
+import { useToast } from '../lib/toast';
 
 // Academics → Syllabus Coverage. Without ?batch it lists every active batch
 // the admin may see (percent covered, verdict against the exam date, the
@@ -45,23 +45,10 @@ function Verdict({ verdict }) {
   return <span className={`sc-pill is-${verdictTone(verdict)}`}>{verdict.label}</span>;
 }
 
-function useToasts() {
-  const [toasts, setToasts] = useState([]);
-  const nextId = useRef(0);
-  const push = useCallback((type, title, message) => {
-    nextId.current += 1;
-    const id = nextId.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5000);
-  }, []);
-  const dismiss = useCallback((id) => setToasts((cur) => cur.filter((t) => t.id !== id)), []);
-  return { toasts, push, dismiss };
-}
-
 export default function SyllabusCoveragePage() {
+  const push = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const batchId = /^\d+$/.test(searchParams.get('batch') || '') ? Number(searchParams.get('batch')) : null;
-  const { toasts, push, dismiss } = useToasts();
 
   const openBatch = useCallback((id) => {
     setSearchParams((cur) => {
@@ -73,7 +60,6 @@ export default function SyllabusCoveragePage() {
 
   return (
     <section className="syllabus-coverage-page orders-page refunds-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={dismiss} />
       {batchId
         ? <Tracker key={batchId} batchId={batchId} openBatch={openBatch} toast={push} />
         : <Overview openBatch={openBatch} toast={push} />}

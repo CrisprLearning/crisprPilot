@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLeaveGuard } from '../lib/leaveGuard';
-import ToastRegion from '../components/ToastRegion';
 import { confirmDialog } from '../components/DialogHost';
 import {
   EXAM_MARKING_PRESETS, EXAM_MARKS_CORRECT_DEFAULT, EXAM_MARKS_CORRECT_MAX, EXAM_MARKS_WRONG_DEFAULT, EXAM_MARKS_WRONG_MAX,
@@ -10,6 +9,7 @@ import {
 } from '../lib/examApi';
 import { SUBJECTS, getQuestion, listAllQuestions, questionBankError } from '../lib/questionBankApi';
 import Select from '../components/Select';
+import { useToast } from '../lib/toast';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -240,6 +240,7 @@ function StepHeader({ current }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function ExamCreationWizardPage() {
+  const toast = useToast();
   const navigate  = useNavigate();
   const location  = useLocation();
   // ?edit=<exam id> opens an existing exam instead of a blank one.
@@ -253,7 +254,6 @@ export default function ExamCreationWizardPage() {
   const [examReloadKey, setExamReloadKey] = useState(0);
 
   const [step, setStep]     = useState(1);
-  const [toasts, setToasts] = useState([]);
   const [publishing, setPublishing] = useState(false);
   // State alone lets two clicks in one tick through: the ref is the lock.
   const publishingRef = useRef(false);
@@ -350,12 +350,6 @@ export default function ExamCreationWizardPage() {
   [exam.sections, bankById]);
 
   // ── Helpers ────────────────────────────────────────────────────────────────
-
-  const toast = useCallback((type, title, msg) => {
-    const id = Date.now() + Math.random();
-    setToasts((p) => [...p, { id, type, title, message: msg }]);
-    setTimeout(() => setToasts((p) => p.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   const loadBank = useCallback(async () => {
     setBankLoading(true);
@@ -788,7 +782,6 @@ export default function ExamCreationWizardPage() {
   if (isEdit && (examLoading || loadExamError)) {
     return (
       <section className="screen-card wizard-page">
-        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))} />
         <div className="hero-row" style={{ marginBottom: 24 }}>
           <div>
             <p className="eyebrow">Exam Creation Wizard</p>
@@ -815,7 +808,6 @@ export default function ExamCreationWizardPage() {
 
   return (
     <section className="screen-card wizard-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((t) => t.id !== id))} />
 
       {/* Page header */}
       <div className="hero-row" style={{ marginBottom: 24 }}>

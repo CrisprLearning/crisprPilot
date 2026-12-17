@@ -10,10 +10,10 @@ import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import { instituteToday } from '../lib/instituteTime';
 import { formatPhone, telHref } from '../lib/phone';
 import './LeaveTrackerPage.css';
+import { useToast } from '../lib/toast';
 
 // Residences → Leave Tracker: hostel leave parents raise from the parents
 // portal for students staying in one of the residences (not academic leave). The
@@ -180,6 +180,7 @@ function SkeletonRows({ columns, rows = 6 }) {
 }
 
 export default function LeaveTrackerPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   // A class teacher (hostelLeave.own.manage) sees and decides the leave of their
   // own class only, and has no day-by-day view of the residences.
@@ -207,18 +208,7 @@ export default function LeaveTrackerPage() {
   const [isDeciding, setIsDeciding] = useState(false);
   const noteRef = useRef(null);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const loadIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message, duration = 4500) => {
-    toastIdRef.current += 1;
-    const id = toastIdRef.current;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, duration);
-  }, []);
 
   const rangeError = range.from && range.to && range.to < range.from ? 'The end date is before the start date.' : '';
 
@@ -391,7 +381,6 @@ export default function LeaveTrackerPage() {
 
   return (
     <section className="leave-tracker-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

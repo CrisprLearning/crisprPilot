@@ -326,10 +326,14 @@ export async function setClassNoteHidden(id, hidden) {
 }
 
 // Deletes the note everywhere (its checksum is free again) and removes its
-// PDF from storage. Resolves to whether the file was removed.
+// PDF from storage. Resolves to { fileRemoved, cachePurged }: whether the
+// file was removed, and whether the server also cleared the content network's
+// saved copy (false when it is not set up to: the old link can go on opening
+// for a while).
 export async function deleteClassNote(id) {
   const { data } = await api.delete(`${BASE}/${id}`);
-  return data?.data?.fileRemoved !== false;
+  const fileRemoved = data?.data?.fileRemoved !== false;
+  return { fileRemoved, cachePurged: fileRemoved && data?.data?.cachePurged !== false };
 }
 
 // Server-side duplicate probe by checksum. Returns the normalized existing

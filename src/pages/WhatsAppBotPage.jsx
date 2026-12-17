@@ -16,11 +16,11 @@ import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import PhoneField from '../components/PhoneField';
 import { codeDigits, codeKey, formatPhone, mobileProblem, phonePayload } from '../lib/phone';
 import { formatInstitute } from '../lib/instituteTime';
 import './WhatsAppBotPage.css';
+import { useToast } from '../lib/toast';
 
 const TABS = [
   { key: 'settings', label: 'Settings', icon: 'ti-settings' },
@@ -1400,20 +1400,12 @@ function LogsTab() {
 /* ── Page ─────────────────────────────────────────────────────────────── */
 
 export default function WhatsAppBotPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.WHATSAPP_BOT_EDIT);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = TABS.some((entry) => entry.key === searchParams.get('tab')) ? searchParams.get('tab') : 'settings';
   const config = useLoaded(getBotConfig, 'The bot settings could not be loaded.');
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4500);
-  }, []);
 
   const settings = config.value?.settings;
 
@@ -1425,7 +1417,6 @@ export default function WhatsAppBotPage() {
 
   return (
     <section className="candidate-profile-page data-table-page whatsapp-bot-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

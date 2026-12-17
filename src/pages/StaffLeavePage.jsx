@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
-import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, StatCard, StatRow, fmtDate, fmtDays, fmtMoment, todayInstitute, useToasts } from '../components/staff/StaffKit';
+import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, StatCard, StatRow, fmtDate, fmtDays, fmtMoment, todayInstitute } from '../components/staff/StaffKit';
 import { apiError, apiFieldErrors } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import { usePermission } from '../lib/userStore';
@@ -14,6 +13,7 @@ import {
   requestLeave, saveLeaveType,
 } from '../lib/staffApi';
 import './OrdersPage.css';
+import { useToast } from '../lib/toast';
 
 // People → Staff Leave (crispr-api /api/admin/staff-leave). Anyone with a
 // linked staff profile applies for their own leave (staffLeave.request). HR
@@ -32,6 +32,7 @@ function leaveDates(row) {
 }
 
 export default function StaffLeavePage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canRequest = can('staffLeave.request');
   const canManage = can('staffLeave.manage');
@@ -47,12 +48,10 @@ export default function StaffLeavePage() {
   const [deciding, setDeciding] = useState(null); // { row, action }
   const [ledgerOf, setLedgerOf] = useState(null);
   const [version, setVersion] = useState(0);
-  const { toasts, showToast, dismiss } = useToasts();
   const changed = () => setVersion((v) => v + 1);
 
   return (
     <section className="orders-page refunds-page stf-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={dismiss} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

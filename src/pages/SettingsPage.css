@@ -12,8 +12,6 @@
   padding-bottom: 32px;
 }
 
-.settings-page .toast-region { z-index: 10095; }
-
 .st-spin { animation: stSpin 0.9s linear infinite; }
 @keyframes stSpin { to { transform: rotate(360deg); } }
 

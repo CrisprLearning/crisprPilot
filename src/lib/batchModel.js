@@ -60,6 +60,10 @@ export function normalizeBatch(row) {
     mappedCandidates,
     seatsLeft: row.seatsLeft === undefined ? seatsLeft : row.seatsLeft,
     pendingAccess: Number(row.pendingAccess) || 0,
+    // Of those without access: waiting to be given a course (never had it, or
+    // it ran out) and the ones who had a course taken away on purpose.
+    waitingAccess: row.waitingAccess === undefined ? Number(row.pendingAccess) || 0 : Number(row.waitingAccess) || 0,
+    revokedAccess: Number(row.revokedAccess) || 0,
     startDate: toMillis(row.dateStart ?? row.startDate),
     endDate: toMillis(row.dateEnd ?? row.endDate),
     // When course access given through the batch ends (epoch ms): the end of

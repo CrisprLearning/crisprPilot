@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiErrorMessage, apiFieldErrors } from '../lib/api';
+import { apiError, apiErrorMessage, apiFieldErrors } from '../lib/api';
 import {
   listInstructors,
   getInstructorProfile,
@@ -12,7 +12,6 @@ import {
   staffPhotoProblem,
   STAFF_PHOTO_ACCEPT,
 } from '../lib/peopleApi';
-import ToastRegion from '../components/ToastRegion';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Avatar from '../components/Avatar';
@@ -25,6 +24,7 @@ import PhoneField from '../components/PhoneField';
 import { codeDigits, formatPhone, mobileProblem as mobileNumberProblem, phonePayload, telHref } from '../lib/phone';
 import { instituteCountryCode } from '../lib/localisation';
 import { InstructorBankDrawer } from '../components/PayoutPanels';
+import { useToast } from '../lib/toast';
 
 // 5400 → "1 h 30 min".
 function durationLabel(seconds) {
@@ -62,7 +62,6 @@ function normalizeInstructor(instructor) {
   };
 }
 
-
 // The same rules the API applies: a mobile number of the chosen country
 // (lib/phone.js mobileProblem), and a valid email address.
 function phoneProblem(countryCode, value) {
@@ -70,12 +69,15 @@ function phoneProblem(countryCode, value) {
 }
 
 export default function InstructorPortfolioPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const [instructors, setInstructors] = useState([]);
   const [subjectList, setSubjectList] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebouncedValue(searchQuery);
   const [filterSubject, setFilterSubject] = useState('');
+  // Active, inactive or every instructor.
+  const [statusFilter, setStatusFilter] = useState('all');
   const [sortReverse, setSortReverse] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -102,19 +104,8 @@ export default function InstructorPortfolioPage() {
   const [listLoadedOnce, setListLoadedOnce] = useState(false);
   // The instructor whose bank account (what payouts are paid into) is open in its drawer.
   const [bankFor, setBankFor] = useState(null);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const kebabRef = useRef(null);
   const photoInputRef = useRef(null);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, 4500);
-  }, []);
 
   const loadInstructors = useCallback(async (isCancelled = { current: false }) => {
     setIsLoading(true);
@@ -127,6 +118,7 @@ export default function InstructorPortfolioPage() {
         order: sortReverse ? 'DESC' : 'ASC',
         searchKey: debouncedSearchQuery.trim(),
         filterBy: filterSubject,
+        status: statusFilter === 'all' ? '' : statusFilter,
       });
       if (isCancelled.current) return;
       setInstructors(result.items.map(normalizeInstructor));
@@ -143,7 +135,7 @@ export default function InstructorPortfolioPage() {
     } finally {
       if (!isCancelled.current) { setIsLoading(false); setListLoadedOnce(true); }
     }
-  }, [currentPage, pageSize, sortReverse, debouncedSearchQuery, filterSubject, showToast]);
+  }, [currentPage, pageSize, sortReverse, debouncedSearchQuery, filterSubject, statusFilter, showToast]);
 
   // The subject filter's options: the subjects active instructors teach.
   const loadSubjects = useCallback(async () => {
@@ -258,7 +250,10 @@ export default function InstructorPortfolioPage() {
 
   function openEditModal(instructor) {
     setEditMode(true);
-    setCurrentInstructor({ ...instructor, countryCode: codeDigits(instructor.countryCode) || instituteCountryCode(), photoFile: null, photoPreview: null });
+    const countryCode = codeDigits(instructor.countryCode) || instituteCountryCode();
+    // `saved` is what the profile holds now: a value left as it is is not checked
+    // again, so a profile saved before the rules can still have its other fields edited.
+    setCurrentInstructor({ ...instructor, countryCode, photoFile: null, photoPreview: null, saved: { mobile: String(instructor.mobile || ''), countryCode, experienceYears: String(instructor.experienceYears ?? '') } });
     setMobileApiError('');
     setEditModalOpen(true);
     setActiveKebabId(null);
@@ -290,18 +285,26 @@ export default function InstructorPortfolioPage() {
 
   // What the API requires: name, brief and expert subject, plus a mobile
   // number for a new instructor.
-  const mobileProblem = phoneProblem(currentInstructor?.countryCode, currentInstructor?.mobile) || mobileApiError;
+  const savedInstructor = editMode ? currentInstructor?.saved : null;
+  const mobileUnchanged = Boolean(savedInstructor) && savedInstructor.mobile !== ''
+    && String(currentInstructor?.mobile || '').trim() === savedInstructor.mobile.trim()
+    && codeDigits(currentInstructor?.countryCode) === savedInstructor.countryCode;
+  const mobileProblem = (mobileUnchanged ? '' : phoneProblem(currentInstructor?.countryCode, currentInstructor?.mobile)) || mobileApiError;
+  const experienceValue = String(currentInstructor?.experienceYears ?? '').trim();
+  const experienceProblem = experienceValue !== '' && !(savedInstructor && experienceValue === savedInstructor.experienceYears)
+    && (!/^\d{1,2}$/.test(experienceValue) || Number(experienceValue) > 60)
+    ? 'Enter a whole number from 0 to 60.' : '';
   const emailProblem = currentInstructor?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(currentInstructor.email) ? 'Enter a valid email address.' : '';
   const canSubmitInstructor = Boolean(
     currentInstructor?.name && currentInstructor?.brief && currentInstructor?.expertSubject
     && (editMode || currentInstructor?.mobile)
-    && !mobileProblem && !emailProblem,
+    && !mobileProblem && !emailProblem && !experienceProblem,
   );
 
   async function saveInstructor() {
     if (isSaving) return;
     if (!canSubmitInstructor) {
-      showToast('info', 'Notification', 'Please fill in all required fields');
+      showToast('info', 'Notification', mobileProblem || emailProblem || experienceProblem ? 'Please correct the highlighted fields.' : 'Please fill in all required fields');
       return;
     }
 
@@ -315,14 +318,28 @@ export default function InstructorPortfolioPage() {
       fields.experienceYears = currentInstructor.experienceYears;
     }
     if (currentInstructor.email) fields.email = currentInstructor.email;
-    if (String(currentInstructor.mobile || '').trim()) Object.assign(fields, phonePayload(currentInstructor.countryCode, currentInstructor.mobile));
+    if (mobileUnchanged) Object.assign(fields, { mobile: savedInstructor.mobile, countryCode: `+${savedInstructor.countryCode}` });
+    else if (String(currentInstructor.mobile || '').trim()) Object.assign(fields, phonePayload(currentInstructor.countryCode, currentInstructor.mobile));
 
     setIsSaving(true);
     try {
       if (editMode && currentInstructor.id) {
         await updateInstructor(currentInstructor.id, fields, currentInstructor.photoFile);
       } else {
-        await addInstructor(fields, currentInstructor.photoFile);
+        try {
+          await addInstructor(fields, currentInstructor.photoFile);
+        } catch (error) {
+          // A portfolio with this name and mobile (or email) already exists but is
+          // not active: the admin decides whether this is another person.
+          if (apiError(error).code !== 'possible_duplicate') throw error;
+          const goAhead = await confirmDialog({
+            title: 'This instructor may already exist',
+            message: `${apiErrorMessage(error, 'A similar instructor portfolio already exists.')} You can also filter the list by "Inactive instructors" to find the existing portfolio.`,
+            confirmLabel: 'Create Anyway',
+          });
+          if (!goAhead) return;
+          await addInstructor({ ...fields, confirmDuplicate: 1 }, currentInstructor.photoFile);
+        }
       }
       showToast('success', editMode ? 'Instructor Updated' : 'Instructor Created', `${currentInstructor.name} ${editMode ? 'updated' : 'created'} successfully.`);
       if (currentInstructor.photoPreview) URL.revokeObjectURL(currentInstructor.photoPreview);
@@ -390,7 +407,6 @@ export default function InstructorPortfolioPage() {
 
   return (
     <section className="instructor-portfolio-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       {bankFor ? (
         <InstructorBankDrawer
@@ -440,6 +456,11 @@ export default function InstructorPortfolioPage() {
           ]}
           onChange={(value) => { setFilterSubject(value); setCurrentPage(1); }}
         />
+        <Select aria-label="Instructor status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setCurrentPage(1); }}>
+          <option value="all">All instructors</option>
+          <option value="active">Active instructors</option>
+          <option value="inactive">Inactive instructors</option>
+        </Select>
       </div>
 
       {(paginatedInstructors.length > 0 || isLoading) && (
@@ -497,6 +518,7 @@ export default function InstructorPortfolioPage() {
                           >
                             {instructor.name}
                           </button>
+                          {!instructor.active ? <span className="mentor-inactive-tag" title="This instructor is inactive">Inactive</span> : null}
                         </div>
                       </div>
                     </td>
@@ -588,7 +610,7 @@ export default function InstructorPortfolioPage() {
         <div className="students-table-container">
           <div className="empty-state">
             <h4>No Portfolios Found</h4>
-            <p>{searchQuery || filterSubject ? 'No Portfolios match your search criteria.' : 'No Portfolios added yet'}</p>
+            <p>{searchQuery || filterSubject || statusFilter !== 'all' ? 'No Portfolios match your search criteria.' : 'No Portfolios added yet'}</p>
           </div>
         </div>
       ) : null}
@@ -654,9 +676,10 @@ export default function InstructorPortfolioPage() {
                 </label>
                 <label className="field-cell">
                   <div className="float-field">
-                    <input type="number" min="0" className="float-control" placeholder=" " value={currentInstructor?.experienceYears ?? ''} onChange={(event) => setCurrentInstructor((current) => ({ ...current, experienceYears: event.target.value }))} />
+                    <input type="number" min="0" max="60" className="float-control" placeholder=" " value={currentInstructor?.experienceYears ?? ''} onChange={(event) => setCurrentInstructor((current) => ({ ...current, experienceYears: event.target.value }))} />
                     <span className="float-label">Years of Experience</span>
                   </div>
+                  {experienceProblem ? <span className="field-error">{experienceProblem}</span> : null}
                 </label>
                 <label className="field-cell full-span">
                   <div className="float-field float-textarea">

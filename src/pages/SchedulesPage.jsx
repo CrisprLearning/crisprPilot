@@ -1,6 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { searchInstructors } from '../lib/instructorsApi';
 import { fetchHolidays, holidayFor, holidaysOn } from '../lib/holidaysApi';
 import { listVenues } from '../lib/venuesApi';
@@ -32,6 +31,7 @@ import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
 import ScheduleChapterTag from '../components/coverage/ScheduleChapterTag';
+import { useToast } from '../lib/toast';
 
 const DAY_START_HOUR = 7;
 const DAY_END_HOUR = 23;
@@ -50,6 +50,7 @@ const PAST_DATE_MESSAGE = 'Pick today or a later date. Schedules cannot be set f
 
 // ─── Component ─────────────────────────────────────────────────────────
 export default function SchedulesPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   // The institute's today (Settings → Localisation), as a browser-local midnight for the calendar grid.
@@ -92,7 +93,6 @@ export default function SchedulesPage() {
   const [eventView, setEventView] = useState(null);
   const [publishModal, setPublishModal] = useState(null);
   const [duplicateModal, setDuplicateModal] = useState(null);
-  const [toasts, setToasts] = useState([]);
 
   const focusedSchedule = useMemo(
     () => schedules.find((s) => s.id === focusParam) || null,
@@ -135,12 +135,6 @@ export default function SchedulesPage() {
   // New schedules start on the day in view, or today when that day has passed.
   function openCreateSchedule(dk) {
     setScheduleModal({ mode: 'create', defaultDate: isPastKey(dk) ? todayKey() : dk });
-  }
-
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4000);
   }
 
   // Map a server-error code → friendly toast. Used by all mutation handlers.
@@ -743,7 +737,6 @@ export default function SchedulesPage() {
 
   return (
     <section className="schedules-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: 40 }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <PageHeader onBack={() => navigate('/schedule-list')} />
 
@@ -3311,7 +3304,7 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
           <button type="button" onClick={() => setPendingRecur(null)} style={btnGhost}>Back to event</button>
-          <button type="button" onClick={() => onSave(pendingRecur)} style={btnPrimary}><Icon className="ti ti-repeat" /> Yes, repeat anyway</button>
+          <button type="button" onClick={() => onSave({ ...pendingRecur, recurrence: { ...pendingRecur.recurrence, confirmContentDuplication: true } })} style={btnPrimary}><Icon className="ti ti-repeat" /> Yes, repeat anyway</button>
         </div>
       </Modal>
     );

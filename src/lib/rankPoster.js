@@ -5,16 +5,22 @@
 //
 // Model shape:
 //   {
-//     type: 'top3-photos' | 'top10-photos' | 'top10-list' | 'top20-list' | 'custom',
-//     background: { mode: 'solid' | 'gradient', color1, color2, angle },
+//     type: one of POSTER_TYPES[].id,
+//     background: { mode: 'solid' | 'gradient', color1, color2, angle, image? },  // image = template artwork URL
 //     elements: [ Element, ... ]          // drawn in array order (last = on top)
 //   }
 // Element types:
 //   text    { x, y, w, text, fontSize, weight, color, align }
 //   winner  { x, y, size, entryId, nameColor, scoreColor }   // photo + name + score + rank badge
+//           variant 'frame': rounded-square photo with "Score N" and the name
+//           below it at scoreDy / nameDy (fractions of size) — for artwork
+//           that already draws the frame, score pill and podium.
 //   list    { x, y, w, entryIds, columns, fontSize, color, card }
+//           variant 'table': plain "#rank  NAME  score" rows, no badges.
 //   image   { x, y, w, h, src }
+//   shape   { x, y, w, h, fill, radius }                     // decorative band / panel
 import { getInitials } from './userStore';
+import { TEMPLATE_ART } from './posterAssets';
 
 export const POSTER_W = 1920;
 export const POSTER_H = 1080;
@@ -22,11 +28,17 @@ export const POSTER_H = 1080;
 export const FONT_STACK = "'Source Sans Pro', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
 
 export const POSTER_TYPES = [
+  { id: 'toppers-podium', label: 'Toppers Podium', icon: 'ti-cup', limit: 10, photos: true, desc: 'Gold podium for the top three with a Top 10 panel for ranks 4–10.' },
   { id: 'top3-photos', label: 'Top 3 with Photos', icon: 'ti-cup', limit: 3, photos: true, desc: 'Podium of the top three — photo, name, score and rank badge.' },
   { id: 'top10-photos', label: 'Top 10 with Photos', icon: 'ti-gallery', limit: 10, photos: true, desc: 'Photo grid of the top ten with names and scores.' },
   { id: 'top10-list', label: 'Top 10 List', icon: 'ti-list', limit: 10, photos: false, desc: 'Clean ranked list of the top ten.' },
   { id: 'top20-list', label: 'Top 20 List', icon: 'ti-layout-column2', limit: 20, photos: false, desc: 'Two-column ranked list of the top twenty.' },
   { id: 'custom', label: 'Custom List with Text', icon: 'ti-text', limit: null, photos: false, desc: 'Pick how many ranks to show and add your own message.' },
+  { id: 'spotlight', label: 'Topper Spotlight', icon: 'ti-star', limit: 10, photos: true, desc: 'The topper large on the left, ranks 2–10 listed alongside.' },
+  { id: 'podium-list', label: 'Podium + Rank List', icon: 'ti-medall', limit: 13, photos: true, desc: 'Top three with photos, the next ten as a list.' },
+  { id: 'top5-light', label: 'Top 5 — Light', icon: 'ti-id-badge', limit: 5, photos: true, desc: 'Bright poster with a colour header band and five photo cards.' },
+  { id: 'top30-list', label: 'Top 30 List', icon: 'ti-layers', limit: 30, photos: false, desc: 'Three-column ranked list of the top thirty.' },
+  { id: 'champion', label: 'Champion', icon: 'ti-crown', limit: 1, photos: true, desc: 'A congratulations poster for the first-rank holder.' },
 ];
 
 // Curated backgrounds — the first one is the default.
@@ -109,8 +121,34 @@ function makeText(text, x, y, w, fontSize, opts = {}) {
   };
 }
 
-function makeWinner(entryId, x, y, size) {
-  return { id: nextId('winner'), type: 'winner', x, y, size, entryId, nameColor: '#ffffff', scoreColor: 'rgba(255,255,255,0.85)' };
+function makeWinner(entryId, x, y, size, opts = {}) {
+  return {
+    id: nextId('winner'), type: 'winner', x: Math.round(x), y: Math.round(y), size: Math.round(size), entryId,
+    nameColor: opts.nameColor || '#ffffff', scoreColor: opts.scoreColor || 'rgba(255,255,255,0.85)',
+  };
+}
+
+function makeShape(x, y, w, h, fill, radius = 0) {
+  return { id: nextId('shape'), type: 'shape', x, y, w, h, fill, radius };
+}
+
+// Photo frames, score pills and podium tops as drawn in the Toppers Podium
+// artwork — [x, y, size, score pill centre y, name centre y] per podium place.
+const PODIUM_SLOTS = [
+  [441, 347, 232, 603, 696],
+  [206, 458, 216, 695, 773],
+  [704, 475, 217, 714, 789],
+];
+const PODIUM_LIST_ROWS = 8;
+
+function posterDate(d = new Date()) {
+  return `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })}, ${d.getFullYear()}`;
+}
+
+function presetBg(name) {
+  const bg = { ...(BG_PRESETS.find((p) => p.name === name) || BG_PRESETS[0]) };
+  delete bg.name;
+  return bg;
 }
 
 function makeList(entryIds, x, y, w, columns, fontSize) {
@@ -120,15 +158,17 @@ function makeList(entryIds, x, y, w, columns, fontSize) {
 // Winners laid out along a row centred on the canvas. Rank 1 is emphasised
 // (bigger, raised) and, when there are exactly three distinct podium ranks,
 // placed in the middle like a real podium.
-function layoutWinnersRow(top, y, baseSize) {
+function layoutWinnersRow(top, y, baseSize, region = {}) {
   const distinct = new Set(top.map((e) => e.rank));
   const podium = top.length === 3 && distinct.size === 3;
   const ordered = podium ? [top[1], top[0], top[2]] : top;
-  const gap = top.length <= 3 ? 110 : 40;
+  const gap = region.gap ?? (top.length <= 3 ? 110 : 40);
+  const x0 = region.x ?? 0;
+  const regionW = region.w ?? POSTER_W;
   const sizes = ordered.map((e) => (e.rank === 1 ? baseSize * 1.15 : baseSize));
   const widths = sizes.map((s) => winnerBoxWidth(s));
   const total = widths.reduce((s, w) => s + w, 0) + gap * (ordered.length - 1);
-  let x = (POSTER_W - total) / 2;
+  let x = x0 + (regionW - total) / 2;
   return ordered.map((e, i) => {
     const el = makeWinner(e.id, x, y - (e.rank === 1 ? 40 : 0), sizes[i]);
     x += widths[i] + gap;
@@ -136,7 +176,13 @@ function layoutWinnersRow(top, y, baseSize) {
   });
 }
 
-function layoutWinnersGrid(top, yStart, size, rows) {
+// Largest base photo size that lets `count` winners (rank 1 drawn 15% bigger)
+// sit side by side within `width`.
+function rowSizeFor(count, width, gap, max) {
+  return Math.max(90, Math.min(max, Math.floor((width - gap * (count - 1)) / (count + 0.15) / 1.55)));
+}
+
+function layoutWinnersGrid(top, yStart, size, rows, colors) {
   const perRow = Math.ceil(top.length / rows);
   const gap = 36;
   const boxW = winnerBoxWidth(size);
@@ -147,7 +193,7 @@ function layoutWinnersGrid(top, yStart, size, rows) {
     const total = rowEntries.length * boxW + gap * (rowEntries.length - 1);
     let x = (POSTER_W - total) / 2;
     rowEntries.forEach((e) => {
-      els.push(makeWinner(e.id, x, yStart + r * (boxH + 30), size));
+      els.push(makeWinner(e.id, x, yStart + r * (boxH + 30), size, colors));
       x += boxW + gap;
     });
   }
@@ -164,11 +210,37 @@ function listFontFor(count, columns) {
 export function buildPoster(type, entries, meta = {}) {
   const def = POSTER_TYPES.find((t) => t.id === type) || POSTER_TYPES[0];
   const title = meta.title || 'Rank List';
-  const bg = { ...BG_PRESETS[0] };
-  delete bg.name;
+  let bg = presetBg('Ocean');
   const elements = [];
+  const soft = { weight: 500, color: 'rgba(255,255,255,0.8)' };
 
   switch (def.id) {
+    case 'toppers-podium': {
+      bg = { mode: 'gradient', color1: '#4a0d67', color2: '#1b0633', angle: 160, image: TEMPLATE_ART.toppersPodium };
+      // The artwork has exactly three podium places, so ties don't widen it.
+      entries.slice(0, 3).forEach((e, i) => {
+        const [x, y, size, scoreY, nameY] = PODIUM_SLOTS[i];
+        elements.push({
+          id: nextId('winner'), type: 'winner', variant: 'frame', x, y, size, entryId: e.id,
+          nameColor: '#1f1a3d', scoreColor: '#ffffff',
+          scoreDy: (scoreY - y - size) / size, nameDy: (nameY - y - size) / size, nameW: 1.08,
+        });
+      });
+      // Ranks 4–10; the panel has room for one extra row when there is a tie.
+      const rest = entries.slice(3).filter((e) => e.rank <= 10).slice(0, PODIUM_LIST_ROWS);
+      if (rest.length) {
+        elements.push({
+          id: nextId('list'), type: 'list', variant: 'table', x: 1125, y: 503, w: 627,
+          entryIds: rest.map((e) => e.id), columns: 1, fontSize: 25, color: '#ffffff', card: false,
+        });
+      }
+      elements.push(makeText('TOP 10', 1090, 461, 300, 38, { weight: 800, color: '#7c2d12' }));
+      elements.push(makeText(meta.label || 'WEEKLY EXAM', 1394, 120, 320, 30, { weight: 400 }));
+      elements.push(makeText(meta.date || posterDate(), 1394, 152, 320, 30));
+      elements.push(makeText('RESULT', 1667, 134, 160, 36, { weight: 800, color: '#1e1b8f' }));
+      elements.push({ id: nextId('image'), type: 'image', name: 'Crispr logo', x: 87, y: 100, w: 230, h: 88, src: TEMPLATE_ART.logoOnDark });
+      break;
+    }
     case 'top3-photos': {
       const top = pickTop(entries, 3);
       elements.push(makeText(title, 160, 70, 1600, 72));
@@ -199,6 +271,60 @@ export function buildPoster(type, entries, meta = {}) {
       elements.push(makeText(title, 160, 50, 1600, 58));
       elements.push(makeText('Top 20 Rank List', 160, 130, 1600, 28, { weight: 500, color: 'rgba(255,255,255,0.8)' }));
       elements.push(makeList(top.map((e) => e.id), 160, 210, 1600, 2, listFontFor(top.length, 2)));
+      break;
+    }
+    case 'spotlight': {
+      bg = presetBg('Royal');
+      const toppers = pickTop(entries, 1);
+      const rest = pickTop(entries, toppers.length + 9).slice(toppers.length);
+      elements.push(makeText(title, 100, 55, 1720, 60));
+      elements.push(makeText(toppers.length > 1 ? 'Our Toppers' : 'Topper Spotlight', 100, 138, 1720, 32, soft));
+      const region = rest.length ? { x: 80, w: 800, gap: 40 } : { gap: 60 };
+      const size = Math.min(360, Math.floor(((region.w ?? 1720) - region.gap * (toppers.length - 1)) / toppers.length / 1.55 / 1.15));
+      const boxH = winnerBoxHeight(size * 1.15);
+      elements.push(...layoutWinnersRow(toppers, 240 + Math.max(0, (790 - boxH) / 2) + 40, size, region));
+      if (rest.length) elements.push(makeList(rest.map((e) => e.id), 920, 240, 900, 1, listFontFor(rest.length, 1)));
+      break;
+    }
+    case 'podium-list': {
+      const top = pickTop(entries, 3);
+      const rest = pickTop(entries, top.length + 10).slice(top.length);
+      elements.push(makeText(title, 160, 50, 1600, 58));
+      elements.push(makeText('Top Performers', 160, 130, 1600, 30, soft));
+      const region = rest.length ? { x: 50, w: 1010, gap: 36 } : { gap: 80 };
+      const size = rowSizeFor(top.length, region.w ?? 1720, region.gap, 230);
+      const boxH = winnerBoxHeight(size * 1.15);
+      elements.push(...layoutWinnersRow(top, 220 + Math.max(0, (800 - boxH) / 2) + 40, size, region));
+      if (rest.length) elements.push(makeList(rest.map((e) => e.id), 1090, 220, 770, 1, listFontFor(rest.length, 1)));
+      break;
+    }
+    case 'top5-light': {
+      bg = presetBg('Snow');
+      const top = pickTop(entries, 5);
+      elements.push(makeShape(0, 0, POSTER_W, 260, '#006073'));
+      elements.push(makeText(title, 160, 60, 1600, 66));
+      elements.push(makeText('Top 5 Performers', 160, 160, 1600, 34, soft));
+      const size = Math.min(240, Math.floor((POSTER_W - 160 - 36 * (top.length - 1)) / top.length / 1.55));
+      const boxH = winnerBoxHeight(size);
+      elements.push(...layoutWinnersGrid(top, 260 + Math.max(0, (680 - boxH) / 2), size, 1, { nameColor: '#0f172a', scoreColor: '#475569' }));
+      elements.push(makeText('Congratulations to all our achievers!', 160, 960, 1600, 36, { weight: 600, color: '#006073' }));
+      break;
+    }
+    case 'top30-list': {
+      bg = presetBg('Midnight');
+      const top = pickTop(entries, 30);
+      elements.push(makeText(title, 160, 42, 1600, 54));
+      elements.push(makeText('Top 30 Rank List', 160, 116, 1600, 26, soft));
+      elements.push(makeList(top.map((e) => e.id), 50, 185, 1820, 3, Math.min(40, listFontFor(top.length, 3))));
+      break;
+    }
+    case 'champion': {
+      bg = presetBg('Sunset');
+      const top = pickTop(entries, 1);
+      elements.push(makeText('Congratulations!', 160, 50, 1600, 88, { weight: 800 }));
+      elements.push(makeText(top.length > 1 ? `Rank 1 · ${title}` : `Topper · ${title}`, 160, 170, 1600, 38, { weight: 500, color: 'rgba(255,255,255,0.88)' }));
+      const size = Math.min(370, Math.floor((1720 - 80 * (top.length - 1)) / top.length / 1.55 / 1.15));
+      elements.push(...layoutWinnersRow(top, 330, size, { gap: 80 }));
       break;
     }
     default: {
@@ -256,10 +382,12 @@ export function elementBounds(el) {
       return { x: el.x, y: el.y, w: el.w, h: Math.max(1, lines.length) * el.fontSize * 1.25 };
     }
     case 'winner':
+      if (el.variant === 'frame') return { x: el.x, y: el.y, w: el.size, h: Math.round(el.size * (1 + (el.nameDy || 0.5) + 0.1)) };
       return { x: el.x, y: el.y, w: winnerBoxWidth(el.size), h: winnerBoxHeight(el.size) };
     case 'list':
       return { x: el.x, y: el.y, w: el.w, h: listBoxHeight(el) };
     case 'image':
+    case 'shape':
       return { x: el.x, y: el.y, w: el.w, h: el.h };
     default:
       return { x: el.x, y: el.y, w: 10, h: 10 };
@@ -293,7 +421,14 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawBackground(ctx, bg) {
+function drawBackground(ctx, bg, images) {
+  const art = bg.image ? images?.get(bg.image) : null;
+  if (art && art !== 'error' && art !== 'loading' && art.naturalWidth) {
+    const scale = Math.max(POSTER_W / art.naturalWidth, POSTER_H / art.naturalHeight);
+    const w = art.naturalWidth * scale; const h = art.naturalHeight * scale;
+    ctx.drawImage(art, (POSTER_W - w) / 2, (POSTER_H - h) / 2, w, h);
+    return;
+  }
   if (bg.mode === 'gradient') {
     const a = ((bg.angle ?? 135) % 360) * (Math.PI / 180);
     // CSS-style angle: 0deg = to top, 90deg = to right.
@@ -390,9 +525,53 @@ function drawRankBadge(ctx, rank, cx, cy, d) {
   ctx.fillText(String(rank), cx, cy + d * 0.03);
 }
 
+// Winner drawn into artwork that already has the frame, score pill and podium:
+// a rounded-square photo, "Score N" beneath it, then the name. Without a
+// photo the artwork's own placeholder silhouette is left showing.
+function drawFramedWinner(ctx, el, entry, images) {
+  const size = el.size;
+  const cx = el.x + size / 2;
+  const img = entry.photoUrl ? images?.get(entry.photoUrl) : null;
+  if (img && img !== 'error' && img !== 'loading' && img.naturalWidth) {
+    ctx.save();
+    roundRect(ctx, el.x, el.y, size, size, size * 0.23);
+    ctx.clip();
+    const scale = Math.max(size / img.naturalWidth, size / img.naturalHeight);
+    const w = img.naturalWidth * scale; const h = img.naturalHeight * scale;
+    // Portraits are cropped from the top so faces stay in the frame.
+    ctx.drawImage(img, cx - w / 2, el.y - (h - size) * 0.15, w, h);
+    ctx.restore();
+  }
+
+  const scoreSize = Math.round(size * 0.1);
+  const scoreY = el.y + size * (1 + (el.scoreDy ?? 0.1));
+  const label = 'Score ';
+  const value = String(entry.score);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = el.scoreColor || '#fff';
+  ctx.font = `400 ${scoreSize}px ${FONT_STACK}`;
+  const labelW = ctx.measureText(label).width;
+  ctx.font = `700 ${scoreSize}px ${FONT_STACK}`;
+  const valueW = ctx.measureText(value).width;
+  const sx = cx - (labelW + valueW) / 2;
+  ctx.fillText(value, sx + labelW, scoreY);
+  ctx.font = `400 ${scoreSize}px ${FONT_STACK}`;
+  ctx.fillText(label, sx, scoreY);
+
+  const name = entry.name.toUpperCase();
+  const nameSize = Math.round(size * 0.14);
+  const fitted = fitFont(ctx, name, size * (el.nameW || 1), nameSize, 800, Math.round(nameSize * 0.55));
+  ctx.font = `800 ${fitted}px ${FONT_STACK}`;
+  ctx.fillStyle = el.nameColor || '#fff';
+  ctx.textAlign = 'center';
+  ctx.fillText(name, cx, el.y + size * (1 + (el.nameDy ?? 0.5)));
+}
+
 function drawWinner(ctx, el, entries, images) {
   const entry = entries.get(el.entryId);
   if (!entry) return;
+  if (el.variant === 'frame') { drawFramedWinner(ctx, el, entry, images); return; }
   const size = el.size;
   const boxW = winnerBoxWidth(size);
   const cx = el.x + boxW / 2;
@@ -458,6 +637,28 @@ function drawList(ctx, el, entries) {
   const colW = (el.w - pad * 2 - colGap * (columns - 1)) / columns;
   const badgeD = fontSize * 1.35;
 
+  if (el.variant === 'table') {
+    ctx.fillStyle = el.color || '#fff';
+    ctx.textBaseline = 'middle';
+    el.entryIds.forEach((id, i) => {
+      const entry = entries.get(id);
+      if (!entry) return;
+      const x = el.x + pad + Math.floor(i / rows) * (colW + colGap);
+      const midY = el.y + pad + (i % rows) * rowH + rowH / 2;
+      ctx.font = `400 ${fontSize}px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`#${entry.rank}`, x + fontSize * 1.6, midY);
+      ctx.fillText(String(entry.score), x + colW - fontSize * 1.8, midY);
+      const name = entry.name.toUpperCase();
+      const nameX = x + fontSize * 4.9;
+      const fitted = fitFont(ctx, name, colW - fontSize * 9, fontSize, 800, Math.round(fontSize * 0.6));
+      ctx.font = `800 ${fitted}px ${FONT_STACK}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(name, nameX, midY);
+    });
+    return;
+  }
+
   el.entryIds.forEach((id, i) => {
     const entry = entries.get(id);
     if (!entry) return;
@@ -508,18 +709,26 @@ function drawImage(ctx, el, images) {
   ctx.drawImage(img, el.x + (el.w - w) / 2, el.y + (el.h - h) / 2, w, h);
 }
 
+function drawShape(ctx, el) {
+  roundRect(ctx, el.x, el.y, el.w, el.h, el.radius || 0);
+  ctx.fillStyle = el.fill || '#006073';
+  ctx.fill();
+}
+
 /**
  * Render the poster.
  * @param ctx      2D context of a POSTER_W×POSTER_H canvas
  * @param poster   model
  * @param entries  Map<entryId, entry>
  * @param images   Map<src, HTMLImageElement | 'error'>
- * @param opts     { selectedId, guides: {x?, y?} } — editor-only overlays
+ * @param opts     { selectedId, guides: {x?, y?} } — editor-only overlays;
+ *                 { scale } — draw onto a smaller canvas (thumbnails)
  */
 export function renderPoster(ctx, poster, entries, images, opts = {}) {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const scale = opts.scale || 1;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, POSTER_W, POSTER_H);
-  drawBackground(ctx, poster.background);
+  drawBackground(ctx, poster.background, images);
   poster.elements.forEach((el) => {
     ctx.save();
     switch (el.type) {
@@ -527,6 +736,7 @@ export function renderPoster(ctx, poster, entries, images, opts = {}) {
       case 'winner': drawWinner(ctx, el, entries, images); break;
       case 'list': drawList(ctx, el, entries); break;
       case 'image': drawImage(ctx, el, images); break;
+      case 'shape': drawShape(ctx, el); break;
       default: break;
     }
     ctx.restore();
@@ -570,6 +780,7 @@ export function applyResize(el, dx, dy) {
     case 'text': return { ...el, w: Math.max(120, Math.round(el.w + dx)) };
     case 'list': return { ...el, w: Math.max(320, Math.round(el.w + dx)) };
     case 'winner': return { ...el, size: Math.max(90, Math.min(520, Math.round(el.size + dx / 1.55))) };
+    case 'shape': return { ...el, w: Math.max(20, Math.round(el.w + dx)), h: Math.max(20, Math.round(el.h + dy)) };
     case 'image': {
       const ratio = el.w / el.h;
       const w = Math.max(60, el.w + dx);

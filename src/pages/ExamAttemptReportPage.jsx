@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { examError, getExam, listAllExamAttempts, listAllExams } from '../lib/examApi';
 import { listAllStudentBatches, listCandidateIdsInBatches } from '../lib/quizApi';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import { formatInstitute } from '../lib/instituteTime';
 import { instituteInputToDate } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -153,6 +153,7 @@ function BatchMultiselect({ batches, selected, onChange, disabled }) {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function ExamAttemptReportPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const examId = new URLSearchParams(location.search).get('exam') || '';
@@ -202,14 +203,6 @@ export default function ExamAttemptReportPage() {
     percentage: true,
     strikeRate: true,
   });
-
-  const [toasts, setToasts] = useState([]);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   const loadAttempts = useCallback(async () => {
     if (!examId) return;
@@ -387,7 +380,6 @@ export default function ExamAttemptReportPage() {
     return sortDirection === 'asc' ? 'ti-angle-up' : 'ti-angle-down';
   }
 
-
   // The range is kept the right way round: a From later than To moves To
   // with it, and a To earlier than From is refused.
   function changeDateFrom(value) {
@@ -498,7 +490,6 @@ export default function ExamAttemptReportPage() {
   if (!examId) {
     return (
       <section className="report-page exam-attempt-report-page data-table-page">
-        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
         {examOptions && examOptions.length > 0 ? (
           <div className="filter-bar">
             <Select
@@ -545,7 +536,6 @@ export default function ExamAttemptReportPage() {
   if (loadError) {
     return (
       <section className="report-page exam-attempt-report-page data-table-page">
-        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
         <div className="ear-empty-state">
           <Icon className="ti ti-alert" />
           <h4>Could not load the report</h4>
@@ -565,7 +555,6 @@ export default function ExamAttemptReportPage() {
 
   return (
     <section className="report-page exam-attempt-report-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
 
       {/* ── Exam Header Card ── */}
       <div className="ear-header-card">

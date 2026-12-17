@@ -41,9 +41,17 @@ function parseJson(value, fallback) {
   }
 }
 
-function toMillis(epochSeconds) {
+// Epoch seconds → milliseconds. Anything that is not a real date (0, or a
+// legacy placeholder such as 1 or 2, i.e. before the year 2000) counts as not set.
+const EARLIEST_REAL_EPOCH = 946684800; // 1 Jan 2000
+export function realEpoch(epochSeconds) {
   const n = Number(epochSeconds);
-  return n > 0 ? n * 1000 : null;
+  return n >= EARLIEST_REAL_EPOCH ? n : 0;
+}
+
+function toMillis(epochSeconds) {
+  const n = realEpoch(epochSeconds);
+  return n ? n * 1000 : null;
 }
 
 // ── Quizzes ──────────────────────────────────────────────────────────────────

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { api, apiError, apiErrorMessage } from '../lib/api';
 import { getStudent360, getStudentCourses, getStudentProfile } from '../lib/studentViewApi';
-import ToastRegion from '../components/ToastRegion';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
 import StudentParentLinks from '../components/StudentParentLinks';
@@ -10,12 +9,24 @@ import AddFollowUpTaskButton from '../components/tasks/AddFollowUpTaskButton';
 import AtRiskLine from '../components/atrisk/AtRiskLine';
 import { StudentScholarships } from '../components/ScholarshipPanels';
 import { formatPhone } from '../lib/phone';
+import { useToast } from '../lib/toast';
+import { loadDisplayFont } from '../lib/displayFont';
+import StudentEngagement from '../components/engagement/StudentEngagement';
+import { AttendanceCalendar, LecturesWatchedCard, ProgressReportsCard, RecentScoresCard } from '../components/engagement/Student360Extras';
+import StudentProgressReports from '../components/progressReports/StudentProgressReports';
+import { usePermission } from '../lib/userStore';
+import { PERMS } from '../lib/permissions';
+
+loadDisplayFont();
 
 /**
  * Student 360 — a 360° performance view for a single student (?id=).
  *
  * Everything shown comes from the API: people/student-view/profile,
- * /student-360 and /courses. With no ?id the page asks for a student.
+ * /student-360 and /courses, plus what the student sees of themself in the
+ * mobile app (/engagement: streak, rings, rank, badges, insights) and the
+ * rest of the parent portal's view (/course-progress, /progress-reports,
+ * recent scores, the attendance calendar). With no ?id the page asks for a student.
  * ?id is the student's numeric id; a candidate key (older links carry one)
  * is looked up and swapped for the id. An id or key that matches nobody
  * says so, naming what was searched for.
@@ -294,6 +305,8 @@ const MONTHS_SHOWN = 8;
 const pct = (score, max) => (max > 0 ? Math.round(Math.max(0, Math.min(100, (score / max) * 100))) : null);
 
 export default function Student360Page() {
+  const showToast = useToast();
+  const { canAny } = usePermission();
   const [photoOpen, setPhotoOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const rawId = (searchParams.get('id') || '').trim();
@@ -302,19 +315,14 @@ export default function Student360Page() {
   const lookupKey = selectedId ? '' : rawId;
   const [lookupFailed, setLookupFailed] = useState(''); // why the key could not be looked up, '' while fine
   const [missing, setMissing] = useState('');           // the id or key that matches no student
-  const [toasts, setToasts] = useState([]);
 
   // { profile, s360, courses } for the student behind ?id.
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }, []);
+  const [exporting, setExporting] = useState(false);
+  const engagementRef = useRef(null); // the "On the app" read, for the season shown
 
   const handleSelect = useCallback((student) => {
     setSearchParams((sp) => {
@@ -349,6 +357,7 @@ export default function Student360Page() {
   useEffect(() => {
     setData(null);
     setError('');
+    engagementRef.current = null;
     if (!selectedId) { setLoading(false); return undefined; }
     let cancelled = false;
     setLoading(true);
@@ -432,11 +441,25 @@ export default function Student360Page() {
     : null;
 
   const name = profile?.name || '—';
+
+  async function exportReport() {
+    if (!data || exporting) return;
+    setExporting(true);
+    try {
+      const { default: exportStudent360Report } = await import('../components/student360Report/exportStudent360Report');
+      await exportStudent360Report({ candidateId: Number(selectedId), ...data, engagement: engagementRef.current });
+      showToast('success', 'Report ready', `The Student 360 report for ${name} has been downloaded.`);
+    } catch (err) {
+      showToast('error', 'Export failed', apiErrorMessage(err, 'Could not build the PDF report.'));
+    } finally {
+      setExporting(false);
+    }
+  }
+  const canSeeReportRuns = canAny([PERMS.PROGRESS_REPORTS_VIEW, PERMS.PROGRESS_REPORTS_OWN_VIEW]);
   const phone = formatPhone(profile, 'communicationMobile') || formatPhone(profile, 'registeredMobile');
 
   return (
     <div className="student360-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       {/* Header */}
       <div className="s360-pagehead">
@@ -450,8 +473,8 @@ export default function Student360Page() {
         <div className="s360-pagehead-actions">
           <StudentSearch onSelect={handleSelect} />
           {data && (
-            <button type="button" className="s360-btn-ghost" onClick={() => window.print()}>
-              <Icon className="fa fa-download" /> Export report
+            <button type="button" className="s360-btn-ghost" onClick={exportReport} disabled={exporting} title="Download an A4 PDF report of this student">
+              <Icon className={`fa ${exporting ? 'fa-spinner fa-spin' : 'fa-download'}`} /> {exporting ? 'Preparing PDF…' : 'Export report'}
             </button>
           )}
         </div>
@@ -611,6 +634,16 @@ export default function Student360Page() {
             />
           </div>
 
+          {/* What the student sees in the mobile app */}
+          <StudentEngagement candidateId={Number(selectedId)} firstName={name.split(' ')[0] || 'The student'} onLoaded={(e) => { engagementRef.current = e; }} />
+
+          <div className="se-section">
+            <div>
+              <h3>Academics</h3>
+              <p>Scores, courses, lectures watched and the reports sent home, as on the parent portal</p>
+            </div>
+          </div>
+
           {/* Row 3 — Subjects + Courses */}
           <div className="s360-grid s360-grid-2">
             <Card title="Subject Averages" icon="fa-pie-chart" action={<span className="s360-muted">Last 5 quizzes each</span>}>
@@ -648,6 +681,15 @@ export default function Student360Page() {
                         </span>
                         <div className="s360-course-meta">
                           <span className="s360-course-name">{c.name}</span>
+                          {/* Where the access came from: "Batch · Order #624", or Granted when nothing was paid. */}
+                          {c.source ? (
+                            <span className="s360-muted" style={{ display: 'block', fontSize: 12, margin: '-2px 0 6px' }} data-testid={`s360-course-source-${c.id}`}>
+                              {c.source}{c.source === 'Granted' && c.viaBatch ? ' through a batch' : ''}
+                              {c.order ? (
+                                <>{' · '}<a href={`/orders?order=${c.order.source}:${c.order.id}`} target="_blank" rel="noopener noreferrer" title="Open the order that paid for this access">Order #{c.order.number}</a></>
+                              ) : null}
+                            </span>
+                          ) : null}
                           <div className="s360-progress-bar">
                             <div style={{ width: `${Number(c.progress) || 0}%` }} />
                           </div>
@@ -659,6 +701,15 @@ export default function Student360Page() {
                 </ul>
               )}
             </Card>
+          </div>
+
+          {/* Lectures watched + progress reports (parent portal) */}
+          <div className="s360-grid s360-grid-2">
+            <LecturesWatchedCard candidateId={Number(selectedId)} />
+            {/* Staff who work with progress reports also see the console-made ones, and can make one. */}
+            {canSeeReportRuns
+              ? <StudentProgressReports key={selectedId} candidateId={Number(selectedId)} studentName={profile?.name || ''} />
+              : <ProgressReportsCard candidateId={Number(selectedId)} />}
           </div>
 
           {/* Row 4 — Quiz scores + Exam percentile */}
@@ -700,6 +751,11 @@ export default function Student360Page() {
             </Card>
           </div>
 
+          {/* Recent quiz scores (parent portal) */}
+          <div className="s360-grid">
+            <RecentScoresCard quizzes={s360.quizzes || []} />
+          </div>
+
           {/* Row 5 — Attendance */}
           <Card
             title="Class Attendance"
@@ -721,6 +777,7 @@ export default function Student360Page() {
                 <p className="s360-attend-note">
                   Present on <strong>{yearPresent}</strong> of {yearTotal} class days this academic year (bars show % per month).
                 </p>
+                <AttendanceCalendar attendance={attendance} />
               </div>
             )}
           </Card>

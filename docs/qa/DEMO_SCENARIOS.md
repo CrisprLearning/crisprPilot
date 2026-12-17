@@ -67,13 +67,13 @@ Search each name on the pages listed.
 | **Sneha Mohandas** | Went home 27 Nov, due back 30 Nov, never returned; part-paid course fee and hostel rent. | Leave Tracker, Attendance (absent since 27 Nov), Orders (partial), Hostel Fee, a long support thread with attachments |
 | **Muhammed Shahin** | Approved leave for the state athletics meet, 26–31 Oct; October hostel rent paid late. | Leave Tracker, Attendance calendar, Hostel Fee |
 | **Nandana Prasad** | Ill for 9 class days in September; missed the September tests, then recovered. | Attendance calendar (Sept), Exam reports (absent from Physics chapter test), Batch Performance trend |
-| **Pranav Unnikrishnan** | Joined Kochi A on 5 Oct on a reduced fee schedule, second installment due today. | Batch detail (joined date), Orders, Enrollments (access from 5 Oct), Attendance (see known gap 1) |
+| **Pranav Unnikrishnan** | Joined Kochi A on 5 Oct on a reduced fee schedule, second installment due today. | Batch detail (joined date), Orders, Enrollments (access from 5 Oct), Attendance (not absent before 5 Oct) |
 | **Sanjay Gopinath** | Moved from Calicut to Kochi on 1 Sep; mentor changed the same day; one stray punch with his old Calicut card on 25 Nov. | Student 360 batch/mentor history, Attendance mapping, unmapped/revoked punches |
-| **Bilal Ahmed** | Withdrew 20 Nov: access revoked, relieved from the hostel with the deposit refund pending, ₹20,000 refunded and ₹18,000 refund still pending. | Batch detail activity, Refunds, Residences, Orders, Attendance (stops 20 Nov), Alumni (see known gap 4) |
+| **Bilal Ahmed** | Withdrew 20 Nov: access revoked, relieved from the hostel with the deposit refund pending, ₹20,000 refunded and ₹18,000 refund still pending. | Batch detail activity, Refunds, Residences, Orders, Attendance (stops 20 Nov; still on the batch's reports up to then), Alumni (not listed) |
 | **Kavya & Karthik Ramesh** | Twins under one parent account. Karthik is weak in Physics, retook the Physics chapter test, was moved to the Physics mentor, used SIBLING10. | Parent Profiles (two children), Exam report sections, Mentor history, Orders (voucher) |
 | **Joel Varghese** | NRI father in Dubai (+971); paid by SWIFT; open ticket asking for a receipt in AED. | Parent Profiles, Orders, Support inbox |
 | **Tharun Shibu** | Blocked for misconduct on 6 Nov; his father's WhatsApp thread turned abusive and is blocked. | Students (blocked), Login Attempts, Support inbox (Unblock needs the right permission) |
-| **Rizwan K** | Bounced cheque, fee overdue, course access revoked 10 Nov. | Orders, Batch detail (pending access), Alumni (see known gap 4), Support |
+| **Rizwan K** | Bounced cheque, fee overdue, course access revoked 10 Nov. | Orders, Batch detail (access revoked), Alumni (not listed), Support |
 | **Ebin Jose** | In the online batch but never paid, so access is still pending. | Batch Students (Waiting for access), Orders (unpaid checkout) |
 | **Vaishnavi Anil / Ayisha Beevi** | Full scholarships: zero-value orders. Fathima Nasrin and Jiya Rose have 50%. | Orders, Commerce Reports |
 | **Mariam D'Souza** | Apostrophe in the name; library book 11 days overdue after one extension. | Search, CSV/PDF exports, Library |
@@ -100,30 +100,15 @@ worth trying and which story rows are safe to change:
 
 These are real page behaviours the data exposes; they are worth deciding on.
 
-1. **Late joiners and transfers count as absent before they joined.**
-   Pranav (joined 5 Oct) and Sanjay (moved 1 Sep) show 0% for August in Kochi
-   A on the monthly report and Batch Performance.
-2. **A transferred student's history leaves the old batch's report** once he
-   is no longer a member there (Sanjay's Calicut punches).
-3. **Student Detail always shows "—" for address**: it reads a column that
-   does not exist; addresses live in the admission form.
-4. **`/alumni` also lists current students whose paid access was revoked**
-   (Rizwan, Bilal), because any revoked paid course with no current one counts.
-5. **The batch list's "pending access"** counts a revoked student the same as
-   one never given access.
-6. **Batch Performance labels quiz sections "General"** instead of by subject.
-7. **Digital Signage** labels a loop or alert whose centre no longer exists as
-   "All branches", and its screens "Unknown branch".
-8. **Support inbox** has a "Re-opened" filter, but the API never reports that
-   status, so a re-opened ticket shows as In Progress.
-9. **Admin-created all-centre holidays** on 26–28 Nov 2026 (not story rows)
-   remove those days for every batch, story ones included.
+1. **Admin-created all-centre holidays** on 26–28 Nov 2026 (not story rows)
+   remove those days for every batch, story ones included. This is data, not
+   a page fault: Institutional Holidays now tags them "All centres" and says
+   who added them, so they can be removed there if they were not meant.
 
 ## What the app has no place for (so it is not in the data)
 
 Audio Recall (its table's migration has not been run locally), photos (the
-only existing images are real people's), testimonials, lead statuses
-"duplicate" / "not reachable" (kept in lead notes), warden accounts, ticket
+only existing images are real people's), testimonials, warden accounts, ticket
 star ratings, saved messaging audiences, parent notices, library overdue fines
 and holds, hostel "returned at", deposit-refund status, asset assignees and
 warranty dates, app banners, email bounce status (shown as failed).

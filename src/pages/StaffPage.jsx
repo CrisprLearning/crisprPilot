@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import { confirmDialog } from '../components/DialogHost';
-import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, StatCard, StatRow, fmtDate, fmtMoment, todayInstitute, useToasts } from '../components/staff/StaffKit';
+import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, StatCard, StatRow, fmtDate, fmtMoment, todayInstitute } from '../components/staff/StaffKit';
 import { apiError, apiFieldErrors } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import { currencySymbol, exportMoneyNote, formatMoney, paiseToRupeesInput, paiseToRupeesNumber, rupeesInputError, rupeesToPaise } from '../lib/money';
@@ -17,6 +16,7 @@ import {
   getStaffOptions, listStaff, revokeStaffBiometric, saveStaff, setStaffActive, verifyStaffBank,
 } from '../lib/staffApi';
 import './OrdersPage.css';
+import { useToast } from '../lib/toast';
 
 // People → Staff (crispr-api /api/admin/staff): everyone on the rolls, with or
 // without a console login. Seeing it needs staff.view and changing it
@@ -27,6 +27,7 @@ import './OrdersPage.css';
 const TABS = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }];
 
 export default function StaffPage() {
+  const showToast = useToast();
   const [status, setStatus] = useState('active');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -44,7 +45,6 @@ export default function StaffPage() {
   const [bankOf, setBankOf] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [exporting, setExporting] = useState(false);
-  const { toasts, showToast, dismiss } = useToasts();
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 350);
@@ -154,7 +154,6 @@ export default function StaffPage() {
 
   return (
     <section className="orders-page refunds-page stf-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={dismiss} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

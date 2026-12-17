@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import {
   listCampaigns,
   createCampaign,
@@ -24,6 +23,7 @@ import { formatListTime, formatInstituteDateTime, instituteNowInputValue, instit
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import { instituteLocale } from '../lib/localisation';
+import { useToast } from '../lib/toast';
 
 const AUDIENCE_LABEL = {
   'All Registered Students': 'All Registered Students',
@@ -62,17 +62,33 @@ const TYPE_LABEL = {
 };
 
 // A campaign as the API lists it (CampaignResource) → the row this page shows.
-// The resource carries no sender and no audience filter, so neither is shown.
+// `sent_by` is who created it ({ name }; none for one the system sent) and
+// `audience` who it was for ({ label, notify_parents, recipient_count }).
 function toMessage(c) {
   const base = campaignToMessage(c);
   if (!base) return null;
+  const recipientCount = c.recipient_count ?? c.audience?.recipient_count ?? null;
   return {
     ...base,
     type: c.type || '',
     typeLabel: TYPE_LABEL[c.type] || c.type || 'Campaign',
     date: c.scheduled_at || c.dispatched_at || c.created_at || null,
-    recipientCount: c.recipient_count ?? null,
+    recipientCount,
+    sender: c.sent_by?.name || base.sender || null,
+    audienceLabel: c.audience?.label || '',
+    notifyParents: c.audience ? Boolean(c.audience.notify_parents) : base.notifyParents,
   };
+}
+
+// "IAT 2027 Kochi A · 21 students and their parents", for the list and the detail header.
+function audienceSummary(m) {
+  const parts = [];
+  if (m.audienceLabel) parts.push(m.audienceLabel);
+  if (m.recipientCount != null) {
+    const count = Number(m.recipientCount);
+    parts.push(`${count.toLocaleString(instituteLocale())} ${count === 1 ? 'student' : 'students'}${m.notifyParents ? (count === 1 ? ' and their parent' : ' and their parents') : ''}`);
+  }
+  return parts.join(' · ');
 }
 
 function csvCell(value) {
@@ -403,12 +419,12 @@ function MultiSelectDropdown({ options, selected, onChange, placeholder }) {
 }
 
 export default function MessengerPage() {
+  const showToast = useToast();
   const [messages, setMessages] = useState([]);
   const [selectedMessage, setSelectedMessage] = useState(null);
   const [isComposing, setIsComposing] = useState(true);
   // Phone layout shows one pane at a time: the inbox list, or this detail pane.
   const [mobileDetail, setMobileDetail] = useState(false);
-  const [toasts, setToasts] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
   // URL ?type= slug ⇄ API type code. '' = All, '2' = Transactional, '1' = Broadcast
   const [searchParams, setSearchParams] = useSearchParams();
@@ -552,12 +568,6 @@ export default function MessengerPage() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [batchKey]);
 
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((c) => [...c, { id, type, title, message }]);
-    setTimeout(() => setToasts((c) => c.filter((t) => t.id !== id)), 4000);
-  }
-
   // Campaign list (GET /admin/messenger/campaigns, 25 per page)
   const [listError, setListError] = useState('');
   const [listPage, setListPage] = useState(1);
@@ -696,12 +706,16 @@ export default function MessengerPage() {
     // audience is resolved to its members first (each student once).
     let audienceFilter = {};
     let audienceDetail = '';
+    // What was chosen, by name, so the campaign list can say who it was for.
+    let audienceChosen = { kind: 'all_students' };
     try {
       if (cmpAudience === 'All Enrolled Students') {
         audienceFilter = { status: 1 };
+        audienceChosen = { kind: 'active_students' };
       } else if (cmpAudience === 'Multi Selected Courses') {
         audienceFilter = { catalog_id: cmpSelectedCourses[0] };
         audienceDetail = courseOptions.find((c) => c.id === cmpSelectedCourses[0])?.name || '';
+        audienceChosen = { kind: 'courses', names: audienceDetail ? [audienceDetail.slice(0, 120)] : [] };
       } else if (cmpAudience === 'Multi Selected Batches') {
         const userIds = await listBatchMemberIds(cmpSelectedBatches);
         if (userIds.length === 0) {
@@ -709,6 +723,7 @@ export default function MessengerPage() {
         }
         audienceFilter = { user_ids: userIds };
         audienceDetail = batchOptions.filter((b) => cmpSelectedBatches.includes(b.id)).map((b) => b.name).join(', ');
+        audienceChosen = { kind: 'batches', names: batchOptions.filter((b) => cmpSelectedBatches.includes(b.id)).map((b) => String(b.name).slice(0, 120)).slice(0, 50) };
       }
 
       const payload = {
@@ -719,6 +734,7 @@ export default function MessengerPage() {
         audience_filter: audienceFilter,
         metadata: {
           notify_parents: notifyParents,
+          audience: audienceChosen,
           ...(Object.keys(personalization).length ? { personalization } : {}),
         },
         ...(scheduledIso ? { scheduled_at: scheduledIso } : {}),
@@ -912,7 +928,6 @@ export default function MessengerPage() {
       </div>
     </div>
     <div className={`messenger-layout${mobileDetail ? ' messenger-layout--detail' : ''}`} style={{ display: 'flex', flex: 1, minHeight: 0, background: '#fff' }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
       <ConfirmBroadcastDialog
         summary={confirmSend?.summary || null}
         busy={sending}
@@ -1043,6 +1058,11 @@ export default function MessengerPage() {
                   <div style={{ fontSize: '13px', color: '#6B7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {m.status === 'scheduled' && m.date ? `Scheduled for ${formatInstituteDateTime(m.date)}` : m.abstract}
                   </div>
+                  {audienceSummary(m) ? (
+                    <div title={audienceSummary(m)} style={{ fontSize: '12px', color: '#6B7280', marginTop: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <Icon className="ti ti-user" style={{ fontSize: '11px', marginRight: '4px' }} />To {audienceSummary(m)}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             );
@@ -1314,7 +1334,7 @@ export default function MessengerPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '16px' }}>
                   <div style={{ background: '#F8F9FA', padding: '20px', borderRadius: '12px' }}>
                     <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '4px' }}>Audience Reach</div>
-                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: '#111827', marginBottom: '4px' }}>{selectedMessage.typeLabel}</div>
+                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: '#111827', marginBottom: '4px' }}>{selectedMessage.audienceLabel || selectedMessage.typeLabel}</div>
                     <div style={{ fontSize: '13px', color: '#8B5CF6', fontWeight: 'bold' }}>
                       {selectedMessage.recipientCount == null ? '—' : Number(selectedMessage.recipientCount).toLocaleString(instituteLocale())} Recipients
                     </div>

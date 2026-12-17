@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import ToastRegion from '../components/ToastRegion';
 import HeaderActions from '../components/HeaderActions';
 import {
   listAttendanceRecords, listDailyAttendance, getMonthlyReport, sendParentNotification, listNotificationLog,
@@ -18,6 +17,7 @@ import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
 import { instituteLocale } from '../lib/localisation';
+import { useToast } from '../lib/toast';
 
 // Audience tabs for the calendar-view people picker (mirrors the Forms dispatch modal).
 const AUDIENCES = [
@@ -293,6 +293,7 @@ function daysAgo(n) {
 const rowKey = (r) => `${r.date}|${r.userType}|${r.userId}|${r.batchId}`;
 
 export default function OfflineAttendancePage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const { can } = usePermission();
   // Admins see every batch; a class teacher (batches.own.view) only their own.
@@ -373,16 +374,6 @@ export default function OfflineAttendancePage() {
   const [pickingDate, setPickingDate] = useState(false);
   const [rangeClamped, setRangeClamped] = useState(false); // To was pulled in to keep the range within MAX_RANGE_DAYS
   const dateMenuRef = useRef(null);
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   // ── Lookups: locations (filter) and batches (filter typeahead) ───────────
   useEffect(() => {
@@ -696,7 +687,6 @@ export default function OfflineAttendancePage() {
 
   return (
     <div className="quiz-attempt-report-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
       <style>{`
         .att-export-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
           background:#fff;border:none;cursor:pointer;padding:11px 14px;font-size:13px;color:var(--ink);
@@ -1423,6 +1413,8 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
   const [calData, setCalData] = useState({});
   // uid -> { [day]: holiday name } — institutional holidays of that person's centre
   const [holData, setHolData] = useState({});
+  // uid -> { [day]: true } — class days of a student's batches on which they were in none of them
+  const [notInData, setNotInData] = useState({});
   const [openDay, setOpenDay] = useState(null);
 
   useEffect(() => {
@@ -1496,10 +1488,13 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
         });
         const holidays = {};
         (resp?.personHolidays || []).forEach((h) => { holidays[Number(String(h.date).slice(8, 10))] = h.name || 'Holiday'; });
-        return [p.uid, byDay, holidays];
+        const notIn = {};
+        (resp?.personNotInBatch || []).forEach((date) => { notIn[Number(String(date).slice(8, 10))] = true; });
+        return [p.uid, byDay, holidays, notIn];
       }));
       setCalData(Object.fromEntries(entries.map(([uid, byDay]) => [uid, byDay])));
       setHolData(Object.fromEntries(entries.map(([uid, , holidays]) => [uid, holidays])));
+      setNotInData(Object.fromEntries(entries.map(([uid, , , notIn]) => [uid, notIn])));
       setOpenDay(null);
       setView('calendar');
     } catch (error) {
@@ -1527,8 +1522,10 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
   const holidayForAll = (d) => selected.length > 0 && selected.every((s) => holidayOf(s, d));
 
   // present | holiday (an institutional holiday, not a class day) | absent (a
-  // class day they missed) | off (non-student, no punch) | none (no class
-  // that day, or a future day). A punch on a holiday still shows as present.
+  // class day they missed) | not_in_batch (a class day before they joined or
+  // after they left: neither present nor absent) | off (non-student, no
+  // punch) | none (no class that day, or a future day). A punch on a holiday
+  // still shows as present.
   function dayState(s, d) {
     const cellDate = new Date(year, month - 1, d);
     const entry = cellDate > todayMidnight ? null : calData[s.uid]?.[d];
@@ -1536,6 +1533,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
     if (holidayOf(s, d)) return 'holiday';
     if (cellDate > todayMidnight) return 'none';
     if (entry) return entry.status;
+    if (notInData[s.uid]?.[d]) return 'not_in_batch';
     return Number(s.userType) === 1 ? 'none' : 'off';
   }
 
@@ -1578,6 +1576,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
         .dot.absent{background:#dc2626;}
         .dot.not_punched{background:#fff;border:1.5px solid #94a3b8;box-sizing:border-box;}
         .dot.off{background:#cbd5e1;}
+        .dot.not_in_batch{background:#fff;border:1.5px dashed #cbd5e1;box-sizing:border-box;}
         .dot.holiday{background:#f59e0b;border-radius:2px;}
         td.holiday{background:#fff4d6;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
         .hol{font-size:10px;font-weight:700;color:#7a4b00;margin-bottom:3px;}
@@ -1588,6 +1587,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
         <span><span class="dot present"></span>Present</span>
         <span><span class="dot absent"></span>Absent</span>
         <span><span class="dot holiday"></span>Holiday (not a class day)</span>
+        <span><span class="dot not_in_batch"></span>Not in batch (before joining or after leaving)</span>
         <span><span class="dot off"></span>No punch (staff / instructors)</span>
         <span>Blank = no class</span>
       </div>
@@ -1626,6 +1626,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
         .att-cal-dot.absent { background:#dc2626; }
         .att-cal-dot.not_punched { background:#fff; border:1.5px solid #94a3b8; box-sizing:border-box; }
         .att-cal-dot.off { background:#cbd5e1; }
+        .att-cal-dot.not_in_batch { background:#fff; border:1.5px dashed #cbd5e1; box-sizing:border-box; }
         .att-cal-dot.holiday { background:#f59e0b; border-radius:2px; }
         .att-cal-day.is-holiday { background:#fff4d6; border-color:#f0c356; }
         .att-cal-day.is-holiday:disabled { opacity:1; }
@@ -1752,6 +1753,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
                 <span><span className="att-cal-dot absent" style={{ display: 'inline-block', marginRight: 6 }} />Absent (also a punch after the cutoff)</span>
                 <span><span className="att-cal-dot not_punched" style={{ display: 'inline-block', marginRight: 6 }} />Not punched in yet</span>
                 <span><span className="att-cal-dot holiday" style={{ display: 'inline-block', marginRight: 6 }} />Holiday (not a class day)</span>
+                <span><span className="att-cal-dot not_in_batch" style={{ display: 'inline-block', marginRight: 6 }} />Not in batch (before joining or after leaving)</span>
                 <span><span className="att-cal-dot off" style={{ display: 'inline-block', marginRight: 6 }} />No punch (staff / instructors)</span>
                 <span>Blank = no class</span>
                 <span style={{ marginLeft: 'auto' }}>Click a date for details</span>
@@ -1796,7 +1798,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
                     const state = dayState(s, openDay);
                     const rows = calData[s.uid]?.[openDay]?.rows || [];
                     const presentRows = rows.filter((r) => r.status === 'present');
-                    const label = { present: 'Present', absent: 'Absent', not_punched: 'Not punched in yet', holiday: 'Holiday', off: 'No punch', none: 'No class' }[state];
+                    const label = { present: 'Present', absent: 'Absent', not_punched: 'Not punched in yet', holiday: 'Holiday', not_in_batch: 'Not in batch', off: 'No punch', none: 'No class' }[state];
                     const holiday = holidayOf(s, openDay);
                     return (
                       <div key={s.uid} className="att-cal-detail-row">
@@ -1986,7 +1988,9 @@ function MonthlyReportModal({ onClose, showToast }) {
   }
 
   // Build the report as { groups: [{ title, note, rows }], days, workingNote }.
-  // Each row: { name, biometricKey, workingDays, present, absent, percentage, daily: { [d]: 'P'|'A'|'H'|null } }.
+  // Each row: { name, biometricKey, workingDays, present, absent, percentage, daily: { [d]: 'P'|'A'|'L'|'N'|'H'|'-'|null } }.
+  // '-' is a class day on which the student was not in the batch (before they
+  // joined or after they left); `membership` says when ("Joined …" / "Left on …").
   // Batchwise reads the server's per-batch summary (class days = days someone in
   // the batch punched in, institutional holidays of its centre left out); the
   // other criteria count every elapsed day except the all-centres holidays.
@@ -2013,10 +2017,15 @@ function MonthlyReportModal({ onClose, showToast }) {
           rows: (rep.rows || []).map((r) => ({
             name: r.name, biometricKey: r.biometricKey || '', workingDays: r.workingDays, present: r.present,
             absent: r.absent, late: r.late || 0, percentage: r.percentage, daily: r.daily || {},
+            // Someone who left is on the report for the months they were in the batch;
+            // a join date is only worth saying when it falls inside this month.
+            membership: r.leftOn
+              ? `Left on ${formatDateLabel(r.leftOn)}`
+              : (r.joinedOn && r.joinedOn.slice(0, 7) === `${year}-${String(month).padStart(2, '0')}` && Number(r.joinedOn.slice(8, 10)) > 1 ? `Joined ${formatDateLabel(r.joinedOn)}` : ''),
           })),
         };
       });
-      return { groups, days, workingNote: 'Working days = the class days of the batch\'s timings; for a batch without timings, the days on which at least one student punched in. L = punched in after the attendance notifying time (counted as absent). N = not punched in yet today. Institutional holidays (H) of the batch\'s centre are not working days.' };
+      return { groups, days, workingNote: 'Working days = the class days of the batch\'s timings on which the student was in the batch; for a batch without timings, the days on which at least one student punched in. L = punched in after the attendance notifying time (counted as absent). N = not punched in yet today. – = not in the batch that day (before joining or after leaving): neither present nor absent. Institutional holidays (H) of the batch\'s centre are not working days.' };
     }
 
     const people = await gatherPeople();
@@ -2067,12 +2076,13 @@ function MonthlyReportModal({ onClose, showToast }) {
           ...(report.groups.length > 1 || needBatches ? [{ label: 'Batch', value: (r) => r.group }] : []),
           { label: 'Name', value: (r) => r.name },
           { label: 'Biometric ID', value: (r) => r.biometricKey },
+          ...(needBatches ? [{ label: 'Joined / Left', value: (r) => r.membership || '' }] : []),
           { label: 'Total Working Days', value: (r) => r.workingDays },
           { label: 'Days Present', value: (r) => r.present },
           { label: 'Days Absent', value: (r) => r.absent },
           { label: 'Of which punched in late', value: (r) => r.late ?? '' },
           { label: 'Attendance %', value: (r) => (r.percentage == null ? '' : r.percentage) },
-          ...report.days.map((d) => ({ label: String(d), value: (r) => r.daily[d] || '' })),
+          ...report.days.map((d) => ({ label: String(d), value: (r) => (r.daily[d] === '-' ? 'Not in batch' : r.daily[d] || '') })),
         ];
         const flat = report.groups.flatMap((g) => g.rows.map((r) => ({ ...r, group: g.title })));
         downloadCSV(`${fileStem}.csv`, toCSV(flat, columns));
@@ -2090,11 +2100,12 @@ function MonthlyReportModal({ onClose, showToast }) {
           const v = r.daily[d];
           if (!v) return '<td class="blank"></td>';
           if (v === 'H') return '<td class="hol">H</td>';
+          if (v === '-') return '<td class="nib">–</td>';
           if (v === 'N') return '<td><span class="dot waiting"></span></td>';
           if (v === 'L') return '<td class="late"><span class="dot absent"></span>L</td>';
           return `<td><span class="dot ${v === 'P' ? 'present' : 'absent'}"></span></td>`;
         }).join('');
-        return `<tr><th class="name">${esc(r.name)}</th><td class="bio">${esc(r.biometricKey || '—')}</td>${cells}`
+        return `<tr><th class="name">${esc(r.name)}${r.membership ? `<span class="mem">${esc(r.membership)}</span>` : ''}</th><td class="bio">${esc(r.biometricKey || '—')}</td>${cells}`
           + `<td class="total">${r.workingDays}</td><td class="total">${r.present}</td><td class="total">${r.absent}</td><td class="total">${pct(r)}</td></tr>`;
       };
       const bodyRows = report.groups.map((g) => {
@@ -2119,6 +2130,8 @@ function MonthlyReportModal({ onClose, showToast }) {
           th.name{width:120px;text-align:left;padding:3px 6px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
           th.bio,td.bio{width:46px;font-size:9px;}
           td.blank{background:#f8fafc;}
+          td.nib{background:#f1f5f9;color:#94a3b8;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+          th.name .mem{display:block;font-size:8px;font-weight:500;color:#59757b;}
           td.hol{background:#fff4d6;color:#7a4b00;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
           .legend .hol{display:inline-block;width:11px;height:11px;line-height:11px;margin-right:5px;background:#fff4d6;border:1px solid #f0c356;color:#7a4b00;font-size:8px;font-weight:700;text-align:center;}
           th.total,td.total{width:34px;font-weight:700;font-size:9px;background:#eef5f6;color:#006073;}
@@ -2140,6 +2153,7 @@ function MonthlyReportModal({ onClose, showToast }) {
           <span><span class="dot absent"></span>L = punched in late (absent)</span>
           <span><span class="dot waiting"></span>Not punched in yet</span>
           <span><span class="hol">H</span>Holiday (not a working day)</span>
+          <span>– = not in the batch (before joining or after leaving)</span>
           <span>Blank = no class</span>
         </div>
         <table>

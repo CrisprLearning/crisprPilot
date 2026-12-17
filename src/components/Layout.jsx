@@ -10,14 +10,17 @@ import { setPreference, usePreference } from '../lib/preferencesStore';
 import { canAccess, isSuperAdmin } from '../lib/roles';
 import { hasView as permHas } from '../lib/permissions';
 import { consumeFlash } from '../lib/flash';
+import { useIdleLogout } from '../lib/idleLogout';
+import ErrorBoundary, { RouteLoading } from './ErrorBoundary';
 import { brandName, useSettings } from '../lib/settingsStore';
 import { usePageTitle } from '../lib/pageTitle';
 import { useIsMobile } from '../lib/useIsMobile';
-import ToastRegion from './ToastRegion';
 import SpotlightSearch from './SpotlightSearch';
 import Avatar from './Avatar';
 import ProfilePhotoControl from './ProfilePhotoControl';
 import Icon from './Icon';
+import { useToast } from '../lib/toast';
+import { confirmDialog } from './DialogHost';
 
 // Font Awesome icons are stored without the `fa ` prefix; Tabler ones carry `ti`.
 function iconClass(icon) {
@@ -27,11 +30,13 @@ function iconClass(icon) {
 const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 
 export default function Layout({ children, currentScreen }) {
+  const showToast = useToast();
   // Asks first when the page on screen has unsaved work.
   const navigate  = useGuardedNavigate();
   const location  = useLocation();
   // The tab title of every screen: "<Brand> Pilot - <screen title>".
   usePageTitle(currentScreen?.title);
+  useIdleLogout();
   const brand = brandName(useSettings());
   const { user, prefs, togglePin: togglePinnedPage, reorderPins, updateUser } = useUser() || {};
 
@@ -154,7 +159,9 @@ export default function Layout({ children, currentScreen }) {
   const grouped = useMemo(() =>
     NAV_GROUPS.map((g) => ({
       ...g,
-      screens: allowedScreens.filter((s) => s.group === g.id),
+      screens: allowedScreens
+        .filter((s) => s.group === g.id)
+        .sort((a, b) => a.navOrder - b.navOrder),
     })).filter((g) => g.screens.length > 0),
   [allowedScreens]);
 
@@ -227,16 +234,6 @@ export default function Layout({ children, currentScreen }) {
   const showSuperAdmin = isSuperAdmin(user)
     || (Array.isArray(user?.permissions) && user.permissions.includes('*'));
 
-  // ── Shell toasts (a forbidden redirect, the pin limit) ─────────────
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  function showToast(toast) {
-    const id = ++toastIdRef.current;
-    setToasts((cur) => [...cur, { id, ...toast }]);
-    window.setTimeout(() => {
-      setToasts((cur) => cur.filter((t) => t.id !== id));
-    }, 4500);
-  }
   useEffect(() => {
     const flash = consumeFlash();
     if (flash) showToast(flash);
@@ -390,20 +387,27 @@ export default function Layout({ children, currentScreen }) {
   }
 
   // ── Logout ────────────────────────────────────────────────────────
-  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-
   // A dialog opened from the phone drawer's profile menu replaces the drawer.
   useEffect(() => {
-    if (showProfileModal || showPasswordModal || showLogoutConfirm) setMobileNavOpen(false);
-  }, [showProfileModal, showPasswordModal, showLogoutConfirm]);
+    if (showProfileModal || showPasswordModal) setMobileNavOpen(false);
+  }, [showProfileModal, showPasswordModal]);
 
-  function requestLogout() {
+  async function requestLogout() {
     setShowProfileMenu(false);
-    setShowLogoutConfirm(true);
+    // The confirm dialog replaces the phone drawer, as the other dialogs do.
+    setMobileNavOpen(false);
+    const ok = await confirmDialog({
+      title: 'Confirm Logout',
+      icon: 'fa fa-sign-out',
+      message: 'Are you sure you want to log out?',
+      danger: true,
+      confirmIcon: 'fa fa-sign-out',
+      confirmLabel: 'Logout',
+    });
+    if (ok) confirmLogout();
   }
 
   function confirmLogout() {
-    setShowLogoutConfirm(false);
     clearToken();
     // Hard navigation: avoids a render race between this navigate() and
     // ProtectedRoute's own <Navigate to="/login"> when isAuthenticated()
@@ -672,7 +676,12 @@ export default function Layout({ children, currentScreen }) {
 
       {/* ── Main content ──────────────────────────────────────────── */}
       <main className={`content${location.pathname === '/landing' ? ' content--landing' : ''}`}>
-        {children}
+        {/* A crash or a slow chunk in one page leaves the menu usable. */}
+        <ErrorBoundary resetKey={location.pathname}>
+          <React.Suspense fallback={<RouteLoading />}>
+            {children}
+          </React.Suspense>
+        </ErrorBoundary>
       </main>
 
       {/* ── Global Tooltip Portal (Breaks out of overflow: hidden) ── */}
@@ -900,56 +909,6 @@ export default function Layout({ children, currentScreen }) {
               </button>
             </div>
           </form>
-        </div>
-      </div>
-
-      {/* ── Global flash toasts ───────────────────────────────────── */}
-      <ToastRegion
-        toasts={toasts}
-        onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))}
-      />
-
-      {/* ── Logout confirmation modal ─────────────────────────────── */}
-      <div
-        className={`legacy-modal-backdrop ${showLogoutConfirm ? 'active' : ''}`}
-        onClick={() => setShowLogoutConfirm(false)}
-      >
-        <div
-          className="legacy-modal-dialog legacy-confirm"
-          role="dialog"
-          aria-modal="true"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <div className="legacy-modal-header legacy-danger-header">
-            <h3><Icon className="fa fa-sign-out" /> Confirm Logout</h3>
-            <button
-              type="button"
-              className="legacy-modal-close"
-              onClick={() => setShowLogoutConfirm(false)}
-              aria-label="Close"
-            >
-              <Icon className="fa fa-times" />
-            </button>
-          </div>
-          <div className="legacy-modal-body">
-            <p className="legacy-confirm-copy">Are you sure you want to log out?</p>
-          </div>
-          <div className="legacy-modal-footer">
-            <button
-              type="button"
-              className="legacy-btn legacy-btn-default"
-              onClick={() => setShowLogoutConfirm(false)}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="legacy-btn legacy-btn-danger"
-              onClick={confirmLogout}
-            >
-              <Icon className="fa fa-sign-out" /> Logout
-            </button>
-          </div>
         </div>
       </div>
 

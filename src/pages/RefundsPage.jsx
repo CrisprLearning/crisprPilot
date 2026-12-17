@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
@@ -13,6 +12,7 @@ import {
   REFUND_STATUSES, checkRefund, listRefunds, refundStatusMeta, revokeRefund,
 } from '../lib/refundsApi';
 import './OrdersPage.css';
+import { useToast } from '../lib/toast';
 
 // Every refund request (crispr-api /api/admin/commerce/refunds). Whoever can
 // open Payments reads this page. A request is raised from Payments or from an
@@ -32,6 +32,7 @@ function getPageNumbers(current, total) {
 }
 
 export default function RefundsPage() {
+  const showToast = useToast();
   const [status, setStatus] = useState('pending');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,15 +48,6 @@ export default function RefundsPage() {
   const [decision, setDecision] = useState(null); // { request, action }
   const [busyId, setBusyId] = useState(null);
   const [drawer, setDrawer] = useState(null);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 6000);
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -149,7 +141,6 @@ export default function RefundsPage() {
 
   return (
     <section className="orders-page refunds-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

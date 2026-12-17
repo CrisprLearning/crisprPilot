@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
+import LatexText from '../components/LatexText';
 import { confirmDialog } from '../components/DialogHost';
 import { openPdf, loadTesseract } from '../lib/pdfOcr';
 import {
@@ -11,6 +11,7 @@ import {
 import { CHAPTERS_BY_SUBJECT as chaptersBySubject, chapterCodeForName } from '../lib/questionBankApi';
 import Select from '../components/Select';
 import { newIdempotencyKey } from '../lib/api';
+import { useToast } from '../lib/toast';
 
 /* ── Helpers ── */
 function fmtDate(ts) { if (!ts) return '—'; const d = new Date(ts); const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return `${m[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
@@ -50,8 +51,8 @@ function groupFailures(failures) {
 }
 
 export default function PracticeQuestionsPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
-  const [toasts, setToasts] = useState([]);
 
   // Bundles: one page at a time from the API.
   const [bundles, setBundles] = useState([]);
@@ -91,12 +92,6 @@ export default function PracticeQuestionsPage() {
   const [uploadModalFile, setUploadModalFile] = useState(null);
   const [uploadModalProcessing, setUploadModalProcessing] = useState(false);
   const [uploadModalResult, setUploadModalResult] = useState(null);
-
-  const showToast = useCallback((type, title, msg) => {
-    const id = Date.now() + Math.random();
-    setToasts(c => [...c, { id, type, title, message: msg }]);
-    setTimeout(() => setToasts(c => c.filter(t => t.id !== id)), 4000);
-  }, []);
 
   /* ── Bundles ── */
   useEffect(() => {
@@ -186,15 +181,20 @@ export default function PracticeQuestionsPage() {
       confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true,
     });
     if (!ok) return;
+    let removed;
     try {
-      await removeQuestionBundle(bundle.id);
+      removed = await removeQuestionBundle(bundle.id);
     } catch (err) {
       showToast('error', 'Delete failed', quizError(err).message);
       return;
     }
     setSelectedBundles(prev => { const n = { ...prev }; delete n[bundle.id]; return n; });
     setBundleQuestions(prev => { const n = { ...prev }; delete n[bundle.id]; return n; });
-    showToast('success', 'Deleted', `Bundle "${bundle.title}" deleted.`);
+    if (removed?.bunnyCachePurged === false) {
+      showToast('info', 'Deleted, image links may still open', `Bundle "${bundle.title}" and its images were deleted, but anyone who already has an image’s link may still be able to open it for some time: this server is not set up to clear the saved copies on the content network. Ask the technical team if they must be gone now.`, 12000);
+    } else {
+      showToast('success', 'Deleted', `Bundle "${bundle.title}" deleted.`);
+    }
     if (bundles.length === 1 && bundlePage > 1) setBundlePage(p => p - 1);
     else loadBundles();
   };
@@ -265,7 +265,7 @@ export default function PracticeQuestionsPage() {
         uploaded += 1;
         if (saved.id && saved.questionURL) uploadedImages[saved.id] = saved.questionURL;
       } catch (err) {
-        console.error(`Question bundle upload: page ${pageNum} failed`, err);
+        console.error(`Question bundle upload: page ${pageNum} failed`, err?.message || err);
         failures.push({ page: pageNum, message: pageFailureMessage(err) });
       }
 
@@ -275,7 +275,7 @@ export default function PracticeQuestionsPage() {
     // A bundle that got no question is not kept.
     let bundleRemoved = false;
     if (uploaded === 0) {
-      try { await removeQuestionBundle(bundleId); bundleRemoved = true; } catch (err) { console.error('Could not remove the empty bundle', err); }
+      try { await removeQuestionBundle(bundleId); bundleRemoved = true; } catch (err) { console.error('Could not remove the empty bundle', err?.message || err); }
     }
 
     setSessionImages(prev => ({ ...prev, ...uploadedImages }));
@@ -309,7 +309,7 @@ export default function PracticeQuestionsPage() {
       else showToast('error', 'Upload Incomplete', `${result.uploaded} of ${plural(result.totalPages, 'question')} uploaded.`);
     } catch (err) {
       // Before any page: the PDF could not be opened, or the bundle could not be created.
-      console.error('PDF processing error:', err);
+      console.error('PDF processing error:', err?.message || err);
       const message = err?.isAxiosError || err?.apiError ? pageFailureMessage(err) : 'This PDF could not be read. Check that the file opens, then try again.';
       setUploadModalResult({ title: name, error: message });
       showToast('error', 'Upload failed', message);
@@ -381,7 +381,6 @@ export default function PracticeQuestionsPage() {
   const hasBundleFilter = Boolean(bundleSearchKey);
   return (
     <div className="container-fluid data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts(c => c.filter(t => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -551,10 +550,15 @@ export default function PracticeQuestionsPage() {
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '15px' }}>
                   {currentImage ? (
                     <img src={currentImage} alt={`Question ${currentQIdx + 1}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '800px', border: '1px solid #dee2e6', borderRadius: '6px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }} />
+                  ) : currentQ.text ? (
+                    // A question stored as text (maths between $…$) instead of an image.
+                    <div data-testid="practice-question-text" style={{ width: '100%', padding: '20px', fontSize: '15px', color: '#333', whiteSpace: 'pre-wrap', lineHeight: 1.6, background: '#fff', border: '1px solid #dee2e6', borderRadius: '6px' }}>
+                      <LatexText text={currentQ.text} />
+                    </div>
                   ) : (
                     <div style={{ width: '100%', padding: '40px 20px', textAlign: 'center', color: '#6c757d', background: '#f8f9fa', border: '1px dashed #dee2e6', borderRadius: '6px' }}>
                       <Icon className="ti ti-image" style={{ fontSize: '40px', opacity: 0.5, display: 'block', marginBottom: '10px' }} />
-                      <div style={{ fontSize: '14px' }}>No image is stored for this question.</div>
+                      <div style={{ fontSize: '14px' }}>This question has no image or text stored.</div>
                     </div>
                   )}
                 </div>

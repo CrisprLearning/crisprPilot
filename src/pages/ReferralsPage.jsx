@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
+import React, { useEffect, useMemo, useState } from 'react';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
 import FilterDropdown from '../components/FilterDropdown';
@@ -21,6 +20,7 @@ import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import '../components/ScholarshipPanels.css';
 import '../components/sectionTabs.css';
+import { useToast } from '../lib/toast';
 
 // Commerce → Referrals (crispr-api /api/admin/referrals): who referred which
 // lead, what became of each referral, and the rewards owed. The status of a
@@ -56,6 +56,7 @@ function paymentLine(payment) {
 }
 
 export default function ReferralsPage() {
+  const showToast = useToast();
   const [view, setView] = useState('referrals');
   const [status, setStatus] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -82,15 +83,6 @@ export default function ReferralsPage() {
   const [kebabPlace, setKebabPlace] = useState(null); // where the open row menu sits in the window
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 6000);
-  }, []);
 
   useEffect(() => {
     const closeMenus = (event) => {
@@ -333,7 +325,6 @@ export default function ReferralsPage() {
 
   return (
     <section className="orders-page refunds-page sch-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

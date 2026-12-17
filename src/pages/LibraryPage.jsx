@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import HeaderActions from '../components/HeaderActions';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
@@ -44,6 +43,7 @@ import './OrdersPage.css';
 import './LibraryPage.css';
 import { currencySymbol, paiseToRupeesInput, rupeesToPaise as minorFromInput } from '../lib/money';
 import { formatPhone } from '../lib/phone';
+import { useToast } from '../lib/toast';
 
 const SCOPE_KEY = 'libraryPage.libraryId';
 
@@ -1114,13 +1114,13 @@ const AVAILABILITY_OPTIONS = [{ value: '', label: 'Any Availability' }, { value:
 const STATUS_OPTIONS = [{ value: '', label: 'All Statuses' }, { value: 'issued', label: 'Issued' }, { value: 'extended', label: 'Extended' }, { value: 'overdue', label: 'Overdue' }, { value: 'returned', label: 'Returned' }];
 
 export default function LibraryPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.LIBRARY_EDIT);
   const canIssue = can(PERMS.LIBRARY_ISSUE);
   const canDelete = can(PERMS.LIBRARY_DELETE);
 
   const [tab, setTab] = useState('issued');
-  const [toasts, setToasts] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
 
   // The library the desk is working in ('' = all libraries).
@@ -1163,12 +1163,6 @@ export default function LibraryPage() {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
 
   const catalogKebab = useKebab();
-
-  const showToast = useCallback((type, title, message) => {
-    const id = `${Date.now()}-${Math.random()}`;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   const libraryId = scope ? Number(scope) : undefined;
   const scopedLibrary = libraries.find((l) => l.id === libraryId) || null;
@@ -1353,7 +1347,6 @@ export default function LibraryPage() {
 
   return (
     <section className="library-page orders-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

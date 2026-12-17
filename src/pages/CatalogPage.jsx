@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
 import { apiErrorMessage, newIdempotencyKey } from '../lib/api';
 import { addCatalogItem, getNextCatalogCode, listAllCatalog, paiseToRupees, rupeesToPaise, updateCatalogItem } from '../lib/catalogApi';
 import { currencySymbol, formatMoney, rupeesInputError } from '../lib/money';
@@ -12,6 +12,8 @@ import { listAllBundles } from '../lib/courseApi';
 import { listExamSeries } from '../lib/examApi';
 import { listAllInventory } from '../lib/inventoryApi';
 import Select from '../components/Select';
+import { openExternal } from '../lib/html';
+import { useToast } from '../lib/toast';
 
 // The catalog types the API knows: `value` is the row's numeric `type`, `api`
 // the name add/update take. A product (book, merchandise) is sold in the
@@ -167,6 +169,7 @@ function toItem(row) {
 }
 
 export default function CatalogPage() {
+  const showToast = useToast();
   const [items, setItems] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('');
@@ -174,13 +177,9 @@ export default function CatalogPage() {
 
   // Modals state
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
-  const [statusToggleModalOpen, setStatusToggleModalOpen] = useState(false);
-  const [selectedItemForToggle, setSelectedItemForToggle] = useState({});
   const [isEditing, setIsEditing] = useState(false);
   const [newCatalog, setNewCatalog] = useState({});
   const [saving, setSaving] = useState(false);
-
-  const [toasts, setToasts] = useState([]);
 
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
@@ -190,12 +189,6 @@ export default function CatalogPage() {
   const [activeKebabId, setActiveKebabId] = useState(null);
   const kebabRef = useRef(null);
   const [failedImages, setFailedImages] = useState({});
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4000);
-  }, []);
 
   const loadCatalog = useCallback(async () => {
     setIsLoading(true);
@@ -313,24 +306,32 @@ export default function CatalogPage() {
   const getBadgeClass = (item) => catalogType(item.typeValue)?.badge || 'cat-badge-admission';
 
   const toggleCatalogStatus = (item) => {
-      setSelectedItemForToggle(item);
-      setStatusToggleModalOpen(true);
-  };
-
-  const confirmToggleStatus = async () => {
-      if (saving) return;
-      const next = selectedItemForToggle.status === 1 ? 0 : 1;
-      setSaving(true);
-      try {
-          await updateCatalogItem(selectedItemForToggle.id, { status: next });
-          setStatusToggleModalOpen(false);
-          showToast('success', 'Status Updated', `Catalog item ${next === 1 ? 'enabled' : 'disabled'}.`);
-          await loadCatalog();
-      } catch (err) {
-          showToast('error', 'Update Failed', apiErrorMessage(err, 'Could not update the catalog item.'));
-      } finally {
-          setSaving(false);
-      }
+      const disable = item.status === 1;
+      const name = item.title || 'this catalog item';
+      return confirmDialog({
+          title: disable ? 'Disable Catalog Item' : 'Enable Catalog Item',
+          message: disable
+              ? `Do you want to disable "${name}"? It will become unavailable for users to purchase.`
+              : `Do you want to enable "${name}" again? Users will be able to purchase it.`,
+          danger: disable,
+          tone: disable ? undefined : 'success',
+          icon: disable ? 'ti-power-off' : 'ti-reload',
+          confirmIcon: disable ? 'ti-power-off' : 'ti-reload',
+          confirmLabel: disable ? 'Disable Item' : 'Enable Item',
+          busyLabel: disable ? 'Disabling…' : 'Enabling…',
+          onConfirm: async () => {
+              const next = disable ? 0 : 1;
+              try {
+                  await updateCatalogItem(item.id, { status: next });
+              } catch (err) {
+                  showToast('error', 'Update Failed', apiErrorMessage(err, 'Could not update the catalog item.'));
+                  return false;
+              }
+              showToast('success', 'Status Updated', `Catalog item ${next === 1 ? 'enabled' : 'disabled'}.`);
+              loadCatalog();
+              return true;
+          },
+      });
   };
 
   // What an item can map to, loaded the first time the form opens: the course
@@ -680,7 +681,6 @@ export default function CatalogPage() {
       .cat-plan-remove:disabled { opacity: 0.4; cursor: not-allowed; }
       @media (max-width: 720px) { .cat-plan-row { grid-template-columns: 1fr 1fr; } }
       `}</style>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
 
       {/* Page Header Section */}
       <div className="page-header-section">
@@ -826,7 +826,7 @@ export default function CatalogPage() {
                                   type="button"
                                   className="cat-kebab-item"
                                   disabled={!item.pageUrl}
-                                  onClick={(e) => { e.stopPropagation(); setActiveKebabId(null); window.open(item.pageUrl, '_blank', 'noopener,noreferrer'); }}
+                                  onClick={(e) => { e.stopPropagation(); setActiveKebabId(null); openExternal(item.pageUrl); }}
                                >
                                   <Icon className="ti ti-eye" />
                                   <span>View Listing Page</span>
@@ -1308,32 +1308,6 @@ export default function CatalogPage() {
                   </button>
                </div>
             </form>
-         </div>
-      </div>
-
-      {/* Status Toggle confirmation — standard legacy-confirm design. */}
-      <div className={`legacy-modal-backdrop ${statusToggleModalOpen ? 'active' : ''}`} onClick={() => setStatusToggleModalOpen(false)}>
-         <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
-            <div className={`legacy-modal-header ${selectedItemForToggle.status === 1 ? 'legacy-danger-header' : ''}`}>
-               <h3>{selectedItemForToggle.status === 1 ? 'Disable Catalog Item' : 'Enable Catalog Item'}</h3>
-               <button type="button" className="legacy-modal-close" onClick={() => setStatusToggleModalOpen(false)}>
-                  <Icon className="ti ti-close" />
-               </button>
-            </div>
-            <div className="legacy-modal-body">
-               <p>
-                  {selectedItemForToggle.status === 1
-                     ? `Do you want to disable "${selectedItemForToggle.title || 'this catalog item'}"? It will become unavailable for users to purchase.`
-                     : `Do you want to enable "${selectedItemForToggle.title || 'this catalog item'}" again? Users will be able to purchase it.`}
-               </p>
-            </div>
-            <div className="legacy-modal-footer">
-               <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setStatusToggleModalOpen(false)}>Cancel</button>
-               <button type="button" className={`legacy-btn ${selectedItemForToggle.status === 1 ? 'legacy-btn-danger' : 'legacy-btn-success'}`} onClick={confirmToggleStatus} disabled={saving}>
-                  <Icon className={`ti ${selectedItemForToggle.status === 1 ? 'ti-power-off' : 'ti-reload'}`} />
-                  {selectedItemForToggle.status === 1 ? 'Disable Item' : 'Enable Item'}
-               </button>
-            </div>
          </div>
       </div>
     </div>

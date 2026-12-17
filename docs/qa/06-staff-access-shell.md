@@ -513,6 +513,7 @@ Data created (second re-test)
 ### STF-D08 (Minor) Mentor and instructor forms accept nonsense contact details and years
 - Mentor: year 1800 and mobile `12345` saved (`mentor_profile.id=62` before the edit). Instructor: phone `abc` saved. Neither the form nor `MentorService` (`app/Modules/People/Services/MentorService.php:113-120`) checks format; identical profiles are also allowed (three "Abhijith C S" mentors exist).
 - Related: "Inactive Mentor (Demo)" is listed with no status marker or filter.
+- Status on 17 December 2026: fixed. Mentor and instructor forms check the mobile (a valid mobile of the chosen country, as for Locations), the email, the graduation year (1950 to this year) and years of experience (0 to 60), inline and again on the server (422). A second active profile with the same mobile is refused (409 `duplicate_mobile`); the same name with the mobile or email of an inactive profile asks to confirm (409 `possible_duplicate`, "Create Anyway"). A value left as it is stored is not checked again, so old bad rows can still have other fields edited. Mentor Profiles and Instructor Portfolio have an Active/Inactive filter and an "Inactive" tag (checked on Thomas Mathai and Inactive Mentor (Demo)).
 
 ### STF-D09 (Minor) Location contact number accepts letters
 - `12ab` saved for location 27. Front end checks only presence and length (`locationsApi.js:125`); back end is `string|max:15` (`StoreLocationRequest.php:24`).

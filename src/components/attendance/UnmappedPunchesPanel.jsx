@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
+import { confirmDialog } from '../DialogHost';
 import Select from '../Select';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { apiError } from '../../lib/api';
@@ -55,8 +56,6 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
   const [lastPage, setLastPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [confirm, setConfirm] = useState(null); // the punch to count
-  const [applying, setApplying] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const offeredRef = useRef('');
 
@@ -99,28 +98,50 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
     const punch = rows.find((row) => row.canApply && row.key === String(justMapped.key) && String(row.locationId) === String(justMapped.locationId));
     if (punch) {
       offeredRef.current = mappedTag;
-      setConfirm(punch);
+      askApply(punch);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mappedTag, rows, isLoading]);
 
-  async function apply() {
-    if (!confirm || applying) return;
-    setApplying(true);
-    try {
-      const resp = await applyUnmappedPunch(confirm.id);
-      const attendance = resp?.data?.attendance || [];
-      const late = attendance.length > 0 && attendance.every((row) => row.status === 'late');
-      showToast('success', 'Punch Counted', late
-        ? `${confirm.mappedNow[0]?.name || 'The student'} punched in after the batch's attendance notifying time, so today still counts as absent. The punch time is kept.`
-        : `Today's punch of biometric ID ${confirm.key} now counts for ${confirm.mappedNow[0]?.name || 'the mapped person'}.`);
-      setConfirm(null);
-      setReloadKey((value) => value + 1);
-    } catch (err) {
-      showToast('error', 'Could Not Count the Punch', apiError(err, 'Could not count the punch.').message);
-    } finally {
-      setApplying(false);
-    }
+  // Asks before counting an unmapped punch as today's attendance; the dialog
+  // stays busy while it is counted and stays open when that fails.
+  function askApply(punch) {
+    const name = punch.mappedNow[0]?.name;
+    return confirmDialog({
+      title: "Count as today's attendance?",
+      icon: 'ti-check',
+      tone: 'success',
+      message: (
+        <>
+          Biometric ID <strong>{punch.key}</strong> was punched today at <strong>{formatTime(punch.firstIn)}</strong>
+          {punch.locationName ? <> at {punch.locationName}</> : null}, before it was mapped. It is now mapped to{' '}
+          <strong>{name || 'the selected person'}</strong>. Count this punch as their attendance for today?
+          <span style={{ display: 'block', margin: '10px 0 0', fontSize: 13, lineHeight: 1.6, color: '#667085' }}>
+            The batch&apos;s attendance notifying time still applies: a punch after it stays an absence, with the punch time shown. This cannot be undone here.
+          </span>
+        </>
+      ),
+      cancelLabel: 'Not now',
+      confirmIcon: 'ti-check',
+      confirmLabel: 'Count the punch',
+      busyLabel: 'Counting…',
+      onConfirm: async () => {
+        let resp;
+        try {
+          resp = await applyUnmappedPunch(punch.id);
+        } catch (err) {
+          showToast('error', 'Could Not Count the Punch', apiError(err, 'Could not count the punch.').message);
+          return false;
+        }
+        const attendance = resp?.data?.attendance || [];
+        const late = attendance.length > 0 && attendance.every((row) => row.status === 'late');
+        showToast('success', 'Punch Counted', late
+          ? `${name || 'The student'} punched in after the batch's attendance notifying time, so today still counts as absent. The punch time is kept.`
+          : `Today's punch of biometric ID ${punch.key} now counts for ${name || 'the mapped person'}.`);
+        setReloadKey((value) => value + 1);
+        return true;
+      },
+    });
   }
 
   const filtered = status !== 'open' || locationId || dateFrom || dateTo || search;
@@ -231,7 +252,7 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
                             <>
                               <span className="up-sub">Now mapped to <strong>{holder.name || `user #${holder.userId}`}</strong></span>
                               {row.canApply && canEdit ? (
-                                <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setConfirm(row)}>
+                                <button type="button" className="legacy-btn legacy-btn-success" onClick={() => askApply(row)}>
                                   <Icon className="ti ti-check" /> Count as today&apos;s attendance
                                 </button>
                               ) : <span className="up-sub">{row.canApply ? '' : 'An earlier day: attendance is left as it was.'}</span>}
@@ -259,33 +280,6 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
                 <button type="button" className="pagination-btn" disabled={page >= lastPage} onClick={() => setPage((value) => Math.min(lastPage, value + 1))}>Next <Icon className="ti ti-angle-right" /></button>
               </div>
             ) : null}
-          </div>
-        </div>
-      )}
-
-      {confirm && (
-        <div className="legacy-modal-backdrop active" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !applying) setConfirm(null); }}>
-          <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" aria-label="Count the punch as today's attendance">
-            <div className="legacy-modal-header">
-              <h3><Icon className="ti ti-check" /> Count as today&apos;s attendance?</h3>
-              <button type="button" className="legacy-modal-close" disabled={applying} onClick={() => setConfirm(null)}><Icon className="ti ti-close" /></button>
-            </div>
-            <div className="legacy-modal-body">
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: '#334155' }}>
-                Biometric ID <strong>{confirm.key}</strong> was punched today at <strong>{formatTime(confirm.firstIn)}</strong>
-                {confirm.locationName ? <> at {confirm.locationName}</> : null}, before it was mapped. It is now mapped to{' '}
-                <strong>{confirm.mappedNow[0]?.name || 'the selected person'}</strong>. Count this punch as their attendance for today?
-              </p>
-              <p style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.6, color: '#667085' }}>
-                The batch&apos;s attendance notifying time still applies: a punch after it stays an absence, with the punch time shown. This cannot be undone here.
-              </p>
-            </div>
-            <div className="legacy-modal-footer">
-              <button type="button" className="legacy-btn legacy-btn-default" disabled={applying} onClick={() => setConfirm(null)}>Not now</button>
-              <button type="button" className="legacy-btn legacy-btn-success" disabled={applying} onClick={apply}>
-                <Icon className="ti ti-check" /> {applying ? 'Counting…' : 'Count the punch'}
-              </button>
-            </div>
           </div>
         </div>
       )}

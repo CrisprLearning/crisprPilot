@@ -3,19 +3,16 @@ import { clearToken, getToken } from './auth';
 
 // API origin resolution (Option B — call the backend directly, no Vite proxy):
 //   1. If VITE_API_BASE is set (see .env.development), use it. This is the
-//      explicit, configurable override for local/staging work.
-//   2. Otherwise fall back to a hostname check: localhost → local backend,
-//      anything else → production. Keeps prod builds correct even if no env
-//      var is provided.
+//      explicit, configurable override (a local backend, a mock, …).
+//   2. Otherwise every host, localhost included, calls the STAGE backend.
+//      To go back: local is http://127.0.0.1:3004, production is
+//      https://crisprtech.app (both stay allowed by the CSP in vite.config.js).
 // VITE_API_BASE should be the backend ORIGIN only (no trailing /api, no slash);
 // we append `/api` here so every call resolves to `<origin>/api/...`.
 const ENV_API_BASE = import.meta.env?.VITE_API_BASE;
+const DEFAULT_API_ORIGIN = 'https://stage.crisprtech.app';
 
-export const BASE_URL = ENV_API_BASE
-  ? `${String(ENV_API_BASE).replace(/\/+$/, '')}/api`
-  : (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-      ? 'http://127.0.0.1:3004/api'
-      : 'https://crisprtech.app/api');
+export const BASE_URL = `${String(ENV_API_BASE || DEFAULT_API_ORIGIN).replace(/\/+$/, '')}/api`;
 
 export const api = axios.create({
   baseURL: BASE_URL,

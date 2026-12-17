@@ -2,6 +2,7 @@
 // and exposes its placeholder list, default values, and page dimensions.
 
 import { escapeHtml, isUnsafeUrl } from './html';
+import qrcode from 'qrcode-generator';
 
 // Marks a string as HTML that renderTemplate() may insert verbatim. Only our
 // own generated markup (the QR <img>) is wrapped; every other value is escaped.
@@ -52,13 +53,20 @@ export function parseMetadata(text) {
   return meta;
 }
 
-// Build an <img> tag that renders a QR encoding `value` via a public QR
-// service.  This keeps the integration zero-dependency at the cost of needing
-// network access when rendering / printing.
-export function buildQrImageTag(value, size = 256) {
-  const data = encodeURIComponent(String(value == null ? '' : value));
-  const src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=0&data=${data}`;
-  return trustedHtml(`<img src="${src}" alt="QR" style="width:100%;height:100%;display:block;object-fit:contain;" />`);
+// Build the markup for a QR code encoding `value`. Generated in the browser:
+// nothing about the student leaves the page (this used to call a public QR
+// web service with the student id in the URL), and printing works offline.
+// The SVG scales to its slot, so it stays sharp at print resolution.
+// Encode as UTF-8 (the library's default drops everything above one byte).
+qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(String(s)));
+export function buildQrImageTag(value) {
+  const text = String(value == null ? '' : value);
+  if (!text) return trustedHtml('');
+  const qr = qrcode(0, 'M'); // type 0: smallest version that fits
+  qr.addData(text, 'Byte');
+  qr.make();
+  const svg = qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+  return trustedHtml(`<div role="img" aria-label="QR code" style="width:100%;height:100%;display:block;line-height:0;">${svg}</div>`);
 }
 
 // Convert a CSS length string (mm/cm/in/pt/pc/px) to pixels at 96 DPI.

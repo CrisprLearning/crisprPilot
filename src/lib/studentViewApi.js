@@ -103,8 +103,31 @@ export const getStudentActivity = (candidateId, limit = 50, config = {}) =>
 // → { overall, attendance, lastTests, subjects, examTrend, summary, quizzes }
 export const getStudent360 = (candidateId, config) => read('student-360', candidateId, config);
 
+// GET engagement?candidateId=[&journey=IAT/2027] → what the student sees of themself in the app:
+// { journey, journeys: [key], goals: { learnMinutes, questions, targetScore },
+//   rings: { learn, practice } (today, 0–100), points,
+//   streak: { current, best, lastActiveOn },
+//   progress: null | the app's Progress tab ({ readiness, mockAvg, targetScore, percentile, batchRank,
+//     streak, today: { date, learnSeconds, practiceSeconds, questions, correct },
+//     week: [{ date, learn, practice } ×7, 0–1], watchTimeMinutes, quizzesDone, questionsSolved,
+//     scoreTrend: [{ id, label, score, date }], scoreDeltaPoints, subjects: [{ key, name, mastery }] }),
+//   leaderboard: { community: { week, season }, practice: { week, season } } each { rank, score } | null,
+//   badges: [{ type, count, lastAwardedAt, awards }], focus: { todaySeconds, streak, bestStreak,
+//     weekSeconds, lastWeekSeconds, sessionsThisWeek, week: [{ date, LEARNING, PRACTICING, READING_OFFLINE }] },
+//   insights: [{ id, kind, tone: 'good' | 'watch' | 'tip', title, body }],
+//   improvementHub: null | { recoverableMarks, urgency, weakAreaCount, priorityAreas, actions },
+//   history: [{ date, active, learnSeconds, questions, correct, learn, practice, points } ×84, oldest first],
+//   last30Days: { activeDays, learnSeconds, questions, correct, points } }
+export async function getStudentEngagement(candidateId, journey = '', config = {}) {
+  const params = { candidateId };
+  if (journey) params.journey = journey;
+  const { data } = await api.get(`${BASE}/engagement`, { ...config, params });
+  return data?.data;
+}
+
 // → [{ id, catalogId, name, type: 'course' | 'test-series', enrolledOn, accessEndsOn,
-//      progress, lessonsDone, lessonsTotal, testsDone, testsTotal }]
+//      progress, lessonsDone, lessonsTotal, testsDone, testsTotal,
+//      source: 'Purchase' | 'Batch' | 'Granted', viaBatch, order: { source, id, number } | null }]
 export const getStudentCourses = (candidateId, config) => read('courses', candidateId, config);
 
 export const getStudentCourseProgress = (candidateId, config) => read('course-progress', candidateId, config);

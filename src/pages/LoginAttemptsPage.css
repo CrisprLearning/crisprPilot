@@ -32,3 +32,68 @@
 .login-attempts-page .la-block-btn { color: #b42318; border-color: #f3c1bb; }
 .login-attempts-page .la-block-btn:hover:not(:disabled) { background: #fdecea; }
 .login-attempts-page .legacy-btn:disabled { opacity: 0.6; cursor: default; }
+
+/* Interceptor Mode (super admins): the account's next passcode is 0000 and not sent. */
+.login-attempts-page .la-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: 0.08em;
+}
+
+.login-attempts-page .la-intruder {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: #dc2626; color: #fff;
+  animation: la-intruder-blink 1s ease-in-out infinite;
+}
+@keyframes la-intruder-blink {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+  50% { opacity: 0.35; box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
+}
+
+.login-attempts-page .la-row-intercepting > td { background: #fff5f5; }
+.login-attempts-page .la-row-intercepting > td:first-child { box-shadow: inset 4px 0 0 #dc2626; }
+
+.login-attempts-page .la-intercept-note { margin-top: 6px; max-width: 300px; }
+.login-attempts-page .la-intercept-line { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.login-attempts-page .la-intercept-armed .la-intercept-line { color: #b42318; }
+.login-attempts-page .la-intercept-used .la-intercept-line { color: #8a5a00; font-weight: 600; }
+.login-attempts-page .la-intercept-reason { font-style: italic; white-space: normal; overflow-wrap: anywhere; }
+.login-attempts-page .la-intercept-ended .la-sub { display: flex; align-items: center; gap: 4px; }
+
+.login-attempts-page .la-intercept-banner {
+  display: flex; align-items: center; gap: 12px;
+  margin: 0 0 14px; padding: 10px 14px; border-radius: 12px;
+  border: 1px solid #fecaca; background: #fef2f2; color: #7f1d1d; font-size: 13px;
+}
+.login-attempts-page .la-intercept-banner-text { flex: 1; }
+
+.login-attempts-page .la-actions .legacy-btn + .legacy-btn { margin-left: 6px; }
+.login-attempts-page .la-intercept-btn,
+.login-attempts-page .la-intercept-off-btn { display: inline-flex; align-items: center; gap: 5px; }
+.login-attempts-page .la-intercept-btn { color: #7c2d12; border-color: #fed7aa; }
+.login-attempts-page .la-intercept-btn:hover:not(:disabled) { background: #fff7ed; }
+.login-attempts-page .la-intercept-off-btn { color: #b42318; border-color: #f3c1bb; }
+
+/* The turn-on dialog. */
+.la-intercept-dialog { max-width: 560px; }
+.la-intercept-dialog .legacy-modal-header h3 { display: flex; align-items: center; gap: 8px; }
+.la-intercept-dialog .legacy-btn-danger { display: inline-flex; align-items: center; gap: 6px; }
+.la-intercept-dialog .legacy-modal-body { display: grid; gap: 14px; }
+.la-intercept-target { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #16353c; }
+.la-intercept-target span { font-size: 12px; color: #59757b; }
+.la-intercept-warning {
+  padding: 12px 14px; border-radius: 10px;
+  border: 1px solid #fca5a5; background: #fef2f2; color: #7f1d1d; font-size: 13px; line-height: 1.5;
+}
+.la-intercept-warning-title { display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 6px; color: #b42318; }
+.la-intercept-warning ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.la-intercept-warning .la-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.08em; }
+.la-intercept-error {
+  display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-size: 13px;
+}
+.la-intercept-ack { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #16353c; cursor: pointer; }
+.la-intercept-ack input { margin-top: 3px; flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .login-attempts-page .la-intruder { animation: none; }
+}

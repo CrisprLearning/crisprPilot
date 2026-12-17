@@ -20,11 +20,11 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import { confirmDialog } from '../components/DialogHost';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import { BankStatusPill, PayoutInitiateDrawer, PayoutStatusPill, payoutBlocker } from '../components/PayoutPanels';
 import './InstructorPayoutsPage.css';
 import { currencySymbol, formatMoney, moneyTimes, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 import { instituteToday } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // What each instructor has earned, been paid and is owed. Every figure comes
 // from the API (lib/instructorPayoutsApi.js); the list is searched and paged
@@ -544,6 +544,7 @@ function LedgerDrawer({ instructorId, fallbackName, refreshKey, canManage, canPa
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function InstructorPayoutsPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canManage = can(PERMS.PAYOUTS_MANAGE);
   const canPay = can(PERMS.PAYOUTS_PAY);
@@ -565,17 +566,8 @@ export default function InstructorPayoutsPage() {
   const [form, setForm] = useState(null); // { mode: 'work' | 'payment', instructor, entry }
   const [initiateFor, setInitiateFor] = useState(null); // the instructor a payout is being initiated for
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const loadIdRef = useRef(0);
   const kebabRef = useRef(null);
-
-  const showToast = useCallback((type, title, message, duration = 5000) => {
-    toastIdRef.current += 1;
-    const id = toastIdRef.current;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), duration);
-  }, []);
 
   const loadInstructors = useCallback(async () => {
     loadIdRef.current += 1;
@@ -654,7 +646,6 @@ export default function InstructorPayoutsPage() {
 
   return (
     <section className="instructor-payouts-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

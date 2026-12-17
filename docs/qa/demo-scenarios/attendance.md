@@ -20,7 +20,7 @@ Biometric ids: each student's id on the centre device is `7000 + student number`
 - Search `Jishnu Prakash`, range 16 Nov – today → **Absent** on every class day. His punches reach the console only as unmapped punches (see below).
 - Search `Hridya Suresh`, range 13–16 Nov → Absent on 13, 14 and 16 Nov (home leave). 15 Nov is a Sunday.
 - Search `Sneha Mohandas`, from 27 Nov → Absent every class day. Her leave ended on 30 Nov and she has not come back.
-- Search `Bilal Ahmed` → nothing. He withdrew on 20 Nov and left the batch, so the console no longer lists him. His history is still in the punch records.
+- Search `Bilal Ahmed`, today → nothing: he withdrew on 20 Nov and left the batch. Range **1 Oct – 30 Nov** → his Present and Absent rows up to 20 Nov (for example Absent on 5 and 6 Oct), and nothing after it. A student who left stays on the days they were in the batch.
 - Range `7 Nov 2026` (Kochi Staff Training Day): **Aadhya Menon** and **Adithyan S** are Present with the holiday's name beside them. Nobody is Absent at Kochi that day.
 - Range `20–21 Oct` (Mahanavami, Vijayadashami): **Afra Nizar** and **Sreelakshmi T** came to the Calicut centre on both days. Aadhya and Adithyan came on 21 Oct.
 - Filter Location **Crispr Calicut Centre**, status Absent, range 1–30 Nov → **Anurag Ravindran** fills most of the list.
@@ -48,7 +48,10 @@ Kochi Morning A, **November 2026**: 21 working days. Holidays H on 1, 7, 8, 15, 
 | Tharun Shibu | 5 | 16 | 23.8 (blocked on 6 Nov, not attended since) |
 
 - Kochi Morning A, **September 2026**: Nandana 15 / 9 → 62.5%. Gautham 45.8% with 12 late.
-- Kochi Morning A, **October 2026**: Muhammed Shahin 70.8% (absent 26–31 Oct). Pranav Unnikrishnan 17 present from 5 Oct.
+- Kochi Morning A, **October 2026**: Muhammed Shahin 70.8% (absent 26–31 Oct). Pranav Unnikrishnan "Joined 05 Oct 2026": 1 and 3 Oct are grey "–" (not in the batch), then 17 present and 5 absent of his own 22 working days → 77.3%.
+- Kochi Morning A, **November 2026** also lists **Bilal Ahmed** "Left on 20 Nov 2026": 15 present, 1 absent of 16 working days (93.8%), and "–" on the class days after he left. He is not on the December report.
+- Kochi Morning A, **August 2026**: 20 rows. Pranav (joined 5 Oct) and Sanjay Gopinath (moved in on 1 Sept) are not on it.
+- Calicut Regular, **June to August 2026** lists **Sanjay Gopinath** "Left on 01 Sep 2026" with his Calicut punches (August: 18 present, 3 absent → 85.7%). From September he is on the Kochi Morning A report instead (September: 20 present, 4 absent).
 - Calicut Regular, **November 2026**: Anurag Ravindran 45.5% (about 55% over the year), Jishnu Prakash 54.5% (absent from 16 Nov), Malavika Unni 63.6%, Sreelakshmi T / Christo / Vishnu 100%.
 - Calicut Regular, **December 2026**: 14–18 Dec are H (break for the school half-yearly exams).
 - NEST Evening B, **October 2026**: Basil Eldho 68.4% with 5 late (school clash), Kiran Babu 63.2%, Swathi Lakshmi 100%. Saturdays are blank: there is no Saturday class.
@@ -135,9 +138,9 @@ Search `Weekend Live` or the titles below. Every status appears:
 
 ## Edge cases to try
 
-- **Late joiner and transfer (app gap)**: Kochi Morning A monthly report for **August 2026** shows **Pranav Unnikrishnan** (joined 5 Oct) and **Sanjay Gopinath** (moved from Calicut on 1 Sept) Absent on every day, at 0%. The rule counts every current member on every class day, whatever the day they joined. Sanjay's Calicut punches before September are stored but not shown on the Calicut report, because he is no longer a member there.
+- **Late joiner and transfer**: a student's class days in a batch run only while they were a member of it (joined date to the day before they left). Before joining and after leaving they are "not in the batch": never Absent, and outside every percentage. Check it on the monthly report (above), the daily list, the calendar view (Sanjay: Calicut rows up to August, Kochi rows from September; Pranav: "Not in batch" on 1 and 3 Oct, the class days before he joined; Bilal: "Not in batch" on the class days after 20 Nov), Batch detail → Attendance (Pranav 40 present / 6 absent up to 3 Dec, not 0% for the months before he joined) and Batch Performance (Sanjay's year counts both batches: 117 present, 34 absent on 17 Dec). A membership with no join date recorded (older data) counts from the batch's start, as before.
 - Morning A on a Kochi Sunday or on 7 Nov: no Absent rows; holiday name shown.
 - A student with an apostrophe: search `Mariam D'Souza` in the list and the calendar. Long name: `Anjali Sasidharan Pillai Kunjukrishnan` in the monthly report table.
-- The 26–28 Nov "Holiday" rows were made by an admin account, not by the story. They remove those class days for every story batch. The online batch's live class on Sat 28 Nov still ran, but it has no schedule that day.
+- The 26–28 Nov "Holiday" rows were made by an admin account, not by the story (Institutional Holidays shows them as "All centres · added by <that admin>"). They remove those class days for every story batch. The online batch's live class on Sat 28 Nov still ran, but it has no schedule that day.
 - Class teacher view (not checked): a story class teacher (MENTOR, e.g. `lakshmi.narayanan@story.crispr.test`, signed in with a locally issued token) should see only their own batch in the list and the log.
 - Range longer than 92 days in the list is refused.

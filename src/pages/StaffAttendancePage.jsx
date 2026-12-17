@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import { confirmDialog } from '../components/DialogHost';
-import { Drawer, Field, FormError, LoadError, MonthStepper, Section, SkeletonRows, StatCard, StatRow, fmtDate, fmtDays, fmtMinutes, fmtMoment, fmtTime, monthLabel, todayInstitute, useToasts } from '../components/staff/StaffKit';
+import { Drawer, Field, FormError, LoadError, MonthStepper, Section, SkeletonRows, StatCard, StatRow, fmtDate, fmtDays, fmtMinutes, fmtMoment, fmtTime, monthLabel, todayInstitute } from '../components/staff/StaffKit';
 import { apiError, apiFieldErrors } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import { usePermission } from '../lib/userStore';
@@ -14,6 +13,7 @@ import {
   ATTENDANCE_STATUS, MANUAL_STATUSES, WEEKDAYS, clearAttendanceMark, getAttendanceDay, getAttendanceMonth, getStaffAttendance, getStaffOptions, markAttendance, saveAttendanceRules,
 } from '../lib/staffApi';
 import './OrdersPage.css';
+import { useToast } from '../lib/toast';
 
 // People → Staff Attendance (crispr-api /api/admin/staff-attendance). A day
 // is read from the staff member's biometric punches (first in, last out), the
@@ -36,6 +36,7 @@ function cellText(day) {
 }
 
 export default function StaffAttendancePage() {
+  const showToast = useToast();
   const today = todayInstitute();
   const { can } = usePermission();
   const canManage = can('staffAttendance.manage');
@@ -57,7 +58,6 @@ export default function StaffAttendancePage() {
   const [marking, setMarking] = useState(null); // { staff: [], date, current }
   const [detailOf, setDetailOf] = useState(null);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const { toasts, showToast, dismiss } = useToasts();
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 350);
@@ -125,7 +125,6 @@ export default function StaffAttendancePage() {
 
   return (
     <section className="orders-page refunds-page stf-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={dismiss} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

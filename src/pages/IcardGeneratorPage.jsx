@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import HeaderActions from '../components/HeaderActions';
-import ToastRegion from '../components/ToastRegion';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -29,6 +28,7 @@ import { alertDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatInstitute } from '../lib/instituteTime';
 import { formatPhone } from '../lib/phone';
+import { useToast } from '../lib/toast';
 
 const TEMPLATE_ROOT = '/templates/id-card-student';
 
@@ -215,6 +215,7 @@ async function loadSampleProfile() {
 }
 
 export default function IcardGeneratorPage() {
+  const showToast = useToast();
   const { can } = usePermission();
 
   // Templates available under /templates/id-card-student/*
@@ -272,16 +273,6 @@ export default function IcardGeneratorPage() {
   const [previewStudent, setPreviewStudent] = useState(null); // loaded profile shown in preview
   const [previewStudentLabel, setPreviewStudentLabel] = useState('');
   const [previewLoadingId, setPreviewLoadingId] = useState(null);
-
-  // Toasts
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   // Discover available templates + load a sample candidate profile once.
   useEffect(() => {
@@ -746,7 +737,6 @@ export default function IcardGeneratorPage() {
 
   return (
     <section className="icard-generator-page data-table-page">
-      <ToastRegion toasts={toasts} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

@@ -136,8 +136,6 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
   const [savedDraft, setSavedDraft] = useState(null);
   const [loadingRole, setLoadingRole] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
   // Rename: { role, value, error } while the dialog is open.
   const [rename, setRename] = useState(null);
   const [renaming, setRenaming] = useState(false);
@@ -293,35 +291,41 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
     return () => { window.clearTimeout(focusTimer); window.removeEventListener('keydown', onKey); };
   }, [renameOpen]);
 
-  async function confirmDelete() {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await deleteRole(deleteTarget.id);
-      showToast('success', 'Role deleted', `${deleteTarget.label || deleteTarget.name} removed.`);
-      const removedId = deleteTarget.id;
-      setDeleteTarget(null);
-      // Move selection off the deleted role before the list refreshes.
-      if (selectedRoleId === removedId) {
-        setSelectedRoleId(null);
-        setDraft(null);
-        setSavedDraft(null);
-      }
-      if (refetchRoles) await refetchRoles();
-    } catch (err) {
-      const info = extractApiError(err);
-      if (info.status === 401) { navigate('/login', { replace: true }); return; }
-      let msg = info.message;
-      // 403 role_is_system; 409 role_in_use carries its own message with the
-      // number of users still holding the role.
-      if (info.code === 'role_is_system') {
-        msg = 'System roles cannot be deleted.';
-      }
-      showToast('error', 'Could not delete', msg);
-      setDeleteTarget(null);
-    } finally {
-      setDeleting(false);
-    }
+  // Asks first; the dialog stays busy while the role is deleted, then closes
+  // either way (a refusal is explained in a toast).
+  function askDeleteRole(role) {
+    const name = role.label || role.name;
+    return confirmDialog({
+      title: 'Confirm Delete',
+      icon: 'ti-alert',
+      danger: true,
+      message: <>Are you sure you want to delete <strong>{name}</strong>? This action cannot be undone. Roles still assigned to users can't be deleted.</>,
+      confirmIcon: 'ti-trash',
+      confirmLabel: 'Delete role',
+      busyLabel: 'Deleting…',
+      onConfirm: async () => {
+        try {
+          await deleteRole(role.id);
+        } catch (err) {
+          const info = extractApiError(err);
+          if (info.status === 401) { navigate('/login', { replace: true }); return true; }
+          // 403 role_is_system; 409 role_in_use carries its own message with the
+          // number of users still holding the role.
+          const msg = info.code === 'role_is_system' ? 'System roles cannot be deleted.' : info.message;
+          showToast('error', 'Could not delete', msg);
+          return true;
+        }
+        showToast('success', 'Role deleted', `${name} removed.`);
+        // Move selection off the deleted role before the list refreshes.
+        if (selectedRoleId === role.id) {
+          setSelectedRoleId(null);
+          setDraft(null);
+          setSavedDraft(null);
+        }
+        if (refetchRoles) await refetchRoles();
+        return true;
+      },
+    });
   }
 
   return (
@@ -405,7 +409,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                         <button
                           type="button"
                           className="kebab-dropdown-item danger-action"
-                          onClick={() => { close(); setDeleteTarget(selectedRole); }}
+                          onClick={() => { close(); askDeleteRole(selectedRole); }}
                         >
                           <Icon className="ti ti-trash" /><span>Delete Role</span>
                         </button>
@@ -565,30 +569,6 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
               </button>
             </div>
           </form>
-        </div>
-      </div>
-
-      {/* ── Delete confirm ───────────────────────────────────────────── */}
-      <div className={`legacy-modal-backdrop ${deleteTarget ? 'active' : ''}`} onClick={() => !deleting && setDeleteTarget(null)}>
-        <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-          <div className="legacy-modal-header legacy-danger-header">
-            <h3><Icon className="ti ti-alert" /> Confirm Delete</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setDeleteTarget(null)} disabled={deleting} aria-label="Close">
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <div className="legacy-modal-body">
-            <p className="legacy-confirm-copy">Are you sure you want to delete <strong>{deleteTarget?.label || deleteTarget?.name}</strong>?</p>
-            <p className="instructor-delete-note">This action cannot be undone. Roles still assigned to users can't be deleted.</p>
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setDeleteTarget(null)} disabled={deleting}>
-              Cancel
-            </button>
-            <button type="button" className="legacy-btn legacy-btn-danger" onClick={confirmDelete} disabled={deleting}>
-              <Icon className="ti ti-trash" /> {deleting ? 'Deleting…' : 'Delete role'}
-            </button>
-          </div>
         </div>
       </div>
     </div>

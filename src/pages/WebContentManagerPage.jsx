@@ -1,5 +1,4 @@
 import React, { useCallback, useState, useMemo, useEffect, useRef } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import { api, apiErrorMessage } from '../lib/api';
@@ -10,6 +9,7 @@ import Select from '../components/Select';
 import { currencySymbol, formatMoney, rupeesToPaise } from '../lib/money';
 import { formatPhone } from '../lib/phone';
 import { instituteToday } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -178,7 +178,7 @@ const ENROLLABLE_TYPES = { 1: 'Course', 2: 'Test Series' };
 const EMPTY_DISCOUNT = { code: '', type: 'percentage', value: '', minOrderValue: '', maxDiscount: '', validUntil: '', limitUsers: false };
 
 export default function WebContentManagerPage() {
-  const [toasts, setToasts] = useState([]);
+  const showToast = useToast();
 
   // Discount codes
   const [vouchers, setVouchers] = useState([]);
@@ -232,12 +232,6 @@ export default function WebContentManagerPage() {
   const [revoking, setRevoking] = useState(false);
 
   const isLoading = vouchersLoading;
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4000);
-  }, []);
 
   const loadVouchers = useCallback(async () => {
     setVouchersLoading(true);
@@ -535,7 +529,6 @@ export default function WebContentManagerPage() {
 
   return (
     <div className="container-fluid data-table-page" style={{ paddingTop: '1%' }}>
-        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
 
         <div className="page-header-section">
             <div className="page-header-title-group">

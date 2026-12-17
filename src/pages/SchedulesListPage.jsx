@@ -1,6 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import {
   EVENT_TYPES, CONTENT_BOUND_TYPES,
   SUMMARY_CATEGORIES as CATEGORIES,
@@ -17,6 +16,7 @@ import {
 } from '../lib/schedulesStore';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { useToast } from '../lib/toast';
 
 // The longest window the list API serves.
 const MAX_RANGE_DAYS = 90;
@@ -37,6 +37,7 @@ const FILTER_OPTIONS = [
 ];
 
 export default function SchedulesListPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const schedules = useSchedules();
   const today = useMemo(() => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; }, []);
@@ -57,15 +58,8 @@ export default function SchedulesListPage() {
 
   const [editModal, setEditModal] = useState(null);
   const [confirmCancel, setConfirmCancel] = useState(null);
-  const [toasts, setToasts] = useState([]);
   const lookups = useLookups();
   const batchPool = lookups.batches || [];
-
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4000);
-  }
 
   // ─── Range computed from filter ──
   const { fromKey, toKey } = useMemo(() => {
@@ -182,7 +176,6 @@ export default function SchedulesListPage() {
 
   return (
     <section className="schedules-list-page data-table-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: 40 }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       {/* Page header */}
       <div className="page-header-section">

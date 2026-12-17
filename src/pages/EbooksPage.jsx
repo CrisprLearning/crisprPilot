@@ -43,11 +43,11 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
-import ToastRegion from '../components/ToastRegion';
 import './EbooksPage.css';
 import Select from '../components/Select';
 import { instituteToday } from '../lib/instituteTime';
 import { formatPhone } from '../lib/phone';
+import { useToast } from '../lib/toast';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Books' },
@@ -1055,6 +1055,7 @@ function AccessModal({ book, initialTab, canEdit, onClose, onChanged, showToast 
 // ── The page ─────────────────────────────────────────────────────────
 
 export default function EbooksPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.EBOOKS_EDIT);
 
@@ -1078,18 +1079,9 @@ export default function EbooksPage() {
   const [access, setAccess] = useState(null);
   const accessChangedRef = useRef(false);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   // Only the newest request may fill the list, so a slow response to an older
   // filter can't overwrite the current one.
   const requestRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   const loadBooks = useCallback(async () => {
     const request = requestRef.current + 1;
@@ -1182,7 +1174,6 @@ export default function EbooksPage() {
 
   return (
     <section className="quiz-listing-page data-table-page eb-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

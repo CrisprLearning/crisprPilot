@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { HatGlasses } from 'lucide-react';
 import { apiErrorMessage } from '../lib/api';
-import { blockLogin, listLoginAttempts, unblockLogin } from '../lib/loginAttemptsApi';
+import { blockLogin, disableInterceptor, listLoginAttempts, unblockLogin } from '../lib/loginAttemptsApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -10,10 +11,11 @@ import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute } from '../lib/instituteTime';
+import LoginInterceptorDialog from './LoginInterceptorDialog';
 import './LoginAttemptsPage.css';
+import { useToast } from '../lib/toast';
 
 const MAX_PAGE_BUTTONS = 5;
 
@@ -29,7 +31,15 @@ const STATUS = {
   expired: { label: 'Not completed', tone: 'muted', icon: 'ti-na' },
   signedIn: { label: 'Signed in', tone: 'good', icon: 'ti-check' },
   reset: { label: 'Unblocked by staff', tone: 'muted', icon: 'ti-unlock' },
+  none: { label: 'No passcode yet', tone: 'muted', icon: 'ti-minus' },
 };
+
+// A used or switched-off interceptor stays on the row for a day.
+const INTERCEPT_RECENT_MS = 24 * 60 * 60 * 1000;
+
+function minutesLeft(seconds, now) {
+  return Math.max(1, Math.ceil((seconds * 1000 - now) / 60000));
+}
 
 function pageNumbers(current, total) {
   const end = Math.min(total, Math.max(1, current - Math.floor(MAX_PAGE_BUTTONS / 2)) + MAX_PAGE_BUTTONS - 1);
@@ -62,7 +72,56 @@ function blockedNote(row, now) {
   return '';
 }
 
-const rowKey = (row) => `${row.type}:${row.id}`;
+const rowKey = (row) => `${row.type}:${row.account?.id ?? '-'}:${row.id ?? '-'}`;
+
+// The blinking intruder mark of a row whose account has Interceptor Mode on.
+function IntruderMark({ title }) {
+  return (
+    <span className="la-intruder" title={title} role="img" aria-label={title}>
+      <HatGlasses size={16} aria-hidden="true" />
+    </span>
+  );
+}
+
+// What Interceptor Mode is doing, or recently did, on a row's account.
+function InterceptorNote({ interceptor, now }) {
+  if (!interceptor) return null;
+  const by = interceptor.enabledBy?.name || 'Staff';
+  if (interceptor.state === 'armed') {
+    return (
+      <div className="la-intercept-note la-intercept-armed">
+        <div className="la-intercept-line">
+          <IntruderMark title="Interceptor Mode is on" />
+          <span><strong>Interceptor on</strong> · next passcode <span className="la-code">{interceptor.code}</span>, not sent</span>
+        </div>
+        <div className="la-sub">Off after one passcode, or in {minutesLeft(interceptor.expiresAt, now)} min · by {by}</div>
+        {interceptor.reason && <div className="la-sub la-intercept-reason">“{interceptor.reason}”</div>}
+      </div>
+    );
+  }
+  const endedAt = interceptor.usedAt || interceptor.cancelledAt || interceptor.expiresAt;
+  if (!endedAt || now - endedAt * 1000 > INTERCEPT_RECENT_MS) return null;
+  if (interceptor.state === 'used') {
+    return (
+      <div className="la-intercept-note la-intercept-used" title={`Turned on by ${by}${interceptor.reason ? `: ${interceptor.reason}` : ''}`}>
+        <div className="la-intercept-line">
+          <HatGlasses size={14} aria-hidden="true" /> <span>Passcode intercepted {timeAgo(interceptor.usedAt, now)}</span>
+        </div>
+        <div className="la-sub">
+          {interceptor.signedInAt ? 'Used to sign in' : 'Not used to sign in'}
+          {interceptor.usedSource ? ` · from ${interceptor.usedSource}` : ''} · by {by}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="la-intercept-note la-intercept-ended">
+      <div className="la-sub">
+        <HatGlasses size={12} aria-hidden="true" /> Interceptor {interceptor.state === 'cancelled' ? `turned off by ${interceptor.cancelledBy?.name || 'staff'}` : 'ran out unused'} {timeAgo(endedAt, now)}
+      </div>
+    </div>
+  );
+}
 
 function UserCell({ row, canOpenStudent }) {
   const { account } = row;
@@ -112,14 +171,18 @@ function UserCell({ row, canOpenStudent }) {
 }
 
 export default function LoginAttemptsPage() {
-  const { can } = usePermission();
+  const showToast = useToast();
+  const { can, isSuperAdmin } = usePermission();
   const canEdit = can(PERMS.LOGIN_ATTEMPTS_EDIT);
+  const canIntercept = isSuperAdmin;
+  const hasActions = canEdit || canIntercept;
+  const [interceptRow, setInterceptRow] = useState(null);
   const canOpenStudent = can(PERMS.STUDENT_DETAIL_VIEW);
 
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-  const [counts, setCounts] = useState({ all: 0, blocked: 0 });
+  const [counts, setCounts] = useState({ all: 0, blocked: 0, intercepting: 0 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
@@ -131,15 +194,6 @@ export default function LoginAttemptsPage() {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const [busyKey, setBusyKey] = useState(null);
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((toastType, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type: toastType, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4500);
-  }, []);
 
   const requestRef = useRef(0);
   const load = useCallback(async ({ quiet = false } = {}) => {
@@ -170,6 +224,14 @@ export default function LoginAttemptsPage() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setPage(1); }, [searchKey]);
 
+  // While any account has Interceptor Mode on, refresh quietly: it switches
+  // off by itself once a passcode is requested or its time runs out.
+  useEffect(() => {
+    if (!counts.intercepting) return undefined;
+    const timer = window.setInterval(() => load({ quiet: true }), 15000);
+    return () => window.clearInterval(timer);
+  }, [counts.intercepting, load]);
+
   const who = (row) => row.account?.name || formatPhone(row);
 
   async function block(row) {
@@ -182,7 +244,7 @@ export default function LoginAttemptsPage() {
     if (!ok) return;
     setBusyKey(rowKey(row));
     try {
-      await blockLogin(row.type, row.id);
+      await blockLogin(row);
       showToast('success', 'Login Blocked', `${who(row)} is signed out and cannot sign in.`);
       await load({ quiet: true });
     } catch (error) {
@@ -205,27 +267,75 @@ export default function LoginAttemptsPage() {
     }
   }
 
+  async function stopIntercepting(row) {
+    const ok = await confirmDialog({
+      title: 'Turn Off Interceptor Mode',
+      message: `Turn off Interceptor Mode for ${who(row)}? Their next passcode is sent to them as usual.`,
+      confirmLabel: 'Turn Off',
+    });
+    if (!ok) return;
+    setBusyKey(rowKey(row));
+    try {
+      await disableInterceptor(row.type, row.account.id);
+      showToast('success', 'Interceptor Mode Off', `Passcodes for ${who(row)} are sent to them again.`);
+      await load({ quiet: true });
+    } catch (error) {
+      showToast('error', 'Could Not Turn Off', apiErrorMessage(error, 'Interceptor Mode could not be turned off.'));
+      await load({ quiet: true });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  function intercepted(updated) {
+    const row = interceptRow;
+    setInterceptRow(null);
+    const minutes = updated?.interceptor?.expiresAt ? minutesLeft(updated.interceptor.expiresAt, Date.now()) : 30;
+    showToast(
+      'info',
+      'Interceptor Mode On',
+      `Request a passcode for ${formatPhone(row)} in the ${row.type} app and enter ${updated?.interceptor?.code || '0000'}. It switches off after that passcode, or in ${minutes} min if unused.`,
+      12000,
+    );
+    load({ quiet: true });
+  }
+
   const statusOptions = [
     { value: '', label: `All (${counts.all})` },
     { value: 'blocked', label: `Blocked (${counts.blocked})` },
+    { value: 'intercepting', label: `Interceptor on (${counts.intercepting})` },
   ];
-  const columnCount = canEdit ? 7 : 6;
+  const columnCount = hasActions ? 7 : 6;
   const showingStart = total === 0 ? 0 : (page - 1) * size + 1;
   const showingEnd = Math.min(page * size, total);
 
   return (
     <section className="candidate-profile-page data-table-page login-attempts-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="ti ti-lock" /></span>
           <div>
             <h2>Login Attempts</h2>
-            <p>The latest passcode login of each mobile number on the student and parent apps. A number is blocked for a few minutes after too many passcode requests, or until unblocked when staff block it.</p>
+            <p>Every student and parent account, with the latest passcode login of its mobile number on the student and parent apps. A number is blocked for a few minutes after too many passcode requests, or until unblocked when staff block it.</p>
           </div>
         </div>
       </div>
+
+      {counts.intercepting > 0 && (
+        <div className="la-intercept-banner" role="status">
+          <IntruderMark title="Interceptor Mode is on" />
+          <span className="la-intercept-banner-text">
+            <strong>Interceptor Mode is on for {counts.intercepting} account{counts.intercepting === 1 ? '' : 's'}.</strong>{' '}
+            Their next passcode is 0000 and is not sent to them.
+          </span>
+          {status !== 'intercepting' && (
+            <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={() => { setStatus('intercepting'); setPage(1); }}>
+              Show
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="filter-bar">
         <div className="search-wrapper">
@@ -264,7 +374,7 @@ export default function LoginAttemptsPage() {
               <th>Status</th>
               <th>Attempts</th>
               <th>Last Attempt</th>
-              {canEdit && <th aria-label="Actions" />}
+              {hasActions && <th aria-label="Actions" />}
             </tr>
           </thead>
           <tbody>
@@ -300,7 +410,7 @@ export default function LoginAttemptsPage() {
                   <div className="empty-state">
                     <Icon className="ti ti-lock" />
                     <h3>No login attempts found</h3>
-                    <p>{searchKey || type || status ? 'Nothing matches the search and filters.' : 'Nobody has requested a login passcode yet.'}</p>
+                    <p>{searchKey || type || status ? 'Nothing matches the search and filters.' : 'There are no student or parent accounts yet.'}</p>
                   </div>
                 </td>
               </tr>
@@ -309,8 +419,10 @@ export default function LoginAttemptsPage() {
                 const meta = STATUS[row.status] || STATUS.expired;
                 const key = rowKey(row);
                 const blocked = row.status === 'blocked';
+                const armed = row.interceptor?.state === 'armed';
+                const busy = busyKey === key;
                 return (
-                  <tr key={key} className={blocked ? 'la-row-blocked' : ''}>
+                  <tr key={key} className={armed ? 'la-row-intercepting' : blocked ? 'la-row-blocked' : ''}>
                     <td><UserCell row={row} canOpenStudent={canOpenStudent} /></td>
                     <td><span className={`la-tag la-type-${row.type}`}>{row.type === 'parent' ? 'Parent' : 'Student'}</span></td>
                     <td>
@@ -320,6 +432,7 @@ export default function LoginAttemptsPage() {
                     <td>
                       <span className={`la-tag la-tone-${meta.tone}`}><Icon className={`ti ${meta.icon}`} /> {meta.label}</span>
                       {blocked && <div className="la-sub">{blockedNote(row, loadedAt)}</div>}
+                      <InterceptorNote interceptor={row.interceptor} now={loadedAt} />
                     </td>
                     <td>
                       <div className="la-attempts">{row.sends} of {row.maxSends} passcodes</div>
@@ -327,19 +440,34 @@ export default function LoginAttemptsPage() {
                     </td>
                     <td>
                       <div className="enrollment-date">{formatTime(row.lastSentAt)}</div>
-                      <div className="la-sub">{timeAgo(row.lastSentAt, loadedAt)}</div>
+                      <div className="la-sub">{row.lastSentAt ? timeAgo(row.lastSentAt, loadedAt) : 'Never'}</div>
                     </td>
-                    {canEdit && (
+                    {hasActions && (
                       <td className="la-actions">
-                        {blocked ? (
+                        {canIntercept && row.account && (armed ? (
+                          <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small la-intercept-off-btn" onClick={() => stopIntercepting(row)} disabled={busyKey !== null}>
+                            <HatGlasses size="1em" aria-hidden="true" /> {busy ? 'Turning Off…' : 'Turn Off'}
+                          </button>
+                        ) : !blocked && (
+                          <button
+                            type="button"
+                            className="legacy-btn legacy-btn-default legacy-btn-small la-intercept-btn"
+                            onClick={() => setInterceptRow(row)}
+                            disabled={busyKey !== null}
+                            title="Sign in as this user: their next passcode is 0000 and is not sent to them"
+                          >
+                            <HatGlasses size="1em" aria-hidden="true" /> Intercept
+                          </button>
+                        ))}
+                        {canEdit && (blocked ? (
                           <button type="button" className="legacy-btn legacy-btn-primary legacy-btn-small" onClick={() => unblock(row)} disabled={busyKey !== null}>
-                            <Icon className="ti ti-unlock" /> {busyKey === key ? 'Unblocking…' : 'Unblock'}
+                            <Icon className="ti ti-unlock" /> {busy ? 'Unblocking…' : 'Unblock'}
                           </button>
                         ) : (
                           <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small la-block-btn" onClick={() => block(row)} disabled={busyKey !== null}>
-                            <Icon className="ti ti-lock" /> {busyKey === key ? 'Blocking…' : 'Block'}
+                            <Icon className="ti ti-lock" /> {busy ? 'Blocking…' : 'Block'}
                           </button>
-                        )}
+                        ))}
                       </td>
                     )}
                   </tr>
@@ -352,7 +480,7 @@ export default function LoginAttemptsPage() {
         {!loading && !loadError && rows.length > 0 ? (
           <div className="pagination-container">
             <div className="pagination-info">
-              <span>Showing {showingStart} to {showingEnd} of {total} numbers</span>
+              <span>Showing {showingStart} to {showingEnd} of {total}</span>
               <Select
                 className="page-size-select"
                 aria-label="Rows per page"
@@ -378,6 +506,10 @@ export default function LoginAttemptsPage() {
           </div>
         ) : null}
       </div>
+
+      {interceptRow && (
+        <LoginInterceptorDialog row={interceptRow} onClose={() => setInterceptRow(null)} onDone={intercepted} />
+      )}
     </section>
   );
 }

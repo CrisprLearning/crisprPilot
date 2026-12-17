@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import RankPosterFlow from '../components/RankPosterDesigner';
 import {
   findQuiz, forceEvaluateQuizAttempts, listAllQuizAttempts, listAllStudentBatches,
@@ -12,6 +11,7 @@ import Select from '../components/Select';
 import './QuizAttemptReportScope.css';
 import { formatInstitute } from '../lib/instituteTime';
 import { instituteInputToDate } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function formatDateTime(value) {
@@ -164,6 +164,7 @@ function canToggleColumn(key, exportColumns) {
 
 // ─── Main Page ──────────────────────────────────────────────────────────────
 export default function QuizAttemptReportPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const quizId = new URLSearchParams(location.search).get('quiz') || '';
@@ -178,7 +179,6 @@ export default function QuizAttemptReportPage() {
   const [scopeBatchIds, setScopeBatchIds] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [toasts, setToasts] = useState([]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -235,12 +235,6 @@ export default function QuizAttemptReportPage() {
   const [exportColumns, setExportColumns] = useState({
     rank: true, studentName: true, rollNumber: true, totalScore: true, percentage: true, strikeRate: true,
   });
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   const loadReport = useCallback(async () => {
     if (!quizId) {
@@ -568,7 +562,6 @@ export default function QuizAttemptReportPage() {
   if (loadError) {
     return (
       <div className="quiz-attempt-report-page data-table-page">
-        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
         <div className="qar-empty-state">
           <Icon className="ti ti-alert" />
           <h4>Could not load the report</h4>
@@ -590,7 +583,6 @@ export default function QuizAttemptReportPage() {
 
   return (
     <div className="quiz-attempt-report-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       {/* ── Quiz Header Card ── */}
       <div className="qar-header-card">

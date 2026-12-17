@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import Avatar from '../components/Avatar';
 import OrderPaymentsCard from '../components/OrderPaymentsCard';
 import { formatMoney } from '../lib/money';
@@ -18,6 +17,7 @@ import { listMentors } from '../lib/peopleApi';
 import { confirmDialog } from '../components/DialogHost';
 import Icon from '../components/Icon';
 import StudentParentLinks from '../components/StudentParentLinks';
+import { useToast } from '../lib/toast';
 
 /* ── Helpers ── */
 function fmtDate(ts) {
@@ -329,11 +329,11 @@ function EnrolledCourseCard({ en, order, payments }) {
 }
 
 export default function CandidateDetailPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { can } = usePermission();
   const [activeTab, setActiveTab] = useState('profile');
-  const [toasts, setToasts] = useState([]);
 
   const urlId = (searchParams.get('id') || '').trim();
   const [legacyId] = useState(() => (urlId ? '' : storedStudentId()));
@@ -344,11 +344,6 @@ export default function CandidateDetailPage() {
     if (!urlId && legacyId) setSearchParams({ id: legacyId }, { replace: true });
   }, [urlId, legacyId, setSearchParams]);
 
-  const showToast = useCallback((type, title, msg) => {
-    const id = Date.now() + Math.random();
-    setToasts(c => [...c, { id, type, title, message: msg }]);
-    setTimeout(() => setToasts(c => c.filter(t => t.id !== id)), 5000);
-  }, []);
   const toastLoadError = useCallback((message) => showToast('error', 'Load Error', message), [showToast]);
 
   const canFinance = can('studentDetail.finance.view');
@@ -511,7 +506,6 @@ export default function CandidateDetailPage() {
   if (!candidateId || !profileSection.data) {
     return (
       <div className="container-fluid" style={{ paddingTop: '1%' }}>
-        <ToastRegion toasts={toasts} onDismiss={id => setToasts(c => c.filter(t => t.id !== id))} />
         <div style={{ background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0, fontSize: '28px', color: 'white' }}>Student Detail</h2>
           {backButton}
@@ -547,7 +541,6 @@ export default function CandidateDetailPage() {
 
   return (
     <div className="container-fluid" style={{ paddingTop: '1%' }}>
-      <ToastRegion toasts={toasts} onDismiss={id => setToasts(c => c.filter(t => t.id !== id))} />
 
       {/* ═══ Student Header ═══ */}
       <div className="cd-hero" style={{ background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px' }}>

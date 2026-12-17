@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { listRoles, extractApiError } from '../lib/rbacApi';
 import UsersTab from './permissions/UsersTab';
+import { useToast } from '../lib/toast';
 
 function normalizeRole(r) {
   return {
@@ -14,16 +14,9 @@ function normalizeRole(r) {
 }
 
 export default function UserAccountsPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const [roles, setRoles] = useState([]);
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = ++toastIdRef.current;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,10 +39,6 @@ export default function UserAccountsPage() {
     <div className="data-table-page">
       <UsersTab roles={roles} showToast={showToast} />
 
-      <ToastRegion
-        toasts={toasts}
-        onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))}
-      />
     </div>
   );
 }

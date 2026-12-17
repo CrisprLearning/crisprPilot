@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { apiError } from '../lib/api';
 import { listCourseBundles, listCourseEnrollments, setCourseCatalogStatus } from '../lib/coursesApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 function getInitials(name) {
   if (!name) return '??';
@@ -46,6 +47,7 @@ function mapCourse(course) {
 const NO_CATALOG_ITEM_REASON = 'This course has no catalog item yet. Add it to the Catalog to change its status.';
 
 export default function CoursesListPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const [courses, setCourses] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -60,7 +62,6 @@ export default function CoursesListPage() {
   const [totalPages, setTotalPages] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
-  const [toasts, setToasts] = useState([]);
   const [selectedCourseForStudents, setSelectedCourseForStudents] = useState(null);
   const [studentSearchQuery, setStudentSearchQuery] = useState('');
   const debouncedStudentSearchQuery = useDebouncedValue(studentSearchQuery);
@@ -74,23 +75,8 @@ export default function CoursesListPage() {
   const [studentsTotalItems, setStudentsTotalItems] = useState(0);
   const [studentsSortBy, setStudentsSortBy] = useState('name');
   const [studentsSortOrder, setStudentsSortOrder] = useState('ASC');
-  const [confirmModalOpen, setConfirmModalOpen] = useState(false);
-  const [confirmMessage, setConfirmMessage] = useState('');
-  const [courseToUpdate, setCourseToUpdate] = useState(null);
-  const [newStatusToSet, setNewStatusToSet] = useState('');
   const [activeKebabId, setActiveKebabId] = useState(null);
-  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
-  const toastIdRef = useRef(0);
   const kebabRef = useRef(null);
-
-  const showToast = (type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, 4500);
-  };
 
   useEffect(() => {
     const handleClick = (event) => {
@@ -217,34 +203,30 @@ export default function CoursesListPage() {
     navigate(`/course-view?courseCode=${course.code}&bundleId=${course.id}&segment=1&module=1&chapter=1&part=0`);
   }
 
-  function toggleCourseStatus(course) {
-    const nextStatus = String(course.status).toLowerCase() === 'active' ? 'Draft' : 'Active';
-    setCourseToUpdate(course);
-    setNewStatusToSet(nextStatus);
-    setConfirmMessage(
-      nextStatus === 'Active'
-        ? `Are you sure you want to change the status of "${course.title}" to Active? This switches its catalog item (${course.code}) on.`
-        : `Are you sure you want to change the status of "${course.title}" to Draft? This switches its catalog item (${course.code}) off.`
-    );
-    setConfirmModalOpen(true);
+  async function toggleCourseStatus(course) {
     setActiveKebabId(null);
-  }
-
-  async function confirmAction() {
-    if (!courseToUpdate || !newStatusToSet || isUpdatingStatus) return;
-    setIsUpdatingStatus(true);
-    try {
-      await setCourseCatalogStatus(courseToUpdate.code, newStatusToSet === 'Active');
-      showToast('success', 'Success', `Course status updated to ${newStatusToSet}`);
-      setConfirmModalOpen(false);
-      setCourseToUpdate(null);
-      setNewStatusToSet('');
-      setReloadKey((key) => key + 1);
-    } catch (error) {
-      showToast('error', 'Status not changed', apiError(error, 'Could not change the course status.').message);
-    } finally {
-      setIsUpdatingStatus(false);
-    }
+    const nextStatus = String(course.status).toLowerCase() === 'active' ? 'Draft' : 'Active';
+    await confirmDialog({
+      title: 'Confirm Action',
+      icon: 'ti-alert',
+      message: nextStatus === 'Active'
+        ? `Are you sure you want to change the status of "${course.title}" to Active? This switches its catalog item (${course.code}) on.`
+        : `Are you sure you want to change the status of "${course.title}" to Draft? This switches its catalog item (${course.code}) off.`,
+      tone: 'success',
+      confirmIcon: 'ti-check',
+      busyLabel: 'Saving…',
+      onConfirm: async () => {
+        try {
+          await setCourseCatalogStatus(course.code, nextStatus === 'Active');
+        } catch (error) {
+          showToast('error', 'Status not changed', apiError(error, 'Could not change the course status.').message);
+          return false;
+        }
+        showToast('success', 'Success', `Course status updated to ${nextStatus}`);
+        setReloadKey((key) => key + 1);
+        return true;
+      },
+    });
   }
 
   function viewCourseStudents(course) {
@@ -300,7 +282,6 @@ export default function CoursesListPage() {
 
   return (
     <section className="courses-list-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -593,25 +574,6 @@ export default function CoursesListPage() {
         </div>
       </div>
 
-      <div className={`legacy-modal-backdrop ${confirmModalOpen ? 'active' : ''}`} onClick={() => setConfirmModalOpen(false)}>
-        <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-          <div className="legacy-modal-header">
-            <h3><Icon className="ti ti-alert" /> Confirm Action</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setConfirmModalOpen(false)}>
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <div className="legacy-modal-body">
-            <p className="legacy-confirm-copy">{confirmMessage}</p>
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setConfirmModalOpen(false)}>Cancel</button>
-            <button type="button" className="legacy-btn legacy-btn-success" onClick={confirmAction} disabled={isUpdatingStatus}>
-              <Icon className="ti ti-check" /> {isUpdatingStatus ? 'Saving…' : 'Confirm'}
-            </button>
-          </div>
-        </div>
-      </div>
     </section>
   );
 }

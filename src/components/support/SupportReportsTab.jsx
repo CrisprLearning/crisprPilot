@@ -75,7 +75,7 @@ function textRow(row) {
     tagLabel(row.tag),
     row.topic,
     workedBy(row),
-    statusLabel(row.status),
+    row.reopenedAt && row.status !== 'RESOLVED' ? 'Re-opened' : statusLabel(row.status),
     row.resolution || '',
     row.resolvedAt ? formatDateTime(row.resolvedAt) : '',
     formatDuration(row.resolutionHours),
@@ -137,7 +137,13 @@ export default function SupportReportsTab({ associates }) {
   const breakdowns = summary ? [
     { title: 'By Type', rows: summary.byTag.map((item) => [tagLabel(item.tag), item.count]) },
     { title: 'By Source', rows: summary.bySource.map((item) => [sourceMeta(item.source).label, item.count]) },
-    { title: 'By Status', rows: summary.byStatus.map((item) => [statusLabel(item.status), item.count]) },
+    // Of the in-progress tickets, those resolved once and opened again are counted on their own line.
+    { title: 'By Status', rows: (() => {
+      const reopened = (report?.rows || []).filter((row) => row.reopenedAt && row.status !== 'RESOLVED');
+      const reopenedOf = (status) => reopened.filter((row) => row.status === status).length;
+      const rows = summary.byStatus.map((item) => [statusLabel(item.status), item.count - reopenedOf(item.status)]).filter(([, count]) => count > 0);
+      return reopened.length ? [...rows, ['Re-opened', reopened.length]] : rows;
+    })() },
   ] : [];
 
   const fileBase = report ? `Support_Report_${report.period.from}_to_${report.period.to}` : '';
@@ -329,7 +335,7 @@ export default function SupportReportsTab({ associates }) {
                         <td>{tagLabel(row.tag)}</td>
                         <td className="sup-wrap">{row.topic}</td>
                         <td>{workedBy(row)}</td>
-                        <td><StatusChip status={row.status} /></td>
+                        <td><StatusChip status={row.status} reopenedAt={row.reopenedAt} /></td>
                         <td className="sup-wrap">{row.resolution || <span className="sup-muted">—</span>}</td>
                         <td className="sup-nowrap">{row.resolvedAt ? formatDateTime(row.resolvedAt) : <span className="sup-muted">—</span>}</td>
                         <td className="sup-num">{formatDuration(row.resolutionHours) || <span className="sup-muted">—</span>}</td>

@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { linkedDateRange } from '../lib/linkedFilters';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
@@ -21,6 +20,7 @@ import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import './ExpensesPage.css';
 import '../components/sectionTabs.css';
+import { useToast } from '../lib/toast';
 
 // Commerce → Expenses (crispr-api /api/admin/expenses, src/lib/expensesApi.js).
 // One screen with five tabs: the expenses, the vendors and their bills, the
@@ -51,6 +51,7 @@ function getPageNumbers(current, total) {
 }
 
 export default function ExpensesPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canManage = can(PERMS.EXPENSES_MANAGE);
   const canPettyCash = can(PERMS.EXPENSES_PETTY_CASH_MANAGE);
@@ -63,17 +64,8 @@ export default function ExpensesPage() {
   // Set by another tab to open the expense list already narrowed (a vendor's bills).
   // A link (the Daily Digest's) can open the list on a day: ?from=…&to=…
   const [preset, setPreset] = useState(() => { const range = linkedDateRange(); return range ? { ...NO_FILTERS, ...range } : null; });
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   // Where the open tab draws its actions: inside the page header.
   const [headerSlot, setHeaderSlot] = useState(null);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 6000);
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,7 +93,6 @@ export default function ExpensesPage() {
 
   return (
     <section className="orders-page refunds-page commerce-reports-page expenses-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

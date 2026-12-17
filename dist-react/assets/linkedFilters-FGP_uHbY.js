@@ -1,0 +1,1 @@
+const a=/^\d{4}-\d{2}-\d{2}$/;function o(){try{return new URLSearchParams(window.location.search)}catch{return new URLSearchParams}}function c(){const e=o(),t=e.get("from")||"",n=e.get("to")||"";return a.test(t)&&a.test(n)&&t<=n?{from:t,to:n}:null}function s(e,t,n){const r=o().get(e)||"";return t.includes(r)?r:n}export{c as a,s as l};

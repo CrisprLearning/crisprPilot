@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import ToastRegion from '../components/ToastRegion';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import {
@@ -17,6 +16,7 @@ import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { usePageName } from '../lib/pageTitle';
+import { useToast } from '../lib/toast';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
 
@@ -75,6 +75,7 @@ async function searchPeople(audienceKey, query) {
 }
 
 export default function DefaultAttendanceLocationPage() {
+  const showToast = useToast();
   // The tab title matches the heading and the menu, not the screen's old name.
   usePageName('Attendance Capture Locations');
   const navigate = useNavigate();
@@ -117,16 +118,6 @@ export default function DefaultAttendanceLocationPage() {
   const [loadError, setLoadError] = useState(null);
 
   const [locations, setLocations] = useState([]);
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   // ── Load locations ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -265,7 +256,6 @@ export default function DefaultAttendanceLocationPage() {
 
   return (
     <div className="quiz-attempt-report-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       {/* ── Standard Page Header ── */}
       <div className="page-header-section">
@@ -546,26 +536,39 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
 
   const locName = useCallback((l) => l.name || l.title || l.code || `#${l.id ?? l.code}`, []);
 
-  // Server-side location search (debounced) while the dropdown is open.
+  // Every location, loaded once when the dropdown first opens (the API pages
+  // at 100), then searched here by name or centre, so none is out of reach.
+  const [allLocations, setAllLocations] = useState(null);
   useEffect(() => {
-    if (anyLocation || !locOpen) return undefined;
+    if (anyLocation || !locOpen || allLocations) return undefined;
     let cancelled = false;
     setLocLoading(true);
-    const t = setTimeout(async () => {
+    (async () => {
       try {
-        const resp = await listLocations({
-          page: 1, size: 20, filterBy: 'all',
-          ...(locSearch.trim() ? { searchKey: locSearch.trim() } : {}),
-        });
-        if (!cancelled) setLocResults(resp?.data || []);
+        const rows = [];
+        for (let page = 1; page <= 50; page += 1) {
+          const resp = await listLocations({ page, size: 100, filterBy: 'all' });
+          rows.push(...(resp?.data || []));
+          const last = Number(resp?.pagination?.lastPage || 1);
+          if (page >= last || !(resp?.data || []).length) break;
+        }
+        if (!cancelled) setAllLocations(rows);
       } catch (_e) {
-        if (!cancelled) setLocResults([]);
+        if (!cancelled) setAllLocations([]);
       } finally {
         if (!cancelled) setLocLoading(false);
       }
-    }, 250);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [locSearch, locOpen, anyLocation]);
+    })();
+    return () => { cancelled = true; };
+  }, [locOpen, anyLocation, allLocations]);
+
+  useEffect(() => {
+    const term = locSearch.trim().toLowerCase();
+    const rows = allLocations || [];
+    setLocResults(term
+      ? rows.filter((l) => [l.name, l.title, l.code, l.centerName].some((v) => String(v || '').toLowerCase().includes(term)))
+      : rows);
+  }, [allLocations, locSearch]);
 
   // Suggestions exclude already-selected.
   const selectedIdSet = useMemo(() => new Set(selectedLocs.map((l) => String(l.id))), [selectedLocs]);

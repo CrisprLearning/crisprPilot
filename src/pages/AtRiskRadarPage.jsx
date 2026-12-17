@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
@@ -22,6 +21,7 @@ import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import '../components/atrisk/atRisk.css';
 import './AtRiskRadarPage.css';
+import { useToast } from '../lib/toast';
 
 // People → At-Risk Radar. One list that crosses attendance, test scores,
 // daily practice, leaves, fee dues and app activity, with a flag somebody
@@ -54,6 +54,7 @@ function getPageNumbers(current, total) {
 }
 
 export default function AtRiskRadarPage() {
+  const showToast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [options, setOptions] = useState(null);
   const [optionsError, setOptionsError] = useState('');
@@ -81,16 +82,10 @@ export default function AtRiskRadarPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [toasts, setToasts] = useState([]);
   const refreshOnce = useSubmitOnce();
   const { can } = usePermission();
   const canEditThresholds = can(PERMS.SETTINGS_EDIT);
 
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 4500);
-  }, []);
   const reload = useCallback(() => setReloadKey((n) => n + 1), []);
 
   const loadOptions = useCallback((signalToken) => getRadarOptions(signalToken ? { signal: signalToken } : {}).then((data) => {
@@ -251,7 +246,6 @@ export default function AtRiskRadarPage() {
 
   return (
     <section className="orders-page refunds-page at-risk-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

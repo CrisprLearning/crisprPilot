@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
 import Select from '../Select';
 import { instituteLocale } from '../../lib/localisation';
@@ -8,7 +8,7 @@ import './StaffKit.css';
 
 // What the Staff, Staff Attendance, Staff Leave and Payroll pages share: the
 // side drawer, a labelled field, a status pill, the stat cards, the row menu,
-// the pager, a month stepper, toasts, and the date helpers. Dates are India
+// the pager, a month stepper and the date helpers. Dates are India
 // dates; days are in halves.
 
 export function Drawer({ icon, title, label, busy, wide, onClose, onSubmit, footer, children }) {
@@ -179,19 +179,6 @@ export function MonthStepper({ value, max, onChange }) {
       <button type="button" className="pagination-btn" disabled={Boolean(max) && value >= max} onClick={() => onChange(shiftMonth(value, 1))} aria-label="Next month" title="Next month"><Icon className="ti ti-angle-right" /></button>
     </div>
   );
-}
-
-export function useToasts() {
-  const [toasts, setToasts] = useState([]);
-  const idRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    idRef.current += 1;
-    const id = idRef.current;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 6000);
-  }, []);
-  const dismiss = useCallback((id) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
-  return { toasts, showToast, dismiss };
 }
 
 // ── Dates ─────────────────────────────────────────────────────────────────────

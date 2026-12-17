@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiErrorMessage, apiFieldErrors } from '../lib/api';
+import { apiError, apiErrorMessage, apiFieldErrors } from '../lib/api';
 import {
   listMentors,
   getMentorProfile,
@@ -14,7 +14,6 @@ import {
   staffPhotoProblem,
   STAFF_PHOTO_ACCEPT,
 } from '../lib/peopleApi';
-import ToastRegion from '../components/ToastRegion';
 import { confirmDialog } from '../components/DialogHost';
 import Avatar from '../components/Avatar';
 import { Can, usePermission } from '../lib/userStore';
@@ -25,6 +24,7 @@ import Select from '../components/Select';
 import PhoneField from '../components/PhoneField';
 import { codeDigits, formatPhone, mobileProblem as mobileNumberProblem, phonePayload, telHref } from '../lib/phone';
 import { instituteCountryCode } from '../lib/localisation';
+import { useToast } from '../lib/toast';
 
 function dash(value) {
   return value === null || value === undefined || value === '' ? '—' : value;
@@ -49,7 +49,6 @@ function normalizeMentor(mentor) {
   };
 }
 
-
 // The same rules the API applies: a mobile number of the chosen country
 // (lib/phone.js mobileProblem), and a graduation year from 1950 to this year.
 function phoneProblem(countryCode, value) {
@@ -57,6 +56,7 @@ function phoneProblem(countryCode, value) {
 }
 
 export default function MentorProfilesPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const [searchParams, setSearchParams] = useSearchParams();
   const mentorIdFromUrl = searchParams.get('id');
@@ -101,19 +101,8 @@ export default function MentorProfilesPage() {
   const [isMappedStudentsLoading, setIsMappedStudentsLoading] = useState(false);
   const [mappedStudentsError, setMappedStudentsError] = useState('');
   const [isMentorProfileLoading, setIsMentorProfileLoading] = useState(false);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const kebabRef = useRef(null);
   const photoInputRef = useRef(null);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, 4500);
-  }, []);
 
   // Close the profile modal and drop the ?id from the URL (and tab title).
   const closeViewModal = useCallback(() => {
@@ -312,7 +301,10 @@ export default function MentorProfilesPage() {
 
   function openEditModal(mentor) {
     setEditMode(true);
-    setCurrentMentor({ ...mentor, countryCode: codeDigits(mentor.countryCode) || instituteCountryCode(), photoFile: null, photoPreview: null });
+    const countryCode = codeDigits(mentor.countryCode) || instituteCountryCode();
+    // `saved` is what the profile holds now: a value left as it is is not checked
+    // again, so a profile saved before the rules can still have its other fields edited.
+    setCurrentMentor({ ...mentor, countryCode, photoFile: null, photoPreview: null, saved: { mobile: String(mentor.mobile || ''), countryCode, graduationYear: String(mentor.graduationYear ?? '') } });
     setMobileApiError('');
     setEditModalOpen(true);
     setActiveKebabId(null);
@@ -345,9 +337,14 @@ export default function MentorProfilesPage() {
   // The API requires a mobile number for a new mentor; an edit may leave it as it is.
   const latestYear = new Date().getFullYear();
   const yearValue = String(currentMentor?.graduationYear ?? '').trim();
-  const yearProblem = yearValue && (!/^\d{4}$/.test(yearValue) || Number(yearValue) < 1950 || Number(yearValue) > latestYear)
+  const savedMentor = editMode ? currentMentor?.saved : null;
+  const yearUnchanged = Boolean(savedMentor) && yearValue !== '' && yearValue === savedMentor.graduationYear;
+  const yearProblem = !yearUnchanged && yearValue && (!/^\d{4}$/.test(yearValue) || Number(yearValue) < 1950 || Number(yearValue) > latestYear)
     ? `Enter a graduation year from 1950 to ${latestYear}.` : '';
-  const mobileProblem = phoneProblem(currentMentor?.countryCode, currentMentor?.mobile) || mobileApiError;
+  const mobileUnchanged = Boolean(savedMentor) && savedMentor.mobile !== ''
+    && String(currentMentor?.mobile || '').trim() === savedMentor.mobile.trim()
+    && codeDigits(currentMentor?.countryCode) === savedMentor.countryCode;
+  const mobileProblem = (mobileUnchanged ? '' : phoneProblem(currentMentor?.countryCode, currentMentor?.mobile)) || mobileApiError;
   const emailProblem = currentMentor?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(currentMentor.email) ? 'Enter a valid email address.' : '';
   const canSubmitMentor = Boolean(
     currentMentor?.name && currentMentor?.brief && currentMentor?.specialisation
@@ -367,7 +364,8 @@ export default function MentorProfilesPage() {
       graduationYear: currentMentor.graduationYear,
     };
     if (currentMentor.email) fields.email = currentMentor.email;
-    if (String(currentMentor.mobile || '').trim()) Object.assign(fields, phonePayload(currentMentor.countryCode, currentMentor.mobile));
+    if (mobileUnchanged) Object.assign(fields, { mobile: savedMentor.mobile, countryCode: `+${savedMentor.countryCode}` });
+    else if (String(currentMentor.mobile || '').trim()) Object.assign(fields, phonePayload(currentMentor.countryCode, currentMentor.mobile));
 
     setIsSaving(true);
     try {
@@ -375,7 +373,20 @@ export default function MentorProfilesPage() {
         await updateMentor(currentMentor.id, fields, currentMentor.photoFile);
         showToast('success', 'Mentor Updated', `${currentMentor.name} updated successfully.`);
       } else {
-        await addMentor(fields, currentMentor.photoFile);
+        try {
+          await addMentor(fields, currentMentor.photoFile);
+        } catch (error) {
+          // A profile with this name and mobile (or email) already exists but is
+          // not active: the admin decides whether this is another person.
+          if (apiError(error).code !== 'possible_duplicate') throw error;
+          const goAhead = await confirmDialog({
+            title: 'This mentor may already exist',
+            message: `${apiErrorMessage(error, 'A similar mentor profile already exists.')} You can also switch the list to "All mentors" to find the existing profile.`,
+            confirmLabel: 'Create Anyway',
+          });
+          if (!goAhead) return;
+          await addMentor({ ...fields, confirmDuplicate: 1 }, currentMentor.photoFile);
+        }
         showToast('success', 'Mentor Created', `${currentMentor.name} created successfully.`);
       }
       if (currentMentor.photoPreview) URL.revokeObjectURL(currentMentor.photoPreview);
@@ -495,7 +506,6 @@ export default function MentorProfilesPage() {
 
   return (
     <section className="mentor-profiles-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

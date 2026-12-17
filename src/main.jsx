@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import DialogHost from './components/DialogHost';
+import ToastHost from './components/ToastRegion';
 import { installDrawerExit } from './lib/drawerExit';
 import { installEscapeClose } from './lib/escapeClose';
 import './styles/app.css';
@@ -13,11 +14,20 @@ import './styles/responsive.css';
 installDrawerExit();
 installEscapeClose();
 
+// Sign-in and the session check both end on Home: fetch its chunk while the
+// browser is idle so the redirect does not wait on the network.
+if (['/', '/login'].includes(window.location.pathname)) {
+  const warmHome = () => { import('./pages/LandingPage').catch(() => {}); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(warmHome, { timeout: 3000 });
+  else window.setTimeout(warmHome, 1500);
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <App />
       <DialogHost />
+      <ToastHost />
     </BrowserRouter>
   </React.StrictMode>
 );

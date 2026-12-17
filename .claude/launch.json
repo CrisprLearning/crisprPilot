@@ -164,6 +164,15 @@
         "cd ../herosPortal && VITE_DEMO_MODE=0 VITE_API_BASE=http://127.0.0.1:3004 npx vite --host --port 5294 --strictPort"
       ],
       "port": 5294
+    },
+    {
+      "name": "web-local-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "VITE_API_BASE=http://127.0.0.1:3004 npx vite --host --port 5285 --strictPort"
+      ],
+      "port": 5285
     }
   ]
 }

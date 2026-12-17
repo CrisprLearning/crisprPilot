@@ -1,6 +1,5 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import {
   listLiveClasses,
@@ -31,6 +30,7 @@ import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import { HostAccessModal, AttendanceReportModal, MeetLinkModal, WaitingRoomModal } from '../components/LiveClassModals';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
+import { useToast } from '../lib/toast';
 
 // Who may join: anyone with the link ("unrestricted"), every registered
 // student ("all"), or the members of one or more batches ("batch").
@@ -459,6 +459,7 @@ function KebabMenu({ cls, onAction }) {
 }
 
 export default function LiveClassSchedulerPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const [classesList, setClassesList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -525,8 +526,6 @@ export default function LiveClassSchedulerPage() {
   const [tglAutoFeedback, setTglAutoFeedback] = useState(false);
   const [tglAskToJoin, setTglAskToJoin] = useState(false);
 
-  const [toasts, setToasts] = useState([]);
-
   // OBS / YouTube stream setup panel
   const [obsClassId, setObsClassId] = useState(null);
   const [showStreamKey, setShowStreamKey] = useState(false);
@@ -536,12 +535,6 @@ export default function LiveClassSchedulerPage() {
   const [attendanceClass, setAttendanceClass] = useState(null);
   const [meetLinkClassId, setMeetLinkClassId] = useState(null);
   const [waitingRoomClass, setWaitingRoomClass] = useState(null);
-
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }
 
   // ── Data loading (server-side search/status/mode filters) ─────────────────
   const loadClasses = useCallback(async () => {
@@ -861,6 +854,8 @@ export default function LiveClassSchedulerPage() {
       const updated = await updateLiveClass(rescheduleClass.id, { scheduled_at: fromLocalInputValue(rescheduleAt).toISOString() });
       replaceClass(updated);
       showToast('success', 'Class Rescheduled', `"${rescheduleClass.title}" now starts ${formatDateTime(updated?.scheduled_at)}.`);
+      // Saved here, but the YouTube broadcast kept its old time.
+      if (updated?.youtube_sync_error) showToast('error', 'YouTube not updated', updated.youtube_sync_error, 12000);
       setRescheduleClass(null);
     } catch (err) {
       const e2 = liveClassError(err);
@@ -941,6 +936,8 @@ export default function LiveClassSchedulerPage() {
         const updated = await updateLiveClass(editing.id, body);
         replaceClass(updated);
         showToast('success', 'Class Updated', `"${updated?.title || title}" was saved.`);
+        // Saved here, but the YouTube broadcast kept its old title or time.
+        if (updated?.youtube_sync_error) showToast('error', 'YouTube not updated', updated.youtube_sync_error, 12000);
         setShowCreateModal(false);
         setEditingClass(null);
         resetForm();
@@ -1057,7 +1054,6 @@ export default function LiveClassSchedulerPage() {
 
   return (
     <section className="courses-list-page exam-attempt-report-page data-table-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: '40px' }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       {/* ── Standard Page Header ── */}
       <div className="page-header-section">

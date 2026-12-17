@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Select from '../components/Select';
@@ -18,6 +17,7 @@ import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import './DailyDigestPage.css';
 import '../components/sectionTabs.css';
+import { useToast } from '../lib/toast';
 
 // Daily Digest (Tools): the owner's morning message. Yesterday's collections,
 // admissions, absentees, open tickets and classes not conducted, for any day
@@ -67,6 +67,7 @@ function sendSummary(result) {
 }
 
 export default function DailyDigestPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canManage = can(PERMS.DIGEST_MANAGE);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -92,15 +93,7 @@ export default function DailyDigestPage() {
   const [busy, setBusy] = useState('');
   const [historyKey, setHistoryKey] = useState(0);
 
-  const [toasts, setToasts] = useState([]);
-  const toastId = useRef(0);
   const headerActionsRef = useRef(null);
-  const showToast = useCallback((type, title, message) => {
-    toastId.current += 1;
-    const id = toastId.current;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 7000);
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -189,7 +182,6 @@ export default function DailyDigestPage() {
 
   return (
     <section className="orders-page refunds-page commerce-reports-page daily-digest-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

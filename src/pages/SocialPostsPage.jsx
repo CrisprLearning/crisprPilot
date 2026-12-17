@@ -29,8 +29,8 @@ import {
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
-import ToastRegion from '../components/ToastRegion';
 import './SocialPostsPage.css';
+import { useToast } from '../lib/toast';
 
 const PAGE_SIZE = 10;
 const SHARE_REFRESH_MS = 5000;
@@ -493,6 +493,7 @@ function PostFormModal({ post, onClose, onSaved, showToast }) {
 }
 
 export default function SocialPostsPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.SOCIAL_POSTS_EDIT);
 
@@ -510,18 +511,9 @@ export default function SocialPostsPage() {
   // null = closed, {} = new post, a post = editing it.
   const [editing, setEditing] = useState(null);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   // Only the newest request may fill the list, so a slow response to an older
   // filter can't overwrite the current one.
   const requestRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearchKey(searchInput.trim()), 300);
@@ -662,7 +654,6 @@ export default function SocialPostsPage() {
 
   return (
     <section className="quiz-listing-page data-table-page sp-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

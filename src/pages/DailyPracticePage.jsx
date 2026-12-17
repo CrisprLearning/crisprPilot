@@ -27,12 +27,12 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
-import ToastRegion from '../components/ToastRegion';
 import ChapterQuestions, { DifficultyMix } from './DailyPracticeQuestions';
 // The list, state, field, tab and batch-grant styles are the eBooks ones.
 import './EbooksPage.css';
 import './DailyPracticePage.css';
 import { instituteToday } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Sets' },
@@ -888,20 +888,12 @@ function SetList({ canEdit, onOpenSet, showToast }) {
 // One screen, three levels, kept in the address so a reload or a shared link
 // lands on the same place: /daily-practice, ?set=<id>, ?set=<id>&chapter=<id>.
 export default function DailyPracticePage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.DPP_EDIT);
   const [searchParams, setSearchParams] = useSearchParams();
   const setId = Number(searchParams.get('set')) || null;
   const chapterId = Number(searchParams.get('chapter')) || null;
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   const go = useCallback((params) => {
     const next = {};
@@ -912,7 +904,6 @@ export default function DailyPracticePage() {
 
   return (
     <section className="quiz-listing-page data-table-page eb-page dp-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
       {setId && chapterId ? (
         <ChapterQuestions key={chapterId} chapterId={chapterId} canEdit={canEdit} onBack={() => go({ set: setId })} showToast={showToast} />
       ) : setId ? (

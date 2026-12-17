@@ -8,7 +8,7 @@ import {
   addQuizToBatches, isStartKey, listAllStudentBatches, listQuizInstances, publishQuizInstanceResults, quizError, randomStartKey,
   removeQuizInstance, removeQuizInstanceBatch, renameQuizInstance, updateQuizInstanceBatch,
 } from '../lib/quizApi';
-import { formatInstitute, instituteToday } from '../lib/instituteTime';
+import { formatInstitute, instituteToday, instituteWallDate } from '../lib/instituteTime';
 import { instituteInputToDate } from '../lib/instituteTime';
 import './QuizInstancePanels.css';
 
@@ -411,9 +411,18 @@ export function AddToBatchDrawer({ quiz, instanceId = null, onClose, onAdded, sh
   const [mode, setMode] = useState('timetable');
 
   const duration = Number(quiz.duration) || 60;
-  const [date, setDate] = useState(() => instituteToday());
-  const [startTime, setStartTime] = useState('09:00');
-  const [endTime, setEndTime] = useState(() => toTime(9 * 60 + Math.ceil(duration / STEP_MIN) * STEP_MIN));
+  // The first free slot: the next step from now today, or 09:00 tomorrow
+  // when today has no room left for the whole quiz.
+  const [slot] = useState(() => {
+    const wall = instituteWallDate();
+    const span = Math.ceil(duration / STEP_MIN) * STEP_MIN;
+    const next = Math.ceil((wall.getHours() * 60 + wall.getMinutes() + 1) / STEP_MIN) * STEP_MIN;
+    if (next + span <= 24 * 60 - STEP_MIN) return { date: instituteToday(), start: next, span };
+    return { date: instituteToday(new Date(Date.now() + 86400000)), start: 9 * 60, span };
+  });
+  const [date, setDate] = useState(slot.date);
+  const [startTime, setStartTime] = useState(() => toTime(slot.start));
+  const [endTime, setEndTime] = useState(() => toTime(slot.start + slot.span));
   const [windowStart, setWindowStart] = useState('');
   const [windowEnd, setWindowEnd] = useState('');
 
@@ -447,6 +456,10 @@ export function AddToBatchDrawer({ quiz, instanceId = null, onClose, onAdded, sh
       if (!date) return 'Pick the day.';
       if (date < today) return 'Pick today or a later day.';
       if (Number.isNaN(start) || Number.isNaN(end)) return 'Set the start and end time.';
+      if (date === today) {
+        const wall = instituteWallDate();
+        if (start <= wall.getHours() * 60 + wall.getMinutes()) return 'That start time has already passed today. Pick a later time.';
+      }
       if (start % STEP_MIN !== 0 || end % STEP_MIN !== 0) return `Times go in steps of ${STEP_MIN} minutes.`;
       if (end <= start) return 'The end time must be after the start time.';
     }
@@ -454,6 +467,7 @@ export function AddToBatchDrawer({ quiz, instanceId = null, onClose, onAdded, sh
       if (!windowStart || !windowEnd) return 'Set when the window opens and closes.';
       if (!instituteInputToDate(windowStart) || !instituteInputToDate(windowEnd)) return 'Set when the window opens and closes.';
       if (instituteInputToDate(windowEnd).getTime() <= instituteInputToDate(windowStart).getTime()) return 'The window must close after it opens.';
+      if (instituteInputToDate(windowEnd).getTime() <= Date.now()) return 'The window must close later than now.';
     }
     return '';
   })();

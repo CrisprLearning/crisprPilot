@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
@@ -12,6 +11,7 @@ import {
 } from '../lib/instructorPayoutsApi';
 import './OrdersPage.css';
 import '../components/RefundPanels.css';
+import { useToast } from '../lib/toast';
 
 // Every instructor payout that was initiated (crispr-api
 // /api/admin/instructor-payouts/requests). Whoever can open Instructor Payouts
@@ -32,6 +32,7 @@ function getPageNumbers(current, total) {
 }
 
 export default function PayoutRequestsPage() {
+  const showToast = useToast();
   const [status, setStatus] = useState('pending');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -46,15 +47,6 @@ export default function PayoutRequestsPage() {
 
   const [decision, setDecision] = useState(null); // { request, action }
   const [busyId, setBusyId] = useState(null);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 6000);
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -147,7 +139,6 @@ export default function PayoutRequestsPage() {
 
   return (
     <section className="orders-page refunds-page payout-requests-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

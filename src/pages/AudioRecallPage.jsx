@@ -29,9 +29,9 @@ import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import './EbooksPage.css';
 import './AudioRecallPage.css';
+import { useToast } from '../lib/toast';
 
 const RECALL_OPTIONS = [
   { value: '', label: 'All Books' },
@@ -321,6 +321,7 @@ function RecallEditor({ bookId, canEdit, onClose, onSaved, showToast }) {
 // ── The books ────────────────────────────────────────────────────────
 
 export default function AudioRecallPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.EBOOKS_EDIT);
 
@@ -340,18 +341,9 @@ export default function AudioRecallPage() {
   // The book whose recall is open in the editor, or null.
   const [editing, setEditing] = useState(null);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   // Only the newest request may fill the list.
   const requestRef = useRef(0);
   const pageSize = 20;
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   useEffect(() => {
     // The course filter is a convenience: the list works without it.
@@ -441,7 +433,6 @@ export default function AudioRecallPage() {
 
   return (
     <section className="quiz-listing-page data-table-page eb-page ar-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

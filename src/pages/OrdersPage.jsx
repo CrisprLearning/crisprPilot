@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
@@ -19,6 +18,7 @@ import './OrdersPage.css';
 import { formatMoney } from '../lib/money';
 import { formatPhone } from '../lib/phone';
 import { hasOpenAttention } from '../lib/orderAttention';
+import { useToast } from '../lib/toast';
 
 // Every order the API knows (crispr-api /api/admin/commerce): online checkouts,
 // manual orders staff enter for walk-in customers ("+ Add Manual Order"), and
@@ -89,6 +89,7 @@ function sortIcon(column, activeColumn, direction) {
 }
 
 export default function OrdersPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const { can } = usePermission();
   const canInvoice = can(PERMS.ORDERS_INVOICE_DOWNLOAD);
@@ -126,16 +127,7 @@ export default function OrdersPage() {
   const [openKebabId, setOpenKebabId] = useState(null);
   const [drawerTarget, setDrawerTarget] = useState(null);
   const [invoiceOrder, setInvoiceOrder] = useState(null);
-  const [toasts, setToasts] = useState([]);
   const menuRef = useRef(null);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5000);
-  }, []);
 
   // Search as the user types, once they pause.
   useEffect(() => {
@@ -281,7 +273,6 @@ export default function OrdersPage() {
 
   return (
     <section className="orders-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

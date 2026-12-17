@@ -24,10 +24,11 @@ import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import { formatPhone, formatPhoneParts, whatsappDigits } from '../lib/phone';
 import { formatInstitute } from '../lib/instituteTime';
 import './FormsPage.css';
+import { openExternal } from '../lib/html';
+import { useToast } from '../lib/toast';
 
 // The forms are fixed: the public forms app (forms.crisprlearning.com) bakes
 // its templates in, and the API mirrors them. This page reads the catalog and
@@ -1079,6 +1080,7 @@ function SetModal({ set, forms, onClose, onSaved }) {
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function FormsPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.FORMS_EDIT);
 
@@ -1090,7 +1092,6 @@ export default function FormsPage() {
   const [setsError, setSetsError] = useState('');
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [toasts, setToasts] = useState([]);
   const [activeMenu, setActiveMenu] = useState(null); // 'form:<id>' | 'set:<id>'
 
   const [submissionsOf, setSubmissionsOf] = useState(null); // { form, submissionId? }
@@ -1099,12 +1100,6 @@ export default function FormsPage() {
   const [setModal, setSetModal] = useState(null); // { set: null | set }
   const [candidateOpen, setCandidateOpen] = useState(false);
   const mounted = useRef(true);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4000);
-  }, []);
 
   const loadForms = useCallback((quiet = false) => {
     if (!quiet) setFormsStatus('loading');
@@ -1148,7 +1143,7 @@ export default function FormsPage() {
   }, [forms, searchQuery]);
 
   function previewForm(form) {
-    if (!window.open(form.previewUrl, '_blank', 'noopener,noreferrer')) {
+    if (!openExternal(form.previewUrl)) {
       showToast('error', 'Popup Blocked', 'Allow popups to preview the form in a new tab.');
     }
   }
@@ -1197,7 +1192,6 @@ export default function FormsPage() {
 
   return (
     <section className="forms-page data-table-page quiz-listing-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

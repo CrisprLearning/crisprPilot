@@ -23,10 +23,10 @@ import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import './HostelFeePage.css';
 import { currencySymbol, formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // The hostel fee collection sheet: one row per student, a Deposit column and
 // one column per fee month. A month's cell is that month's consolidated
@@ -1013,6 +1013,7 @@ export default function HostelFeePage() {
 }
 
 function HostelFeeLedger() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canRecord = can(PERMS.HOSTEL_FEE_PAYMENTS_RECORD);
   const canIssue = can(PERMS.HOSTEL_FEE_INVOICES_ISSUE);
@@ -1032,16 +1033,7 @@ function HostelFeeLedger() {
   const [customOpen, setCustomOpen] = useState(false);
   const [payingAll, setPayingAll] = useState(false);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const loadIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message, duration = 5000) => {
-    toastIdRef.current += 1;
-    const id = toastIdRef.current;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), duration);
-  }, []);
 
   const loadLedger = useCallback(async () => {
     loadIdRef.current += 1;
@@ -1278,7 +1270,6 @@ function HostelFeeLedger() {
 
   return (
     <section className="hostel-fee-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

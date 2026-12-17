@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import { getToken } from '../lib/auth';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -19,6 +18,8 @@ import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatInstitute, instituteInputToDate, timeZoneLabel, toInstituteInput } from '../lib/instituteTime';
+import { openExternal } from '../lib/html';
+import { useToast } from '../lib/toast';
 
 const STATUS_LABEL = {
   scheduled: 'Scheduled',
@@ -40,11 +41,15 @@ const ROOM_APP_URL = (() => {
 // Hand off to the room app with the session id + the admin's access token, so
 // the backend can mint getstream credentials and resolve the caller's role
 // (host / co-host / listener). See docs/audio-streams-contract.md §4.8.
+// The token travels in the URL fragment (`#t=`), not the query string: a
+// fragment is never sent to the server, so it stays out of access logs,
+// proxies and Referer headers. The room app reads `#t=` (and still accepts
+// the old `?t=`), so it must be deployed before this change goes live.
 function openRoom(session) {
   const params = new URLSearchParams({ id: session.id });
   const token = getToken();
-  if (token) params.set('t', token);
-  window.open(`${ROOM_APP_URL}/?${params.toString()}`, '_blank', 'noopener');
+  const fragment = token ? `#${new URLSearchParams({ t: token }).toString()}` : '';
+  window.open(`${ROOM_APP_URL}/?${params.toString()}${fragment}`, '_blank', 'noopener');
 }
 
 function durationToMinutes(label) {
@@ -245,6 +250,7 @@ function KebabMenu({ session, onAction }) {
 }
 
 export default function MentorSessionsPage() {
+  const showToast = useToast();
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -281,14 +287,6 @@ export default function MentorSessionsPage() {
 
   // Participants drawer
   const [participantsSession, setParticipantsSession] = useState(null);
-
-  const [toasts, setToasts] = useState([]);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }, []);
 
   // ── Data loading ──────────────────────────────────────────────────────────
   // One server page; the API orders live rooms first, then latest scheduled.
@@ -397,7 +395,7 @@ export default function MentorSessionsPage() {
     } else if (actionName === 'copy-link') {
       copyToClipboard(session.stream?.join_url, 'Join link');
     } else if (actionName === 'recording') {
-      window.open(session.stream.recording_url, '_blank', 'noopener');
+      openExternal(session.stream.recording_url, 'noopener');
     } else if (actionName === 'participants') {
       setParticipantsSession(session);
     }
@@ -565,7 +563,6 @@ export default function MentorSessionsPage() {
 
   return (
     <section className="courses-list-page exam-attempt-report-page data-table-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: '40px' }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       {/* ── Header ── */}
       <div className="page-header-section">

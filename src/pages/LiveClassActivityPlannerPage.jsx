@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import {
   getLiveClass,
   listActivities,
@@ -13,6 +12,7 @@ import {
 } from '../lib/liveClassApi';
 import Icon from '../components/Icon';
 import { confirmDialog } from '../components/DialogHost';
+import { useToast } from '../lib/toast';
 
 const EMPTY_QUESTION = { question: '', imageUrl: '', options: ['', '', '', ''], correctIndex: 0 };
 
@@ -61,12 +61,12 @@ function FieldError({ message }) {
 }
 
 export default function LiveClassActivityPlannerPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const classId = params.get('classId') || '';
 
-  const [toasts, setToasts] = useState([]);
   // The class the activities are planned for; null with no, or an unknown, class.
   const [liveClass, setLiveClass] = useState(null);
   const [activities, setActivities] = useState([]);
@@ -93,12 +93,6 @@ export default function LiveClassActivityPlannerPage() {
   const [quizTitle, setQuizTitle] = useState('');
   const [quizDuration, setQuizDuration] = useState(10);
   const [quizQuestions, setQuizQuestions] = useState([{ ...EMPTY_QUESTION }]);
-
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }
 
   const loadActivities = useCallback(async () => {
     if (!classId) {
@@ -390,7 +384,6 @@ export default function LiveClassActivityPlannerPage() {
 
   return (
     <section className="courses-list-page data-table-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: '40px' }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       {/* ── Page Header ── */}
       <div className="page-header-section" style={{ flexWrap: 'wrap' }}>

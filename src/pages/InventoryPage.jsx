@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
@@ -18,6 +17,7 @@ import './DeliveryOrdersPage.css';
 import './InventoryPage.css';
 import { instituteLocale } from '../lib/localisation';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // The stocked books and merchandise (crispr-api /api/admin/inventory). The
 // catalog is the wrapper that is sold; this is what is packed and counted.
@@ -38,6 +38,7 @@ function fmtMoment(epoch) {
 }
 
 export default function InventoryPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.CATALOG_EDIT);
 
@@ -57,8 +58,6 @@ export default function InventoryPage() {
   const [formTarget, setFormTarget] = useState(null); // 'new' | item
   const [adjustTarget, setAdjustTarget] = useState(null);
   const [logTarget, setLogTarget] = useState(null);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const [openKebabId, setOpenKebabId] = useState(null);
   const menuRef = useRef(null);
 
@@ -68,13 +67,6 @@ export default function InventoryPage() {
     };
     document.addEventListener('click', closeMenus);
     return () => document.removeEventListener('click', closeMenus);
-  }, []);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5000);
   }, []);
 
   useEffect(() => {
@@ -146,7 +138,6 @@ export default function InventoryPage() {
 
   return (
     <section className="inventory-page orders-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { feedbackSummary, listFeedback } from '../lib/feedbackApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
@@ -9,6 +8,7 @@ import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { csvDateTime, formatInstitute, instituteDay, instituteToday, timeZoneLabel } from '../lib/instituteTime';
 import { formatPhone } from '../lib/phone';
+import { useToast } from '../lib/toast';
 
 // One CSV cell: quoted when it holds a comma, quote or line break; a leading
 // = + - @ is prefixed so a spreadsheet does not run it as a formula.
@@ -133,6 +133,7 @@ function getSummaryTileTitle(item) {
 }
 
 export default function FeedbackSummaryPage() {
+  const showToast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
@@ -152,8 +153,6 @@ export default function FeedbackSummaryPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [sortColumn, setSortColumn] = useState('submittedAt');
   const [sortDirection, setSortDirection] = useState('desc');
-
-  const [toasts, setToasts] = useState([]);
 
   // ── Summary tiles (from /feedback/summary) ──
   const [summaryTiles, setSummaryTiles] = useState([]);
@@ -310,12 +309,6 @@ export default function FeedbackSummaryPage() {
     }
   }
 
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 5000);
-  }
-
   // ── Average chip ──
   // A selected tile's average comes straight from /feedback/summary. For a
   // searched / type-filtered list it is the mean rating of every matching
@@ -403,7 +396,6 @@ export default function FeedbackSummaryPage() {
 
   return (
     <section className="report-page exam-attempt-report-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
 
       {/* ── Standard Page Header ── */}
       <div className="page-header-section">

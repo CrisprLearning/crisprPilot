@@ -25,10 +25,10 @@ import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
-import ToastRegion from '../components/ToastRegion';
 import './EmailTemplatesPage.css';
 import { formatInstitute } from '../lib/instituteTime';
 import { instituteLocale } from '../lib/localisation';
+import { useToast } from '../lib/toast';
 
 const MAX_PAGE_BUTTONS = 5;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -799,6 +799,7 @@ function LogsTab({ templates, version }) {
 /* ── Page ─────────────────────────────────────────────────────────────── */
 
 export default function EmailTemplatesPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.EMAIL_TEMPLATES_EDIT);
   const canSend = can(PERMS.EMAIL_TEMPLATES_SEND);
@@ -823,20 +824,10 @@ export default function EmailTemplatesPage() {
   const [sending, setSending] = useState(null);
   const [logVersion, setLogVersion] = useState(0);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4500);
-  }, []);
-
   const tabs = [{ key: 'templates', label: 'Templates', icon: 'ti-layout-list-thumb' }, ...(canLog ? [{ key: 'log', label: 'Sent Emails', icon: 'ti-time' }] : [])];
 
   return (
     <section className="candidate-profile-page data-table-page email-templates-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

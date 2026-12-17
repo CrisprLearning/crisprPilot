@@ -1,0 +1,21 @@
+/* Student 360 → Progress Reports: the student's reports with their state and
+   actions. The drawer reuses the Progress Reports page's test list. */
+
+.spr-make { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid #0e7490; border-radius: 999px; background: #fff; color: #0e7490; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.spr-make:hover:not(:disabled) { background: #e7f5f7; }
+.spr-make:disabled { opacity: 0.6; cursor: default; }
+
+.spr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.spr-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #e3ecee; border-radius: 10px; }
+.spr-main { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.spr-main strong { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spr-main small { color: var(--muted, #59757b); font-size: 12px; }
+.spr-main small.spr-bad { color: #b91c1c; }
+.spr-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+.spr-actions { display: inline-flex; gap: 10px; font-size: 12.5px; }
+.spr-actions a, .spr-actions button { padding: 0; border: 0; background: none; color: #0e7490; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 3px; }
+.spr-actions button:disabled { opacity: 0.5; cursor: default; }
+.spr-sub { margin: 14px 0 6px; color: var(--muted, #59757b); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+
+.spr-took { flex-shrink: 0; padding: 2px 9px; border-radius: 999px; background: #eef1f2; color: #4b5d62; font-size: 11.5px; font-weight: 700; }
+.spr-took.is-yes { background: #e3f4e9; color: #155724; }

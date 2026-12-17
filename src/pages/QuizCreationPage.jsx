@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLeaveGuard } from '../lib/leaveGuard';
-import ToastRegion from '../components/ToastRegion';
 import {
   LEVEL_CODES, addPracticeQuestion, createQuestionBundle, createQuiz, getQuizForEdit, listAllQuestionBundles,
   listBundleQuestions, quizError, updateQuiz,
@@ -11,6 +10,7 @@ import { alertDialog, confirmDialog } from '../components/DialogHost';
 import { WizardFooter, WizardStepper } from '../components/Wizard';
 import Select from '../components/Select';
 import LatexText from '../components/LatexText';
+import { useToast } from '../lib/toast';
 
 /* Marks awarded per correct answer. The quiz engine has no negative marking:
    a wrong or unanswered question scores 0. */
@@ -62,6 +62,7 @@ const sty = {
 };
 
 export default function QuizCreationPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const preselectedBundles = useMemo(
@@ -75,7 +76,6 @@ export default function QuizCreationPage() {
   const [editState, setEditState] = useState(isEdit ? { status: 'loading', message: '', quiz: null, questions: [] } : null);
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [toasts, setToasts] = useState([]);
   const customFileRef = useRef(null);
   const customSeqRef = useRef(0);
   // The bundle created on publish to hold this quiz's custom questions; kept
@@ -99,12 +99,6 @@ export default function QuizCreationPage() {
     customMarks: 2,
     allowMultipleAttempts: false,
   });
-
-  const showToast = useCallback((type, title, msg) => {
-    const id = Date.now() + Math.random();
-    setToasts(c => [...c, { id, type, title, message: msg }]);
-    setTimeout(() => setToasts(c => c.filter(t => t.id !== id)), 5000);
-  }, []);
 
   // Messages the API returned for the last publish, by field; shown beside the
   // field and cleared as soon as anything is changed.
@@ -240,6 +234,9 @@ export default function QuizCreationPage() {
 
   // Once the quiz and the bundle list are in: select the bundles its questions are in.
   const editBundlesAppliedRef = useRef(false);
+  // The bundles chosen for the saved quiz, kept in a ref: the state update of
+  // initialBundleIds has not landed yet when the next effect first runs.
+  const editBundleIdsRef = useRef(null);
   useEffect(() => {
     if (editBundlesAppliedRef.current || editState?.status !== 'ready' || bundlesLoading || bundlesError) return;
     editBundlesAppliedRef.current = true;
@@ -250,6 +247,7 @@ export default function QuizCreationPage() {
       const id = bundles.find(b => String(b.id) === String(q.bundleId)).id;
       if (!ids.includes(id)) ids.push(id);
     });
+    editBundleIdsRef.current = ids;
     setSelectedBundleIds(ids);
     setInitialBundleIds(ids);
     ids.forEach(id => loadBundleQuestions(id));
@@ -258,16 +256,17 @@ export default function QuizCreationPage() {
   // ...and once those bundles' questions are in, take out the ones the quiz does not have.
   const [editBaseline, setEditBaseline] = useState(null);
   useEffect(() => {
-    if (editBaseline !== null || editState?.status !== 'ready' || !editBundlesAppliedRef.current) return;
-    if (!initialBundleIds.every(id => bundleQuestions[id]?.status === 'ready')) return;
+    const editIds = editBundleIdsRef.current;
+    if (editBaseline !== null || editState?.status !== 'ready' || !editBundlesAppliedRef.current || !editIds) return;
+    if (!editIds.every(id => bundleQuestions[id]?.status === 'ready')) return;
     const inQuiz = new Set(editState.questions.map(q => String(q.qi)));
-    const removed = initialBundleIds
+    const removed = editIds
       .flatMap(id => bundleQuestions[id]?.rows || [])
       .filter(q => !inQuiz.has(String(q.id)))
       .map(q => q.id);
     setRemovedQuestionIds(removed);
     setEditBaseline({ removed });
-  }, [editBaseline, editState, initialBundleIds, bundleQuestions]);
+  }, [editBaseline, editState, bundleQuestions]);
 
   // Questions of the saved quiz that are no longer in the bank (their bundle was removed).
   const droppedQuestions = useMemo(() => {
@@ -654,7 +653,6 @@ export default function QuizCreationPage() {
     const bundlesFailed = editState?.status === 'ready' && (bundlesError || (failedBundle != null ? bundleQuestions[failedBundle].error : ''));
     return (
       <div className="container-fluid" style={{ paddingTop: '1%' }}>
-        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts(c => c.filter(t => t.id !== id))} />
         {pageHeader}
         <div style={{ ...sty.sectionCard, textAlign: 'center', color: '#6c757d', padding: '40px' }}>
           <Icon className={`ti ${failed || bundlesFailed ? 'ti-alert' : 'ti-reload'}`} style={{ fontSize: '40px', marginBottom: '15px', display: 'block' }} />
@@ -690,7 +688,6 @@ export default function QuizCreationPage() {
 
   return (
     <div className="container-fluid" style={{ paddingTop: '1%' }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts(c => c.filter(t => t.id !== id))} />
       <input ref={customFileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={handleCustomImageUpload} />
 
       {/* ═══ Page Header ═══ */}

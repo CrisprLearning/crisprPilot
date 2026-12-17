@@ -246,9 +246,6 @@
 .lib-due-change strong { font-size: 15px; color: #0f172a; }
 .lib-due-change > i { color: #006073; }
 
-/* Toasts raised from a drawer (a refused issue, a wrong-library return) must sit above it. */
-.library-page .toast-region { z-index: 10050; }
-
 /* ── On the shared data-table system (styles/dataTable.css) ── */
 .library-page .lib-header-actions .page-back-button:disabled,
 .library-page .lib-header-actions .page-action-button:disabled { opacity: 0.6; cursor: default; transform: none; }

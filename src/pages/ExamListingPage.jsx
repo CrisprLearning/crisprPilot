@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
@@ -21,6 +20,7 @@ import {
   setExamStatus,
 } from '../lib/examApi';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // The exams that exist (GET /admin/exam/exams), paged, searched, filtered and
 // sorted by the API. An exam is active (students see it in the test series
@@ -73,6 +73,7 @@ function startedSentence(exam) {
 }
 
 export default function ExamListingPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const { can } = usePermission();
   const canEdit = can(PERMS.EXAMS_EDIT);
@@ -100,16 +101,7 @@ export default function ExamListingPage() {
   // The exam open in the details drawer: { id, exam | null, error }.
   const [detail, setDetail] = useState(null);
 
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
   const tableRef = useRef(null);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5000);
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -339,7 +331,6 @@ export default function ExamListingPage() {
 
   return (
     <section className="exam-listing-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div>

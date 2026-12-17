@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -36,6 +35,7 @@ import PdfPrepPanel, { usePdfPrep } from '../components/PdfPrepPanel';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 // Standard 7-slot pagination window with '…' ellipsis, shared across pages.
 function getPageNumbers(currentPage, totalPages) {
@@ -466,17 +466,9 @@ function EditNoteModal({ note, syllabi, syllabiState, onRetrySyllabi, batches, b
 }
 
 export default function ClassNotesPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.CLASS_NOTES_EDIT);
-  // Toasts
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   // ── Batches ─────────────────────────────────────────────────────────
   const [batches, setBatches] = useState([]);
@@ -772,10 +764,14 @@ export default function ClassNotesPage() {
     setOpenKebabId(null);
     if (!(await confirmDialog({ title: 'Delete Note', message: `Delete “${note.displayName}”? Students will no longer see it, and its PDF is removed from storage. This cannot be undone.`, confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true }))) return;
     try {
-      const fileRemoved = await deleteClassNote(note.id);
-      showToast('success', 'Note deleted', fileRemoved
-        ? `“${note.displayName}” and its PDF were deleted.`
-        : `“${note.displayName}” was deleted. Its PDF could not be removed from storage just now; the technical team can see this in the server log.`);
+      const { fileRemoved, cachePurged } = await deleteClassNote(note.id);
+      if (fileRemoved && !cachePurged) {
+        showToast('info', 'Note deleted, link may still open', `“${note.displayName}” and its PDF were deleted, but anyone who already has the PDF’s link may still be able to open it for some time: this server is not set up to clear the saved copy on the content network. Ask the technical team if it must be gone now.`, 12000);
+      } else {
+        showToast('success', 'Note deleted', fileRemoved
+          ? `“${note.displayName}” and its PDF were deleted.`
+          : `“${note.displayName}” was deleted. Its PDF could not be removed from storage just now; the technical team can see this in the server log.`);
+      }
       loadNotes();
     } catch (err) {
       showToast('error', 'Delete failed', apiErrorMessage(err, 'Could not delete the note.'));
@@ -845,7 +841,6 @@ export default function ClassNotesPage() {
 
   return (
     <section className="class-notes-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

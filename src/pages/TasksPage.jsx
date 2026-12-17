@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
@@ -16,6 +15,7 @@ import {
 import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import './TasksPage.css';
+import { useToast } from '../lib/toast';
 
 // Tools → Tasks. A person's own tasks, the ones they gave to others, and (with
 // tasks.manage) everyone's, as a board by status or as a list. See
@@ -47,6 +47,7 @@ function getPageNumbers(current, total) {
 }
 
 export default function TasksPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { can } = usePermission();
@@ -82,15 +83,8 @@ export default function TasksPage() {
   const [adding, setAdding] = useState(false);
   const [dragOver, setDragOver] = useState('');
   const [movingIds, setMovingIds] = useState(() => new Set());
-  const [toasts, setToasts] = useState([]);
   const quickKey = useRef(null);
   const headerActionsRef = useRef(null);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 4500);
-  }, []);
 
   const reload = useCallback(() => setReloadKey((n) => n + 1), []);
 
@@ -213,7 +207,6 @@ export default function TasksPage() {
 
   return (
     <section className="orders-page refunds-page commerce-reports-page tasks-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

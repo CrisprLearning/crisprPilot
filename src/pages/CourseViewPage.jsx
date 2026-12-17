@@ -1,11 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import Icon from '../components/Icon';
 import { apiErrorMessage } from '../lib/api';
 import { getBundleContent, getChapterParts, listAllBundles } from '../lib/courseApi';
 import Select from '../components/Select';
 import VideoPreview from '../components/VideoPreview';
+import { useToast } from '../lib/toast';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -32,7 +32,7 @@ function fallbackPartTitle(part) {
 }
 
 export default function CourseViewPage() {
-  const [toasts, setToasts] = useState([]);
+  const showToast = useToast();
 
   // What is open lives in the URL (the Courses page links here with it):
   //   ?courseCode=<catalog code>&bundleId=<bundle id>&segment=&module=&chapter=&part=<index>
@@ -66,12 +66,6 @@ export default function CourseViewPage() {
   const [courseSearchQuery, setCourseSearchQuery] = useState('');
   const [coursePage, setCoursePage] = useState(1);
   const [coursePageSize, setCoursePageSize] = useState(10);
-
-  function showToast(type, title, message) {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4000);
-  }
 
   function updateParams(changes, { replace = false } = {}) {
     setSearchParams((prev) => {
@@ -324,7 +318,6 @@ export default function CourseViewPage() {
 
   return (
     <div style={{ padding: '0 15px' }}>
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((c) => c.filter((t) => t.id !== id))} />
 
       {/* Page Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>

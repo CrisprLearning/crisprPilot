@@ -15,8 +15,6 @@
   padding-bottom: 32px;
 }
 
-.ih-page .toast-region { z-index: 10095; }
-
 .ih-spin { animation: ihSpin 0.9s linear infinite; }
 @keyframes ihSpin { to { transform: rotate(360deg); } }
 
@@ -192,6 +190,7 @@ button.ih-cell:disabled { cursor: progress; }
 .ih-list-what { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-width: 0; }
 .ih-list-entry { display: flex; flex-direction: column; min-width: 0; }
 .ih-list-entry strong { font-size: 14px; color: var(--ih-ink); overflow-wrap: anywhere; }
+.ih-list-entry .ih-all-tag { padding: 1px 6px; border: 1px solid var(--ih-holiday-line); border-radius: 999px; background: #fff4d6; color: var(--ih-holiday-ink); font-weight: 700; }
 .ih-list-entry small { font-size: 12px; color: var(--ih-muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ih-list-actions { display: flex; gap: 4px; flex: 0 0 auto; }
 .ih-list-actions .ih-icon-btn { width: 30px; height: 30px; }

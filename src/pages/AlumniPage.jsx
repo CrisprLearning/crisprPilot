@@ -8,11 +8,11 @@ import Avatar from '../components/Avatar';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
-import ToastRegion from '../components/ToastRegion';
 import './AlumniPage.css';
 import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 const BASE = '/admin/people/candidate/alumni';
 const COLUMN_COUNT = 6;
@@ -223,6 +223,7 @@ function ResultsModal({ student, onClose, onChanged, showToast }) {
 }
 
 export default function AlumniPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const canOpenStudent = can(PERMS.STUDENT_DETAIL_VIEW);
   const canEditResults = can(PERMS.ALUMNI_RESULTS_EDIT);
@@ -242,16 +243,6 @@ export default function AlumniPage() {
   const [resultFilter, setResultFilter] = useState('');
   const [resultOptions, setResultOptions] = useState([]);
   const [resultsFor, setResultsFor] = useState(null);
-
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 4500);
-  }, []);
 
   // Only the newest request may fill the table, so a slow response to an older
   // search can't overwrite the current one.
@@ -350,14 +341,13 @@ export default function AlumniPage() {
 
   return (
     <section className="candidate-profile-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="ti ti-medal" /></span>
           <div>
             <h2>Alumni</h2>
-            <p>Students who were enrolled in a paid course earlier and have no current paid course.</p>
+            <p>Students whose paid course has ended or whose batch has concluded, and who are not in a running batch now. A student whose access was taken away mid-course is not listed.</p>
           </div>
         </div>
       </div>

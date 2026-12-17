@@ -9,8 +9,39 @@ import Icon from './Icon';
 import Select from './Select';
 
 // ─── Type chooser ────────────────────────────────────────────────────────────
-export function RankPosterTypeModal({ entries, hasActiveFilters, onClose, onConfirm }) {
+const THUMB_W = 320;
+const THUMB_H = 180;
+
+// Artwork a poster needs loaded before it can be drawn (not student photos).
+function artSources(poster) {
+  const srcs = poster.elements.filter((e) => e.type === 'image' && e.src).map((e) => e.src);
+  if (poster.background.image) srcs.push(poster.background.image);
+  return srcs;
+}
+
+// Live miniature of a template, drawn with the real ranking data.
+function TemplateThumb({ poster, entryMap, images, imagesVersion }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    renderPoster(canvas.getContext('2d'), poster, entryMap, images, { scale: THUMB_W / POSTER_W });
+  }, [poster, entryMap, images, imagesVersion]);
+  return <canvas ref={ref} width={THUMB_W} height={THUMB_H} className="rp-type-thumb" aria-hidden="true" />;
+}
+
+export function RankPosterTypeModal({ entries, title, hasActiveFilters, onClose, onConfirm }) {
   const [selected, setSelected] = useState(POSTER_TYPES[0].id);
+  const entryMap = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  const previews = useMemo(
+    () => new Map(POSTER_TYPES.map((def) => [def.id, buildPoster(def.id, entries, { title })])),
+    [entries, title],
+  );
+  const previewSources = useMemo(
+    () => Array.from(new Set(Array.from(previews.values()).flatMap(artSources))),
+    [previews],
+  );
+  const [images, imagesVersion] = useImages(previewSources);
 
   function countFor(def) {
     if (!def.limit) return `${entries.length} ranked student(s) available`;
@@ -22,20 +53,20 @@ export function RankPosterTypeModal({ entries, hasActiveFilters, onClose, onConf
 
   return (
     <div className="crispr-modal-backdrop active" onClick={onClose}>
-      <div className="crispr-modal-dialog" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+      <div className="crispr-modal-dialog" style={{ maxWidth: 920 }} onClick={(e) => e.stopPropagation()}>
         <div className="crispr-modal-header" style={{ background: 'linear-gradient(135deg, #b45309 0%, #f59e0b 100%)' }}>
           <h3><Icon className="ti ti-cup" /> Create Rank Poster</h3>
           <button type="button" className="crispr-modal-close" onClick={onClose}><Icon className="ti ti-close" /></button>
         </div>
         <div className="crispr-modal-body">
-          <p className="rp-type-intro">Choose the kind of poster to design. You can tweak colours, text and placement in the next step.</p>
+          <p className="rp-type-intro">Choose a template to start from. You can tweak colours, text and placement in the next step.</p>
           <div className="rp-type-grid" role="radiogroup">
             {POSTER_TYPES.map((def) => (
               <label key={def.id} className={`rp-type-card${selected === def.id ? ' selected' : ''}`}>
                 <input type="radio" name="rp-type" checked={selected === def.id} onChange={() => setSelected(def.id)} />
-                <span className="rp-type-icon"><Icon className={`ti ${def.icon}`} /></span>
+                <TemplateThumb poster={previews.get(def.id)} entryMap={entryMap} images={images} imagesVersion={imagesVersion} />
                 <span className="rp-type-text">
-                  <strong>{def.label}</strong>
+                  <strong><Icon className={`ti ${def.icon}`} /> {def.label}</strong>
                   <span>{def.desc}</span>
                   <em>{countFor(def)}</em>
                 </span>
@@ -173,9 +204,9 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
   const imageSources = useMemo(() => {
     const srcs = new Set();
     entries.forEach((e) => { if (e.photoUrl) srcs.add(e.photoUrl); });
-    poster.elements.forEach((e) => { if (e.type === 'image' && e.src) srcs.add(e.src); });
+    artSources(poster).forEach((src) => srcs.add(src));
     return Array.from(srcs);
-  }, [entries, poster.elements]);
+  }, [entries, poster]);
   const [images, imagesVersion] = useImages(imageSources);
 
   // ── Canvas rendering ──
@@ -461,7 +492,7 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
                 <div className="rp-layer-list">
                   {poster.elements.slice().reverse().map((el) => (
                     <button type="button" key={el.id} className={`rp-layer${selectedId === el.id ? ' active' : ''}`} onClick={() => { setSelectedId(el.id); setTab('properties'); }}>
-                      <Icon className={`ti ${el.type === 'text' ? 'ti-text' : el.type === 'winner' ? 'ti-user' : el.type === 'list' ? 'ti-list' : 'ti-image'}`} />
+                      <Icon className={`ti ${el.type === 'text' ? 'ti-text' : el.type === 'winner' ? 'ti-user' : el.type === 'list' ? 'ti-list' : el.type === 'shape' ? 'ti-layout-grid2' : 'ti-image'}`} />
                       <span>{layerLabel(el, entryMap)}</span>
                     </button>
                   ))}
@@ -471,7 +502,13 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
 
             {tab === 'background' && (
               <div className="rp-panel">
-                <div className="rp-panel-title">Style</div>
+                {poster.background.image && (
+                  <>
+                    <p className="rp-hint">This template uses its own artwork as the background. Remove it to use a plain colour or gradient instead (Reset brings it back).</p>
+                    <button type="button" className="rp-add-btn" onClick={() => setBackground({ image: null })}><Icon className="ti ti-trash" /> Remove artwork</button>
+                  </>
+                )}
+                <div className="rp-panel-title" style={poster.background.image ? { marginTop: 16 } : undefined}>Style</div>
                 <div className="rp-seg">
                   <button type="button" className={poster.background.mode === 'solid' ? 'active' : ''} onClick={() => setBackground({ mode: 'solid' })}>Solid</button>
                   <button type="button" className={poster.background.mode === 'gradient' ? 'active' : ''} onClick={() => setBackground({ mode: 'gradient' })}>Gradient</button>
@@ -503,7 +540,7 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
                       className="rp-preset"
                       title={p.name}
                       style={{ background: p.mode === 'gradient' ? `linear-gradient(${p.angle}deg, ${p.color1}, ${p.color2})` : p.color1 }}
-                      onClick={() => setBackground({ mode: p.mode, color1: p.color1, color2: p.color2, angle: p.angle })}
+                      onClick={() => setBackground({ mode: p.mode, color1: p.color1, color2: p.color2, angle: p.angle, image: null })}
                     >
                       <span>{p.name}</span>
                     </button>
@@ -635,6 +672,25 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
                   </label>
                 )}
 
+                {selected.type === 'shape' && (
+                  <>
+                    <div className="rp-field-row">
+                      <label className="rp-color-field">
+                        <span>Fill</span>
+                        <input type="color" value={toHex(selected.fill)} onChange={(e) => updateElement(selected.id, { fill: e.target.value }, `fill:${selected.id}`)} />
+                      </label>
+                      <label className="rp-field">
+                        <span>Corner radius</span>
+                        <input type="number" min="0" max="540" value={selected.radius || 0} onChange={(e) => updateElement(selected.id, { radius: Math.max(0, Number(e.target.value) || 0) }, `r:${selected.id}`)} />
+                      </label>
+                    </div>
+                    <div className="rp-field-row">
+                      <label className="rp-field"><span>Width</span><input type="number" min="20" max={POSTER_W} value={selected.w} onChange={(e) => updateElement(selected.id, { w: Math.max(20, Number(e.target.value) || 20) }, `w:${selected.id}`)} /></label>
+                      <label className="rp-field"><span>Height</span><input type="number" min="20" max={POSTER_H} value={selected.h} onChange={(e) => updateElement(selected.id, { h: Math.max(20, Number(e.target.value) || 20) }, `h:${selected.id}`)} /></label>
+                    </div>
+                  </>
+                )}
+
                 <div className="rp-field-row">
                   <label className="rp-field"><span>X</span><input type="number" value={Math.round(selected.x)} onChange={(e) => updateElement(selected.id, { x: Number(e.target.value) || 0 }, `x:${selected.id}`)} /></label>
                   <label className="rp-field"><span>Y</span><input type="number" value={Math.round(selected.y)} onChange={(e) => updateElement(selected.id, { y: Number(e.target.value) || 0 }, `y:${selected.id}`)} /></label>
@@ -686,6 +742,7 @@ function layerLabel(el, entryMap) {
     case 'winner': { const e = entryMap.get(el.entryId); return e ? `#${e.rank} ${e.name}` : 'Student card'; }
     case 'list': return `Rank list (${el.entryIds.length})`;
     case 'image': return el.name ? `Image: ${el.name}` : 'Image';
+    case 'shape': return 'Colour block';
     default: return el.type;
   }
 }
@@ -713,6 +770,7 @@ export default function RankPosterFlow({ open, rankings, maxMarks, title, hasAct
     return (
       <RankPosterTypeModal
         entries={entries}
+        title={title}
         hasActiveFilters={hasActiveFilters}
         onClose={onClose}
         onConfirm={(t) => { setType(t); setStep('design'); }}

@@ -71,6 +71,9 @@ export default function UserProvider({ children }) {
             ...(prev || {}),
             roles,
             permissions: Array.isArray(me.permissions) ? me.permissions : [],
+            // /auth/me has answered for this account: the route guards may
+            // now trust the list above even when it is empty.
+            permissionsLoaded: true,
             email: me.email || prev?.email || '',
             // "+91 9876543210": the number with its own country code.
             phone: formatPhone(me, 'mobile') || prev?.phone || '',

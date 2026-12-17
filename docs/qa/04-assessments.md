@@ -465,6 +465,7 @@ Data created
 
 ### DEF-20 (Cosmetic) Legacy quiz schedule shown as 1 Jan 1970
 - Quizzes 4, 7, 8 have `scheduledStart=1`, `scheduledEnd=2`; the listing prints "1 Jan 1970 5:30 am" instead of "Not set" (`QuizListingPage.jsx:19-22`).
+- Status on 17 December 2026: fixed. A schedule value before the year 2000 (0, 1, 2) counts as not set wherever the console reads a quiz schedule (`quizApi.js` `realEpoch`, Batch Detail "Schedule not set"). Quizzes 4, 7, 8 are open to all students with no batch, so the listing now shows "Open to all students" and Quiz Details "Open: —"; no 1970 date appears on `/quiz-listing` (checked in the browser).
 
 ### DEF-21 (Cosmetic) Wording
 - Series drawer: "1 sections".

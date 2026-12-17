@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiError } from '../lib/api';
-import ToastRegion from '../components/ToastRegion';
 import HeaderActions from '../components/HeaderActions';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -19,11 +18,12 @@ import BatchTeachersModal from '../components/batch/BatchTeachersModal';
 import BatchTimingsEditor from '../components/batch/BatchTimingsEditor';
 import BatchTimingsModal from '../components/batch/BatchTimingsModal';
 import Icon from '../components/Icon';
+import { confirmDialog } from '../components/DialogHost';
 import './BatchManagementPage.css';
 import Select from '../components/Select';
 import { instituteDay, instituteToday } from '../lib/instituteTime';
 import { instituteInputToDate } from '../lib/instituteTime';
-
+import { useToast } from '../lib/toast';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -80,6 +80,7 @@ function getPageNumbers(currentPage, totalPages) {
 }
 
 export default function BatchManagementPage() {
+  const showToast = useToast();
   const { can } = usePermission();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -111,8 +112,6 @@ export default function BatchManagementPage() {
   const savingBatchRef = useRef(false);
   // What a changed conclude date would do to course access, while the admin is asked to confirm it.
   const [concludeWarning, setConcludeWarning] = useState(null);
-  const confirmingRef = useRef(false);
-  const [isConfirming, setIsConfirming] = useState(false);
   const [availableLocations, setAvailableLocations] = useState([]);
   const [locationsError, setLocationsError] = useState('');
   const [configuredJourneyYears, setConfiguredJourneyYears] = useState([]);
@@ -120,25 +119,11 @@ export default function BatchManagementPage() {
   const [focusBatch, setFocusBatch] = useState(null);
   const [openModal, setOpenModal] = useState(null); // 'students' | 'addStudents' | 'courses' | 'teachers'
   const [studentsAccess, setStudentsAccess] = useState('all');
-  const [batchToFreeze, setBatchToFreeze] = useState(null);
-  const [freezeModalOpen, setFreezeModalOpen] = useState(false);
-  const [batchToArchive, setBatchToArchive] = useState(null);
-  const [toasts, setToasts] = useState([]);
   const kebabRef = useRef(null);
-  const toastIdRef = useRef(0);
   const [classTeachersOpen, setClassTeachersOpen] = useState(false);
   const [classTeacherBatches, setClassTeacherBatches] = useState([]);
   const [isClassTeachersLoading, setIsClassTeachersLoading] = useState(false);
   const [classTeachersError, setClassTeachersError] = useState('');
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, 5500);
-  }, []);
 
   const loadBatches = useCallback(async (isCancelled = { current: false }) => {
     setIsLoading(true);
@@ -506,7 +491,7 @@ export default function BatchManagementPage() {
     );
     refreshBatch(batch.id);
     // Straight on to giving the newcomers access, when there is any to give.
-    setStudentsAccess(waiting ? 'pending' : 'all');
+    setStudentsAccess(waiting ? 'waiting' : 'all');
     setOpenModal('students');
   }
 
@@ -515,55 +500,66 @@ export default function BatchManagementPage() {
     loadClassTeacherBatches();
   }
 
-  function openFreezeModal(batch) {
-    setBatchToFreeze(batch);
-    setFreezeModalOpen(true);
+  async function openFreezeModal(batch) {
     setActiveKebabId(null);
+    const nextFrozen = !batch.isFrozen;
+    await confirmDialog({
+      title: nextFrozen ? 'Freeze Batch' : 'Unfreeze Batch',
+      message: nextFrozen
+        ? `Do you want to freeze "${batch.batchName}"? Its details, students and courses can't be changed until it is unfrozen. Students stay enrolled.`
+        : `Do you want to unfreeze "${batch.batchName}"? Its details, students and courses can be changed again.`,
+      danger: nextFrozen,
+      tone: nextFrozen ? undefined : 'success',
+      icon: nextFrozen ? 'ti-lock' : 'ti-unlock',
+      confirmIcon: nextFrozen ? 'ti-lock' : 'ti-unlock',
+      confirmLabel: nextFrozen ? 'Freeze Batch' : 'Unfreeze Batch',
+      busyLabel: nextFrozen ? 'Freezing…' : 'Unfreezing…',
+      onConfirm: async () => {
+        try {
+          await batchesApi.setFrozen(batch.id, nextFrozen);
+        } catch (error) {
+          showToast('error', 'Error', apiError(error, `Error ${nextFrozen ? 'freezing' : 'unfreezing'} batch.`).message);
+          return false;
+        }
+        showToast('success', 'Batch Updated', `Batch "${batch.batchName}" has been ${nextFrozen ? 'frozen' : 'unfrozen'} successfully.`);
+        loadBatches();
+        return true;
+      },
+    });
   }
 
-  async function confirmFreeze() {
-    if (!batchToFreeze || confirmingRef.current) return;
-    const nextFrozen = !batchToFreeze.isFrozen;
-    confirmingRef.current = true;
-    setIsConfirming(true);
-    try {
-      await batchesApi.setFrozen(batchToFreeze.id, nextFrozen);
-    } catch (error) {
-      showToast('error', 'Error', apiError(error, `Error ${nextFrozen ? 'freezing' : 'unfreezing'} batch.`).message);
-      return;
-    } finally {
-      confirmingRef.current = false;
-      setIsConfirming(false);
-    }
-    showToast('success', 'Batch Updated', `Batch "${batchToFreeze.batchName}" has been ${nextFrozen ? 'frozen' : 'unfrozen'} successfully.`);
-    setFreezeModalOpen(false);
-    setBatchToFreeze(null);
-    loadBatches();
-  }
-
-  async function confirmArchive() {
-    if (!batchToArchive || confirmingRef.current) return;
-    const archive = !batchToArchive.isArchived;
-    confirmingRef.current = true;
-    setIsConfirming(true);
-    try {
-      await batchesApi.setArchived(batchToArchive.id, archive);
-    } catch (error) {
-      const { code, message } = apiError(error, `Error ${archive ? 'archiving' : 'unarchiving'} batch.`);
-      showToast('error', code === 'batch_name_taken' ? 'Name Already In Use' : 'Error', message);
-      return;
-    } finally {
-      confirmingRef.current = false;
-      setIsConfirming(false);
-    }
-    showToast(
-      'success', 'Batch Updated',
-      archive
-        ? `Batch "${batchToArchive.batchName}" has been archived. Find it under the Archived filter.`
-        : `Batch "${batchToArchive.batchName}" has been unarchived and is active again.`,
-    );
-    setBatchToArchive(null);
-    loadBatches();
+  async function openArchiveModal(batch) {
+    setActiveKebabId(null);
+    const archive = !batch.isArchived;
+    await confirmDialog({
+      title: archive ? 'Archive Batch' : 'Unarchive Batch',
+      message: archive
+        ? `Do you want to archive "${batch.batchName}"? It becomes read-only and leaves this list and every batch picker; you find it under the Archived filter. Students keep their membership and their course access.`
+        : `Do you want to unarchive "${batch.batchName}"? It becomes an active batch again.`,
+      danger: archive,
+      tone: archive ? undefined : 'success',
+      icon: archive ? 'ti-archive' : 'ti-back-left',
+      confirmIcon: archive ? 'ti-archive' : 'ti-back-left',
+      confirmLabel: archive ? 'Archive Batch' : 'Unarchive Batch',
+      busyLabel: archive ? 'Archiving…' : 'Unarchiving…',
+      onConfirm: async () => {
+        try {
+          await batchesApi.setArchived(batch.id, archive);
+        } catch (error) {
+          const { code, message } = apiError(error, `Error ${archive ? 'archiving' : 'unarchiving'} batch.`);
+          showToast('error', code === 'batch_name_taken' ? 'Name Already In Use' : 'Error', message);
+          return false;
+        }
+        showToast(
+          'success', 'Batch Updated',
+          archive
+            ? `Batch "${batch.batchName}" has been archived. Find it under the Archived filter.`
+            : `Batch "${batch.batchName}" has been unarchived and is active again.`,
+        );
+        loadBatches();
+        return true;
+      },
+    });
   }
 
   function openViewAttendance(batch) {
@@ -579,7 +575,6 @@ export default function BatchManagementPage() {
 
   return (
     <section className="batch-management-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">
@@ -733,15 +728,27 @@ export default function BatchManagementPage() {
                             <span className="badge badge-full">Full</span>
                           </div>
                         ) : null}
-                        {batch.pendingAccess > 0 ? (
+                        {batch.waitingAccess > 0 ? (
                           <div className="course-info">
                             <button
                               type="button"
                               className="badge badge-warning batch-plain-button"
-                              title="Students in this batch who do not have access to all of its courses"
-                              onClick={() => openBatchModal('students', batch, 'pending')}
+                              title="Students in this batch who have not been given all of its courses yet"
+                              onClick={() => openBatchModal('students', batch, 'waiting')}
                             >
-                              <Icon className="ti ti-alert" /> {batch.pendingAccess} without access
+                              <Icon className="ti ti-alert" /> {batch.waitingAccess} waiting for access
+                            </button>
+                          </div>
+                        ) : null}
+                        {batch.revokedAccess > 0 ? (
+                          <div className="course-info">
+                            <button
+                              type="button"
+                              className="badge badge-revoked batch-plain-button"
+                              title="Students in this batch whose access to a course was taken away on purpose"
+                              onClick={() => openBatchModal('students', batch, 'revoked')}
+                            >
+                              <Icon className="ti ti-na" /> {batch.revokedAccess} access revoked
                             </button>
                           </div>
                         ) : null}
@@ -873,7 +880,7 @@ export default function BatchManagementPage() {
                               <button
                                 type="button"
                                 className={`kebab-dropdown-item ${batch.isArchived ? 'enable-action' : 'draft-action'}`}
-                                onClick={() => { setBatchToArchive(batch); setActiveKebabId(null); }}
+                                onClick={() => openArchiveModal(batch)}
                               >
                                 <Icon className={`ti ${batch.isArchived ? 'ti-back-left' : 'ti-archive'}`} />
                                 <span className="item-label">{batch.isArchived ? 'Unarchive' : 'Archive'} Batch</span>
@@ -1151,7 +1158,6 @@ export default function BatchManagementPage() {
         </div>
       </div>
 
-
       <ClassTeachersModal
         open={classTeachersOpen}
         onClose={() => setClassTeachersOpen(false)}
@@ -1225,60 +1231,6 @@ export default function BatchManagementPage() {
         showToast={showToast}
         onActionError={showBatchActionError}
       />
-
-      <div className={`legacy-modal-backdrop ${freezeModalOpen ? 'active' : ''}`} onClick={() => setFreezeModalOpen(false)}>
-        <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-          <div className={`legacy-modal-header ${batchToFreeze && !batchToFreeze.isFrozen ? 'legacy-danger-header' : ''}`}>
-            <h3>{batchToFreeze?.isFrozen ? 'Unfreeze Batch' : 'Freeze Batch'}</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setFreezeModalOpen(false)}>
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <div className="legacy-modal-body">
-            {batchToFreeze ? (
-              <p className="batch-freeze-copy">
-                {batchToFreeze.isFrozen
-                  ? `Do you want to unfreeze "${batchToFreeze.batchName}"? Its details, students and courses can be changed again.`
-                  : `Do you want to freeze "${batchToFreeze.batchName}"? Its details, students and courses can't be changed until it is unfrozen. Students stay enrolled.`}
-              </p>
-            ) : null}
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setFreezeModalOpen(false)}>Cancel</button>
-            <button type="button" className={`legacy-btn ${batchToFreeze?.isFrozen ? 'legacy-btn-success' : 'legacy-btn-danger'}`} onClick={confirmFreeze} disabled={isConfirming}>
-              <Icon className={`ti ${batchToFreeze?.isFrozen ? 'ti-unlock' : 'ti-lock'}`} />
-              {batchToFreeze?.isFrozen ? 'Unfreeze Batch' : 'Freeze Batch'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className={`legacy-modal-backdrop ${batchToArchive ? 'active' : ''}`} onClick={() => setBatchToArchive(null)}>
-        <div className="legacy-modal-dialog legacy-confirm" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-          <div className={`legacy-modal-header ${batchToArchive && !batchToArchive.isArchived ? 'legacy-danger-header' : ''}`}>
-            <h3>{batchToArchive?.isArchived ? 'Unarchive Batch' : 'Archive Batch'}</h3>
-            <button type="button" className="legacy-modal-close" onClick={() => setBatchToArchive(null)}>
-              <Icon className="ti ti-close" />
-            </button>
-          </div>
-          <div className="legacy-modal-body">
-            {batchToArchive ? (
-              <p className="batch-freeze-copy">
-                {batchToArchive.isArchived
-                  ? `Do you want to unarchive "${batchToArchive.batchName}"? It becomes an active batch again.`
-                  : `Do you want to archive "${batchToArchive.batchName}"? It becomes read-only and leaves this list and every batch picker; you find it under the Archived filter. Students keep their membership and their course access.`}
-              </p>
-            ) : null}
-          </div>
-          <div className="legacy-modal-footer">
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setBatchToArchive(null)}>Cancel</button>
-            <button type="button" className={`legacy-btn ${batchToArchive?.isArchived ? 'legacy-btn-success' : 'legacy-btn-danger'}`} onClick={confirmArchive} disabled={isConfirming}>
-              <Icon className={`ti ${batchToArchive?.isArchived ? 'ti-back-left' : 'ti-archive'}`} />
-              {batchToArchive?.isArchived ? 'Unarchive Batch' : 'Archive Batch'}
-            </button>
-          </div>
-        </div>
-      </div>
 
       <div className={`legacy-modal-backdrop ${attendanceBatch ? 'active' : ''}`} onClick={() => setAttendanceBatch(null)}>
         <div className="legacy-modal-dialog form-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>

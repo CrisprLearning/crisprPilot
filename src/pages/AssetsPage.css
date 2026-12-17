@@ -11,8 +11,6 @@
   padding-bottom: 32px;
 }
 
-.assets-page .toast-region { z-index: 10095; }
-
 .as-spin { animation: asSpin 0.9s linear infinite; }
 @keyframes asSpin { to { transform: rotate(360deg); } }
 

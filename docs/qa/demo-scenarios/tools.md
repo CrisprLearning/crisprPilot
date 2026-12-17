@@ -19,7 +19,7 @@ Story rows carry `createdBy = story-demo-seeder` (email log rows: `sentBy = stor
 - Kochi only: **20 Jul 2026** "Kochi Centre Anniversary", **7 Nov 2026** "Staff Training Day - new LMS and biometric rollout".
 - Pick centre **Crispr Calicut Centre** only → 20 Jul is a normal day there, 14–18 Dec are holidays; pick **Crispr Kochi Centre** → the reverse.
 - Lunar-calendar festivals are expected dates (the 2027 government list was not out); the names say "(expected)".
-- November 2026 also shows older non-story all-centres rows (Sundays and "Holiday" on 26–28 Nov) recorded by an admin before the story; they apply to the story centres too.
+- November 2026 also shows older non-story all-centres rows (Sundays and "Holiday" on 26–28 Nov) recorded by an admin before the story; they apply to the story centres too. The month list tags each all-centres holiday "All centres" and says who added it ("added by" and the admin's name); story rows read "added by System (story-demo-seeder)".
 
 **Edge cases to try**
 - Mark 6 Jan 2027 for Kochi only, then remove it again (safe).

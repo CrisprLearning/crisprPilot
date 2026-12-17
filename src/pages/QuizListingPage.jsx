@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import ToastRegion from '../components/ToastRegion';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { listQuizzes, quizError, setQuizStatus } from '../lib/quizApi';
@@ -10,6 +9,7 @@ import QuizLiveMonitor from '../components/QuizLiveMonitor';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
 import { formatInstitute } from '../lib/instituteTime';
+import { useToast } from '../lib/toast';
 
 function formatDate(timestamp) {
   if (!timestamp) return '—';
@@ -48,6 +48,7 @@ function useDebounced(value, delay = 350) {
 }
 
 export default function QuizListingPage() {
+  const showToast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const canEdit = usePermission().can(PERMS.QUIZZES_EDIT);
@@ -74,9 +75,7 @@ export default function QuizListingPage() {
   const [addingTo, setAddingTo] = useState(null);
   // The quiz whose live monitoring screen is open.
   const [liveQuiz, setLiveQuiz] = useState(null);
-  const [toasts, setToasts] = useState([]);
   const kebabRef = useRef(null);
-  const toastIdRef = useRef(0);
   const requestRef = useRef(0);
   const searchKey = useDebounced(quizSearchQuery.trim());
 
@@ -86,13 +85,6 @@ export default function QuizListingPage() {
     };
     document.addEventListener('click', closeMenus);
     return () => document.removeEventListener('click', closeMenus);
-  }, []);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5000);
   }, []);
 
   // `silent` re-reads the page in the background (no skeleton, no error
@@ -233,7 +225,6 @@ export default function QuizListingPage() {
 
   return (
     <section className="quiz-listing-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

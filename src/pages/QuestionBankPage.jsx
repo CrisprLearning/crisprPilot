@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
 import FilterDropdown from '../components/FilterDropdown';
 import {
   CHAPTERS_BY_SUBJECT, SUBJECTS, getQuestion, getQuestionBankSummary, listAllQuestions,
@@ -11,6 +10,7 @@ import {
 } from '../lib/questionBankModel';
 import Icon from '../components/Icon';
 import Select from '../components/Select';
+import { useToast } from '../lib/toast';
 
 // What stops a field from saving, under the field.
 function FieldError({ message }) {
@@ -465,6 +465,7 @@ function EditModal({ question, onClose, onSaved, onError }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function QuestionBankPage() {
+  const showToast = useToast();
   const [questions, setQuestions] = useState([]);
   const [summary, setSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -480,13 +481,6 @@ export default function QuestionBankPage() {
   const [viewQuestion, setViewQuestion] = useState(null);
   const [editQuestion, setEditQuestion] = useState(null);
   const [busyId, setBusyId] = useState(null);
-  const [toasts, setToasts] = useState([]);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = Date.now() + Math.random();
-    setToasts((cur) => [...cur, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((cur) => cur.filter((t) => t.id !== id)), 4000);
-  }, []);
 
   // The header counts; a failure here leaves the tiles at "—" and is not
   // fatal to the page.
@@ -638,7 +632,6 @@ export default function QuestionBankPage() {
 
   return (
     <section className="question-bank-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

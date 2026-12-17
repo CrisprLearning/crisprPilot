@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import './CourseManagementPage.css';
-import ToastRegion from '../components/ToastRegion';
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
 import SelectDropdown from '../components/SelectDropdown';
@@ -26,6 +25,8 @@ import {
 import { listVideos, videoThumbnailUrl } from '../lib/videoLibraryApi';
 import VideoPreview from '../components/VideoPreview';
 import { formatTimer, listRecapTests } from '../lib/recapTestsApi';
+import { openExternal } from '../lib/html';
+import { useToast } from '../lib/toast';
 
 const PART_ICONS = { VIDEO: 'ti-video-camera', MATERIAL: 'ti-file', RECAP: 'ti-timer' };
 const partIcon = (part) => PART_ICONS[part.type] || 'ti-clipboard';
@@ -90,6 +91,7 @@ function formatQualifications(value) {
 const VIDEO_LIBRARY_PAGE_SIZE = 100;
 
 export default function CourseManagementPage() {
+    const showToast = useToast();
     // The open view lives in the URL so it can be linked, refreshed and walked with Back/Forward:
     //   ?course=<catalog code or bundle id>                       -> modules of that course
     //   ?course=...&module=<segment>-<moduleId>                   -> chapters of that module
@@ -199,14 +201,6 @@ export default function CourseManagementPage() {
     const [instructorSearchQuery, setInstructorSearchQuery] = useState('');
     const [contentLibrarySearch, setContentLibrarySearch] = useState('');
     const [quizSearchQuery, setQuizSearchQuery] = useState('');
-
-    const [toasts, setToasts] = useState([]);
-
-    function showToast(type, title, message) {
-        const id = Date.now() + Math.random();
-        setToasts(prev => [...prev, { id, type, title, message }]);
-        setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 5000);
-    }
 
     // ===== Loading =====
 
@@ -865,7 +859,7 @@ export default function CourseManagementPage() {
         } else if (part.type === 'MATERIAL') {
             // A file picked in this edit is still in the browser; show it from there.
             if (part.file) window.open(URL.createObjectURL(part.file), '_blank', 'noopener');
-            else if (part.url) window.open(part.url, '_blank', 'noopener');
+            else if (part.url) openExternal(part.url, 'noopener');
             else showToast('info', 'File not found', 'This material\'s file is no longer stored.');
         } else if (part.type === 'QUIZ') {
             const quiz = quizIndex[String(part.ref)];
@@ -1264,7 +1258,6 @@ export default function CourseManagementPage() {
     if (loading) {
         return (
             <div className="course-management-page-wrapper data-table-page">
-                <ToastRegion toasts={toasts} setToasts={setToasts} />
                 <div className="page-header-section cm-page-header">
                     <div className="page-header-title-group">
                         <span className="page-header-icon-box"><Icon className="ti ti-book" /></span>
@@ -1290,7 +1283,6 @@ export default function CourseManagementPage() {
     if (loadError) {
         return (
             <div className="course-management-page-wrapper data-table-page">
-                <ToastRegion toasts={toasts} setToasts={setToasts} />
                 <div className="page-header-section cm-page-header">
                     <div className="page-header-title-group">
                         <span className="page-header-icon-box"><Icon className="ti ti-layers" /></span>
@@ -1322,7 +1314,6 @@ export default function CourseManagementPage() {
 
     return (
         <div className="course-management-page-wrapper data-table-page">
-            <ToastRegion toasts={toasts} setToasts={setToasts} />
 
             {/* Header — shared page-header banner (same pattern as /survey-dashboard) */}
             <div className="page-header-section cm-page-header">

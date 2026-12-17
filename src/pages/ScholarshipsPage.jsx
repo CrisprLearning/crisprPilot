@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ToastRegion from '../components/ToastRegion';
+import React, { useEffect, useMemo, useState } from 'react';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
@@ -17,6 +16,7 @@ import {
 } from '../lib/scholarshipsApi';
 import { downloadXlsx } from '../lib/xlsxExport';
 import './OrdersPage.css';
+import { useToast } from '../lib/toast';
 
 // Commerce → Scholarships (crispr-api /api/admin/scholarships): every fee
 // concession that was asked for and what became of it. Staff with
@@ -70,6 +70,7 @@ function TotalList({ title, rows, testId }) {
 }
 
 export default function ScholarshipsPage() {
+  const showToast = useToast();
   const [status, setStatus] = useState('pending');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -95,15 +96,6 @@ export default function ScholarshipsPage() {
   const [orderDrawer, setOrderDrawer] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [exporting, setExporting] = useState(false);
-  const [toasts, setToasts] = useState([]);
-  const toastIdRef = useRef(0);
-
-  const showToast = useCallback((type, title, message) => {
-    const id = toastIdRef.current + 1;
-    toastIdRef.current = id;
-    setToasts((current) => [...current, { id, type, title, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((t) => t.id !== id)), 6000);
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -257,7 +249,6 @@ export default function ScholarshipsPage() {
 
   return (
     <section className="orders-page refunds-page sch-page data-table-page">
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))} />
 
       <div className="page-header-section">
         <div className="page-header-title-group">

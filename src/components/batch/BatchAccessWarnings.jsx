@@ -118,7 +118,7 @@ export function RevokedAccessWarning({ preview, busy, onCancel, onConfirm }) {
               <div className="batch-notice warning" role="alert">
                 <Icon className="ti ti-alert" />
                 <div>
-                  <strong>{plural(count, 'student')} had their access removed.</strong>
+                  <strong>{plural(count, 'student')} had their access revoked.</strong>
                   <span>
                     {' '}Someone revoked or suspended it on purpose, so {count === 1 ? 'this student is' : 'these students are'} left out unless you choose to include them.
                     {others > 0
@@ -166,4 +166,4 @@ export function accessStateOf(member, courseId) {
   return 'none';
 }
 
-export const ACCESS_STATE_LABELS = { active: 'Has access', expired: 'Access expired', revoked: 'Access removed', none: 'No access' };
+export const ACCESS_STATE_LABELS = { active: 'Has access', expired: 'Access expired', revoked: 'Access revoked', none: 'No access' };

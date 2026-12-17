@@ -77,7 +77,6 @@ localStorage.setItem('authToken', 'your-custom-token-here');
 location.reload(); // Reload to use new token
 ```
 
-📖 **See [TOKEN_SETUP.md](TOKEN_SETUP.md) for complete token management guide**
 
 ## Changes Made
 
@@ -146,7 +145,7 @@ The controller handles this mapping automatically in the `saveInstructor()` func
 
 ### 1. Set Auth Token
 ```javascript
-localStorage.setItem('authToken', 'p0KvoohF9/2bIRBWA+ThNREjJLVuBdxjlckNJvrg7XlWMGbozceQIda1C2Ws6HwkA8haETkp2rMLk0uxc9ZgbXDJX5McCTlBeR2zdWp03bNIBDwfuHEMSMncoa/GUuj49oqrtPAcsMkcOASdMbkfswuTsXBDwvHYsgGcSxdbpxk=');
+localStorage.setItem('authToken', '<your-admin-token>');
 ```
 
 ### 2. Test List Endpoint
