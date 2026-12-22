@@ -1,17 +1,23 @@
-# Publishes ONLY the built admin console (dist-react) to GitHub Pages.
+# Publishes the site at pilot.crisprlearning.com through GitHub Pages, with
+# only the files the site loads.
 #
-# Why: the repository is public, and "Deploy from a branch" serves every
-# tracked file at pilot.crisprlearning.com (docs, server source, old scripts).
-# This workflow uploads just the production build instead.
+# Why: the repository is public, and "Deploy from a branch" served every
+# tracked file on the console's own origin (API contracts, notes, server
+# source, old experiments). .github/pages-site.sh copies just the legacy
+# console's pages, controllers and assets; everything else stays off the
+# domain. The site itself is unchanged.
 #
-# It does nothing until BOTH of these are done by a repository admin:
-#   1. Settings > Pages > Build and deployment > Source: "GitHub Actions".
-#   2. Run this workflow (Actions > "Deploy admin console" > Run workflow).
-# Switching the source replaces what the domain serves today (the legacy
-# pages at the repository root) with the React console.
-name: Deploy admin console
+# Runs on every push to draft-react, as the branch deploy did before, and can
+# be re-run from the Actions tab. Needs Settings > Pages > Source set to
+# "GitHub Actions", and draft-react allowed in the github-pages environment.
+#
+# The React console (dist-react) is not published here. It calls the stage
+# backend by default; switching the domain to it is a separate decision.
+name: Deploy Pages site
 
 on:
+  push:
+    branches: [draft-react]
   workflow_dispatch:
 
 permissions:
@@ -28,28 +34,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build:web
-      - name: Prepare the site
-        run: |
-          # The console is a single-page app: serve it at "/" and for every
-          # deep link (GitHub Pages answers unknown paths with 404.html).
-          cp dist-react/app.html dist-react/index.html
-          cp dist-react/app.html dist-react/404.html
-          # Static files the console links by absolute path (theme CSS, icon
-          # fonts, logos, favicon, poster art). Nothing else from the root.
-          for dir in css fonts img logo icons poster-designer; do
-            cp -R "assets/$dir" "dist-react/assets/$dir"
-          done
-          cp CNAME dist-react/CNAME
-          touch dist-react/.nojekyll
+      - name: Assemble the site
+        run: bash .github/pages-site.sh _site
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist-react
+          path: _site
 
   deploy:
     needs: build
