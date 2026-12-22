@@ -6,6 +6,7 @@ import DialogHost from './components/DialogHost';
 import ToastHost from './components/ToastRegion';
 import { installDrawerExit } from './lib/drawerExit';
 import { installEscapeClose } from './lib/escapeClose';
+import { isFramedByAnotherSite, leaveForeignFrame } from './lib/frameGuard';
 import './styles/app.css';
 import './styles/dataTable.css';
 import './styles/drawer.css';
@@ -22,12 +23,17 @@ if (['/', '/login'].includes(window.location.pathname)) {
   else window.setTimeout(warmHome, 1500);
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      <App />
-      <DialogHost />
-      <ToastHost />
-    </BrowserRouter>
-  </React.StrictMode>
-);
+const root = document.getElementById('root');
+if (isFramedByAnotherSite()) {
+  leaveForeignFrame(root);
+} else {
+  ReactDOM.createRoot(root).render(
+    <React.StrictMode>
+      <BrowserRouter>
+        <App />
+        <DialogHost />
+        <ToastHost />
+      </BrowserRouter>
+    </React.StrictMode>
+  );
+}
