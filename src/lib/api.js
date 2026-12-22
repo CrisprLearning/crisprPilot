@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { clearToken, getToken } from './auth';
+import { apiError } from './apiError.js';
 
 // API origin resolution (Option B — call the backend directly, no Vite proxy):
 //   1. If VITE_API_BASE is set (see .env.development), use it. This is the
@@ -66,38 +67,9 @@ export function handleUnauthorized() {
   }
 }
 
-// Every API error has one shape and a real HTTP status (2xx is always a
-// success; see crispr-api docs/API_ERRORS.md):
-//   HTTP <status> { success: false, error: { code, message, fields? }, ...extra }
-// `code` is lower_snake_case and stable, `message` is safe to show, `fields`
-// maps a field name to its messages, and a few errors add top-level keys
-// (retryAfterSeconds, conflicts, …) that land in `extra`.
-//
-// apiError(err) reads that body off a rejected axios call (or a network
-// failure) into { status, code, message, fields, extra }.
-export function apiError(err, fallback = 'Something went wrong. Please try again.') {
-  if (err?.apiError) return err.apiError;
-  const status = err?.response?.status ?? 0;
-  const body = err?.response?.data;
-  const env = body && typeof body.error === 'object' && body.error !== null ? body.error : null;
-  if (env) {
-    const { success: _s, error: _e, ...extra } = body;
-    return {
-      status,
-      code: String(env.code || 'error').toLowerCase(),
-      message: env.message || fallback,
-      fields: env.fields || null,
-      extra,
-    };
-  }
-  // Not an API error body: a network failure, a cancelled request, or a
-  // response from something in front of the API (proxy, CDN).
-  const message = typeof body?.message === 'string' ? body.message
-    : typeof body?.error === 'string' ? body.error
-      : status === 0 ? 'Network error. Check your connection and try again.'
-        : (err?.message && !/^Request failed with status code/.test(err.message) ? err.message : fallback);
-  return { status, code: status === 0 ? 'network_error' : 'error', message, fields: null, extra: {} };
-}
+// apiError(err) reads a rejected call into { status, code, message, fields,
+// extra }; see ./apiError.js for the error shape and the cases it handles.
+export { apiError };
 
 // The text to show for a failed call.
 export function apiErrorMessage(err, fallback) {
