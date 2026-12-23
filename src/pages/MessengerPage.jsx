@@ -1222,7 +1222,7 @@ export default function MessengerPage() {
               <div style={{ marginTop: '20px', borderTop: '1px solid var(--line)', paddingTop: '16px' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
                   <input type="checkbox" style={{ width: '18px', height: '18px' }} checked={notifyParents} onChange={e => setNotifyParents(e.target.checked)} />
-                  <span style={{ fontSize: '14px', fontWeight: '600', color: 'var(--ink-2)' }}>Notify Parents (Sends WhatsApp clone to associated parent numbers)</span>
+                  <span style={{ fontSize: '14px', fontWeight: '600', color: 'var(--ink-2)' }}>Notify Parents (Also sends the message to the parent on WhatsApp)</span>
                 </label>
               </div>
             </div>

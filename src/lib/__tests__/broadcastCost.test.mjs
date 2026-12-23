@@ -14,7 +14,7 @@ test('push is free, and no channel or no student costs nothing', () => {
   assert.equal(broadcastCostPaise(0, ['SMS'], false), 0);
 });
 
-test('notifying parents is one WhatsApp message a student, not two', () => {
+test('notifying parents adds a WhatsApp message for the parent of each student', () => {
   assert.equal(broadcastCostPaise(10, ['Email'], true), 915);
-  assert.equal(broadcastCostPaise(10, ['WhatsApp'], true), 900);
+  assert.equal(broadcastCostPaise(10, ['WhatsApp'], true), 1800);
 });
