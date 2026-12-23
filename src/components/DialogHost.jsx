@@ -117,9 +117,13 @@ function Dialog({ request, onClose }) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cancel(); }
     };
     window.addEventListener('keydown', onKey, true);
+    // Browser Back / Forward while the dialog is open: dismiss it, so a
+    // question about one page is never left standing over another.
+    window.addEventListener('popstate', cancel);
     return () => {
       clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('popstate', cancel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

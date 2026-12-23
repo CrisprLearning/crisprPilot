@@ -19,9 +19,9 @@
   --h-line: #eeeeea;
   --h-card: #ffffff;
   --h-chip: #f3f3ef;
-  --h-teal: #006073;
+  --h-teal: #005f73;
   --h-deep: #0c2d35;
-  --h-amber: #ffb706;
+  --h-amber: #ffb703;
   --h-radius: 22px;
   --h-shadow: 0 1px 2px rgba(23, 35, 43, 0.04), 0 12px 32px -20px rgba(23, 35, 43, 0.18);
   max-width: 1320px;
@@ -333,7 +333,7 @@ img.home-popdown-avatar--photo {
   align-items: center;
   justify-content: center;
   background: var(--tone-bg, #e3f1f3);
-  color: var(--tone, #006073);
+  color: var(--tone, #005f73);
   font-size: 18px;
 }
 
@@ -345,7 +345,7 @@ img.home-popdown-avatar--photo {
 .home-icon.tone-amber  { --tone: #8a6100; --tone-bg: #fdeebf; }
 .home-icon.tone-violet { --tone: #5b4bb5; --tone-bg: #e4e0f7; }
 .home-icon.tone-mint   { --tone: #1f7a4d; --tone-bg: #d9f1e2; }
-.home-icon.tone-sky    { --tone: #006073; --tone-bg: #d8eef2; }
+.home-icon.tone-sky    { --tone: #005f73; --tone-bg: #d8eef2; }
 
 /* ── Pinned pages ── */
 .home-pins {

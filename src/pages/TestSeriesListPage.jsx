@@ -281,7 +281,7 @@ export default function TestSeriesListPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-tasks" /></span>
           <div>
-            <h2>Test Series Management</h2>
+            <h2>Test Series</h2>
             <p>Group exams into a test series and assign free or premium access per exam.</p>
           </div>
         </div>
@@ -295,7 +295,7 @@ export default function TestSeriesListPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search by product, exam, series ID or display key"
             type="text"
             className="search-input"
             placeholder="Search by product, exam, series ID or display key..."
@@ -383,7 +383,7 @@ export default function TestSeriesListPage() {
                       {showActions ? (
                         <td className={`center-align actions-column ${activeKebabId === series.id ? 'cell-active-menu' : ''}`}>
                           <div className="kebab-menu-container">
-                            <button
+                            <button aria-label="Row actions" aria-haspopup="menu"
                               type="button"
                               className="kebab-button"
                               disabled={busyId === series.id}
@@ -685,7 +685,7 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
             </div>
 
             {deletedCount > 0 ? (
-              <p className="confirm-message" style={{ color: '#b42318' }}>
+              <p className="confirm-message" style={{ color: '#b0123f' }}>
                 {deletedCount} exam{deletedCount === 1 ? '' : 's'} of this series {deletedCount === 1 ? 'was' : 'were'} deleted and will be dropped from it when you save.
               </p>
             ) : null}

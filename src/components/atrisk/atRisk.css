@@ -3,34 +3,34 @@
 
 /* Levels, signal chips and flag status wear the portal's pills: the good / fair /
    low colours of Batch Performance (bp-pill) and the status pill of Refunds (rf-pill). */
-.arr-level, .arr-chip, .arr-status { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #eef2f4; color: #6c7a86; }
+.arr-level, .arr-chip, .arr-status { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #f0f5fa; color: #6c7a86; }
 .arr-level.is-high, .arr-chip.is-risk { background: #fbe9e7; color: #8f1d14; }
-.arr-level.is-medium, .arr-chip.is-watch { background: #fff3d6; color: #856404; }
-.arr-level.is-low, .arr-chip.is-ok { background: #e3f4e9; color: #155724; }
+.arr-level.is-medium, .arr-chip.is-watch { background: #fff3d6; color: #7a4a00; }
+.arr-level.is-low, .arr-chip.is-ok { background: #e3f4e9; color: #0d3b2f; }
 .arr-chip { min-width: 52px; font-variant-numeric: tabular-nums; }
-.arr-chip.is-na { background: #eef2f4; color: #9fb0b5; font-weight: 600; }
+.arr-chip.is-na { background: #f0f5fa; color: #9fb0b5; font-weight: 600; }
 
 .arr-status { padding: 2px 10px; font-size: 11.5px; }
 .arr-status.is-new { background: #e7f5f7; color: #00505f; }
 .arr-status.is-acting { background: #e7e9fd; color: #4338ca; }
-.arr-status.is-monitoring { background: #fff3cd; color: #856404; }
-.arr-status.is-resolved { background: #d9f2e3; color: #166534; }
+.arr-status.is-monitoring { background: #fff1c9; color: #7a4a00; }
+.arr-status.is-resolved { background: #d9f2e3; color: #0d3b2f; }
 .arr-status.is-dismissed { background: #eef1f2; color: #4b5d62; }
 
 .arr-trend { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; color: #6c7a86; white-space: nowrap; }
 .arr-trend.is-new, .arr-trend.is-worsening { color: #8f1d14; }
-.arr-trend.is-improving, .arr-trend.is-recovered { color: #155724; }
+.arr-trend.is-improving, .arr-trend.is-recovered { color: #0d3b2f; }
 
 .arr-hint { margin: 0; font-size: 12px; color: #64748b; line-height: 1.5; }
-.arr-field-error { font-size: 12px; color: #dc2626; }
+.arr-field-error { font-size: 12px; color: #d1174a; }
 .arr-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 8px; background: #e7f5f7; color: #00505f; font-size: 13px; line-height: 1.5; }
-.arr-note.is-error { background: #fdecec; color: #991b1b; }
-.arr-note.is-warning { background: #fff3cd; color: #856404; }
+.arr-note.is-error { background: #fdecec; color: #b0123f; }
+.arr-note.is-warning { background: #fff1c9; color: #7a4a00; }
 .arr-link-btn { border: none; background: none; padding: 0; color: var(--brand); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .arr-link-btn:hover { text-decoration: underline; }
 .arr-drawer .asset-form-section-title.arr-section-title { margin: 8px 0 0; }
 .arr-section-title > span { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--muted); }
-.arr-drawer .req { color: #dc2626; font-weight: 700; }
+.arr-drawer .req { color: #d1174a; font-weight: 700; }
 
 /* ── Student drawer ─────────────────────────────────────────────────────── */
 .arr-drawer .legacy-modal-body { display: flex; flex-direction: column; gap: 14px; }
@@ -51,7 +51,7 @@
 .arr-signal { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; border-left: 4px solid var(--line); }
 .arr-signal.is-ok { border-left-color: #1f8a4c; }
 .arr-signal.is-watch { border-left-color: #d98c00; }
-.arr-signal.is-risk { border-left-color: #c0392b; }
+.arr-signal.is-risk { border-left-color: #d1174a; }
 .arr-signal-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .arr-signal-top strong { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #1e293b; }
 .arr-signal p { margin: 0; font-size: 12.5px; color: #475569; line-height: 1.45; }
@@ -60,7 +60,7 @@
 .arr-history { display: flex; align-items: flex-end; gap: 3px; height: 54px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .arr-history span { flex: 1; min-height: 5px; border-radius: 3px 3px 0 0; background: #1f8a4c; }
 .arr-history span.is-medium { background: #d98c00; }
-.arr-history span.is-high { background: #c0392b; }
+.arr-history span.is-high { background: #d1174a; }
 .arr-history-foot { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; }
 
 .arr-flag { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fbfdfd; }
@@ -75,7 +75,7 @@
 .arr-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #334155; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .arr-actions button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
 .arr-actions button.is-on { border-color: var(--brand); background: #e7f5f7; color: #00505f; }
-.arr-actions button.is-danger:hover:not(:disabled) { border-color: #b91c1c; color: #b91c1c; }
+.arr-actions button.is-danger:hover:not(:disabled) { border-color: #b0123f; color: #b0123f; }
 .arr-actions button:disabled { opacity: 0.55; cursor: default; }
 .arr-form { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px dashed #b7cdd2; border-radius: 10px; background: #fff; }
 .arr-form .arr-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

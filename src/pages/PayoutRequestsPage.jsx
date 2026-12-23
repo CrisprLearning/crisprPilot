@@ -171,7 +171,7 @@ export default function PayoutRequestsPage() {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by instructor, UTR, reference, or payout #..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
+          <input aria-label="Search by instructor, UTR, reference, or payout #" type="text" className="search-input" placeholder="Search by instructor, UTR, reference, or payout #..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
         <label className="rf-toggle"><input type="checkbox" checked={mine} onChange={(e) => { setMine(e.target.checked); setCurrentPage(1); }} /> Initiated by me</label>
       </div>
@@ -246,7 +246,7 @@ export default function PayoutRequestsPage() {
                         {request.decisionNote ? <div className="profile-subtext">“{request.decisionNote}”</div> : null}
                         {request.utr || request.paymentReference ? <div className="profile-subtext is-mono">{request.utr ? `UTR ${request.utr}` : request.paymentReference}</div> : null}
                         {request.gatewayPayoutId && !request.utr ? <div className="profile-subtext is-mono">{request.gatewayPayoutId}</div> : null}
-                        {request.gatewayError && (request.status === 'pending' || request.status === 'processing') ? <div className="profile-subtext" style={{ color: '#856404' }}><Icon className="ti ti-alert" /> {request.gatewayError}</div> : null}
+                        {request.gatewayError && (request.status === 'pending' || request.status === 'processing') ? <div className="profile-subtext" style={{ color: '#7a4a00' }}><Icon className="ti ti-alert" /> {request.gatewayError}</div> : null}
                       </td>
                       <td className="actions-column">
                         <div className="rf-row-actions">

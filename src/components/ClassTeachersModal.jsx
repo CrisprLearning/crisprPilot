@@ -69,7 +69,7 @@ export default function ClassTeachersModal({ open, onClose, batches, isLoading, 
                 <div className="filter-bar ct-search">
                   <div className="search-wrapper">
                     <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} aria-hidden="true" />
-                    <input
+                    <input aria-label="Search by teacher, contact or batch"
                       type="text"
                       className="search-input"
                       value={search}

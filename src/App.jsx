@@ -59,6 +59,7 @@ const ExpensesPage = React.lazy(() => import('./pages/ExpensesPage'));
 const ReconciliationPage = React.lazy(() => import('./pages/ReconciliationPage'));
 const ScholarshipsPage = React.lazy(() => import('./pages/ScholarshipsPage'));
 const ReferralsPage = React.lazy(() => import('./pages/ReferralsPage'));
+const PyqAppPage = React.lazy(() => import('./pages/PyqAppPage'));
 const StaffPage = React.lazy(() => import('./pages/StaffPage'));
 const StaffAttendancePage = React.lazy(() => import('./pages/StaffAttendancePage'));
 const StaffLeavePage = React.lazy(() => import('./pages/StaffLeavePage'));
@@ -109,6 +110,7 @@ const SyllabusPage = React.lazy(() => import('./pages/SyllabusPage'));
 const BrandingStagePage = React.lazy(() => import('./features/branding/BrandingStagePage'));
 
 // /verify-token prints the raw session token, so it only exists in dev builds.
+const MessageUsagePage = React.lazy(() => import('./pages/MessageUsagePage'));
 const NotFoundPage = React.lazy(() => import('./pages/NotFoundPage'));
 const VerifyTokenPage = import.meta.env.DEV
   ? React.lazy(() => import('./pages/VerifyTokenPage'))
@@ -120,6 +122,7 @@ const SUPER_ADMIN_PAGES = {
   '/user-accounts': UserAccountsPage,
   '/locations': LocationsPage,
   '/syllabus': SyllabusPage,
+  '/message-usage': MessageUsagePage,
 };
 
 function ProtectedRoute({ screen, children }) {
@@ -330,6 +333,9 @@ export default function App() {
     }
     if (screen.path === '/leads-management') {
       return <LeadsManagementPage />;
+    }
+    if (screen.path === '/pyq-app') {
+      return <PyqAppPage />;
     }
     if (screen.path === '/batch') {
       return <BatchManagementPage />;

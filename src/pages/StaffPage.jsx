@@ -188,7 +188,7 @@ export default function StaffPage() {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by name, staff code or mobile..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
+          <input aria-label="Search by name, staff code or mobile" type="text" className="search-input" placeholder="Search by name, staff code or mobile..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
         </div>
         <FilterDropdown label="All Centres" value={locationId} options={centreOptions} maxHeight="280px" onChange={(value) => { setLocationId(value); setPage(1); }} />
         <FilterDropdown label="All Departments" value={department} options={departmentOptions} maxHeight="280px" onChange={(value) => { setDepartment(value); setPage(1); }} />

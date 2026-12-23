@@ -399,7 +399,7 @@ export default function StudentManagementPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-users" /></span>
           <div>
-            <h2>Student Management</h2>
+            <h2>Students</h2>
             <p>Manage students, track enrollments, and review candidate access.</p>
           </div>
         </div>
@@ -444,7 +444,7 @@ export default function StudentManagementPage() {
               setSearchQuery('');
               setCurrentPage(1);
             }} />
-          <input
+          <input aria-label="Search by name, email or mobile number"
             type="text"
             className="search-input"
             placeholder="Search by name, email or mobile number..."
@@ -557,8 +557,8 @@ export default function StudentManagementPage() {
                             style={{
                               marginLeft: 6, padding: '1px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700,
                               letterSpacing: '.03em', textTransform: 'uppercase', verticalAlign: 'middle',
-                              background: student.isOfflineStudent ? '#fef3c7' : '#e0f2fe',
-                              color: student.isOfflineStudent ? '#92400e' : '#075985',
+                              background: student.isOfflineStudent ? '#fff1c9' : '#e0f2fe',
+                              color: student.isOfflineStudent ? '#7a4a00' : '#075985',
                             }}
                           >
                             {student.isOfflineStudent ? 'Offline' : 'Online'}
@@ -606,7 +606,7 @@ export default function StudentManagementPage() {
                     className={activeKebabId === student.id ? 'cell-active-menu' : ''}
                   >
                     <div className="kebab-menu-container" ref={activeKebabId === student.id ? kebabRef : null}>
-                      <button
+                      <button aria-label="Row actions" aria-haspopup="menu"
                         type="button"
                         className="kebab-button"
                         onClick={(event) => {
@@ -912,7 +912,7 @@ export default function StudentManagementPage() {
                               </td>
                               <td>{course.code}</td>
                               <td style={{ textAlign: 'center' }}>
-                                <strong style={{ color: '#006073' }}>{formatPrice(course.sellingPrice, course.currency)}</strong>
+                                <strong style={{ color: '#005f73' }}>{formatPrice(course.sellingPrice, course.currency)}</strong>
                               </td>
                               <td style={{ textAlign: 'center' }}>
                                 <span className="legacy-inline-active">{course.statusText}</span>

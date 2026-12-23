@@ -129,7 +129,7 @@ function formSlotFor(field) {
 
 function FieldError({ message }) {
   if (!message) return null;
-  return <span role="alert" style={{ fontSize: '12px', color: '#b91c1c' }}>{message}</span>;
+  return <span role="alert" style={{ fontSize: '12px', color: '#b0123f' }}>{message}</span>;
 }
 
 const YT_LIFECYCLE_LABEL = {
@@ -184,9 +184,9 @@ const OVERDUE_GRACE_MS = 5 * 60 * 1000;
 const LIVE_OVERRUN_MINUTES = 60;
 const LIVE_DEFAULT_MINUTES = 180; // when the class has no duration
 
-const TIME_NOTE = { fontSize: '11px', color: '#59757b' };
+const TIME_NOTE = { fontSize: '11px', color: '#64748b' };
 const TIME_FLAG = {
-  fontSize: '11px', fontWeight: 'bold', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a',
+  fontSize: '11px', fontWeight: 'bold', color: '#7a4a00', background: '#fffbeb', border: '1px solid #ffe9a8',
   padding: '2px 6px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '4px',
 };
 
@@ -297,7 +297,7 @@ function getPageNumbers(currentPage, totalPages) {
 function StarRating({ rating }) {
   if (!rating) return <span className="ear-td-muted">-</span>;
   return (
-    <div style={{ display: 'flex', color: '#fbbf24', fontSize: '15px', gap: '2px', alignItems: 'center' }}>
+    <div style={{ display: 'flex', color: '#ffb703', fontSize: '15px', gap: '2px', alignItems: 'center' }}>
       <strong>{rating}</strong>
       <Icon className="ti ti-star" style={{ fontWeight: 'bold' }} />
     </div>
@@ -1073,7 +1073,7 @@ export default function LiveClassSchedulerPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'} search-icon`} onClick={() => setSearchQuery('')} aria-hidden="true" />
-          <input
+          <input aria-label="Search by title or host"
             type="text"
             className="search-input"
             placeholder="Search by title or host..."
@@ -1108,7 +1108,7 @@ export default function LiveClassSchedulerPage() {
       </div>
 
       {showStreamNotice && (
-        <div role="alert" style={{ margin: '16px 0 0', fontSize: '13px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '12px 14px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+        <div role="alert" style={{ margin: '16px 0 0', fontSize: '13px', color: '#7a4a00', background: '#fffbeb', border: '1px solid #ffe9a8', borderRadius: '10px', padding: '12px 14px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
           <Icon className="ti ti-alert-triangle" style={{ marginTop: '2px' }} />
           <div style={{ flex: 1 }}>
             <strong>&ldquo;{streamNotice.title}&rdquo; was created, but its {streamNotice.mode === 'meet' ? 'Google Meet link' : 'YouTube stream'} is not set up yet.</strong>
@@ -1131,10 +1131,10 @@ export default function LiveClassSchedulerPage() {
       {/* ── Table (Exam-attempt-report style) ── */}
       {loadError ? (
         <div className="ear-empty-state" style={{ background: 'white', border: '1px solid var(--line)', marginTop: '24px' }}>
-          <Icon className="ti ti-alert-triangle" style={{ color: '#dc2626' }} />
+          <Icon className="ti ti-alert-triangle" style={{ color: '#d1174a' }} />
           <h4>Couldn't load live classes</h4>
           <p>{loadError}</p>
-          <button type="button" onClick={loadClasses} style={{ marginTop: '8px', background: '#006073', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}>
+          <button type="button" onClick={loadClasses} style={{ marginTop: '8px', background: '#005f73', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}>
             <Icon className="ti ti-reload" /> Retry
           </button>
         </div>
@@ -1173,19 +1173,19 @@ export default function LiveClassSchedulerPage() {
                   </td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#006073', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px' }}>
+                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#005f73', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px' }}>
                         {(cls.host_name || '??').slice(0, 2).toUpperCase()}
                       </div>
                       {cls.host_name}
                     </div>
                   </td>
                   <td className="ear-td-muted">
-                    <span style={{ display: 'inline-block', background: '#f4f7f8', padding: '4px 8px', borderRadius: '4px', fontSize: '12px' }}>
+                    <span style={{ display: 'inline-block', background: '#f3f7fa', padding: '4px 8px', borderRadius: '4px', fontSize: '12px' }}>
                       {cls.participants_label}
                     </span>
                   </td>
                   <td>
-                    {cls.status === 'live' && <span className="status-pill status-danger"><span className="pulsing-dot" style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#dc2626', marginRight: '4px', animation: 'blink 1.5s infinite' }}></span>Live Now</span>}
+                    {cls.status === 'live' && <span className="status-pill status-danger"><span className="pulsing-dot" style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#d1174a', marginRight: '4px', animation: 'blink 1.5s infinite' }}></span>Live Now</span>}
                     {cls.status === 'created' && <span className="status-pill status-draft" title={cls.mode === 'meet' ? 'Add the Google Meet link to schedule it' : 'Set up the stream to schedule it'}>Created</span>}
                     {cls.status === 'scheduled' && <span className="status-pill status-upcoming">Scheduled</span>}
                     {cls.status === 'completed' && <span className="status-pill status-completed">Completed</span>}
@@ -1201,7 +1201,7 @@ export default function LiveClassSchedulerPage() {
                   <td>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        {cls.mode === 'youtube' && <Icon className="ti ti-brand-youtube" style={{ color: '#dc2626' }} />}
+                        {cls.mode === 'youtube' && <Icon className="ti ti-brand-youtube" style={{ color: '#d1174a' }} />}
                         {MODE_LABEL[cls.mode] || cls.mode}
                       </span>
                       {cls.mode === 'meet' && cls.status !== 'cancelled' && (
@@ -1210,7 +1210,7 @@ export default function LiveClassSchedulerPage() {
                             Link Set
                           </span>
                         ) : (
-                          <span style={{ fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: '#b45309', background: '#fef3c7', padding: '2px 6px', borderRadius: '4px' }}>
+                          <span style={{ fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: '#b45309', background: '#fff1c9', padding: '2px 6px', borderRadius: '4px' }}>
                             No Link
                           </span>
                         )
@@ -1221,7 +1221,7 @@ export default function LiveClassSchedulerPage() {
                             {YT_LIFECYCLE_LABEL[cls.youtube.lifecycle_status] || 'Provisioned'}
                           </span>
                         ) : (
-                          <span style={{ fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: '#b45309', background: '#fef3c7', padding: '2px 6px', borderRadius: '4px' }}>
+                          <span style={{ fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: '#b45309', background: '#fff1c9', padding: '2px 6px', borderRadius: '4px' }}>
                             Not Provisioned
                           </span>
                         )
@@ -1301,7 +1301,7 @@ export default function LiveClassSchedulerPage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Class Title <span style={{ color: '#dc2626' }}>*</span></label>
+                    <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Class Title <span style={{ color: '#d1174a' }}>*</span></label>
                     <input
                       type="text"
                       className="ear-filter-input"
@@ -1316,7 +1316,7 @@ export default function LiveClassSchedulerPage() {
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Host (Instructor) <span style={{ color: '#dc2626' }}>*</span></label>
+                    <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Host (Instructor) <span style={{ color: '#d1174a' }}>*</span></label>
                     <Select
                       className="ear-filter-input"
                       value={formHost}
@@ -1357,20 +1357,20 @@ export default function LiveClassSchedulerPage() {
                             key={o.value}
                             style={{
                               display: 'flex', flexDirection: 'column', gap: '2px', padding: '10px 12px', borderRadius: '8px', cursor: 'pointer',
-                              border: `1px solid ${active ? '#006073' : 'var(--line)'}`, background: active ? '#eef7f9' : 'white',
+                              border: `1px solid ${active ? '#005f73' : 'var(--line)'}`, background: active ? '#eef7f9' : 'white',
                             }}
                           >
                             <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'bold', fontSize: '13px' }}>
                               <input type="radio" name="lc-audience" value={o.value} checked={active} onChange={() => { setFormAudience(o.value); clearFormError('audience'); }} />
                               {o.label}
                             </span>
-                            <span style={{ fontSize: '11px', color: '#59757b' }}>{o.hint}</span>
+                            <span style={{ fontSize: '11px', color: '#64748b' }}>{o.hint}</span>
                           </label>
                         );
                       })}
                     </div>
                     {editingClass && formAudience === '' && (
-                      <span style={{ fontSize: '11px', color: '#59757b' }}>
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>
                         This class uses an older audience setting ({editingClass.participants_label || editingClass.audience_type}). It stays as it is unless you pick one of the options above.
                       </span>
                     )}
@@ -1393,7 +1393,7 @@ export default function LiveClassSchedulerPage() {
                   </div>
 
                   {optionsErrors.length > 0 && !optionsLoading && (
-                    <div style={{ fontSize: '12px', color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ fontSize: '12px', color: '#b0123f', background: '#fff0f3', border: '1px solid #ffd6df', borderRadius: '8px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                       <span>{optionsErrors.join(' ')}</span>
                       <button type="button" className="btn btn-default" onClick={() => setOptionsAttempt((n) => n + 1)}>
                         <Icon className="ti ti-reload" /> Retry
@@ -1411,7 +1411,7 @@ export default function LiveClassSchedulerPage() {
                             key={t.value}
                             style={{
                               display: 'flex', flexDirection: 'column', gap: '2px', padding: '10px 12px', borderRadius: '8px', cursor: editingClass ? 'not-allowed' : 'pointer',
-                              border: `1px solid ${active ? '#006073' : 'var(--line)'}`, background: active ? '#eef7f9' : 'white',
+                              border: `1px solid ${active ? '#005f73' : 'var(--line)'}`, background: active ? '#eef7f9' : 'white',
                               opacity: editingClass && !active ? 0.55 : 1,
                             }}
                           >
@@ -1419,20 +1419,20 @@ export default function LiveClassSchedulerPage() {
                               <input type="radio" name="lc-session-type" value={t.value} checked={active} disabled={Boolean(editingClass)} onChange={() => setFormSessionType(t.value)} />
                               {t.label}
                             </span>
-                            <span style={{ fontSize: '11px', color: '#59757b' }}>{t.hint}</span>
+                            <span style={{ fontSize: '11px', color: '#64748b' }}>{t.hint}</span>
                           </label>
                         );
                       })}
                     </div>
                     {editingClass && (
-                      <span style={{ fontSize: '11px', color: '#59757b' }}>
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>
                         <Icon className="ti ti-lock" /> The session type and streaming mode are fixed once a class is created{editingClass.stream_ready ? ' (its stream is already set up)' : ''}. To change them, cancel this class and schedule a new one.
                       </span>
                     )}
                   </div>
 
                   {formMode === 'meet' && audienceSize && audienceSize.count > (audienceSize.meet_limit || MEET_LIMIT) && (
-                    <div role="alert" style={{ fontSize: '12px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                    <div role="alert" style={{ fontSize: '12px', color: '#7a4a00', background: '#fffbeb', border: '1px solid #ffe9a8', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
                       <Icon className="ti ti-alert-triangle" style={{ marginTop: '1px' }} />
                       <span style={{ flex: 1 }}>
                         This audience has <strong>{audienceSize.count}</strong> students, but Google Meet takes {audienceSize.meet_limit || MEET_LIMIT}. The rest would be turned away once the room is full.
@@ -1454,7 +1454,7 @@ export default function LiveClassSchedulerPage() {
                         <option value="meet">Google Meet</option>
                         {editingClass && editingClass.mode === 'system' && <option value="system">System</option>}
                       </Select>
-                      <span style={{ fontSize: '11px', color: '#59757b' }}>
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>
                         {editingClass
                           ? 'Cannot be changed after the class is created.'
                           : formMode === 'meet'
@@ -1473,14 +1473,14 @@ export default function LiveClassSchedulerPage() {
                   </div>
 
                   {editingClass && editingClass.mode === 'meet' && (
-                    <span style={{ fontSize: '11px', color: '#59757b' }}>
+                    <span style={{ fontSize: '11px', color: '#64748b' }}>
                       The Google Meet link is changed from the row menu, under Google Meet Link.
                     </span>
                   )}
 
                   {!editingClass && formMode === 'meet' && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <label style={{ fontWeight: 'bold', fontSize: '13px' }} htmlFor="lc-form-meet-url">Google Meet Link <span style={{ fontWeight: 'normal', color: '#59757b' }}>(optional)</span></label>
+                      <label style={{ fontWeight: 'bold', fontSize: '13px' }} htmlFor="lc-form-meet-url">Google Meet Link <span style={{ fontWeight: 'normal', color: '#64748b' }}>(optional)</span></label>
                       <input
                         id="lc-form-meet-url"
                         type="url"
@@ -1490,7 +1490,7 @@ export default function LiveClassSchedulerPage() {
                         placeholder="https://meet.google.com/abc-defg-hij"
                       />
                       <FieldError message={formErrors.meet} />
-                      <span style={{ fontSize: '11px', color: '#59757b' }}>
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>
                         Leave empty to have a meeting created when Google Meet is connected. Otherwise the class is saved as &ldquo;Created&rdquo; until you add the link.
                       </span>
                     </div>
@@ -1514,12 +1514,12 @@ export default function LiveClassSchedulerPage() {
                       min={startTimeChanged ? nowInputValue : undefined}
                       disabled={formIsInstant}
                       aria-invalid={startTimeError ? 'true' : undefined}
-                      style={{ opacity: formIsInstant ? 0.5 : 1, borderColor: startTimeError && !formIsInstant ? '#dc2626' : undefined }}
+                      style={{ opacity: formIsInstant ? 0.5 : 1, borderColor: startTimeError && !formIsInstant ? '#d1174a' : undefined }}
                     />
-                    {formIsInstant && <span style={{ fontSize: '11px', color: '#59757b' }}>The class starts the moment you create it.</span>}
+                    {formIsInstant && <span style={{ fontSize: '11px', color: '#64748b' }}>The class starts the moment you create it.</span>}
                     {!formIsInstant && <FieldError message={startTimeError} />}
                     {editingClass && !startTimeChanged && !startTimeError && editingClass.scheduled_at && new Date(editingClass.scheduled_at).getTime() <= Date.now() && (
-                      <span style={{ fontSize: '11px', color: '#92400e' }}>This start time has already passed. You can save other changes as it is, or pick a new time that is still ahead.</span>
+                      <span style={{ fontSize: '11px', color: '#7a4a00' }}>This start time has already passed. You can save other changes as it is, or pick a new time that is still ahead.</span>
                     )}
                   </div>
 
@@ -1532,21 +1532,21 @@ export default function LiveClassSchedulerPage() {
                       <input type="checkbox" checked={tglStrictModeration} onChange={(e) => setTglStrictModeration(e.target.checked)} style={{ marginTop: '4px' }} />
                       <div>
                         <div style={{ fontWeight: 'bold', fontSize: '13px' }}>Strict Moderation</div>
-                        <div style={{ fontSize: '11px', color: '#59757b' }}>Each participant earns 1 chat credit every 5 minutes; a message costs 1. Emoji reactions stay unlimited.</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>Each participant earns 1 chat credit every 5 minutes; a message costs 1. Emoji reactions stay unlimited.</div>
                       </div>
                     </label>
                     <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
                       <input type="checkbox" checked={tglAutoFeedback} onChange={(e) => setTglAutoFeedback(e.target.checked)} style={{ marginTop: '4px' }} />
                       <div>
                         <div style={{ fontWeight: 'bold', fontSize: '13px' }}>Auto Send Feedback</div>
-                        <div style={{ fontSize: '11px', color: '#59757b' }}>Every participant gets a feedback prompt when the class ends.</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>Every participant gets a feedback prompt when the class ends.</div>
                       </div>
                     </label>
                     <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
                       <input type="checkbox" checked={tglAskToJoin} onChange={(e) => setTglAskToJoin(e.target.checked)} style={{ marginTop: '4px' }} />
                       <div>
                         <div style={{ fontWeight: 'bold', fontSize: '13px' }}>Ask To Join</div>
-                        <div style={{ fontSize: '11px', color: '#59757b' }}>Participants wait until the host or an admin lets them in.</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>Participants wait until the host or an admin lets them in.</div>
                       </div>
                     </label>
                   </div>
@@ -1579,8 +1579,8 @@ export default function LiveClassSchedulerPage() {
             <form onSubmit={handleRescheduleSubmit} style={{ display: 'contents' }}>
               <div className="crispr-modal-body">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div style={{ fontSize: '12px', color: '#59757b' }}>Currently: {formatDateTime(rescheduleClass.scheduled_at)}</div>
-                  <label style={{ fontWeight: 'bold', fontSize: '13px' }}>New Schedule Time <span style={{ color: '#dc2626' }}>*</span></label>
+                  <div style={{ fontSize: '12px', color: '#64748b' }}>Currently: {formatDateTime(rescheduleClass.scheduled_at)}</div>
+                  <label style={{ fontWeight: 'bold', fontSize: '13px' }}>New Schedule Time <span style={{ color: '#d1174a' }}>*</span></label>
                   <input
                     type="datetime-local"
                     className="ear-filter-input"
@@ -1588,12 +1588,12 @@ export default function LiveClassSchedulerPage() {
                     onChange={(e) => { setRescheduleAt(e.target.value); setRescheduleError(null); }}
                     min={nowInputValue}
                     aria-invalid={rescheduleProblem ? 'true' : undefined}
-                    style={{ borderColor: rescheduleProblem ? '#dc2626' : undefined }}
+                    style={{ borderColor: rescheduleProblem ? '#d1174a' : undefined }}
                     required
                     autoFocus
                   />
                   <FieldError message={rescheduleProblem} />
-                  <span style={{ fontSize: '11px', color: '#59757b' }}>A class can only be moved to a time that is still ahead.</span>
+                  <span style={{ fontSize: '11px', color: '#64748b' }}>A class can only be moved to a time that is still ahead.</span>
                 </div>
               </div>
               <div className="crispr-modal-footer">
@@ -1613,7 +1613,7 @@ export default function LiveClassSchedulerPage() {
       {obsClass && (
         <div className="ear-modal-scrim" style={{ zIndex: 9999, background: 'rgba(0,0,0,0.6)' }} role="presentation" onClick={() => setObsClassId(null)}>
           <div className="ear-modal" style={{ maxWidth: '620px' }} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="ear-modal-header" style={{ background: '#1f2937', color: 'white' }}>
+            <div className="ear-modal-header" style={{ background: '#1e293b', color: 'white' }}>
               <h3><Icon className="ti ti-brand-youtube" style={{ color: '#f87171' }} /> Stream Setup &mdash; {obsClass.title}</h3>
               <button type="button" className="ear-modal-close" style={{ color: 'white' }} onClick={() => setObsClassId(null)}>
                 <Icon className="ti ti-close" />
@@ -1623,22 +1623,22 @@ export default function LiveClassSchedulerPage() {
               {(!obsClass.youtube || !obsClass.youtube.provisioned_at) ? (
                 /* Not provisioned → Provision / Retry (§6.4) */
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px', textAlign: 'center', padding: '20px' }}>
-                  <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#fef3c7', color: '#b45309', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '26px' }}>
+                  <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#fff1c9', color: '#b45309', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '26px' }}>
                     <Icon className="ti ti-alert-triangle" />
                   </div>
                   <div style={{ fontWeight: 'bold', fontSize: '16px' }}>Stream not provisioned</div>
-                  <div style={{ fontSize: '13px', color: '#59757b', maxWidth: '380px' }}>
+                  <div style={{ fontSize: '13px', color: '#64748b', maxWidth: '380px' }}>
                     This YouTube class has no broadcast yet. Provision the stream to generate the OBS server URL and stream key the teacher needs.
                   </div>
-                  <button type="button" onClick={() => handleProvision(obsClass)} style={{ background: '#006073', color: 'white', border: 'none', padding: '12px 22px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button type="button" onClick={() => handleProvision(obsClass)} style={{ background: '#005f73', color: 'white', border: 'none', padding: '12px 22px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <Icon className="ti ti-bolt" /> Provision Stream
                   </button>
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   {/* Status row */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '10px 14px' }}>
-                    <span style={{ fontSize: '13px', color: '#166534', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#f0fdf4', border: '1px solid #c9ecd2', borderRadius: '8px', padding: '10px 14px' }}>
+                    <span style={{ fontSize: '13px', color: '#0d3b2f', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Icon className="ti ti-circle-check" /> Provisioned &middot; Privacy: <strong>Unlisted</strong>
                     </span>
                     <span style={{ fontSize: '11px', fontWeight: 'bold', textTransform: 'uppercase', color: '#0369a1', background: '#e0f2fe', padding: '3px 8px', borderRadius: '4px' }}>
@@ -1646,11 +1646,11 @@ export default function LiveClassSchedulerPage() {
                     </span>
                   </div>
 
-                  <div style={{ fontWeight: 'bold', fontSize: '13px', color: '#1f2937' }}>OBS Studio configuration</div>
+                  <div style={{ fontWeight: 'bold', fontSize: '13px', color: '#1e293b' }}>OBS Studio configuration</div>
 
                   {/* RTMP server URL */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ fontWeight: 'bold', fontSize: '12px', color: '#59757b' }}>Server (RTMP URL)</label>
+                    <label style={{ fontWeight: 'bold', fontSize: '12px', color: '#64748b' }}>Server (RTMP URL)</label>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <input readOnly value={obsClass.youtube.rtmp_url || ''} style={{ flex: 1, border: '1px solid var(--line)', borderRadius: '8px', padding: '10px 12px', fontFamily: 'monospace', fontSize: '13px', background: '#f8fafc' }} />
                       <button type="button" onClick={() => copyToClipboard(obsClass.youtube.rtmp_url, 'RTMP URL')} style={{ border: '1px solid var(--line)', background: 'white', padding: '0 14px', borderRadius: '8px', cursor: 'pointer' }} title="Copy"><Icon className="ti ti-copy" /></button>
@@ -1659,7 +1659,7 @@ export default function LiveClassSchedulerPage() {
 
                   {/* Stream key (masked) */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ fontWeight: 'bold', fontSize: '12px', color: '#59757b' }}>Stream Key <span style={{ color: '#dc2626' }}>(secret)</span></label>
+                    <label style={{ fontWeight: 'bold', fontSize: '12px', color: '#64748b' }}>Stream Key <span style={{ color: '#d1174a' }}>(secret)</span></label>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <input readOnly value={showStreamKey ? (obsClass.youtube.stream_key || '') : maskKey(obsClass.youtube.stream_key)} style={{ flex: 1, border: '1px solid var(--line)', borderRadius: '8px', padding: '10px 12px', fontFamily: 'monospace', fontSize: '13px', background: '#f8fafc', letterSpacing: showStreamKey ? 'normal' : '1px' }} />
                       <button type="button" onClick={() => setShowStreamKey((v) => !v)} style={{ border: '1px solid var(--line)', background: 'white', padding: '0 14px', borderRadius: '8px', cursor: 'pointer' }} title={showStreamKey ? 'Hide' : 'Reveal'}>
@@ -1673,14 +1673,14 @@ export default function LiveClassSchedulerPage() {
 
                   {/* Watch / embed */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ fontWeight: 'bold', fontSize: '12px', color: '#59757b' }}>Embed URL (students)</label>
+                    <label style={{ fontWeight: 'bold', fontSize: '12px', color: '#64748b' }}>Embed URL (students)</label>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <input readOnly value={obsClass.youtube.embed_url || ''} style={{ flex: 1, border: '1px solid var(--line)', borderRadius: '8px', padding: '10px 12px', fontFamily: 'monospace', fontSize: '13px', background: '#f8fafc' }} />
                       <button type="button" onClick={() => copyToClipboard(obsClass.youtube.embed_url, 'Embed URL')} style={{ border: '1px solid var(--line)', background: 'white', padding: '0 14px', borderRadius: '8px', cursor: 'pointer' }} title="Copy"><Icon className="ti ti-copy" /></button>
                     </div>
                   </div>
 
-                  <div style={{ fontSize: '11px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px' }}>
+                  <div style={{ fontSize: '11px', color: '#7a4a00', background: '#fffbeb', border: '1px solid #ffe9a8', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px' }}>
                     <Icon className="ti ti-shield-lock" style={{ marginTop: '1px' }} />
                     <span>The RTMP URL and stream key are secrets &mdash; share them only with the host. The Unlisted broadcast is link-accessible, so never expose the embed URL outside the class audience.</span>
                   </div>
@@ -1698,7 +1698,7 @@ export default function LiveClassSchedulerPage() {
                   </button>
                 </>
               )}
-              <button type="button" style={{ background: '#006073', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }} onClick={() => setObsClassId(null)}>Done</button>
+              <button type="button" style={{ background: '#005f73', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }} onClick={() => setObsClassId(null)}>Done</button>
             </div>
           </div>
         </div>

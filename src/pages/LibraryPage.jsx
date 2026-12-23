@@ -218,8 +218,8 @@ function IssueModal({ open, onClose, initialQuery, libraryId, libraries, onDone,
                   <span>Rack / shelf <strong>{shelfLabel(picked.book)}</strong></span>
                   {copy && <span>Copy <span className="lib-code">{copy.code}</span> <CopyStatusPill status={copy.status} /></span>}
                 </div>
-                {!copy && <div className="lib-sub" style={{ marginTop: 8, color: '#b91c1c' }}>Every copy of this title is issued or unavailable.</div>}
-                {libraryInactive && <div className="lib-sub" style={{ marginTop: 8, color: '#b91c1c' }}>{library.name} is inactive. Books cannot be issued from it.</div>}
+                {!copy && <div className="lib-sub" style={{ marginTop: 8, color: '#b0123f' }}>Every copy of this title is issued or unavailable.</div>}
+                {libraryInactive && <div className="lib-sub" style={{ marginTop: 8, color: '#b0123f' }}>{library.name} is inactive. Books cannot be issued from it.</div>}
                 {copy?.status === 'issued' && copy.currentLoan && (
                   <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 12.5 }}>
@@ -231,7 +231,7 @@ function IssueModal({ open, onClose, initialQuery, libraryId, libraries, onDone,
                   </div>
                 )}
                 {copy && ['damaged', 'missed', 'retired'].includes(copy.status) && (
-                  <div className="lib-sub" style={{ marginTop: 8, color: '#b91c1c' }}>This copy is marked {copy.status} and cannot be issued.</div>
+                  <div className="lib-sub" style={{ marginTop: 8, color: '#b0123f' }}>This copy is marked {copy.status} and cannot be issued.</div>
                 )}
               </div>
             </div>
@@ -771,7 +771,7 @@ function BookDrawer({ bookId, onClose, onOpenStudent, onIssueCode, onMark, onEdi
 
           <div className="lib-kpis">
             <div className="lib-kpi"><div className="lib-kpi-value">{book.copiesTotal}</div><div className="lib-kpi-label">Total copies</div></div>
-            <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: '#166534' }}>{book.copiesAvailable}</div><div className="lib-kpi-label">Available</div></div>
+            <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: '#0d3b2f' }}>{book.copiesAvailable}</div><div className="lib-kpi-label">Available</div></div>
             <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: '#075985' }}>{book.copiesIssued}</div><div className="lib-kpi-label">Issued</div></div>
             <div className={`lib-kpi${overdue ? ' danger' : ''}`}><div className="lib-kpi-value">{overdue}</div><div className="lib-kpi-label">Overdue</div></div>
             <div className="lib-kpi"><div className="lib-kpi-value">{book.copiesDamaged + book.copiesMissed}</div><div className="lib-kpi-label">Damaged / missed</div></div>

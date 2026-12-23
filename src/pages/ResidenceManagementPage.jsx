@@ -1000,7 +1000,7 @@ export default function ResidenceManagementPage() {
             className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`}
             onClick={() => { setSearchQuery(''); setCurrentPage(1); }}
             aria-hidden="true" />
-          <input
+          <input aria-label="Search residences by name, code, or address"
             type="text"
             className="search-input"
             value={searchQuery}
@@ -1023,7 +1023,7 @@ export default function ResidenceManagementPage() {
         <div className="empty-state">
           <Icon className="ti ti-home" />
           <h3>No Residences Found</h3>
-          <p>Add your first residence to start managing student housing.</p>
+          <p>{debouncedSearchQuery.trim() ? 'No residence matches your search. Try another name, code or address.' : 'Add your first residence to start managing student housing.'}</p>
         </div>
       ) : null}
 
@@ -1080,7 +1080,7 @@ export default function ResidenceManagementPage() {
                                 height: 9,
                                 borderRadius: '50%',
                                 flex: '0 0 auto',
-                                background: operational ? '#059669' : '#dc2626',
+                                background: operational ? '#146a62' : '#d1174a',
                               }}
                             />
                             {residence.name}
@@ -1108,7 +1108,7 @@ export default function ResidenceManagementPage() {
                         <strong>{rate}%</strong>
                         <div className="course-info muted">{occupied} / {capacity}</div>
                         <div aria-hidden="true" style={{ width: 80, height: 6, background: 'rgba(0,0,0,0.08)', borderRadius: 999, overflow: 'hidden', margin: '4px auto 0' }}>
-                          <div style={{ width: `${Math.min(100, rate)}%`, height: '100%', background: rate >= 90 ? '#dc2626' : rate >= 70 ? '#d97706' : '#059669' }} />
+                          <div style={{ width: `${Math.min(100, rate)}%`, height: '100%', background: rate >= 90 ? '#d1174a' : rate >= 70 ? '#d97706' : '#146a62' }} />
                         </div>
                       </td>
                       <td className="center-align">
@@ -1121,7 +1121,7 @@ export default function ResidenceManagementPage() {
                       </td>
                       <td className={`center-align ${activeKebabId === residence.id ? 'cell-active-menu' : ''}`}>
                         <div className="kebab-menu-container">
-                          <button type="button" className="kebab-button" onClick={(e) => toggleKebab(residence.id, e)}>
+                          <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(e) => toggleKebab(residence.id, e)}>
                             <Icon className="ti ti-more-alt" />
                           </button>
                           <div className={`kebab-dropdown ${activeKebabId === residence.id ? 'active' : ''}`}>
@@ -1534,7 +1534,7 @@ export default function ResidenceManagementPage() {
                 </button>
               </div>
               <p className="field-hint" style={{ margin: '0 0 8px' }}>Set charges every student of this hostel pays each month on top of the rent of their house, such as a mess fee. They are added to the monthly invoice.</p>
-              {formErrors.monthlyCharges && <p className="field-error" style={{ margin: '0 0 8px', color: '#dc2626' }}>{formErrors.monthlyCharges}</p>}
+              {formErrors.monthlyCharges && <p className="field-error" style={{ margin: '0 0 8px', color: '#d1174a' }}>{formErrors.monthlyCharges}</p>}
               {draft.monthlyCharges.length === 0 ? (
                 <p className="field-hint" style={{ margin: 0 }}>No set charges: the monthly invoice is the rent alone.</p>
               ) : draft.monthlyCharges.map((charge, index) => (
@@ -1575,7 +1575,7 @@ export default function ResidenceManagementPage() {
                 </button>
               </div>
               <p className="field-hint" style={{ margin: '0 0 8px' }}>Define the houses/rooms inside this residence. The monthly fee is the rent a student in that house is invoiced each month.</p>
-              {formErrors.houses && <p className="field-error" style={{ margin: '0 0 8px', color: '#dc2626' }}>{formErrors.houses}</p>}
+              {formErrors.houses && <p className="field-error" style={{ margin: '0 0 8px', color: '#d1174a' }}>{formErrors.houses}</p>}
               <div className="students-table-container" style={{ marginTop: 0 }}>
                 <table className="students-table">
                   <thead>
@@ -1592,7 +1592,7 @@ export default function ResidenceManagementPage() {
                     {draft.housesBlueprint.map((house, index) => (
                       <tr key={index}>
                         <td>
-                          <input
+                          <input aria-label={`House code, row ${index + 1}`}
                             type="text"
                             className="search-input"
                             value={house.house}
@@ -1648,8 +1648,8 @@ export default function ResidenceManagementPage() {
                                   onClick={() => toggleHouseAmenity(index, amenity)}
                                   style={{
                                     cursor: 'pointer',
-                                    border: selected ? '1px solid #006073' : '1px solid rgba(0,0,0,0.12)',
-                                    background: selected ? '#006073' : '#fff',
+                                    border: selected ? '1px solid #005f73' : '1px solid rgba(0,0,0,0.12)',
+                                    background: selected ? '#005f73' : '#fff',
                                     color: selected ? '#fff' : 'rgba(0,0,0,0.7)',
                                     padding: '4px 10px',
                                     borderRadius: 999,
@@ -1680,7 +1680,7 @@ export default function ResidenceManagementPage() {
                           </div>
                         </td>
                         <td className="center-align">
-                          <button type="button" className="kebab-button" title="Remove" onClick={() => removeHouseRow(index)}>
+                          <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" title="Remove" onClick={() => removeHouseRow(index)}>
                             <Icon className="ti ti-trash" />
                           </button>
                         </td>
@@ -1739,7 +1739,7 @@ export default function ResidenceManagementPage() {
                       <span className="rd-stat-lbl">Occupied</span>
                     </div>
                     <div className="rd-stat">
-                      <span className="rd-stat-val" style={{ color: '#059669' }}>{getAvailable(selectedResidence)}</span>
+                      <span className="rd-stat-val" style={{ color: '#146a62' }}>{getAvailable(selectedResidence)}</span>
                       <span className="rd-stat-lbl">Available</span>
                     </div>
                     <div className="rd-stat">
@@ -1860,7 +1860,7 @@ export default function ResidenceManagementPage() {
                                 <div style={{
                                   width: `${pct}%`,
                                   height: '100%',
-                                  background: pct >= 90 ? '#dc2626' : pct >= 70 ? '#d97706' : '#059669',
+                                  background: pct >= 90 ? '#d1174a' : pct >= 70 ? '#d97706' : '#146a62',
                                 }} />
                               </div>
                             </td>
@@ -1945,7 +1945,7 @@ export default function ResidenceManagementPage() {
                   className={`ti ${studentSearch ? 'ti-close' : 'ti-search'}`}
                   onClick={() => { setStudentSearch(''); setStudentPage(1); }}
                   aria-hidden="true" />
-                <input
+                <input aria-label="Search residents by name or mobile"
                   type="text"
                   className="search-input"
                   value={studentSearch}
@@ -2257,14 +2257,14 @@ export default function ResidenceManagementPage() {
                 <p className="field-hint" style={{ margin: '0 0 10px' }}>Only this stay{relieveStay?.allottedOn ? ` (from ${formatDate(relieveStay.allottedOn)})` : ''} is shown: what was invoiced and paid for it, and the caution deposit held for it. Rent is due in advance, within the first 5 days of each month.</p>
                 {!canSeeFees && <p className="field-hint" style={{ margin: 0 }}>You do not have access to hostel fees, so the payment history is not shown.</p>}
                 {relieve.loading && <p className="field-hint" style={{ margin: 0 }} aria-busy="true">Loading the payment history…</p>}
-                {relieve.error && <p className="field-error" style={{ margin: 0, color: '#dc2626' }} role="alert">{relieve.error}</p>}
+                {relieve.error && <p className="field-error" style={{ margin: 0, color: '#d1174a' }} role="alert">{relieve.error}</p>}
                 {relieve.statement && !relieveStay && <p className="field-hint" style={{ margin: 0 }}>There is no payment history for this stay.</p>}
                 {relieveStay && (
                   <>
                     <div className="rd-stats-inline" style={{ marginBottom: 12 }}>
                       <div className="rd-stat"><span className="rd-stat-val">{money(relieveStay.totals.invoiced, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Invoiced</span></div>
-                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: '#059669' }}>{money(relieveStay.totals.paid, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Paid</span></div>
-                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: relieveStay.totals.balance > 0 ? '#dc2626' : undefined }}>{money(relieveStay.totals.balance, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Balance Due</span></div>
+                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: '#146a62' }}>{money(relieveStay.totals.paid, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Paid</span></div>
+                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: relieveStay.totals.balance > 0 ? '#d1174a' : undefined }}>{money(relieveStay.totals.balance, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Balance Due</span></div>
                       <div className="rd-stat"><span className="rd-stat-val">{money(relieveStay.totals.depositPaid, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Deposit Paid</span></div>
                     </div>
                     <div className="students-table-container" style={{ marginTop: 0 }}>
@@ -2297,7 +2297,7 @@ export default function ResidenceManagementPage() {
                               <td>
                                 <span
                                   className={`badge ${invoice.status === 'paid' ? 'badge-success' : 'badge-warning'}`}
-                                  style={invoice.status === 'overdue' ? { background: '#fee2e2', color: '#b91c1c' } : undefined}
+                                  style={invoice.status === 'overdue' ? { background: '#ffe3ea', color: '#b0123f' } : undefined}
                                 >
                                   {invoice.status}
                                 </span>
@@ -2309,7 +2309,7 @@ export default function ResidenceManagementPage() {
                     </div>
                     {relieveStay.earlier?.invoices?.length > 0 && (
                       <div style={{ marginTop: 14 }}>
-                        <div className="asset-form-section-title" style={{ color: '#b91c1c' }}>
+                        <div className="asset-form-section-title" style={{ color: '#b0123f' }}>
                           <Icon className="ti ti-alert" /> Still unpaid from an earlier stay: {money(relieveStay.earlier.balance)}
                         </div>
                         <p className="field-hint" style={{ margin: '0 0 8px' }}>Not part of this stay, and not counted in the figures above.</p>
@@ -2333,7 +2333,7 @@ export default function ResidenceManagementPage() {
                                   </td>
                                   <td className="center-align">{money(invoice.amount, invoice.currency)}</td>
                                   <td className="center-align">{money(invoice.amountPaid, invoice.currency)}</td>
-                                  <td className="center-align" style={{ color: '#dc2626' }}>{money(invoice.balance, invoice.currency)}</td>
+                                  <td className="center-align" style={{ color: '#d1174a' }}>{money(invoice.balance, invoice.currency)}</td>
                                   <td>{formatDate(invoice.dueOn)}</td>
                                 </tr>
                               ))}
@@ -2400,7 +2400,7 @@ export default function ResidenceManagementPage() {
                     {relieveErrors.notes && <span className="field-error">{relieveErrors.notes}</span>}
                   </label>
                 </div>
-                {relieveErrors.form && <p className="field-error" style={{ margin: '10px 0 0', color: '#dc2626' }} role="alert">{relieveErrors.form}</p>}
+                {relieveErrors.form && <p className="field-error" style={{ margin: '10px 0 0', color: '#d1174a' }} role="alert">{relieveErrors.form}</p>}
               </div>
             </div>
             <div className="legacy-modal-footer" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 16 }}>

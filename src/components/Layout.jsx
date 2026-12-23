@@ -117,9 +117,12 @@ export default function Layout({ children, currentScreen }) {
     return s?.group ? { [s.group]: true } : {};
   });
 
+  // Moving to another section folds the groups opened along the way, so the
+  // sidebar stays short and the current section is always in view. A group
+  // opened by hand stays open until the user navigates to another section.
   useEffect(() => {
     if (activeGroupId) {
-      setOpenGroups((prev) => ({ ...prev, [activeGroupId]: true }));
+      setOpenGroups({ [activeGroupId]: true });
     }
   }, [activeGroupId]);
 
@@ -434,11 +437,11 @@ export default function Layout({ children, currentScreen }) {
           aria-label="Go to Home"
           onClick={() => navigate('/landing')}
         >
-          <img
-            src="/assets/logo/logo.svg"
-            alt={brand}
-            onError={(e) => { e.target.style.display = 'none'; }}
-          />
+          <img src="/assets/logo/pilot-logo.svg" alt={`${brand} Pilot`} />
+          <span className="sb-logo-word" aria-hidden="true">
+            <span className="sb-logo-brand">{brand}</span>
+            <span className="sb-logo-product">Pilot</span>
+          </span>
         </button>
         <button
           type="button"
@@ -471,12 +474,15 @@ export default function Layout({ children, currentScreen }) {
           }}
           title={collapsed ? 'Expand sidebar' : 'Go to Home'}
         >
-          <img
-            src="/assets/logo/logo.svg"
-            alt={brand}
-            className="sb-logo-img"
-            onError={(e) => { e.target.style.display = 'none'; }}
-          />
+          <span className="sb-logo">
+            <img src="/assets/logo/pilot-logo.svg" alt={`${brand} Pilot`} className="sb-logo-img" />
+            {!collapsed && (
+              <span className="sb-logo-word" aria-hidden="true">
+                <span className="sb-logo-brand">{brand}</span>
+                <span className="sb-logo-product">Pilot</span>
+              </span>
+            )}
+          </span>
           {!collapsed && (
             <button
               type="button"

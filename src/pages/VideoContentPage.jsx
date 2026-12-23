@@ -45,7 +45,7 @@ function KebabMenu({ onView, onEdit, onDelete }) {
 
   return (
     <div className="kebab-menu-container" ref={ref}>
-      <button
+      <button aria-label="Row actions" aria-haspopup="menu"
         type="button"
         className="kebab-button"
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
@@ -463,7 +463,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
                     </div>
                   </div>
                   {rowErrors[index] && (
-                    <div className="profile-subtext" role="alert" style={{ color: '#c0392b', marginTop: 6, whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', maxWidth: 'none' }}>{rowErrors[index]}</div>
+                    <div className="profile-subtext" role="alert" style={{ color: '#d1174a', marginTop: 6, whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', maxWidth: 'none' }}>{rowErrors[index]}</div>
                   )}
                 </div>
               ))}
@@ -740,7 +740,7 @@ export default function VideoContentPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-video-camera" /></span>
           <div>
-            <h2>Video Content</h2>
+            <h2>Video Library</h2>
             <p>Manage the lecture videos course chapters point at.</p>
           </div>
         </div>
@@ -756,7 +756,7 @@ export default function VideoContentPage() {
             className={`ti ${searchText ? 'ti-close' : 'ti-search'}`}
             onClick={() => { setSearchText(''); setCurrentPage(1); }}
             style={{ cursor: searchText ? 'pointer' : 'default' }} />
-          <input
+          <input aria-label="Search videos"
             type="text"
             className="search-input"
             placeholder="Search videos..."
@@ -832,7 +832,7 @@ export default function VideoContentPage() {
             <tbody>
               {loadError ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 30, color: '#999' }} role="alert">
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }} role="alert">
                     <div style={{ marginBottom: 12 }}>{loadError}</div>
                     <button type="button" className="legacy-btn legacy-btn-default" onClick={refresh}>
                       <Icon className="ti ti-reload" /> Retry
@@ -841,7 +841,7 @@ export default function VideoContentPage() {
                 </tr>
               ) : paginatedVideos.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 30, color: '#999' }}>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>
                     {searchKey || filterSubject || filterChapter || filterInstructor
                       ? 'No videos found matching your filters.'
                       : 'The video library is empty.'}

@@ -2,13 +2,13 @@
    right. Classes are prefixed `st-`; the page header is the shared one. */
 
 .settings-page {
-  --st-brand: var(--brand, #006073);
-  --st-brand-deep: var(--brand-deep, #004954);
-  --st-ink: var(--ink, #16353c);
-  --st-muted: var(--muted, #59757b);
-  --st-line: var(--line, #d7e5e8);
+  --st-brand: var(--brand, #005f73);
+  --st-brand-deep: var(--brand-deep, #004a5a);
+  --st-ink: var(--ink, #1e293b);
+  --st-muted: var(--muted, #64748b);
+  --st-line: var(--line, #e2e8f0);
   --st-soft: #eef6f8;
-  --st-danger: var(--danger, #b42318);
+  --st-danger: var(--danger, #b0123f);
   padding-bottom: 32px;
 }
 
@@ -25,7 +25,7 @@
 .st-nav-item.is-active { background: var(--st-brand); color: #fff; font-weight: 600; }
 .st-nav-item i, .st-nav-item svg { flex-shrink: 0; font-size: 17px; width: 17px; height: 17px; }
 .st-nav-label { flex: 1; min-width: 0; }
-.st-nav-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #ffb706); flex-shrink: 0; }
+.st-nav-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #ffb703); flex-shrink: 0; }
 
 .st-panel { min-width: 0; border: 1px solid var(--st-line); border-radius: 12px; background: #fff; }
 .st-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 24px 16px; border-bottom: 1px solid var(--st-line); }
@@ -50,7 +50,7 @@
 .st-req { color: var(--st-danger); }
 .st-input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid #c5d6da; border-radius: 8px; background: #fff; color: var(--st-ink); font: inherit; font-size: 14px; box-sizing: border-box; }
 .st-input:focus { outline: none; border-color: var(--st-brand); box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.14); }
-.st-input:disabled { background: #f4f7f8; color: #5d7479; cursor: not-allowed; }
+.st-input:disabled { background: #f3f7fa; color: #5d7479; cursor: not-allowed; }
 .st-textarea { height: auto; padding: 10px 12px; line-height: 1.5; resize: vertical; }
 .st-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.3px; }
 .st-hint { font-size: 12px; color: var(--st-muted); }
@@ -159,7 +159,7 @@
 .st-locale-sample { gap: 8px; font-size: 12px; }
 .st-locale-sample strong { margin: 0; font-size: 13px; }
 .st-paper-gstin { margin-top: 6px; }
-.st-missing { color: #b42318; font-weight: 400; font-style: italic; }
+.st-missing { color: #b0123f; font-weight: 400; font-style: italic; }
 .st-paper-doc { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; font-size: 11px; color: #555; white-space: nowrap; }
 .st-paper-kind { font-size: 15px; font-weight: 700; letter-spacing: 1px; color: #1c1c1c; }
 .st-paper-rule { height: 1px; margin: 14px 0 12px; background: #d6d6d6; }
@@ -167,11 +167,11 @@
 .st-paper-lines i { display: block; height: 7px; border-radius: 4px; background: #eef0f1; }
 .st-paper-lines i:nth-child(2) { width: 82%; }
 .st-paper-lines i:nth-child(3) { width: 58%; }
-.st-paper-foot { margin-top: 16px; font-size: 10px; text-align: center; color: #666; overflow-wrap: anywhere; }
+.st-paper-foot { margin-top: 16px; font-size: 10px; text-align: center; color: #64748b; overflow-wrap: anywhere; }
 
 /* ── Loading and failure ────────────────────────────────────────────── */
 .st-skeleton { display: flex; flex-direction: column; gap: 14px; }
-.st-skeleton i { display: block; height: 42px; max-width: 520px; border-radius: 8px; background: linear-gradient(90deg, #eef3f4 25%, #f7fafa 50%, #eef3f4 75%); background-size: 200% 100%; animation: stShimmer 1.2s linear infinite; }
+.st-skeleton i { display: block; height: 42px; max-width: 520px; border-radius: 8px; background: linear-gradient(90deg, #f0f5fa 25%, #f7fafa 50%, #f0f5fa 75%); background-size: 200% 100%; animation: stShimmer 1.2s linear infinite; }
 @keyframes stShimmer { to { background-position: -200% 0; } }
 .st-load-error { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border: 1px solid #f3c1bb; border-radius: 12px; background: #fef3f2; color: var(--st-danger); font-size: 14px; }
 .st-load-error span { flex: 1; }

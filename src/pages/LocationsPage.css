@@ -5,11 +5,11 @@
    ========================================================================== */
 
 .locations-page {
-  --loc-line: #e3eaec;
+  --loc-line: #e2e8f0;
   --loc-soft: #f4f8f9;
-  --loc-ink: #16353c;
+  --loc-ink: #1e293b;
   --loc-muted: #5f777d;
-  --loc-brand: #006073;
+  --loc-brand: #005f73;
 }
 
 /* ── Summary strip ─────────────────────────────────────────────────────── */
@@ -41,7 +41,7 @@
   color: var(--loc-brand);
 }
 .locations-page .loc-stat-icon.green { background: #dcf3e3; color: #17663a; }
-.locations-page .loc-stat-icon.amber { background: #fff1cc; color: #8a5a00; }
+.locations-page .loc-stat-icon.amber { background: #fff1cc; color: #7a4a00; }
 .locations-page .loc-stat-icon.indigo { background: #e7e9fd; color: #4338ca; }
 .locations-page .loc-stat > div:last-child { min-width: 0; }
 .locations-page .loc-stat-value {
@@ -109,7 +109,7 @@
   width: 100%;
   height: 40px;
   padding: 0 12px 0 36px;
-  border: 1px solid #d7e1e7;
+  border: 1px solid #e2e8f0;
   border-radius: 8px;
   background: #fff;
   color: var(--loc-ink);
@@ -307,7 +307,7 @@
   padding: 3px 10px;
   border-radius: 6px;
   font-size: 12.5px;
-  background: #eef4f5;
+  background: #f0f5fa;
   color: #2b5560;
   white-space: nowrap;
 }
@@ -335,7 +335,7 @@
 }
 .locations-page .loc-btn:hover { background: var(--loc-soft); border-color: #9fbcc3; }
 .locations-page .loc-btn.primary { background: var(--loc-brand); border-color: var(--loc-brand); color: #fff; }
-.locations-page .loc-btn.primary:hover { background: #004954; border-color: #004954; }
+.locations-page .loc-btn.primary:hover { background: #004a5a; border-color: #004a5a; }
 .locations-page .loc-btn:disabled { opacity: 0.55; cursor: default; }
 
 .locations-page .loc-icon-btn {
@@ -736,4 +736,4 @@
 .loc-phone .phone-field input {
   padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; color: #1e293b; background: #fff;
 }
-.loc-phone .phone-field input[aria-invalid] { border-color: #dc2626; }
+.loc-phone .phone-field input[aria-invalid] { border-color: #d1174a; }

@@ -1,17 +1,17 @@
 /* Leave Tracker: the standard console list page (dataTable.css) plus a few
    page pieces: count tabs like Delivery Orders, curfew pills, date filters,
    the leave drawer and the Day by Day table. Colours follow the console's
-   teal (#006073) palette. */
+   teal (#005f73) palette. */
 
 .leave-tracker-page {
-  --lt-teal: #006073;
-  --lt-ink: #16353c;
+  --lt-teal: #005f73;
+  --lt-ink: #1e293b;
   --lt-muted: #64748b;
-  --lt-line: #d7e5e8;
+  --lt-line: #e2e8f0;
   --lt-pending: #b7791f;
-  --lt-approved: #15803d;
-  --lt-rejected: #b42318;
-  --lt-cancelled: #6b7280;
+  --lt-approved: #146a62;
+  --lt-rejected: #b0123f;
+  --lt-cancelled: #64748b;
 }
 
 .lt-header-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -36,7 +36,7 @@
   border-bottom: 3px solid transparent;
   border-radius: 10px;
   background: #fff;
-  color: #59757b;
+  color: #64748b;
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -72,7 +72,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #d7e1e7;
+  border: 1px solid #e2e8f0;
   border-radius: 6px;
   background: #fff;
   color: var(--lt-muted);
@@ -80,7 +80,7 @@
   font-weight: 600;
 }
 
-.lt-date.has-error { border-color: #dc2626; }
+.lt-date.has-error { border-color: #d1174a; }
 .lt-date input { border: 0; background: transparent; color: #334155; font: inherit; font-weight: 400; outline: none; }
 .lt-date:focus-within { border-color: var(--lt-teal); }
 
@@ -101,13 +101,13 @@
 }
 
 .lt-note.is-error { border-color: #f5c2c0; background: #fdf0ef; color: var(--lt-rejected); }
-.lt-note.is-warning { border-color: #f3d08a; background: #fff8e6; color: #8a5a00; }
+.lt-note.is-warning { border-color: #f3d08a; background: #fff8e6; color: #7a4a00; }
 
 /* ── Requests table ─────────────────────────────────────────────────── */
 
 .lt-table td { vertical-align: top; }
 .lt-row { cursor: pointer; }
-.lt-row:hover td { background: #f7fbfc; }
+.lt-row:hover td { background: #f8fafc; }
 .lt-nowrap { white-space: nowrap; }
 .lt-sub { margin-top: 2px; color: var(--lt-muted); font-size: 12.5px; }
 .lt-muted { color: #94a3b8; }
@@ -138,8 +138,8 @@
 }
 
 .lt-curfew i, .lt-curfew svg { font-size: 12px; width: 12px; height: 12px; }
-.lt-curfew.is-overlap { background: #fff3cd; color: #856404; }
-.lt-curfew.is-clear { background: #d4edda; color: #155724; }
+.lt-curfew.is-overlap { background: #fff1c9; color: #7a4a00; }
+.lt-curfew.is-clear { background: #e3f5ea; color: #0d3b2f; }
 
 
 .lt-empty { margin: 0; padding: 28px 16px; border: 0; box-shadow: none; }
@@ -171,13 +171,13 @@
 
 .lt-curfew-box i, .lt-curfew-box svg { flex: none; margin-top: 2px; font-size: 16px; width: 16px; height: 16px; }
 .lt-curfew-box strong { display: block; font-size: 14px; }
-.lt-curfew-box.is-overlap { border-color: #f3d08a; background: #fff8e6; color: #8a5a00; }
-.lt-curfew-box.is-clear { border-color: #b7e0c3; background: #effaf2; color: #155724; }
+.lt-curfew-box.is-overlap { border-color: #f3d08a; background: #fff8e6; color: #7a4a00; }
+.lt-curfew-box.is-clear { border-color: #b7e0c3; background: #effaf2; color: #0d3b2f; }
 
 .lt-section {
   margin: 18px 0 10px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #eef2f4;
+  border-bottom: 1px solid #f0f5fa;
   color: var(--lt-teal);
   font-size: 12px;
   font-weight: 700;
@@ -196,12 +196,12 @@
   font-size: 13.5px;
 }
 
-.lt-decided.is-approved { background: #d4edda; color: #155724; }
-.lt-decided.is-rejected { background: #f8d7da; color: #721c24; }
+.lt-decided.is-approved { background: #e3f5ea; color: #0d3b2f; }
+.lt-decided.is-rejected { background: #ffe3ea; color: #b0123f; }
 
 .lt-decision { display: grid; gap: 10px; margin-top: 18px; }
-.lt-decision .field-error { color: #dc2626; font-size: 12px; font-weight: 500; }
-.lt-decision .req { color: #dc2626; }
+.lt-decision .field-error { color: #d1174a; font-size: 12px; font-weight: 500; }
+.lt-decision .req { color: #d1174a; }
 
 .lt-drawer-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 16px; }
 
@@ -242,7 +242,7 @@
   background: #fde7c2;
 }
 
-.lt-bar span { display: block; height: 100%; border-radius: 999px; background: #28a745; }
+.lt-bar span { display: block; height: 100%; border-radius: 999px; background: #146a62; }
 
 .lt-occ-detail > td { padding: 6px 15px 16px 40px; background: #fafcfd; }
 .lt-occ-split { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 10px; color: var(--lt-muted); font-size: 13px; }

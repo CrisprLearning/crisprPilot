@@ -440,7 +440,7 @@ export default function LeaveTrackerPage() {
           <div className="filter-bar lt-filter-bar">
             <div className="search-wrapper">
               <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} aria-hidden="true" />
-              <input
+              <input aria-label="Search student, parent, mobile, companion or L-ID"
                 type="text"
                 className="search-input"
                 value={search}

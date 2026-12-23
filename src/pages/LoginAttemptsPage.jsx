@@ -340,7 +340,7 @@ export default function LoginAttemptsPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input
+          <input aria-label="Search by mobile number or name"
             type="text"
             className="search-input"
             placeholder="Search by mobile number or name..."

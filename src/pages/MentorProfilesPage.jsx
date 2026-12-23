@@ -511,7 +511,7 @@ export default function MentorProfilesPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-smile-o" /></span>
           <div>
-            <h2>Mentor Management</h2>
+            <h2>Mentors</h2>
             <p>Create mentor profiles, review their assignments, and choose which students each mentor looks after.</p>
           </div>
         </div>
@@ -525,7 +525,7 @@ export default function MentorProfilesPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} />
-          <input
+          <input aria-label="Search by name, email, or mobile"
             type="text"
             className="search-input"
             placeholder="Search by name, email, or mobile..."
@@ -615,7 +615,7 @@ export default function MentorProfilesPage() {
                     </td>
                     <td className="mentor-actions-cell">
                       <div className="kebab-menu-container">
-                        <button type="button" className="kebab-button" onClick={(event) => toggleKebab(mentor.id, event)}>
+                        <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(event) => toggleKebab(mentor.id, event)}>
                           <Icon className="ti ti-more-alt" />
                         </button>
                         <div className={`kebab-dropdown ${activeKebabId === mentor.id ? 'active' : ''}`}>
@@ -908,20 +908,20 @@ export default function MentorProfilesPage() {
           <div className="mentor-students-search-wrap">
             <div className="search-wrapper">
               <Icon className="ti ti-search" />
-              <input type="text" className="search-input" placeholder="Search students by name, email, or mobile..." value={studentsSearchKey} onChange={(event) => { setStudentsSearchKey(event.target.value); setStudentsCurrentPage(1); }} />
+              <input aria-label="Search students by name, email, or mobile" type="text" className="search-input" placeholder="Search students by name, email, or mobile..." value={studentsSearchKey} onChange={(event) => { setStudentsSearchKey(event.target.value); setStudentsCurrentPage(1); }} />
             </div>
           </div>
           <div className="legacy-modal-body mentor-students-body">
             {manageMentees ? (
-              <div style={{ border: '1px solid #cfe0e4', borderRadius: 8, padding: 14, marginBottom: 14, background: '#f7fbfc' }}>
-                <div style={{ fontWeight: 600, color: '#006073', marginBottom: 8 }}><Icon className="ti ti-plus" /> Add a student</div>
+              <div style={{ border: '1px solid #cfe0e4', borderRadius: 8, padding: 14, marginBottom: 14, background: '#f8fafc' }}>
+                <div style={{ fontWeight: 600, color: '#005f73', marginBottom: 8 }}><Icon className="ti ti-plus" /> Add a student</div>
                 <div className="search-wrapper">
                   <Icon className="ti ti-search" />
-                  <input type="text" className="search-input" placeholder="Find a student by name, email, or mobile..." value={addStudentQuery} onChange={(event) => setAddStudentQuery(event.target.value)} />
+                  <input aria-label="Find a student by name, email, or mobile" type="text" className="search-input" placeholder="Find a student by name, email, or mobile..." value={addStudentQuery} onChange={(event) => setAddStudentQuery(event.target.value)} />
                 </div>
                 <div className="mentor-small-copy" style={{ marginTop: 6 }}>A student has one mentor: adding one here moves them from the mentor they have now.</div>
                 {addStudentResults.error ? (
-                  <div className="mentor-small-copy" style={{ color: '#c0392b', marginTop: 8 }}>{addStudentResults.error}</div>
+                  <div className="mentor-small-copy" style={{ color: '#d1174a', marginTop: 8 }}>{addStudentResults.error}</div>
                 ) : addStudentResults.loading ? (
                   <div className="mentor-small-copy" style={{ marginTop: 8 }}>Searching…</div>
                 ) : addStudentQuery.trim().length >= 2 && debouncedAddStudentQuery.trim() === addStudentQuery.trim() && addStudentResults.items.length === 0 ? (
@@ -931,7 +931,7 @@ export default function MentorProfilesPage() {
                     {addStudentResults.items.map((student) => {
                       const alreadyMapped = mappedStudents.some((mapped) => Number(mapped.id) === Number(student.id));
                       return (
-                        <div key={student.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px', borderTop: '1px solid #e9ecef' }}>
+                        <div key={student.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px', borderTop: '1px solid #e2e8f0' }}>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div className="mentor-student-name">{dash(student.name)}</div>
                             <div className="mentor-small-copy">{[student.email, formatPhone(student, 'registeredMobile')].filter(Boolean).join(' · ') || `ID: ${student.id}`}</div>

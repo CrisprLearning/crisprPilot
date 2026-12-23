@@ -2,7 +2,7 @@
    navigator pinned to the bottom (Syllabus, Quiz Creation). */
 
 .wz-stepper {
-  --wz-teal: #006073;
+  --wz-teal: #005f73;
   --wz-soft-teal: #eaf4f5;
   --wz-ink: #18343a;
   --wz-muted: #65777c;
@@ -53,7 +53,7 @@
 .wz-btn.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, .1); }
 /* Next / Publish */
 .wz-btn.primary { background: #feb602; color: #3d320e; }
-.wz-btn.primary:hover:not(:disabled) { background: #f0aa00; }
+.wz-btn.primary:hover:not(:disabled) { background: #f0ab00; }
 /* Side actions: Download, Save as draft */
 .wz-btn.secondary { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .25); }
 .wz-btn.secondary:hover:not(:disabled) { background: rgba(255, 255, 255, .18); }

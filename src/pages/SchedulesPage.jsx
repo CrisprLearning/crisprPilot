@@ -749,7 +749,7 @@ export default function SchedulesPage() {
               published
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-              <span style={{ width: 5, height: 5, borderRadius: 999, background: '#9ca3af' }} />
+              <span style={{ width: 5, height: 5, borderRadius: 999, background: '#94a3b8' }} />
               draft
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
@@ -1053,7 +1053,7 @@ export default function SchedulesPage() {
 function PageHeader({ onBack }) {
   return (
     <div style={{ borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', marginBottom: 18, overflow: 'hidden' }}>
-      <div style={{ background: 'linear-gradient(135deg, #006073 0%, #008ba3 100%)', padding: '15px 20px', color: 'white', display: 'flex', alignItems: 'center', gap: 15, flexWrap: 'wrap' }}>
+      <div style={{ background: 'linear-gradient(135deg, #005f73 0%, #008ba3 100%)', padding: '15px 20px', color: 'white', display: 'flex', alignItems: 'center', gap: 15, flexWrap: 'wrap' }}>
         <button
           type="button"
           onClick={onBack}
@@ -1360,7 +1360,7 @@ function MiniCalendar({ anchor, today, schedulesByDate, onPick, disabled = false
               {d.getDate()}
               <div style={{ position: 'absolute', bottom: 3, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 2 }}>
                 {hasPublished && <span title="Published schedule(s) on this day" style={{ width: 4, height: 4, borderRadius: 4, background: isAnchor ? '#fff' : '#10b981' }} />}
-                {hasDraft && <span title="Draft schedule(s) on this day" style={{ width: 4, height: 4, borderRadius: 4, background: isAnchor ? '#fff' : '#9ca3af' }} />}
+                {hasDraft && <span title="Draft schedule(s) on this day" style={{ width: 4, height: 4, borderRadius: 4, background: isAnchor ? '#fff' : '#94a3b8' }} />}
               </div>
             </button>
           );
@@ -1512,7 +1512,7 @@ function HolidayBadge({ day }) {
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', boxSizing: 'border-box', marginTop: 4,
         padding: '2px 7px', borderRadius: 999, fontSize: 10.5, fontWeight: 600, lineHeight: 1.3,
-        background: '#fff4d6', color: '#8a5a00', border: '1px solid #f2d58a',
+        background: '#fff4d6', color: '#7a4a00', border: '1px solid #f2d58a',
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
       }}
     >
@@ -1627,7 +1627,7 @@ function LiveClassRows({ classes, renderAction = null }) {
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 700, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               <Icon className="ti ti-video-camera" style={{ marginRight: 6, color: '#a16207' }} />{cls.title}
-              {cls.status === 'live' && <span style={{ marginLeft: 8, background: '#fee2e2', color: '#b91c1c', borderRadius: 999, padding: '1px 6px', fontSize: 9, fontWeight: 700 }}>LIVE NOW</span>}
+              {cls.status === 'live' && <span style={{ marginLeft: 8, background: '#ffe3ea', color: '#b0123f', borderRadius: 999, padding: '1px 6px', fontSize: 9, fontWeight: 700 }}>LIVE NOW</span>}
             </div>
             <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
               {minutesToLabel(cls.start_min)} – {minutesToLabel(cls.end_min)}
@@ -1801,7 +1801,7 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
         })}
       </div>
       {conflictTotal > 0 && (
-        <div style={{ padding: '8px 16px', background: '#fef2f2', borderBottom: '1px solid #fecaca', fontSize: 12, color: '#7f1d1d', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ padding: '8px 16px', background: '#fff0f3', borderBottom: '1px solid #ffd6df', fontSize: 12, color: '#b0123f', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Icon className="ti ti-alert" />
           <span><strong>{conflictTotal} conflict{conflictTotal === 1 ? '' : 's'} detected</strong> — with </span>
           {conflictEntities.map((ent) => (
@@ -1812,14 +1812,14 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
               title={`Filter to this ${ent.kind} to highlight overlap time bands`}
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 4,
-                background: '#fff', border: '1px solid #fecaca', color: '#7f1d1d',
+                background: '#fff', border: '1px solid #ffd6df', color: '#b0123f',
                 borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 700,
                 cursor: 'pointer',
               }}
             >
               <Icon className={`ti ${ent.kind === 'teacher' ? 'ti-mortar-board' : 'ti-pin'}`} />
               {ent.label}
-              {ent.count > 1 && <span style={{ color: '#dc2626' }}>×{ent.count}</span>}
+              {ent.count > 1 && <span style={{ color: '#d1174a' }}>×{ent.count}</span>}
             </button>
           ))}
         </div>
@@ -1844,7 +1844,7 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
               top: (b.start - DAY_START_HOUR * 60) * MIN_PX,
               height: Math.max(4, (b.end - b.start) * MIN_PX),
               background: 'repeating-linear-gradient(135deg, rgba(220, 38, 38, 0.16) 0 8px, rgba(220, 38, 38, 0.08) 8px 16px)',
-              border: '1px dashed #dc2626',
+              border: '1px dashed #d1174a',
               pointerEvents: 'none',
               zIndex: 5,
             }}
@@ -1852,7 +1852,7 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
             <div style={{
               display: 'inline-flex', alignItems: 'center', gap: 4,
               margin: 4,
-              background: '#dc2626', color: '#fff',
+              background: '#d1174a', color: '#fff',
               padding: '2px 8px', borderRadius: 999, fontSize: 10, fontWeight: 700,
               boxShadow: '0 2px 6px rgba(220, 38, 38, 0.4)',
             }}>
@@ -1864,7 +1864,7 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
         {isEmpty && (
           <div style={{ position: 'relative', borderLeft: '1px solid var(--line)', background: '#fff' }}>
             {hours.map((h, j) => (
-              <div key={h} style={{ position: 'absolute', top: j * HOUR_HEIGHT, left: 0, right: 0, borderTop: j === 0 ? 'none' : '1px solid #eef2f4' }} />
+              <div key={h} style={{ position: 'absolute', top: j * HOUR_HEIGHT, left: 0, right: 0, borderTop: j === 0 ? 'none' : '1px solid #f0f5fa' }} />
             ))}
             {hours.map((h, j) => (
               <div key={`h-${h}`} style={{ position: 'absolute', top: j * HOUR_HEIGHT + HOUR_HEIGHT / 2, left: 0, right: 0, borderTop: '1px dashed #f1f4f5' }} />
@@ -1884,7 +1884,7 @@ function SplitDayGrid({ day, today, schedules, siblingTotal, headerReadOnly, pas
               }}
             >
               {hours.map((h, j) => (
-                <div key={h} style={{ position: 'absolute', top: j * HOUR_HEIGHT, left: 0, right: 0, borderTop: j === 0 ? 'none' : '1px solid #eef2f4' }} />
+                <div key={h} style={{ position: 'absolute', top: j * HOUR_HEIGHT, left: 0, right: 0, borderTop: j === 0 ? 'none' : '1px solid #f0f5fa' }} />
               ))}
               {hours.map((h, j) => (
                 <div key={`h-${h}`} style={{ position: 'absolute', top: j * HOUR_HEIGHT + HOUR_HEIGHT / 2, left: 0, right: 0, borderTop: '1px dashed #f1f4f5' }} />
@@ -2086,7 +2086,7 @@ function WeekGrid({ days, today, pickedDateKey, schedulesForDay, daySchedulesAll
               }}
             >
               {hours.map((h, j) => (
-                <div key={h} style={{ position: 'absolute', top: j * HOUR_HEIGHT, left: 0, right: 0, borderTop: j === 0 ? 'none' : '1px solid #eef2f4' }} />
+                <div key={h} style={{ position: 'absolute', top: j * HOUR_HEIGHT, left: 0, right: 0, borderTop: j === 0 ? 'none' : '1px solid #f0f5fa' }} />
               ))}
               {hours.map((h, j) => (
                 <div key={`h-${h}`} style={{ position: 'absolute', top: j * HOUR_HEIGHT + HOUR_HEIGHT / 2, left: 0, right: 0, borderTop: '1px dashed #f1f4f5' }} />
@@ -2806,8 +2806,8 @@ function MenuItem({ icon, iconColor, label, onPick, disabled, danger, border, di
 function NewScheduleCircle({ onClick }) {
   const [hover, setHover] = useState(false);
   const base = hover
-    ? { border: '#6b7280', color: '#374151' }
-    : { border: '#d1d5db', color: '#9ca3af' };
+    ? { border: '#64748b', color: '#334155' }
+    : { border: '#cbd5e1', color: '#94a3b8' };
   return (
     <span
       role="button"
@@ -3385,7 +3385,7 @@ function EventModal({ state, scheduleDate, onClose, onSave, onDelete }) {
         )}
 
         {formError && (
-          <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>
+          <div style={{ background: '#fff0f3', border: '1px solid #ffd6df', color: '#b0123f', padding: '8px 12px', borderRadius: 8, fontSize: 13 }}>
             <Icon className="ti ti-alert" style={{ marginRight: 6 }} />{formError}
           </div>
         )}

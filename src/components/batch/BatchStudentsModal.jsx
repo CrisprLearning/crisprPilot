@@ -320,7 +320,7 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
                 <div className="batch-students-toolbar">
                   <div className="search-wrapper">
                     <Icon className="ti ti-search" />
-                    <input type="text" className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search students..." />
+                    <input aria-label="Search students" type="text" className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search students..." />
                   </div>
                   <div className="search-wrapper" style={{ width: 'auto', minWidth: '220px' }}>
                     <Icon className="ti ti-book" />

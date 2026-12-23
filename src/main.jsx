@@ -7,10 +7,12 @@ import ToastHost from './components/ToastRegion';
 import { installDrawerExit } from './lib/drawerExit';
 import { installEscapeClose } from './lib/escapeClose';
 import { isFramedByAnotherSite, leaveForeignFrame } from './lib/frameGuard';
+import './styles/tokens.css';
 import './styles/app.css';
 import './styles/dataTable.css';
 import './styles/drawer.css';
 import './styles/responsive.css';
+import './styles/system.css';
 
 installDrawerExit();
 installEscapeClose();

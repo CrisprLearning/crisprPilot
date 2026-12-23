@@ -595,7 +595,7 @@ export default function BatchManagementPage() {
       <div className="filter-bar batch-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchQuery('')} aria-hidden="true" />
-          <input
+          <input aria-label="Search batches by name or description"
             type="text"
             className="search-input"
             value={searchQuery}
@@ -1301,10 +1301,10 @@ export default function BatchManagementPage() {
           flex-shrink: 0;
         }
         .batch-status-dot.is-running .batch-status-dot-mark {
-          background: #16a34a;
+          background: #146a62;
         }
         .batch-status-dot.is-running {
-          color: #16a34a;
+          color: #146a62;
         }
         .batch-status-dot.is-upcoming .batch-status-dot-mark {
           background: #0284c7;
@@ -1325,7 +1325,7 @@ export default function BatchManagementPage() {
           text-decoration: none;
         }
         .batch-name-link:hover {
-          color: #006073;
+          color: #005f73;
           text-decoration: underline;
         }
         .batch-name-container {
@@ -1371,10 +1371,10 @@ export default function BatchManagementPage() {
           color: #94a3b8;
         }
         .batch-location-tag.online {
-          color: #16a34a;
+          color: #146a62;
         }
         .batch-location-tag.online .batch-center-dot {
-          background: #16a34a;
+          background: #146a62;
         }
       `}</style>
     </section>

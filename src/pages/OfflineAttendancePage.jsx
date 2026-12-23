@@ -227,22 +227,22 @@ function BatchMultiSelect({ batches, selectedIds, onChange, placeholder = 'All b
     <div className="bms" ref={boxRef}>
       <style>{`
         .bms { position: relative; }
-        .bms-control { display:flex; gap:8px; align-items:center; min-height:40px; padding:8px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; cursor:pointer; }
-        .bms-control .bms-label { flex:1; font-size:13px; color:var(--ink,#16353c); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .bms-control { display:flex; gap:8px; align-items:center; min-height:40px; padding:8px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; cursor:pointer; }
+        .bms-control .bms-label { flex:1; font-size:13px; color:var(--ink,#1e293b); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .bms-control .bms-label.placeholder { color:#94a3b8; }
         .bms-control .bms-caret { color:#64748b; font-size:14px; transition:transform .15s; }
         .bms-control.open .bms-caret { transform:rotate(180deg); }
         .bms-control .bms-clear { border:none; background:none; color:#94a3b8; cursor:pointer; padding:0; display:flex; font-size:15px; line-height:1; }
-        .bms-control .bms-clear:hover { color:#dc3545; }
-        .bms-menu { position:absolute; top:calc(100% + 4px); left:0; right:0; background:#fff; border:1px solid var(--line,#d7e5e8); border-radius:8px; box-shadow:0 14px 38px rgba(0,0,0,0.12); z-index:60; overflow:hidden; }
-        .bms-search { padding:8px; border-bottom:1px solid var(--line,#eef2f4); }
-        .bms-search input { width:100%; border:1px solid var(--line,#d7e5e8); border-radius:6px; padding:7px 10px; font-size:13px; outline:none; color:var(--ink,#16353c); }
+        .bms-control .bms-clear:hover { color:#d1174a; }
+        .bms-menu { position:absolute; top:calc(100% + 4px); left:0; right:0; background:#fff; border:1px solid var(--line,#e2e8f0); border-radius:8px; box-shadow:0 14px 38px rgba(0,0,0,0.12); z-index:60; overflow:hidden; }
+        .bms-search { padding:8px; border-bottom:1px solid var(--line,#f0f5fa); }
+        .bms-search input { width:100%; border:1px solid var(--line,#e2e8f0); border-radius:6px; padding:7px 10px; font-size:13px; outline:none; color:var(--ink,#1e293b); }
         .bms-list { max-height:220px; overflow:auto; }
-        .bms-opt { padding:9px 12px; font-size:13px; color:var(--ink,#16353c); cursor:pointer; display:flex; align-items:center; gap:9px; }
+        .bms-opt { padding:9px 12px; font-size:13px; color:var(--ink,#1e293b); cursor:pointer; display:flex; align-items:center; gap:9px; }
         .bms-opt:hover { background:#f3f8f9; }
         .bms-opt .bms-check { width:16px; height:16px; border:1.5px solid #cbd5e1; border-radius:4px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; flex-shrink:0; }
-        .bms-opt.sel .bms-check { background:#006073; border-color:#006073; }
-        .bms-empty { padding:12px; font-size:13px; color:#6c757d; text-align:center; }
+        .bms-opt.sel .bms-check { background:#005f73; border-color:#005f73; }
+        .bms-empty { padding:12px; font-size:13px; color:#64748b; text-align:center; }
       `}</style>
       <div className={`bms-control${open ? ' open' : ''}`} onClick={() => setOpen((o) => !o)}>
         <span className={`bms-label${isPlaceholder ? ' placeholder' : ''}`}>{summary}</span>
@@ -599,12 +599,12 @@ export default function OfflineAttendancePage() {
       <style>
         body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#222;margin:24px;}
         h1{font-size:18px;margin:0 0 4px;}
-        .meta{font-size:12px;color:#666;margin-bottom:16px;}
+        .meta{font-size:12px;color:#64748b;margin-bottom:16px;}
         table{border-collapse:collapse;width:100%;font-size:11px;}
-        th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;}
+        th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;}
         th{background:#f3f5f6;}
-        tr.absent td:last-child{color:#b91c1c;font-weight:600;}
-        tr.present td:last-child{color:#15803d;font-weight:600;}
+        tr.absent td:last-child{color:#b0123f;font-weight:600;}
+        tr.present td:last-child{color:#146a62;font-weight:600;}
         @media print{@page{size:landscape;margin:10mm;}}
       </style></head><body>
       <h1>${escapeHtml(title)}</h1>
@@ -695,15 +695,15 @@ export default function OfflineAttendancePage() {
         .att-export-item:hover{background:#eaf3f5;}
         .att-export-item i{color:var(--muted);font-size:15px;width:18px;text-align:center;}
         .att-counts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;}
-        .att-count{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line,#d7e5e8);background:#fff;color:var(--ink,#16353c);cursor:pointer;}
-        .att-count.on{border-color:#006073;background:#eaf3f5;}
+        .att-count{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line,#e2e8f0);background:#fff;color:var(--ink,#1e293b);cursor:pointer;}
+        .att-count.on{border-color:#005f73;background:#eaf3f5;}
         .att-count .dot{width:8px;height:8px;border-radius:50%;}
-        .att-count .dot.present{background:#16a34a;}
-        .att-count .dot.absent{background:#dc2626;}
+        .att-count .dot.present{background:#146a62;}
+        .att-count .dot.absent{background:#d1174a;}
         .att-count .dot.not_punched{background:#94a3b8;}
         .att-count small{font-weight:500;opacity:.8;}
         .status-pill.status-waiting{background:#eef2f6;color:#475467;}
-        .att-late{display:block;margin-top:3px;font-size:11.5px;color:#b42318;}
+        .att-late{display:block;margin-top:3px;font-size:11.5px;color:#b0123f;}
         .att-waiting{display:block;margin-top:3px;font-size:11.5px;color:#667085;}
         .att-timings{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 14px;border:1px solid #b9dbe3;border-radius:10px;background:#f0f8fa;color:#0b4a57;font-size:13px;line-height:1.5;}
         .att-timings.warn{border-color:#f5d48a;background:#fffaeb;color:#7a4b00;}
@@ -713,20 +713,20 @@ export default function OfflineAttendancePage() {
         .att-holidays ul{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 0;padding:0;list-style:none;}
         .att-holidays li small{opacity:.85;}
         .att-holiday-tag{display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid #f0c356;border-radius:999px;background:#fff4d6;color:#7a4b00;font-size:11px;font-weight:700;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;}
-        .att-pick{width:16px;height:16px;cursor:pointer;accent-color:#006073;}
+        .att-pick{width:16px;height:16px;cursor:pointer;accent-color:#005f73;}
         .att-pick-col{width:36px;}
-        .att-notified{display:block;margin-top:4px;font-size:11px;color:#15803d;white-space:nowrap;}
+        .att-notified{display:block;margin-top:4px;font-size:11px;color:#146a62;white-space:nowrap;}
         .att-notified i{margin-right:3px;}
         .att-notified{white-space:normal;}
         .att-noparent{display:block;margin-top:4px;font-size:11px;color:#b45309;}
         .att-noparent i{margin-right:3px;}
-        .att-noparent a{color:#006073;font-weight:600;text-decoration:underline;}
-        .att-confirm-skip{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#fff7e6;color:#8a5a00;font-size:13px;line-height:1.45;}
-        .att-confirm-skipped strong{color:#8a5a00;}
+        .att-noparent a{color:#005f73;font-weight:600;text-decoration:underline;}
+        .att-confirm-skip{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#fff7e6;color:#7a4a00;font-size:13px;line-height:1.45;}
+        .att-confirm-skipped strong{color:#7a4a00;}
         .att-confirm-skipped span{color:#b45309;}
-        .att-notify-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid #f5c2c7;background:#fff5f5;border-radius:10px;font-size:13px;color:#7f1d1d;}
+        .att-notify-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid #f5c2c7;background:#fff5f5;border-radius:10px;font-size:13px;color:#b0123f;}
         .att-notify-bar .grow{flex:1;min-width:200px;}
-        .att-confirm-list{max-height:240px;overflow:auto;border:1px solid var(--line,#d7e5e8);border-radius:8px;margin-top:10px;}
+        .att-confirm-list{max-height:240px;overflow:auto;border:1px solid var(--line,#e2e8f0);border-radius:8px;margin-top:10px;}
         .att-confirm-list div{padding:7px 12px;border-top:1px solid #f1f5f8;font-size:13px;display:flex;justify-content:space-between;gap:10px;}
         .att-confirm-list div:first-child{border-top:none;}
         .att-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#f3f6f7;border-radius:5px;padding:2px 6px;}
@@ -818,15 +818,15 @@ export default function OfflineAttendancePage() {
       <div className="filter-bar" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
         <style>{`
           .fb-date-menu { position:relative; }
-          .fb-date-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:150px; padding:9px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; font-size:13px; font-weight:600; color:var(--ink,#16353c); cursor:pointer; outline:none; }
-          .fb-date-btn.active { border-color:#006073; }
+          .fb-date-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:150px; padding:9px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; font-size:13px; font-weight:600; color:var(--ink,#1e293b); cursor:pointer; outline:none; }
+          .fb-date-btn.active { border-color:#005f73; }
           .fb-date-lbl { display:flex; align-items:center; gap:6px; }
-          .fb-date-lbl i { color:#6b7280; font-size:14px; }
-          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:200px; background:#fff; border:1px solid var(--line,#d7e5e8); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
-          .fb-date-opt { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 14px; border:none; background:#fff; color:#374151; font-size:13px; text-align:left; cursor:pointer; }
+          .fb-date-lbl i { color:#64748b; font-size:14px; }
+          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:200px; background:#fff; border:1px solid var(--line,#e2e8f0); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
+          .fb-date-opt { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 14px; border:none; background:#fff; color:#334155; font-size:13px; text-align:left; cursor:pointer; }
           .fb-date-opt:hover { background:#f3f8f9; }
           .fb-date-opt.on { background:#e0f2f1; font-weight:600; }
-          .fb-date-opt.on i { color:#006073; font-size:12px; }
+          .fb-date-opt.on i { color:#005f73; font-size:12px; }
           .fb-date-opt-custom { border-top:1px solid #f1f5f9; }
           .fb-batch { width:240px; max-width:100%; }
           .fb-select { min-width:150px; }
@@ -864,7 +864,7 @@ export default function OfflineAttendancePage() {
               </button>
               {(pickingDate || isCustomRange) && (
                 <div style={{ padding: '10px 14px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label style={{ fontSize: 11, fontWeight: 600, color: '#6b7280' }}>From
+                  <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>From
                     <input
                       type="date"
                       value={dateFrom}
@@ -877,10 +877,10 @@ export default function OfflineAttendancePage() {
                         else if (limit && dateTo > limit) { setDateTo(limit); setRangeClamped(true); }
                         else setRangeClamped(false);
                       }}
-                      style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13, color: '#4b5563', cursor: 'pointer' }}
+                      style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, color: '#334155', cursor: 'pointer' }}
                     />
                   </label>
-                  <label style={{ fontSize: 11, fontWeight: 600, color: '#6b7280' }}>To
+                  <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>To
                     <input
                       type="date"
                       value={dateTo}
@@ -892,7 +892,7 @@ export default function OfflineAttendancePage() {
                         if (v && limit && v > limit) { setDateTo(limit); setRangeClamped(true); }
                         else { setDateTo(v); setRangeClamped(false); }
                       }}
-                      style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 13, color: '#4b5563', cursor: 'pointer' }}
+                      style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, color: '#334155', cursor: 'pointer' }}
                     />
                   </label>
                   {rangeClamped
@@ -1283,15 +1283,15 @@ function NotificationLogDrawer({ onClose, batches, initialBatchIds }) {
     <div className="legacy-modal-backdrop active is-drawer drawer-wide" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .anl-filters { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:14px; }
-        .anl-filters label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:600; color:#6b7280; }
-        .anl-filters input[type=date] { padding:8px 10px; border-radius:8px; border:1px solid var(--line,#d7e5e8); font-size:13px; color:#374151; }
+        .anl-filters label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:600; color:#64748b; }
+        .anl-filters input[type=date] { padding:8px 10px; border-radius:8px; border:1px solid var(--line,#e2e8f0); font-size:13px; color:#334155; }
         .anl-table { width:100%; border-collapse:collapse; font-size:13px; }
-        .anl-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:#59757b; padding:8px 10px; border-bottom:1px solid var(--line,#d7e5e8); background:#f8fbfc; position:sticky; top:0; }
-        .anl-table td { padding:9px 10px; border-bottom:1px solid #eef3f5; vertical-align:top; color:#16353c; }
-        .anl-sub { display:block; font-size:11px; color:#6c757d; }
-        .anl-route { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:#eaf3f5; color:#006073; }
-        .anl-route.automated { background:#f3f4f6; color:#4b5563; }
-        .anl-empty { padding:28px 10px; text-align:center; color:#6c757d; font-size:13px; }
+        .anl-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:8px 10px; border-bottom:1px solid var(--line,#e2e8f0); background:#f8fbfc; position:sticky; top:0; }
+        .anl-table td { padding:9px 10px; border-bottom:1px solid #eef3f5; vertical-align:top; color:#1e293b; }
+        .anl-sub { display:block; font-size:11px; color:#64748b; }
+        .anl-route { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:#eaf3f5; color:#005f73; }
+        .anl-route.automated { background:#f1f5f9; color:#334155; }
+        .anl-empty { padding:28px 10px; text-align:center; color:#64748b; font-size:13px; }
         .anl-pager { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:12px; color:#64748b; }
       `}</style>
       <div className="legacy-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="anl-title">
@@ -1300,7 +1300,7 @@ function NotificationLogDrawer({ onClose, batches, initialBatchIds }) {
           <button type="button" className="legacy-modal-close" onClick={onClose} aria-label="Close"><Icon className="ti ti-close" /></button>
         </div>
         <div className="legacy-modal-body">
-          <p style={{ margin: '0 0 12px', fontSize: 13, color: '#59757b' }}>
+          <p style={{ margin: '0 0 12px', fontSize: 13, color: '#64748b' }}>
             Students whose parents were told about an absence: the day, who sent it and when.
           </p>
           <div className="anl-filters">
@@ -1559,21 +1559,21 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
     if (!win) { showToast('error', 'Popup blocked', 'Allow popups to download the calendar PDF.'); return; }
     win.document.write(`<!doctype html><html><head><title>Attendance Calendar — ${esc(monthLabel)}</title>
       <style>
-        body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#16353c;margin:20px;}
+        body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1e293b;margin:20px;}
         h1{font-size:18px;margin:0 0 2px;}
-        .sub{font-size:12px;color:#6c757d;margin-bottom:6px;}
-        .people{font-size:12px;color:#16353c;margin-bottom:14px;}
-        .legend{font-size:12px;color:#59757b;margin-bottom:10px;display:flex;gap:18px;}
+        .sub{font-size:12px;color:#64748b;margin-bottom:6px;}
+        .people{font-size:12px;color:#1e293b;margin-bottom:14px;}
+        .legend{font-size:12px;color:#64748b;margin-bottom:10px;display:flex;gap:18px;}
         .legend .dot{display:inline-block;margin-right:6px;}
         table{border-collapse:collapse;width:100%;table-layout:fixed;}
-        th{font-size:11px;text-transform:uppercase;color:#59757b;padding:6px 0;border-bottom:1px solid #d7e5e8;}
-        td{border:1px solid #d7e5e8;vertical-align:top;height:88px;padding:5px;font-size:11px;}
+        th{font-size:11px;text-transform:uppercase;color:#64748b;padding:6px 0;border-bottom:1px solid #e2e8f0;}
+        td{border:1px solid #e2e8f0;vertical-align:top;height:88px;padding:5px;font-size:11px;}
         td.empty{border:none;}
         .num{font-weight:700;font-size:12px;margin-bottom:3px;}
         .row{display:flex;align-items:center;gap:5px;margin-bottom:2px;}
         .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
-        .dot.present{background:#16a34a;}
-        .dot.absent{background:#dc2626;}
+        .dot.present{background:#146a62;}
+        .dot.absent{background:#d1174a;}
         .dot.not_punched{background:#fff;border:1.5px solid #94a3b8;box-sizing:border-box;}
         .dot.off{background:#cbd5e1;}
         .dot.not_in_batch{background:#fff;border:1.5px dashed #cbd5e1;box-sizing:border-box;}
@@ -1602,28 +1602,28 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
     <div className="legacy-modal-backdrop active is-drawer drawer-xl" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .att-cal-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
-        .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#16353c); }
-        .att-cal-tab.active { background:var(--brand,#006073); border-color:var(--brand,#006073); color:#fff; }
+        .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#1e293b); }
+        .att-cal-tab.active { background:var(--brand,#005f73); border-color:var(--brand,#005f73); color:#fff; }
         .att-cal-list { max-height:280px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:10px; }
         .att-cal-person { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid #f1f5f8; cursor:pointer; }
         .att-cal-person:last-child { border-bottom:none; }
         .att-cal-person:hover { background:#f8fafc; }
         .att-cal-check { width:18px; height:18px; border:1.5px solid #cbd5e1; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
-        .att-cal-check.on { background:#006073; border-color:#006073; }
-        .att-cal-name { font-weight:600; font-size:14px; color:#16353c; }
-        .att-cal-detail { font-size:12px; color:#6c757d; }
+        .att-cal-check.on { background:#005f73; border-color:#005f73; }
+        .att-cal-name { font-weight:600; font-size:14px; color:#1e293b; }
+        .att-cal-detail { font-size:12px; color:#64748b; }
         .att-cal-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
-        .att-cal-chip { display:inline-flex; align-items:center; gap:6px; background:#eef4f5; border-radius:14px; padding:4px 10px; font-size:12px; color:#16353c; }
-        .att-cal-chip i { cursor:pointer; color:#6c757d; }
+        .att-cal-chip { display:inline-flex; align-items:center; gap:6px; background:#f0f5fa; border-radius:14px; padding:4px 10px; font-size:12px; color:#1e293b; }
+        .att-cal-chip i { cursor:pointer; color:#64748b; }
         .att-cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
-        .att-cal-dow { text-align:center; font-weight:700; font-size:11px; color:#59757b; text-transform:uppercase; padding:4px 0; }
-        .att-cal-day { border:1px solid var(--line,#d7e5e8); border-radius:8px; min-height:84px; padding:6px; background:#fff; display:flex; flex-direction:column; gap:3px; }
+        .att-cal-dow { text-align:center; font-weight:700; font-size:11px; color:#64748b; text-transform:uppercase; padding:4px 0; }
+        .att-cal-day { border:1px solid var(--line,#e2e8f0); border-radius:8px; min-height:84px; padding:6px; background:#fff; display:flex; flex-direction:column; gap:3px; }
         .att-cal-day.empty { border:none; background:transparent; }
-        .att-cal-daynum { font-weight:700; font-size:12px; color:#16353c; }
-        .att-cal-row { display:flex; align-items:center; gap:5px; font-size:11px; color:#16353c; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+        .att-cal-daynum { font-weight:700; font-size:12px; color:#1e293b; }
+        .att-cal-row { display:flex; align-items:center; gap:5px; font-size:11px; color:#1e293b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
         .att-cal-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
-        .att-cal-dot.present { background:#16a34a; }
-        .att-cal-dot.absent { background:#dc2626; }
+        .att-cal-dot.present { background:#146a62; }
+        .att-cal-dot.absent { background:#d1174a; }
         .att-cal-dot.not_punched { background:#fff; border:1.5px solid #94a3b8; box-sizing:border-box; }
         .att-cal-dot.off { background:#cbd5e1; }
         .att-cal-dot.not_in_batch { background:#fff; border:1.5px dashed #cbd5e1; box-sizing:border-box; }
@@ -1633,14 +1633,14 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
         .att-cal-holiday { font-size:11px; font-weight:700; line-height:1.2; color:#7a4b00; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
         .att-cal-holiday-pill { background:#fff4d6; color:#7a4b00; border:1px solid #f0c356; }
         button.att-cal-day { cursor:pointer; text-align:left; font:inherit; }
-        button.att-cal-day:hover { border-color:#006073; }
-        .att-cal-day.open { border-color:#006073; box-shadow:0 0 0 2px rgba(0,96,115,.15); }
-        .att-cal-detail-card { margin-top:14px; border:1px solid var(--line,#d7e5e8); border-radius:10px; padding:12px 14px; background:#f8fbfc; }
-        .att-cal-detail-card h4 { margin:0 0 8px; font-size:14px; color:#16353c; }
-        .att-cal-detail-row { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:12px; color:#16353c; padding:6px 0; border-top:1px solid #e8eff1; }
+        button.att-cal-day:hover { border-color:#005f73; }
+        .att-cal-day.open { border-color:#005f73; box-shadow:0 0 0 2px rgba(0,96,115,.15); }
+        .att-cal-detail-card { margin-top:14px; border:1px solid var(--line,#e2e8f0); border-radius:10px; padding:12px 14px; background:#f8fbfc; }
+        .att-cal-detail-card h4 { margin:0 0 8px; font-size:14px; color:#1e293b; }
+        .att-cal-detail-row { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:12px; color:#1e293b; padding:6px 0; border-top:1px solid #e8eff1; }
         .att-cal-detail-row:first-of-type { border-top:none; }
         .att-cal-detail-row strong { min-width:120px; }
-        .att-cal-legend { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:12px; color:#59757b; margin-bottom:12px; }
+        .att-cal-legend { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:12px; color:#64748b; margin-bottom:12px; }
       `}</style>
       <div className="legacy-modal-dialog" style={{ maxWidth: view === 'calendar' ? 920 : 560 }} role="dialog" aria-modal="true">
         <div className="legacy-modal-header">
@@ -1689,7 +1689,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
 
                 <div className="search-wrapper" style={{ marginBottom: 12 }}>
                   <Icon className="ti ti-search search-icon" />
-                  <input
+                  <input aria-label="Search"
                     type="text"
                     className="search-input"
                     value={search}
@@ -1700,9 +1700,9 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
 
                 <div className="att-cal-list">
                   {searching ? (
-                    <div style={{ padding: '14px', color: '#6c757d', fontSize: 13, textAlign: 'center' }}>Searching…</div>
+                    <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>Searching…</div>
                   ) : results.length === 0 ? (
-                    <div style={{ padding: '14px', color: '#6c757d', fontSize: 13, textAlign: 'center' }}>No people found.</div>
+                    <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>No people found.</div>
                   ) : results.map((p) => {
                     const uid = `${userTypeFor(audience)}:${p.id}`;
                     const checked = selectedUids.has(uid);
@@ -2119,29 +2119,29 @@ function MonthlyReportModal({ onClose, showToast }) {
       if (!win) { showToast('error', 'Popup blocked', 'Allow popups to download the report PDF.'); return; }
       win.document.write(`<!doctype html><html><head><title>Monthly Attendance — ${esc(monthLabel)}</title>
         <style>
-          body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#16353c;margin:18px;}
+          body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1e293b;margin:18px;}
           h1{font-size:17px;margin:0 0 2px;text-transform:uppercase;letter-spacing:.02em;}
-          .sub{font-size:11px;color:#6c757d;margin-bottom:6px;}
-          .legend{font-size:11px;color:#59757b;margin-bottom:10px;display:flex;gap:16px;}
+          .sub{font-size:11px;color:#64748b;margin-bottom:6px;}
+          .legend{font-size:11px;color:#64748b;margin-bottom:10px;display:flex;gap:16px;}
           .legend .dot{margin-right:5px;}
           table{border-collapse:collapse;width:100%;table-layout:fixed;}
-          th,td{border:1px solid #d7e5e8;text-align:center;font-size:9px;padding:2px;}
-          thead th{background:#f3f5f6;color:#16353c;font-weight:700;}
+          th,td{border:1px solid #e2e8f0;text-align:center;font-size:9px;padding:2px;}
+          thead th{background:#f3f5f6;color:#1e293b;font-weight:700;}
           th.name{width:120px;text-align:left;padding:3px 6px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
           th.bio,td.bio{width:46px;font-size:9px;}
           td.blank{background:#f8fafc;}
           td.nib{background:#f1f5f9;color:#94a3b8;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-          th.name .mem{display:block;font-size:8px;font-weight:500;color:#59757b;}
+          th.name .mem{display:block;font-size:8px;font-weight:500;color:#64748b;}
           td.hol{background:#fff4d6;color:#7a4b00;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
           .legend .hol{display:inline-block;width:11px;height:11px;line-height:11px;margin-right:5px;background:#fff4d6;border:1px solid #f0c356;color:#7a4b00;font-size:8px;font-weight:700;text-align:center;}
-          th.total,td.total{width:34px;font-weight:700;font-size:9px;background:#eef5f6;color:#006073;}
-          tr.batch-head th.batch-name{background:#006073;color:#fff;text-align:left;font-size:11px;font-weight:700;padding:5px 8px;text-transform:uppercase;letter-spacing:.02em;}
+          th.total,td.total{width:34px;font-weight:700;font-size:9px;background:#eef5f6;color:#005f73;}
+          tr.batch-head th.batch-name{background:#005f73;color:#fff;text-align:left;font-size:11px;font-weight:700;padding:5px 8px;text-transform:uppercase;letter-spacing:.02em;}
           tr.batch-head .batch-loc{font-weight:500;font-size:10px;text-transform:none;letter-spacing:0;opacity:.85;}
           .dot{display:inline-block;width:9px;height:9px;border-radius:50%;}
-          .dot.present{background:#16a34a;}
-          .dot.absent{background:#dc2626;}
+          .dot.present{background:#146a62;}
+          .dot.absent{background:#d1174a;}
           .dot.waiting{background:#fff;border:1.5px solid #94a3b8;box-sizing:border-box;}
-          td.late{color:#b91c1c;font-weight:700;font-size:7px;}
+          td.late{color:#b0123f;font-weight:700;font-size:7px;}
           td.late .dot{width:6px;height:6px;margin-right:1px;}
           @media print{@page{size:landscape;margin:8mm;}}
         </style></head><body>
@@ -2175,23 +2175,23 @@ function MonthlyReportModal({ onClose, showToast }) {
     <div className="legacy-modal-backdrop active is-drawer" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .att-cal-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
-        .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#16353c); }
-        .att-cal-tab.active { background:var(--brand,#006073); border-color:var(--brand,#006073); color:#fff; }
+        .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#1e293b); }
+        .att-cal-tab.active { background:var(--brand,#005f73); border-color:var(--brand,#005f73); color:#fff; }
         .att-cal-list { max-height:260px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:10px; }
         .att-cal-person { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid #f1f5f8; cursor:pointer; }
         .att-cal-person:last-child { border-bottom:none; }
         .att-cal-person:hover { background:#f8fafc; }
         .att-cal-check { width:18px; height:18px; border:1.5px solid #cbd5e1; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
-        .att-cal-check.on { background:#006073; border-color:#006073; }
-        .att-cal-name { font-weight:600; font-size:14px; color:#16353c; }
-        .att-cal-detail { font-size:12px; color:#6c757d; }
+        .att-cal-check.on { background:#005f73; border-color:#005f73; }
+        .att-cal-name { font-weight:600; font-size:14px; color:#1e293b; }
+        .att-cal-detail { font-size:12px; color:#64748b; }
         .att-cal-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
-        .att-cal-chip { display:inline-flex; align-items:center; gap:6px; background:#eef4f5; border-radius:14px; padding:4px 10px; font-size:12px; color:#16353c; }
-        .att-cal-chip i { cursor:pointer; color:#6c757d; }
+        .att-cal-chip { display:inline-flex; align-items:center; gap:6px; background:#f0f5fa; border-radius:14px; padding:4px 10px; font-size:12px; color:#1e293b; }
+        .att-cal-chip i { cursor:pointer; color:#64748b; }
         .att-criteria-radios { display:flex; gap:10px; }
-        .att-criteria-radio { display:inline-flex; align-items:center; gap:8px; padding:9px 14px; border:1px solid var(--line,#d7e5e8); border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; color:var(--ink,#16353c); flex:1; }
-        .att-criteria-radio.active { border-color:var(--brand,#006073); background:#f1f8f9; }
-        .att-selectall-link { display:inline-flex; align-items:center; gap:5px; border:none; background:none; padding:0; cursor:pointer; font-size:12px; font-weight:600; color:#006073; }
+        .att-criteria-radio { display:inline-flex; align-items:center; gap:8px; padding:9px 14px; border:1px solid var(--line,#e2e8f0); border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; color:var(--ink,#1e293b); flex:1; }
+        .att-criteria-radio.active { border-color:var(--brand,#005f73); background:#f1f8f9; }
+        .att-selectall-link { display:inline-flex; align-items:center; gap:5px; border:none; background:none; padding:0; cursor:pointer; font-size:12px; font-weight:600; color:#005f73; }
         .att-selectall-link:hover { text-decoration:underline; }
         .att-selectall-link i { font-size:14px; }
       `}</style>
@@ -2247,7 +2247,7 @@ function MonthlyReportModal({ onClose, showToast }) {
                 <>
                   <div className="search-wrapper" style={{ margin: '12px 0' }}>
                     <Icon className="ti ti-search search-icon" />
-                    <input
+                    <input aria-label="Search batches"
                       type="text"
                       className="search-input"
                       value={batchSearch}
@@ -2257,9 +2257,9 @@ function MonthlyReportModal({ onClose, showToast }) {
                   </div>
                   <div className="att-cal-list">
                     {loadingBatches ? (
-                      <div style={{ padding: '14px', color: '#6c757d', fontSize: 13, textAlign: 'center' }}>Loading batches…</div>
+                      <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>Loading batches…</div>
                     ) : filteredBatches.length === 0 ? (
-                      <div style={{ padding: '14px', color: '#6c757d', fontSize: 13, textAlign: 'center' }}>No batches found.</div>
+                      <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>No batches found.</div>
                     ) : filteredBatches.map((b) => {
                       const checked = batchIds.includes(b.id);
                       return (
@@ -2471,7 +2471,7 @@ function NotifyParentsModal({ onClose, showToast }) {
   return (
     <div className="legacy-modal-backdrop active is-drawer drawer-wide" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
-        .np-selectall { background:none; border:none; color:#006073; font-size:12px; font-weight:700; cursor:pointer; padding:0; }
+        .np-selectall { background:none; border:none; color:#005f73; font-size:12px; font-weight:700; cursor:pointer; padding:0; }
         .np-selectall:disabled { color:#94a3b8; cursor:default; }
         .np-bsearch { margin-bottom: 10px; }
         .np-blist { max-height: 200px; overflow-y: auto; border:1px solid #e2e8f0; border-radius:10px; }
@@ -2479,20 +2479,20 @@ function NotifyParentsModal({ onClose, showToast }) {
         .np-bcheck:last-child { border-bottom:none; }
         .np-bcheck:hover { background:#f8fafc; }
         .np-check { width:18px; height:18px; border:1.5px solid #cbd5e1; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
-        .np-check.on { background:#006073; border-color:#006073; }
-        .np-bname { font-weight:600; font-size:14px; color:#16353c; }
-        .np-bdesc { font-size:12px; color:#6c757d; }
+        .np-check.on { background:#005f73; border-color:#005f73; }
+        .np-bname { font-weight:600; font-size:14px; color:#1e293b; }
+        .np-bdesc { font-size:12px; color:#64748b; }
         .np-preview { margin-top:16px; border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fbfdfd; }
-        .np-preview-head { font-size:13px; font-weight:700; color:#16353c; margin-bottom:10px; display:flex; align-items:center; gap:8px; }
-        .np-preview-head .np-count { background:#dc2626; color:#fff; border-radius:12px; padding:1px 9px; font-size:12px; }
+        .np-preview-head { font-size:13px; font-weight:700; color:#1e293b; margin-bottom:10px; display:flex; align-items:center; gap:8px; }
+        .np-preview-head .np-count { background:#d1174a; color:#fff; border-radius:12px; padding:1px 9px; font-size:12px; }
         .np-grp { margin-bottom:10px; }
         .np-grp:last-child { margin-bottom:0; }
-        .np-grp-name { font-size:12px; font-weight:700; color:#006073; margin-bottom:3px; }
-        .np-grp-students { font-size:13px; color:#16353c; line-height:1.5; }
-        .np-grp-student { padding:3px 0; border-bottom:1px solid #eef3f4; }
+        .np-grp-name { font-size:12px; font-weight:700; color:#005f73; margin-bottom:3px; }
+        .np-grp-students { font-size:13px; color:#1e293b; line-height:1.5; }
+        .np-grp-student { padding:3px 0; border-bottom:1px solid #f0f5fa; }
         .np-grp-student:last-child { border-bottom:none; }
         .np-grp-id { display:inline-block; min-width:48px; font-weight:600; color:#64748b; }
-        .np-empty { font-size:13px; color:#16a34a; font-weight:600; }
+        .np-empty { font-size:13px; color:#146a62; font-weight:600; }
         .np-left-out { font-size:12px; color:#64748b; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
       `}</style>
       <div className="legacy-modal-dialog" style={{ maxWidth: 560 }} role="dialog" aria-modal="true">
@@ -2539,7 +2539,7 @@ function NotifyParentsModal({ onClose, showToast }) {
               </div>
               <div className="search-wrapper np-bsearch">
                 <Icon className="ti ti-search search-icon" />
-                <input
+                <input aria-label="Search batches"
                   type="text"
                   className="search-input"
                   value={batchSearch}
@@ -2549,9 +2549,9 @@ function NotifyParentsModal({ onClose, showToast }) {
               </div>
               <div className="np-blist">
                 {loadingBatches ? (
-                  <div style={{ padding: '14px', color: '#6c757d', fontSize: 13, textAlign: 'center' }}>Loading batches…</div>
+                  <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>Loading batches…</div>
                 ) : filteredBatches.length === 0 ? (
-                  <div style={{ padding: '14px', color: '#6c757d', fontSize: 13, textAlign: 'center' }}>No batches found.</div>
+                  <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>No batches found.</div>
                 ) : filteredBatches.map((b) => {
                   const checked = selectedBatchIds.includes(String(b.id));
                   return (

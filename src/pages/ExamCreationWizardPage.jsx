@@ -18,7 +18,7 @@ const LEVELS = ['Easy', 'Medium', 'Hard'];
 // Shown wherever a control is switched off on an attempted exam.
 const LOCK_REASON = 'Locked: students have attempted this exam, so its sections and questions cannot be changed.';
 const MARKING_LOCK_REASON = 'Locked: students have attempted this exam, so its marking scheme cannot be changed.';
-const LEVEL_COLOR = { Easy: '#15803d', Medium: '#b45309', Hard: '#b42318' };
+const LEVEL_COLOR = { Easy: '#146a62', Medium: '#b45309', Hard: '#b0123f' };
 
 const STEPS = [
   { num: 1, label: 'Exam Details'  },
@@ -170,7 +170,7 @@ function Toggle({ checked, onChange, label }) {
         onClick={() => onChange(!checked)}
         style={{
           width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer', position: 'relative',
-          background: checked ? 'var(--brand)' : '#d1d5db', transition: 'background 0.2s',
+          background: checked ? 'var(--brand)' : '#cbd5e1', transition: 'background 0.2s',
         }}
       >
         <span style={{
@@ -819,7 +819,7 @@ export default function ExamCreationWizardPage() {
       </div>
 
       {sectionsLocked && (
-        <div className="info-banner" style={{ background: '#fff7ed', borderColor: '#fcd34d', color: '#92400e', marginBottom: 20 }}>
+        <div className="info-banner" style={{ background: '#fff7ed', borderColor: '#fcd34d', color: '#7a4a00', marginBottom: 20 }}>
           This exam has {original.attempts} attempt{original.attempts === 1 ? '' : 's'}, so its sections and questions can no longer be changed
           (the title, description, terms and settings can). To change the questions, duplicate the exam from the exam listing and edit the copy.
         </div>
@@ -891,7 +891,7 @@ export default function ExamCreationWizardPage() {
       {step === 2 && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
           {sectionsLocked && (
-            <p className="muted-copy" role="note" style={{ gridColumn: '1 / -1', margin: 0, padding: '10px 14px', background: '#fff7ed', border: '1px solid #fcd34d', borderRadius: 10, color: '#92400e', fontSize: '0.85rem' }}>
+            <p className="muted-copy" role="note" style={{ gridColumn: '1 / -1', margin: 0, padding: '10px 14px', background: '#fff7ed', border: '1px solid #fcd34d', borderRadius: 10, color: '#7a4a00', fontSize: '0.85rem' }}>
               🔒 {LOCK_REASON}
             </p>
           )}
@@ -956,7 +956,7 @@ export default function ExamCreationWizardPage() {
       {step === 3 && (
         <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 20 }}>
           {sectionsLocked && (
-            <p className="muted-copy" role="note" style={{ gridColumn: '1 / -1', margin: 0, padding: '10px 14px', background: '#fff7ed', border: '1px solid #fcd34d', borderRadius: 10, color: '#92400e', fontSize: '0.85rem' }}>
+            <p className="muted-copy" role="note" style={{ gridColumn: '1 / -1', margin: 0, padding: '10px 14px', background: '#fff7ed', border: '1px solid #fcd34d', borderRadius: 10, color: '#7a4a00', fontSize: '0.85rem' }}>
               🔒 {LOCK_REASON}
             </p>
           )}
@@ -974,15 +974,15 @@ export default function ExamCreationWizardPage() {
                     key={sec.id}
                     type="button"
                     className={`outline-trigger ${selectedSection?.id === sec.id ? 'active-page' : ''}`}
-                    style={{ textAlign: 'left', padding: '10px 14px', borderRadius: 12, border: `1px solid ${done ? '#15803d' : 'var(--line)'}`, background: done ? '#f0fdf4' : 'white', cursor: 'pointer' }}
+                    style={{ textAlign: 'left', padding: '10px 14px', borderRadius: 12, border: `1px solid ${done ? '#146a62' : 'var(--line)'}`, background: done ? '#f0fdf4' : 'white', cursor: 'pointer' }}
                     onClick={() => setSelId(sec.id)}
                   >
                     <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{sec.name}</div>
-                    <div style={{ fontSize: '0.75rem', color: done ? '#15803d' : 'var(--muted)', marginTop: 3 }}>
+                    <div style={{ fontSize: '0.75rem', color: done ? '#146a62' : 'var(--muted)', marginTop: 3 }}>
                       {filled}/{needed} · {pct}%
                     </div>
-                    <div style={{ height: 4, background: '#e5e7eb', borderRadius: 2, marginTop: 6, overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: done ? '#15803d' : 'var(--brand)', transition: 'width 0.3s' }} />
+                    <div style={{ height: 4, background: '#e2e8f0', borderRadius: 2, marginTop: 6, overflow: 'hidden' }}>
+                      <div style={{ height: '100%', width: `${pct}%`, background: done ? '#146a62' : 'var(--brand)', transition: 'width 0.3s' }} />
                     </div>
                   </button>
                 );
@@ -1089,7 +1089,7 @@ export default function ExamCreationWizardPage() {
                             </td>
                             <td>
                               <strong>#{q.id}</strong>
-                              {holder && <div style={{ fontSize: '0.75rem', color: '#92400e', fontWeight: 600 }}>In section {holder.name}</div>}
+                              {holder && <div style={{ fontSize: '0.75rem', color: '#7a4a00', fontWeight: 600 }}>In section {holder.name}</div>}
                             </td>
                             <td>{q.subject || '—'}</td>
                             <td>{q.chapter || '—'}</td>
@@ -1111,7 +1111,7 @@ export default function ExamCreationWizardPage() {
       {step === 4 && (
         <div style={{ display: 'grid', gap: 20 }}>
           {/* Exam config strip */}
-          <div className="detail-panel" style={{ background: 'linear-gradient(135deg, var(--brand) 0%, #004954 100%)', color: 'white' }}>
+          <div className="detail-panel" style={{ background: 'linear-gradient(135deg, var(--brand) 0%, #004a5a 100%)', color: 'white' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
               <div>
                 <p style={{ margin: '0 0 4px', opacity: 0.75, fontSize: '0.82rem' }}>Exam</p>
@@ -1142,7 +1142,7 @@ export default function ExamCreationWizardPage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <span style={{ background: 'var(--brand)', color: 'white', borderRadius: 6, padding: '2px 8px', fontSize: '0.75rem', fontWeight: 700 }}>#{sec.order}</span>
                     {sec.questions.length === Number(sec.totalQuestions)
-                      ? <span style={{ color: '#15803d', fontWeight: 700, fontSize: '0.82rem' }}>✓ Complete</span>
+                      ? <span style={{ color: '#146a62', fontWeight: 700, fontSize: '0.82rem' }}>✓ Complete</span>
                       : <span style={{ color: 'var(--danger)', fontWeight: 700, fontSize: '0.82rem' }}>⚠ Incomplete</span>
                     }
                   </div>
@@ -1176,7 +1176,7 @@ export default function ExamCreationWizardPage() {
 
           {/* What the API refused on the last save */}
           {saveErrors.length > 0 && (
-            <div className="info-banner" role="alert" style={{ background: '#fef2f2', borderColor: '#fca5a5', color: '#991b1b' }}>
+            <div className="info-banner" role="alert" style={{ background: '#fff0f3', borderColor: '#fca5a5', color: '#b0123f' }}>
               <strong>The exam was not saved. Fix {saveErrors.length === 1 ? 'this' : 'these'} and try again:</strong>
               <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
                 {saveErrors.map((line) => <li key={line}>{line}</li>)}
@@ -1186,7 +1186,7 @@ export default function ExamCreationWizardPage() {
 
           {/* Readiness */}
           {!isExamReady() && (
-            <div className="info-banner" style={{ background: '#fff7ed', borderColor: '#fcd34d', color: '#92400e' }}>
+            <div className="info-banner" style={{ background: '#fff7ed', borderColor: '#fcd34d', color: '#7a4a00' }}>
               ⚠ Some sections are incomplete. Fill all questions before publishing.
             </div>
           )}
@@ -1363,7 +1363,7 @@ export default function ExamCreationWizardPage() {
                     </span>
                   )}
                   {!isOver && totalRequested === remaining && (
-                    <span style={{ fontSize: '0.85rem', color: '#15803d', fontWeight: 700 }}>✓ Fills section exactly</span>
+                    <span style={{ fontSize: '0.85rem', color: '#146a62', fontWeight: 700 }}>✓ Fills section exactly</span>
                   )}
                 </div>
               </div>
@@ -1403,7 +1403,7 @@ export default function ExamCreationWizardPage() {
               style={{ padding: 0, display: 'flex', flexDirection: 'column', maxHeight: '85vh' }}>
 
               {/* Modal header */}
-              <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'linear-gradient(135deg, var(--brand) 0%, #004954 100%)', borderRadius: '24px 24px 0 0', color: 'white' }}>
+              <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'linear-gradient(135deg, var(--brand) 0%, #004a5a 100%)', borderRadius: '24px 24px 0 0', color: 'white' }}>
                 <div>
                   <div style={{ fontSize: '0.78rem', opacity: 0.75 }}>Preview</div>
                   <strong style={{ fontSize: '1.1rem' }}>{exam.title}</strong>
@@ -1472,7 +1472,7 @@ export default function ExamCreationWizardPage() {
                   {previewList.map((_, i) => (
                     <button key={i} type="button" onClick={() => setPreviewIdx(i)}
                       style={{ width: i === previewIdx ? 24 : 10, height: 10, borderRadius: 5, border: 'none', cursor: 'pointer', transition: 'all 0.2s',
-                        background: i === previewIdx ? 'var(--brand)' : '#d1d5db' }} />
+                        background: i === previewIdx ? 'var(--brand)' : '#cbd5e1' }} />
                   ))}
                 </div>
               </div>

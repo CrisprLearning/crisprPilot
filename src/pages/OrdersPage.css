@@ -7,11 +7,11 @@
   gap: 6px;
   height: 40px;
   padding: 0 10px;
-  border: 1px solid #d7e5e8;
+  border: 1px solid #e2e8f0;
   border-radius: 8px;
   background: #ffffff;
   font-size: 12.5px;
-  color: #59757b;
+  color: #64748b;
 }
 
 .co-date-filter input[type="date"] {
@@ -19,7 +19,7 @@
   outline: none;
   background: transparent;
   font: inherit;
-  color: #16353c;
+  color: #1e293b;
   min-width: 118px;
 }
 
@@ -40,27 +40,27 @@
   white-space: nowrap;
 }
 
-.co-source.is-online { background: #e6f4f7; color: #006073; }
+.co-source.is-online { background: #e6f4f7; color: #005f73; }
 .co-source.is-fee { background: #f3effb; color: #5b3fa8; }
 .co-source.is-manual { background: #fff4e0; color: #9a5b00; }
-.orders-page .co-cell-sub { display: block; font-size: 12px; color: #59757b; }
-.orders-page .co-order-state { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: #59757b; }
-.orders-page .co-order-state.is-cancelled, .orders-page .co-order-state.is-refunded { color: #b91c1c; }
-.orders-page .co-order-state.is-confirmed { color: #15803d; }
+.orders-page .co-cell-sub { display: block; font-size: 12px; color: #64748b; }
+.orders-page .co-order-state { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: #64748b; }
+.orders-page .co-order-state.is-cancelled, .orders-page .co-order-state.is-refunded { color: #b0123f; }
+.orders-page .co-order-state.is-confirmed { color: #146a62; }
 /* An order with a book or merchandise line (Items Summary cell). */
-.co-source.is-product { margin-top: 4px; background: #eef2f4; color: #59757b; }
+.co-source.is-product { margin-top: 4px; background: #f0f5fa; color: #64748b; }
 /* …and where its delivery stands once it is paid: "Received" is the one to act on. */
 .co-source.is-delivery-received { background: #f59e0b; color: #fff; }
 .co-source.is-delivery-processing { background: #dbeafe; color: #1e40af; }
 .co-source.is-delivery-despatched { background: #d1ecf1; color: #0c5460; }
-.co-source.is-delivery-completed { background: #d4edda; color: #155724; }
-.co-source.is-delivery-cancelled { background: #f8d7da; color: #721c24; }
+.co-source.is-delivery-completed { background: #e3f5ea; color: #0d3b2f; }
+.co-source.is-delivery-cancelled { background: #ffe3ea; color: #b0123f; }
 .co-source.is-delivery-called_back { background: #ede9fe; color: #5b21b6; }
 .co-source.is-delivery-returned { background: #e2e8f0; color: #334155; }
 /* What the order is for: Course, Test Series, Book… (Items Summary cell). */
 .co-item-types { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .co-item-types .co-source { margin-top: 0; }
-.co-source.is-type { background: #eef2f4; color: #59757b; }
+.co-source.is-type { background: #f0f5fa; color: #64748b; }
 
 /* Where a book / merchandise order is sent, in the order drawer. */
 .co-deliver {
@@ -69,32 +69,32 @@
   border: 1px solid #f3d9b1;
   border-radius: 8px;
   background: #fffaf2;
-  color: #16353c;
+  color: #1e293b;
 }
 .co-deliver h5 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 700; color: #b45309; }
 .co-deliver h5 .status-pill { margin-left: auto; }
 .co-deliver p { margin: 0 0 3px; font-size: 14px; line-height: 1.5; }
-.co-deliver .co-deliver-meta { margin-top: 8px; font-size: 12.5px; color: #59757b; }
-.co-deliver .co-deliver-meta strong { color: #16353c; }
+.co-deliver .co-deliver-meta { margin-top: 8px; font-size: 12.5px; color: #64748b; }
+.co-deliver .co-deliver-meta strong { color: #1e293b; }
 .co-deliver-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
 .co-deliver-form { display: grid; gap: 8px; margin-top: 10px; }
-.co-deliver-form label { display: block; font-size: 12px; font-weight: 600; color: #59757b; }
+.co-deliver-form label { display: block; font-size: 12px; font-weight: 600; color: #64748b; }
 .co-deliver-form input {
   display: block;
   width: 100%;
   margin-top: 3px;
   padding: 7px 10px;
-  border: 1px solid #d7e5e8;
+  border: 1px solid #e2e8f0;
   border-radius: 6px;
   background: #fff;
-  color: #16353c;
+  color: #1e293b;
   font: inherit;
   font-size: 13px;
   font-weight: 400;
   box-sizing: border-box;
 }
-.co-deliver-form input:focus { outline: none; border-color: #006073; }
-.co-deliver-form .has-error input { border-color: #c0392b; }
+.co-deliver-form input:focus { outline: none; border-color: #005f73; }
+.co-deliver-form .has-error input { border-color: #d1174a; }
 
 .co-drawer-state {
   display: flex;
@@ -102,7 +102,7 @@
   justify-content: center;
   gap: 8px;
   padding: 56px 16px;
-  color: #59757b;
+  color: #64748b;
   font-size: 13.5px;
 }
 
@@ -119,13 +119,13 @@
   gap: 6px 14px;
   margin: 14px 0;
   font-size: 12.5px;
-  color: #59757b;
+  color: #64748b;
 }
 
 .co-gateway code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
-  color: #16353c;
+  color: #1e293b;
   background: #f4f9fa;
   padding: 1px 6px;
   border-radius: 4px;
@@ -144,7 +144,7 @@
   display: block;
   margin-top: 4px;
   font-size: 11.5px;
-  color: #c0392b;
+  color: #d1174a;
 }
 
 .co-form-error {
@@ -171,7 +171,7 @@
 }
 
 .crp-breakdown {
-  border: 1px solid #d7e5e8;
+  border: 1px solid #e2e8f0;
   border-radius: 10px;
   background: #ffffff;
   padding: 12px 14px;
@@ -182,7 +182,7 @@
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  color: #59757b;
+  color: #64748b;
 }
 
 .crp-breakdown table {
@@ -193,13 +193,13 @@
 
 .crp-breakdown td {
   padding: 4px 0;
-  border-top: 1px solid #eef4f5;
-  color: #16353c;
+  border-top: 1px solid #f0f5fa;
+  color: #1e293b;
 }
 
 .crp-breakdown tr:first-child td { border-top: none; }
 .crp-breakdown td.crp-num { text-align: right; white-space: nowrap; }
-.crp-breakdown td small { color: #59757b; }
+.crp-breakdown td small { color: #64748b; }
 
 .crp-breakdown-note {
   margin: 8px 0 0;
@@ -208,17 +208,17 @@
 }
 
 /* Part payment: where the unpaid remainder goes. */
-.co-part-payment { padding: 12px 14px; border: 1px solid #d7e5e8; border-radius: 8px; background: #f7fbfc; }
-.co-radio { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; font-size: 13.5px; color: #16353c; cursor: pointer; }
+.co-part-payment { padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+.co-radio { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; font-size: 13.5px; color: #1e293b; cursor: pointer; }
 .co-radio input { margin-top: 3px; }
 .opc-step-actions { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.co-email-preview { max-height: 340px; overflow: auto; padding: 16px 18px; border: 1px solid #d7e5e8; border-radius: 8px; background: #fff; }
+.co-email-preview { max-height: 340px; overflow: auto; padding: 16px 18px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
 .co-email-preview a { pointer-events: none; }
 .co-radio { flex-direction: row !important; }
 
-.co-order-facts { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: #f7fbfc; border: 1px solid #e0ecee; }
+.co-order-facts { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: #f8fafc; border: 1px solid #e0ecee; }
 .co-order-facts p { margin: 2px 0; font-size: 13.5px; color: #33545b; display: flex; align-items: center; gap: 8px; }
-.co-order-facts p.is-bad { color: #b91c1c; }
+.co-order-facts p.is-bad { color: #b0123f; }
 
 /* The refunds recorded so far, in the Refund dialog. */
 .co-refund-history {
@@ -240,7 +240,7 @@
   margin-top: 2px;
   font-size: 12px;
   font-weight: 600;
-  color: #b42318;
+  color: #b0123f;
 }
 
 /* ── Orders needing attention ────────────────────────────────────────────────
@@ -251,14 +251,14 @@
 @media (max-width: 1100px) {
   .orders-page .orders-stats-row.has-attention-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.orders-page .stat-icon.gray { background: #eef2f4; color: #59757b; }
-.orders-page .stat-icon.red { background: #fee2e2; color: #b91c1c; }
+.orders-page .stat-icon.gray { background: #f0f5fa; color: #64748b; }
+.orders-page .stat-icon.red { background: #ffe3ea; color: #b0123f; }
 .orders-page .co-stat-button { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .orders-page .co-stat-button:hover { border-color: #f5b5b5; }
-.orders-page .co-stat-button.is-active { border-color: #b91c1c; box-shadow: 0 0 0 2px rgba(185, 28, 28, 0.15); }
+.orders-page .co-stat-button.is-active { border-color: #b0123f; box-shadow: 0 0 0 2px rgba(185, 28, 28, 0.15); }
 
 .students-table tr.co-row-attention > td { background: #fff5f5; }
-.students-table tr.co-row-attention > td:first-child { box-shadow: inset 3px 0 0 #dc2626; }
+.students-table tr.co-row-attention > td:first-child { box-shadow: inset 3px 0 0 #d1174a; }
 .students-table tr.co-row-attention:hover > td { background: #ffecec; }
 
 .co-attention-badge {
@@ -268,8 +268,8 @@
   margin-top: 4px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #fee2e2;
-  color: #b91c1c;
+  background: #ffe3ea;
+  color: #b0123f;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
@@ -281,26 +281,26 @@ td > .co-attention-badge { display: flex; width: max-content; }
   margin: 0 0 14px;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid #fecaca;
+  border: 1px solid #ffd6df;
   background: #fff5f5;
-  color: #7f1d1d;
+  color: #b0123f;
 }
-.co-attention.is-resolved { border-color: #e0ecee; background: #f7fbfc; color: #59757b; }
+.co-attention.is-resolved { border-color: #e0ecee; background: #f8fafc; color: #64748b; }
 .co-attention h5 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: inherit; }
 .co-attention p { margin: 2px 0; font-size: 13px; }
-.co-attention .co-attention-meta { font-size: 12px; color: #59757b; }
-.co-attention-items { width: 100%; margin: 10px 0 4px; border-collapse: collapse; font-size: 13px; color: #16353c; }
+.co-attention .co-attention-meta { font-size: 12px; color: #64748b; }
+.co-attention-items { width: 100%; margin: 10px 0 4px; border-collapse: collapse; font-size: 13px; color: #1e293b; }
 .co-attention-items th, .co-attention-items td { padding: 6px 8px; border-top: 1px solid #f3d0d0; text-align: left; vertical-align: top; }
 .co-attention.is-resolved .co-attention-items th, .co-attention.is-resolved .co-attention-items td { border-top-color: #e0ecee; }
-.co-attention-items th { font-size: 11.5px; font-weight: 600; color: #59757b; text-transform: uppercase; letter-spacing: 0.02em; }
-.co-attention-items .is-ok { color: #15803d; font-weight: 600; }
-.co-attention-items .is-bad { color: #b91c1c; font-weight: 600; }
+.co-attention-items th { font-size: 11.5px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.02em; }
+.co-attention-items .is-ok { color: #146a62; font-weight: 600; }
+.co-attention-items .is-bad { color: #b0123f; font-weight: 600; }
 .co-attention-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
 .co-attention-actions textarea {
   flex: 1 1 240px;
   min-height: 38px;
   padding: 8px 10px;
-  border: 1px solid #d7e5e8;
+  border: 1px solid #e2e8f0;
   border-radius: 8px;
   font: inherit;
   font-size: 13px;
@@ -313,4 +313,4 @@ td > .co-attention-badge { display: flex; width: max-content; }
 .form-modal .co-phone .phone-field input {
   padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; color: #1e293b; background: #fff;
 }
-.form-modal .co-phone .phone-field input[aria-invalid] { border-color: #dc2626; }
+.form-modal .co-phone .phone-field input[aria-invalid] { border-color: #d1174a; }

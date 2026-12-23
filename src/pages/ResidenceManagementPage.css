@@ -20,7 +20,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #006073;
+  color: #005f73;
   font-size: 13px;
   font-weight: 700;
 }
@@ -51,7 +51,7 @@
 .rm-curfew-clear:hover { background: #f1f5f9; }
 
 .rm-curfew .field-error {
-  color: #dc2626;
+  color: #d1174a;
   font-size: 11px;
   font-weight: 500;
 }
@@ -89,7 +89,7 @@
 }
 
 .rm-online-warn {
-  color: #92400e;
+  color: #7a4a00;
 }
 
 /* The details of the hostel's own gateway account: two to a row, each with its hint under it. */
@@ -141,9 +141,9 @@
   gap: 8px;
 }
 
-.rm-online-ok { color: #166534; }
+.rm-online-ok { color: #0d3b2f; }
 
-.rm-online-bad { color: #b91c1c; }
+.rm-online-bad { color: #b0123f; }
 
 /* Allot Student drawer: why the allotment was refused, in the drawer itself. */
 .rm-drawer-error {
@@ -152,10 +152,10 @@
   gap: 8px;
   margin-top: 14px;
   padding: 10px 12px;
-  border: 1px solid #fecaca;
+  border: 1px solid #ffd6df;
   border-radius: 10px;
-  background: #fef2f2;
-  color: #991b1b;
+  background: #fff0f3;
+  color: #b0123f;
   font-size: 13px;
   line-height: 1.45;
 }
@@ -172,4 +172,4 @@
 .form-modal .rm-phone .phone-field input {
   padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; color: #1e293b; background: #fff;
 }
-.form-modal .rm-phone .phone-field input[aria-invalid] { border-color: #dc2626; }
+.form-modal .rm-phone .phone-field input[aria-invalid] { border-color: #d1174a; }

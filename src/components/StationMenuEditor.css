@@ -1,10 +1,10 @@
 /* A vending station's menu editor, inside the station drawer (StationMenuEditor.jsx). */
 .smenu {
-  --smenu-line: var(--loc-line, #e3eaec);
+  --smenu-line: var(--loc-line, #e2e8f0);
   --smenu-soft: var(--loc-soft, #f4f8f9);
-  --smenu-ink: var(--loc-ink, #16353c);
+  --smenu-ink: var(--loc-ink, #1e293b);
   --smenu-muted: var(--loc-muted, #5f777d);
-  --smenu-brand: var(--loc-brand, #006073);
+  --smenu-brand: var(--loc-brand, #005f73);
   display: grid;
   gap: 10px;
 }
@@ -86,7 +86,7 @@
   cursor: pointer;
 }
 .smenu-icon:hover:not(:disabled) { background: var(--smenu-soft); color: var(--smenu-brand); border-color: var(--smenu-line); }
-.smenu-icon.danger:hover:not(:disabled) { color: #b42318; }
+.smenu-icon.danger:hover:not(:disabled) { color: #b0123f; }
 .smenu-icon:disabled { opacity: 0.4; cursor: default; }
 
 .smenu-edit, .smenu-add { flex: 1; display: grid; gap: 6px; }
@@ -129,7 +129,7 @@
 .smenu-btn.primary { background: var(--smenu-brand); border-color: var(--smenu-brand); color: #fff; }
 .smenu-btn:disabled { opacity: 0.6; cursor: default; }
 
-.smenu-error { color: #b42318; font-size: 12px; }
+.smenu-error { color: #b0123f; font-size: 12px; }
 .smenu-hint, .smenu-empty { margin: 0; color: var(--smenu-muted); font-size: 13px; }
 .smenu-link { border: 0; background: none; color: var(--smenu-brand); font-weight: 600; cursor: pointer; margin-left: 6px; }
 

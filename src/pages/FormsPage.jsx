@@ -92,7 +92,7 @@ function SearchBox({ value, onChange, placeholder }) {
   return (
     <div className="search-wrapper">
       <Icon className={`ti ${value ? 'ti-close' : 'ti-search'}`} onClick={() => onChange('')} aria-hidden="true" />
-      <input type="text" className="search-input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      <input aria-label={placeholder || 'Search'} type="text" className="search-input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
     </div>
   );
 }
@@ -577,7 +577,7 @@ function CandidateSearch({ picked, onPick }) {
     <div className="forms-typeahead" ref={boxRef}>
       <div className="search-wrapper">
         <Icon className={`ti ${text ? 'ti-close' : 'ti-search'}`} onClick={clear} aria-hidden="true" />
-        <input
+        <input aria-label="Search by name, mobile number, student ID or email"
           ref={inputRef}
           type="text"
           className="search-input"
@@ -1039,7 +1039,7 @@ function SetModal({ set, forms, onClose, onSaved }) {
                     <input type="text" className="float-control" placeholder=" " maxLength={SET_NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
                     <span className="float-label">Set Name <span className="req">*</span></span>
                   </div>
-                  {errors.name && <span className="field-error" style={{ color: '#b91c1c', fontSize: 12 }}>{errors.name}</span>}
+                  {errors.name && <span className="field-error" style={{ color: '#b0123f', fontSize: 12 }}>{errors.name}</span>}
                 </label>
                 <div className="field-cell full-span">
                   <span className="field-static-label">Forms <span className="req">*</span></span>
@@ -1055,7 +1055,7 @@ function SetModal({ set, forms, onClose, onSaved }) {
                     joinSelected
                     panelZIndex={10050}
                   />
-                  {errors.formIds && <span className="field-error" style={{ color: '#b91c1c', fontSize: 12 }}>{errors.formIds}</span>}
+                  {errors.formIds && <span className="field-error" style={{ color: '#b0123f', fontSize: 12 }}>{errors.formIds}</span>}
                   {formIds.length > 0 && (
                     <div className="forms-chips" style={{ marginTop: 10 }}>
                       {formIds.map((id) => <span key={id} className="forms-chip"><Icon className="fa fa-wpforms" /> {titles[id] || id}</span>)}

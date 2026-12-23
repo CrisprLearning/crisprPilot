@@ -5,12 +5,12 @@
   margin-bottom: 10px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #59757b;
+  color: #64748b;
 }
 
 .courier-field > span:first-child { display: block; margin-bottom: 4px; }
 .courier-field .ui-select { width: 100%; }
-.courier-field.has-error .ui-select { border-color: #c0392b; }
+.courier-field.has-error .ui-select { border-color: #d1174a; }
 .courier-field .co-field-error { display: block; margin-top: 4px; font-weight: 400; }
 
 .courier-optional { font-weight: 400; color: #6b7f84; }

@@ -102,7 +102,7 @@ const CHANNEL_ICON = {
   Email: { icon: 'ti-email', color: '#3B82F6', bg: '#DBEAFE', title: 'Email' },
   'App Push': { icon: 'ti-bell', color: '#8B5CF6', bg: '#EDE9FE', title: 'App Push Notification' },
   SMS: { icon: 'ti-mobile', color: '#10B981', bg: '#D1FAE5', title: 'Standard SMS' },
-  WhatsApp: { icon: 'ti-comments', color: '#22C55E', bg: '#DCFCE7', title: 'WhatsApp Message' },
+  WhatsApp: { icon: 'ti-comments', color: '#146a62', bg: '#e3f5ea', title: 'WhatsApp Message' },
 };
 
 const CHANNEL_ORDER = ['Email', 'App Push', 'SMS', 'WhatsApp'];
@@ -164,27 +164,27 @@ function PersonalizationModal({ open, onClose, placeholders, mappings, onSave, f
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: 'white', borderRadius: '14px', width: '100%', maxWidth: '720px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
-        <div style={{ padding: '20px 24px', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '20px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 'bold', color: '#111827' }}>Map custom placeholders</h3>
-            <div style={{ fontSize: '13px', color: '#6B7280', marginTop: '4px' }}>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 'bold', color: '#1e293b' }}>Map custom placeholders</h3>
+            <div style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
               Map each custom placeholder to a student field. The default is used when the field is empty. Placeholders inserted from the chips fill themselves in.
             </div>
           </div>
-          <button type="button" onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6B7280', fontSize: '20px' }}>
+          <button type="button" onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '20px' }}>
             <Icon className="ti ti-close" />
           </button>
         </div>
 
         <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
           {loading ? (
-            <div style={{ color: '#6B7280', fontSize: '14px' }}>Loading available fields…</div>
+            <div style={{ color: '#64748b', fontSize: '14px' }}>Loading available fields…</div>
           ) : placeholders.length === 0 ? (
-            <div style={{ color: '#6B7280', fontSize: '14px' }}>No placeholders found in the message body.</div>
+            <div style={{ color: '#64748b', fontSize: '14px' }}>No placeholders found in the message body.</div>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 8px' }}>
               <thead>
-                <tr style={{ fontSize: '12px', color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                <tr style={{ fontSize: '12px', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                   <th style={{ textAlign: 'left', padding: '0 8px' }}>Placeholder</th>
                   <th style={{ textAlign: 'left', padding: '0 8px' }}>Maps to</th>
                   <th style={{ textAlign: 'left', padding: '0 8px' }}>Default if empty</th>
@@ -194,7 +194,7 @@ function PersonalizationModal({ open, onClose, placeholders, mappings, onSave, f
                 {placeholders.map((ph) => (
                   <tr key={ph}>
                     <td style={{ padding: '6px 8px', verticalAlign: 'middle' }}>
-                      <code style={{ background: '#F3F4F6', color: '#4338CA', padding: '4px 8px', borderRadius: '6px', fontSize: '13px' }}>{`{{${ph}}}`}</code>
+                      <code style={{ background: '#f1f5f9', color: '#4338CA', padding: '4px 8px', borderRadius: '6px', fontSize: '13px' }}>{`{{${ph}}}`}</code>
                     </td>
                     <td style={{ padding: '6px 8px', verticalAlign: 'middle' }}>
                       <Select
@@ -224,8 +224,8 @@ function PersonalizationModal({ open, onClose, placeholders, mappings, onSave, f
           )}
         </div>
 
-        <div style={{ padding: '16px 24px', borderTop: '1px solid #E5E7EB', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-          <button type="button" onClick={onClose} style={{ background: 'transparent', border: '1px solid #D1D5DB', color: '#374151', padding: '10px 18px', borderRadius: '8px', fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>
+        <div style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+          <button type="button" onClick={onClose} style={{ background: 'transparent', border: '1px solid #cbd5e1', color: '#334155', padding: '10px 18px', borderRadius: '8px', fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>
             Cancel
           </button>
           <button
@@ -248,27 +248,27 @@ function RetryConfirmModal({ open, onClose, loading, recipients, onConfirm, conf
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }} onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: 'white', borderRadius: '14px', width: '100%', maxWidth: '600px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
-        <div style={{ padding: '20px 24px', borderBottom: '1px solid #E5E7EB', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div style={{ padding: '20px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 'bold', color: '#111827' }}>Retry Failed Recipients</h3>
-            <div style={{ fontSize: '13px', color: '#6B7280', marginTop: '4px' }}>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 'bold', color: '#1e293b' }}>Retry Failed Recipients</h3>
+            <div style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
               {loading ? 'Loading failed recipients…' : count === 0 ? 'No failed recipients to retry.' : `The message will be re-queued for ${count} recipient${count === 1 ? '' : 's'}.`}
             </div>
           </div>
-          <button type="button" onClick={onClose} disabled={confirming} style={{ background: 'transparent', border: 'none', cursor: confirming ? 'not-allowed' : 'pointer', color: '#6B7280', fontSize: '20px' }}>
+          <button type="button" onClick={onClose} disabled={confirming} style={{ background: 'transparent', border: 'none', cursor: confirming ? 'not-allowed' : 'pointer', color: '#64748b', fontSize: '20px' }}>
             <Icon className="ti ti-close" />
           </button>
         </div>
 
         <div style={{ padding: '8px 0', overflowY: 'auto', flex: 1 }}>
           {loading ? (
-            <div style={{ padding: '20px 24px', color: '#6B7280', fontSize: '14px' }}>Fetching…</div>
+            <div style={{ padding: '20px 24px', color: '#64748b', fontSize: '14px' }}>Fetching…</div>
           ) : count === 0 ? (
-            <div style={{ padding: '20px 24px', color: '#6B7280', fontSize: '14px' }}>Nothing to retry.</div>
+            <div style={{ padding: '20px 24px', color: '#64748b', fontSize: '14px' }}>Nothing to retry.</div>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
               <thead>
-                <tr style={{ background: '#F9FAFB', color: '#6B7280', textTransform: 'uppercase', fontSize: '11px', letterSpacing: '0.5px' }}>
+                <tr style={{ background: '#f8fafc', color: '#64748b', textTransform: 'uppercase', fontSize: '11px', letterSpacing: '0.5px' }}>
                   <th style={{ textAlign: 'left', padding: '10px 24px' }}>Recipient</th>
                   <th style={{ textAlign: 'left', padding: '10px 12px' }}>Channel</th>
                   <th style={{ textAlign: 'left', padding: '10px 24px' }}>Reason</th>
@@ -276,14 +276,14 @@ function RetryConfirmModal({ open, onClose, loading, recipients, onConfirm, conf
               </thead>
               <tbody>
                 {recipients.map((r, i) => (
-                  <tr key={r.id || r.uuid || i} style={{ borderTop: '1px solid #F3F4F6' }}>
-                    <td style={{ padding: '10px 24px', color: '#111827', fontWeight: 500 }}>
+                  <tr key={r.id || r.uuid || i} style={{ borderTop: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '10px 24px', color: '#1e293b', fontWeight: 500 }}>
                       {r.recipient_name || r.name || r.user?.name || r.email || formatPhone(r) || `User #${r.user_id || r.id}`}
                     </td>
-                    <td style={{ padding: '10px 12px', color: '#374151' }}>
+                    <td style={{ padding: '10px 12px', color: '#334155' }}>
                       {r.channel || '—'}
                     </td>
-                    <td style={{ padding: '10px 24px', color: '#B91C1C' }}>
+                    <td style={{ padding: '10px 24px', color: '#b0123f' }}>
                       {r.error_message || r.error_code || r.failure_reason || 'Unknown error'}
                     </td>
                   </tr>
@@ -293,8 +293,8 @@ function RetryConfirmModal({ open, onClose, loading, recipients, onConfirm, conf
           )}
         </div>
 
-        <div style={{ padding: '16px 24px', borderTop: '1px solid #E5E7EB', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-          <button type="button" onClick={onClose} disabled={confirming} style={{ background: 'transparent', border: '1px solid #D1D5DB', color: '#374151', padding: '10px 18px', borderRadius: '8px', fontSize: '14px', fontWeight: 600, cursor: confirming ? 'not-allowed' : 'pointer' }}>
+        <div style={{ padding: '16px 24px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+          <button type="button" onClick={onClose} disabled={confirming} style={{ background: 'transparent', border: '1px solid #cbd5e1', color: '#334155', padding: '10px 18px', borderRadius: '8px', fontSize: '14px', fontWeight: 600, cursor: confirming ? 'not-allowed' : 'pointer' }}>
             Cancel
           </button>
           <button
@@ -329,7 +329,7 @@ function KebabMenu({ items }) {
 
   return (
     <div className="kebab-menu-container" ref={ref}>
-      <button
+      <button aria-label="Row actions" aria-haspopup="menu"
         type="button"
         className="kebab-button"
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
@@ -403,7 +403,7 @@ function MultiSelectDropdown({ options, selected, onChange, placeholder }) {
             <button type="button" onClick={() => onChange([])}>Clear All</button>
           </div>
           {options.length === 0 ? (
-            <div style={{ padding: '8px 12px', color: '#999', fontSize: '13px' }}>No options available</div>
+            <div style={{ padding: '8px 12px', color: '#94a3b8', fontSize: '13px' }}>No options available</div>
           ) : (
             options.map((opt) => (
               <label key={opt.id} className={`msg-multiselect-item${selected.includes(opt.id) ? ' selected' : ''}`}>
@@ -922,7 +922,7 @@ export default function MessengerPage() {
       <div className="page-header-title-group">
         <span className="page-header-icon-box"><Icon className="ti ti-comments" /></span>
         <div>
-          <h2>Messenger</h2>
+          <h2>Broadcast Messages</h2>
           <p>Broadcast a message to students by email, app push, SMS or WhatsApp, and follow the delivery of every message sent.</p>
         </div>
       </div>
@@ -955,9 +955,9 @@ export default function MessengerPage() {
       />
 
       {/* LEFT SIDEBAR - INBOX LIST */}
-      <div className="messenger-list-pane" style={{ width: '360px', background: '#F8F9FA', borderRight: '1px solid #E5E7EB', display: 'flex', flexDirection: 'column' }}>
+      <div className="messenger-list-pane" style={{ width: '360px', background: '#f8fafc', borderRight: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '24px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-          <h2 style={{ margin: 0, fontSize: '28px', fontWeight: 'bold', color: '#111827' }}>Inbox</h2>
+          <h2 style={{ margin: 0, fontSize: '28px', fontWeight: 'bold', color: '#1e293b' }}>Inbox</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <button
               type="button"
@@ -965,7 +965,7 @@ export default function MessengerPage() {
               title="Compose"
               aria-label="Compose"
               className="compose-btn"
-              style={{ background: isComposing ? '#006073' : '#E5E7EB', color: isComposing ? 'white' : '#4B5563' }}
+              style={{ background: isComposing ? '#005f73' : '#e2e8f0', color: isComposing ? 'white' : '#334155' }}
             >
               <Icon className="ti ti-pencil-alt" />
             </button>
@@ -978,10 +978,10 @@ export default function MessengerPage() {
                   WebkitAppearance: 'none',
                   MozAppearance: 'none',
                   background: '#fff',
-                  color: '#111827',
+                  color: '#1e293b',
                   fontSize: '13px',
                   fontWeight: 600,
-                  border: '1px solid #E5E7EB',
+                  border: '1px solid #e2e8f0',
                   borderRadius: '20px',
                   padding: '8px 30px 8px 14px',
                   textAlign: 'right',
@@ -990,8 +990,8 @@ export default function MessengerPage() {
                   boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
                   transition: 'border-color 0.2s, box-shadow 0.2s',
                 }}
-                onFocus={e => { e.target.style.borderColor = '#006073'; e.target.style.boxShadow = '0 0 0 3px rgba(0,96,115,0.12)'; }}
-                onBlur={e => { e.target.style.borderColor = '#E5E7EB'; e.target.style.boxShadow = '0 1px 2px rgba(0,0,0,0.04)'; }}
+                onFocus={e => { e.target.style.borderColor = '#005f73'; e.target.style.boxShadow = '0 0 0 3px rgba(0,96,115,0.12)'; }}
+                onBlur={e => { e.target.style.borderColor = '#e2e8f0'; e.target.style.boxShadow = '0 1px 2px rgba(0,0,0,0.04)'; }}
               >
                 <option value="">All Messages</option>
                 <option value="2">Transactional</option>
@@ -999,27 +999,27 @@ export default function MessengerPage() {
               </Select>
               <Icon
                 className="ti ti-angle-down"
-                style={{ position: 'absolute', right: '12px', fontSize: '12px', color: '#6B7280', pointerEvents: 'none' }} />
+                style={{ position: 'absolute', right: '12px', fontSize: '12px', color: '#64748b', pointerEvents: 'none' }} />
             </div>
           </div>
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', padding: '0 12px 20px 12px' }}>
           {loadingList && (
-            <div style={{ padding: '20px', textAlign: 'center', color: '#9CA3AF', fontSize: '13px' }}>
+            <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>
               Loading campaigns…
             </div>
           )}
           {!loadingList && listError && (
-            <div style={{ padding: '20px', textAlign: 'center', color: '#B91C1C', fontSize: '13px' }}>
+            <div style={{ padding: '20px', textAlign: 'center', color: '#b0123f', fontSize: '13px' }}>
               <div style={{ marginBottom: '10px' }}>{listError}</div>
-              <button type="button" onClick={() => setListAttempt((n) => n + 1)} style={{ background: 'white', border: '1px solid #D1D5DB', color: '#374151', padding: '6px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+              <button type="button" onClick={() => setListAttempt((n) => n + 1)} style={{ background: 'white', border: '1px solid #cbd5e1', color: '#334155', padding: '6px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
                 <Icon className="ti ti-reload" /> Retry
               </button>
             </div>
           )}
           {!loadingList && !listError && messages.length === 0 && (
-            <div style={{ padding: '20px', textAlign: 'center', color: '#9CA3AF', fontSize: '13px' }}>
+            <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>
               No campaigns yet.
             </div>
           )}
@@ -1029,37 +1029,37 @@ export default function MessengerPage() {
               <div 
                 key={m.id} 
                 onClick={() => handleSelectMessage(m)}
-                style={{ background: isSel ? '#E5E7EB' : 'transparent', borderRadius: '12px', padding: '16px', marginBottom: '8px', cursor: 'pointer', display: 'flex', gap: '12px', transition: 'all 0.2s' }}
+                style={{ background: isSel ? '#e2e8f0' : 'transparent', borderRadius: '12px', padding: '16px', marginBottom: '8px', cursor: 'pointer', display: 'flex', gap: '12px', transition: 'all 0.2s' }}
               >
                 <div style={{ flexShrink: 0, width: '48px', height: '48px', borderRadius: '12px', background: getAvatarColor(m.sender || m.typeLabel), color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 'bold' }}>
                   {(m.sender || m.typeLabel).slice(0, 1).toUpperCase()}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px' }}>
-                    <span style={{ fontSize: '14px', fontWeight: '600', color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>{m.sender || m.typeLabel}</span>
+                    <span style={{ fontSize: '14px', fontWeight: '600', color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }}>{m.sender || m.typeLabel}</span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                       <ChannelIcons channels={m.channels} />
-                      <span style={{ fontSize: '12px', color: '#9CA3AF' }}>{formatTime(m.date)}</span>
+                      <span style={{ fontSize: '12px', color: '#94a3b8' }}>{formatTime(m.date)}</span>
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                    <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#374151', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, minWidth: 0 }}>{m.subject}</span>
+                    <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, minWidth: 0 }}>{m.subject}</span>
                     {m.status === 'scheduled' && (
-                      <span style={{ flexShrink: 0, background: '#FEF3C7', color: '#B45309', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span style={{ flexShrink: 0, background: '#fff1c9', color: '#B45309', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                         <Icon className="ti ti-time" style={{ fontSize: '10px' }} /> Scheduled
                       </span>
                     )}
                     {m.status === 'cancelled' && (
-                      <span style={{ flexShrink: 0, background: '#FEE2E2', color: '#B91C1C', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                      <span style={{ flexShrink: 0, background: '#ffe3ea', color: '#b0123f', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
                         Cancelled
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: '13px', color: '#6B7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ fontSize: '13px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {m.status === 'scheduled' && m.date ? `Scheduled for ${formatInstituteDateTime(m.date)}` : m.abstract}
                   </div>
                   {audienceSummary(m) ? (
-                    <div title={audienceSummary(m)} style={{ fontSize: '12px', color: '#6B7280', marginTop: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div title={audienceSummary(m)} style={{ fontSize: '12px', color: '#64748b', marginTop: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       <Icon className="ti ti-user" style={{ fontSize: '11px', marginRight: '4px' }} />To {audienceSummary(m)}
                     </div>
                   ) : null}
@@ -1069,7 +1069,7 @@ export default function MessengerPage() {
           })}
           {!loadingList && !listError && listPage < listLastPage && (
             <div style={{ padding: '8px 0 0', textAlign: 'center' }}>
-              <button type="button" onClick={loadMoreCampaigns} disabled={loadingMore} style={{ background: 'white', border: '1px solid #D1D5DB', color: '#374151', padding: '8px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: loadingMore ? 'not-allowed' : 'pointer' }}>
+              <button type="button" onClick={loadMoreCampaigns} disabled={loadingMore} style={{ background: 'white', border: '1px solid #cbd5e1', color: '#334155', padding: '8px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: loadingMore ? 'not-allowed' : 'pointer' }}>
                 {loadingMore ? 'Loading…' : 'Load more'}
               </button>
             </div>
@@ -1084,10 +1084,10 @@ export default function MessengerPage() {
         </button>
         {isComposing ? (
           <div style={{ padding: '40px', maxWidth: '800px', width: '100%', margin: '0 auto', overflowY: 'auto' }}>
-            <h1 style={{ fontSize: '32px', fontWeight: 'bold', color: '#111827', marginBottom: '30px' }}>Compose Broadcast</h1>
+            <h1 style={{ fontSize: '32px', fontWeight: 'bold', color: '#1e293b', marginBottom: '30px' }}>Compose Broadcast</h1>
             
             <div style={{ marginBottom: '24px' }}>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Target Audience</label>
+              <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#334155', marginBottom: '8px' }}>Target Audience</label>
               <Select className="msg-input" value={cmpAudience} onChange={e => setCmpAudience(e.target.value)}>
                 <option value="">Choose who gets it…</option>
                 <option value="All Registered Students">All Registered Students</option>
@@ -1096,9 +1096,9 @@ export default function MessengerPage() {
                 <option value="Multi Selected Batches">Multi Selected Batches</option>
               </Select>
               {optionsError && (cmpAudience === 'Multi Selected Courses' || cmpAudience === 'Multi Selected Batches') && (
-                <div style={{ marginTop: '8px', fontSize: '13px', color: '#B91C1C' }}>
+                <div style={{ marginTop: '8px', fontSize: '13px', color: '#b0123f' }}>
                   {optionsError}{' '}
-                  <button type="button" onClick={() => setOptionsAttempt((n) => n + 1)} style={{ background: 'white', border: '1px solid #D1D5DB', color: '#374151', padding: '4px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', marginLeft: '6px' }}>
+                  <button type="button" onClick={() => setOptionsAttempt((n) => n + 1)} style={{ background: 'white', border: '1px solid #cbd5e1', color: '#334155', padding: '4px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', marginLeft: '6px' }}>
                     Retry
                   </button>
                 </div>
@@ -1107,7 +1107,7 @@ export default function MessengerPage() {
             
             {cmpAudience === 'Multi Selected Courses' && (
               <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Select Course</label>
+                <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#334155', marginBottom: '8px' }}>Select Course</label>
                 <Select
                   className="msg-input"
                   value={cmpSelectedCourses[0] ?? ''}
@@ -1121,12 +1121,12 @@ export default function MessengerPage() {
             )}
             {cmpAudience === 'Multi Selected Batches' && (
               <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Select Batches</label>
+                <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#334155', marginBottom: '8px' }}>Select Batches</label>
                 <MultiSelectDropdown options={batchOptions.map(b => ({id: b.id, name: b.name}))} selected={cmpSelectedBatches} onChange={setCmpSelectedBatches} placeholder={optionsLoading ? 'Loading batches…' : 'Select batches...'} />
                 {cmpSelectedBatches.length > 0 && (
-                  <div style={{ marginTop: '8px', fontSize: '12px', color: '#6B7280' }}>
+                  <div style={{ marginTop: '8px', fontSize: '12px', color: '#64748b' }}>
                     {batchCountError
-                      ? <span style={{ color: '#B91C1C' }}>{batchCountError}</span>
+                      ? <span style={{ color: '#b0123f' }}>{batchCountError}</span>
                       : selectedBatchMembers === null
                         ? 'Counting the students…'
                         : `${selectedBatchMembers.toLocaleString(instituteLocale())} student${selectedBatchMembers === 1 ? '' : 's'} in the selected batch${cmpSelectedBatches.length === 1 ? '' : 'es'}, each counted once.`}
@@ -1136,13 +1136,13 @@ export default function MessengerPage() {
             )}
 
             <div style={{ marginBottom: '24px' }}>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>Subject Line</label>
+              <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', color: '#334155', marginBottom: '8px' }}>Subject Line</label>
               <input type="text" className="msg-input" placeholder="Enter message subject..." value={cmpSubject} onChange={e => setCmpSubject(e.target.value)} />
             </div>
 
             <div style={{ marginBottom: '24px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <label htmlFor="msg-body" style={{ fontSize: '14px', fontWeight: '600', color: '#374151' }}>Message Body</label>
+                <label htmlFor="msg-body" style={{ fontSize: '14px', fontWeight: '600', color: '#334155' }}>Message Body</label>
                 {customPlaceholders.length > 0 && (
                   <button
                     type="button"
@@ -1152,7 +1152,7 @@ export default function MessengerPage() {
                     <Icon className={`ti ${unmappedPlaceholders.length > 0 ? 'ti-alert' : 'ti-link'}`} />
                     Map custom placeholders
                     {unmappedPlaceholders.length > 0 && (
-                      <span style={{ background: '#FEF3C7', color: '#B45309', padding: '1px 7px', borderRadius: '10px', fontSize: '11px' }}>
+                      <span style={{ background: '#fff1c9', color: '#B45309', padding: '1px 7px', borderRadius: '10px', fontSize: '11px' }}>
                         {unmappedPlaceholders.length} unmapped
                       </span>
                     )}
@@ -1160,9 +1160,9 @@ export default function MessengerPage() {
                 )}
               </div>
               <div className="msg-chip-row" aria-label="Insert personalisation">
-                <span style={{ fontSize: '12px', color: '#6B7280', marginRight: '2px' }}>Insert:</span>
+                <span style={{ fontSize: '12px', color: '#64748b', marginRight: '2px' }}>Insert:</span>
                 {loadingFields && candidateFields.length === 0 ? (
-                  <span style={{ fontSize: '12px', color: '#9CA3AF' }}>Loading fields…</span>
+                  <span style={{ fontSize: '12px', color: '#94a3b8' }}>Loading fields…</span>
                 ) : candidateFields.map((f) => (
                   <button
                     key={f.key}
@@ -1178,19 +1178,19 @@ export default function MessengerPage() {
               </div>
               <textarea id="msg-body" ref={bodyRef} className="msg-input" style={{ minHeight: '200px', resize: 'vertical' }} placeholder="Write your message here..." value={cmpBody} onChange={e => setCmpBody(e.target.value)}></textarea>
               {detectedPlaceholders.length > 0 && (
-                <div style={{ marginTop: '8px', fontSize: '12px', color: '#6B7280' }}>
+                <div style={{ marginTop: '8px', fontSize: '12px', color: '#64748b' }}>
                   Personalised: {detectedPlaceholders.map((p) => {
                     const ok = supportedKeys.has(p) || mappings[p]?.field;
                     return (
-                      <code key={p} title={supportedKeys.has(p) ? 'Filled in for each student when it is sent' : (ok ? 'Mapped' : 'Not mapped yet')} style={{ background: ok ? '#DCFCE7' : '#FEF3C7', color: ok ? '#15803D' : '#B45309', padding: '2px 6px', borderRadius: '4px', marginRight: '6px', fontSize: '11px' }}>{`{{${p}}}`}</code>
+                      <code key={p} title={supportedKeys.has(p) ? 'Filled in for each student when it is sent' : (ok ? 'Mapped' : 'Not mapped yet')} style={{ background: ok ? '#e3f5ea' : '#fff1c9', color: ok ? '#146a62' : '#B45309', padding: '2px 6px', borderRadius: '4px', marginRight: '6px', fontSize: '11px' }}>{`{{${p}}}`}</code>
                     );
                   })}
                 </div>
               )}
             </div>
 
-            <div style={{ background: '#F9FAFB', padding: '20px', borderRadius: '12px', marginBottom: '30px' }}>
-              <h3 style={{ fontSize: '15px', fontWeight: 'bold', margin: '0 0 16px 0', color: '#111827' }}>Delivery Channels Overview</h3>
+            <div style={{ background: '#f8fafc', padding: '20px', borderRadius: '12px', marginBottom: '30px' }}>
+              <h3 style={{ fontSize: '15px', fontWeight: 'bold', margin: '0 0 16px 0', color: '#1e293b' }}>Delivery Channels Overview</h3>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 <label className="msg-checkbox-label">
                   <input type="checkbox" checked={chEmail} onChange={e => setChEmail(e.target.checked)} />
@@ -1216,29 +1216,29 @@ export default function MessengerPage() {
                 <label className="msg-checkbox-label">
                   <input type="checkbox" checked={chWhatsapp} onChange={e => setChWhatsapp(e.target.checked)} />
                   <div className="msg-check-card">
-                    <Icon className="ti ti-comments" style={{ fontSize: '20px', color: '#22C55E' }} />
+                    <Icon className="ti ti-comments" style={{ fontSize: '20px', color: '#146a62' }} />
                     <span style={{ fontWeight: 600 }}>WhatsApp Message</span>
                   </div>
                 </label>
               </div>
               
-              <div style={{ marginTop: '20px', borderTop: '1px solid #E5E7EB', paddingTop: '16px' }}>
+              <div style={{ marginTop: '20px', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
                   <input type="checkbox" style={{ width: '18px', height: '18px' }} checked={notifyParents} onChange={e => setNotifyParents(e.target.checked)} />
-                  <span style={{ fontSize: '14px', fontWeight: '600', color: '#4B5563' }}>Notify Parents (Sends WhatsApp clone to associated parent numbers)</span>
+                  <span style={{ fontSize: '14px', fontWeight: '600', color: '#334155' }}>Notify Parents (Sends WhatsApp clone to associated parent numbers)</span>
                 </label>
               </div>
             </div>
 
-            <div style={{ background: '#F9FAFB', padding: '20px', borderRadius: '12px', marginBottom: '30px' }}>
+            <div style={{ background: '#f8fafc', padding: '20px', borderRadius: '12px', marginBottom: '30px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', marginBottom: cmpScheduleEnabled ? '14px' : 0 }}>
                 <input type="checkbox" style={{ width: '18px', height: '18px' }} checked={cmpScheduleEnabled} onChange={e => setCmpScheduleEnabled(e.target.checked)} />
-                <span style={{ fontSize: '15px', fontWeight: 'bold', color: '#111827' }}><Icon className="ti ti-time" style={{ marginRight: '6px', color: '#B45309' }} />Schedule for later</span>
-                <span style={{ fontSize: '12px', color: '#6B7280', marginLeft: '4px' }}>Leave off to send immediately.</span>
+                <span style={{ fontSize: '15px', fontWeight: 'bold', color: '#1e293b' }}><Icon className="ti ti-time" style={{ marginRight: '6px', color: '#B45309' }} />Schedule for later</span>
+                <span style={{ fontSize: '12px', color: '#64748b', marginLeft: '4px' }}>Leave off to send immediately.</span>
               </label>
               {cmpScheduleEnabled && (
                 <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '6px' }}>Dispatch at</label>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>Dispatch at</label>
                   <input
                     type="datetime-local"
                     className="msg-input"
@@ -1247,7 +1247,7 @@ export default function MessengerPage() {
                     onChange={e => setCmpScheduledAt(e.target.value)}
                   />
                   {cmpScheduledAt && (
-                    <div style={{ marginTop: '8px', fontSize: '12px', color: '#6B7280' }}>
+                    <div style={{ marginTop: '8px', fontSize: '12px', color: '#64748b' }}>
                       Will be sent on <strong>{formatInstituteDateTime(instituteInputToDate(cmpScheduledAt))}</strong>.
                     </div>
                   )}
@@ -1277,10 +1277,10 @@ export default function MessengerPage() {
           <div style={{ padding: '40px', maxWidth: '800px', width: '100%', margin: '0 auto', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
               <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                <span style={{ color: '#6B7280', fontSize: '13px' }}>
+                <span style={{ color: '#64748b', fontSize: '13px' }}>
                   {selectedMessage.status === 'scheduled' ? 'Scheduled' : selectedMessage.status === 'draft' ? 'Created' : 'Sent'}
                   {selectedMessage.sender && (
-                    <>{' '}by <strong style={{ color: '#111827' }}>{selectedMessage.sender}</strong></>
+                    <>{' '}by <strong style={{ color: '#1e293b' }}>{selectedMessage.sender}</strong></>
                   )}
                   {' '}at {formatDateFull(selectedMessage.date)}
                 </span>
@@ -1313,7 +1313,7 @@ export default function MessengerPage() {
               const dateStr = formatInstitute(d, { day: 'numeric', month: 'long', year: 'numeric' }, 'en-GB');
               const timeStr = `${formatInstitute(d, { hour: 'numeric', minute: '2-digit', hour12: true }, 'en-GB').toLowerCase()} ${timeZoneLabel()}`;
               return (
-                <div style={{ background: '#FEF3C7', border: '1px solid #FDE68A', color: '#92400E', borderRadius: '12px', padding: '12px 18px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px' }}>
+                <div style={{ background: '#fff1c9', border: '1px solid #ffe9a8', color: '#7a4a00', borderRadius: '12px', padding: '12px 18px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px' }}>
                   <Icon className="ti ti-time" style={{ fontSize: '16px' }} />
                   <span>Scheduled for <strong>{dateStr}</strong> at <strong>{timeStr}</strong></span>
                 </div>
@@ -1321,56 +1321,56 @@ export default function MessengerPage() {
             })()}
 
             <div style={{ background: '#EFF6FF', border: '1px solid #DBEAFE', borderRadius: '16px', padding: '24px 28px', marginBottom: '30px' }}>
-              <h1 style={{ fontSize: '32px', fontWeight: 'bold', color: '#111827', margin: '0 0 16px 0' }}>{selectedMessage.subject}</h1>
-              <div style={{ fontSize: '15px', color: '#1F2937', lineHeight: '1.7', whiteSpace: 'pre-wrap' }}>
+              <h1 style={{ fontSize: '32px', fontWeight: 'bold', color: '#1e293b', margin: '0 0 16px 0' }}>{selectedMessage.subject}</h1>
+              <div style={{ fontSize: '15px', color: '#1e293b', lineHeight: '1.7', whiteSpace: 'pre-wrap' }}>
                 {selectedMessage.body}
               </div>
             </div>
 
             {(loadingAnalytics || analytics) && (
-              <div style={{ borderTop: '1px solid #E5E7EB', paddingTop: '30px', marginBottom: '30px' }}>
-                <h4 style={{ margin: '0 0 16px 0', fontSize: '14px', color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '1px' }}>Delivery Stats</h4>
+              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '30px', marginBottom: '30px' }}>
+                <h4 style={{ margin: '0 0 16px 0', fontSize: '14px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px' }}>Delivery Stats</h4>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '16px' }}>
-                  <div style={{ background: '#F8F9FA', padding: '20px', borderRadius: '12px' }}>
-                    <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '4px' }}>Audience Reach</div>
-                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: '#111827', marginBottom: '4px' }}>{selectedMessage.audienceLabel || selectedMessage.typeLabel}</div>
+                  <div style={{ background: '#f8fafc', padding: '20px', borderRadius: '12px' }}>
+                    <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '4px' }}>Audience Reach</div>
+                    <div style={{ fontSize: '15px', fontWeight: 'bold', color: '#1e293b', marginBottom: '4px' }}>{selectedMessage.audienceLabel || selectedMessage.typeLabel}</div>
                     <div style={{ fontSize: '13px', color: '#8B5CF6', fontWeight: 'bold' }}>
                       {selectedMessage.recipientCount == null ? '—' : Number(selectedMessage.recipientCount).toLocaleString(instituteLocale())} Recipients
                     </div>
                   </div>
-                  <div style={{ background: '#F8F9FA', padding: '20px', borderRadius: '12px' }}>
-                    <div style={{ fontSize: '13px', color: '#6B7280', marginBottom: '4px' }}>Execution Channels</div>
+                  <div style={{ background: '#f8fafc', padding: '20px', borderRadius: '12px' }}>
+                    <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '4px' }}>Execution Channels</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
                       {selectedMessage.channels.map(ch => (
                         <span key={ch} style={{ background: '#E0E7FF', color: '#4338CA', padding: '4px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold' }}>{ch}</span>
                       ))}
                       {selectedMessage.notifyParents && (
-                        <span style={{ background: '#FEF3C7', color: '#D97706', padding: '4px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold' }}>+ Parents Executed</span>
+                        <span style={{ background: '#fff1c9', color: '#D97706', padding: '4px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold' }}>+ Parents Executed</span>
                       )}
                     </div>
                   </div>
                 </div>
 
                 {loadingAnalytics && !analytics ? (
-                  <div style={{ color: '#9CA3AF', fontSize: '13px' }}>Loading analytics…</div>
+                  <div style={{ color: '#94a3b8', fontSize: '13px' }}>Loading analytics…</div>
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-                    <div style={{ background: '#F8F9FA', padding: '16px', borderRadius: '12px' }}>
-                      <div style={{ fontSize: '12px', color: '#6B7280' }}>Recipients</div>
-                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#111827' }}>{analytics?.recipient_total ?? '—'}</div>
+                    <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '12px' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Recipients</div>
+                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1e293b' }}>{analytics?.recipient_total ?? '—'}</div>
                     </div>
-                    <div style={{ background: '#F8F9FA', padding: '16px', borderRadius: '12px' }}>
-                      <div style={{ fontSize: '12px', color: '#6B7280' }}>Sent</div>
-                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#111827' }}>{analytics?.metrics?.sent_count ?? '—'}</div>
+                    <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '12px' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Sent</div>
+                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1e293b' }}>{analytics?.metrics?.sent_count ?? '—'}</div>
                     </div>
-                    <div style={{ background: '#F8F9FA', padding: '16px', borderRadius: '12px' }}>
-                      <div style={{ fontSize: '12px', color: '#6B7280' }}>Delivery Rate</div>
+                    <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '12px' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Delivery Rate</div>
                       <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#10B981' }}>{analytics?.metrics?.delivery_rate != null ? `${analytics.metrics.delivery_rate}%` : '—'}</div>
                     </div>
-                    <div style={{ background: '#F8F9FA', padding: '16px', borderRadius: '12px' }}>
-                      <div style={{ fontSize: '12px', color: '#6B7280' }}>Failed</div>
-                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: analytics?.metrics?.failed_count > 0 ? '#EF4444' : '#111827' }}>{analytics?.metrics?.failed_count ?? '—'}</div>
+                    <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '12px' }}>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>Failed</div>
+                      <div style={{ fontSize: '20px', fontWeight: 'bold', color: analytics?.metrics?.failed_count > 0 ? '#d1174a' : '#1e293b' }}>{analytics?.metrics?.failed_count ?? '—'}</div>
                     </div>
                   </div>
                 )}
@@ -1397,7 +1397,7 @@ export default function MessengerPage() {
           bottom: calc(100% + 6px);
           left: 50%;
           transform: translateX(-50%) translateY(2px);
-          background: #111827;
+          background: #1e293b;
           color: #fff;
           font-size: 11px;
           font-weight: 500;
@@ -1418,7 +1418,7 @@ export default function MessengerPage() {
           left: 50%;
           transform: translateX(-50%);
           border: 4px solid transparent;
-          border-top-color: #111827;
+          border-top-color: #1e293b;
           opacity: 0;
           pointer-events: none;
           transition: opacity 0.12s ease;
@@ -1482,10 +1482,10 @@ export default function MessengerPage() {
           background: #f8fafc;
         }
         .messenger-layout .kebab-dropdown-item.delete-action {
-          color: #dc2626;
+          color: #d1174a;
         }
         .messenger-layout .kebab-dropdown-item.delete-action:hover {
-          background: #fef2f2;
+          background: #fff0f3;
         }
         .msg-chip-row {
           display: flex;
@@ -1515,7 +1515,7 @@ export default function MessengerPage() {
         .msg-input {
           width: 100%;
           padding: 12px 16px;
-          border: 1px solid #D1D5DB;
+          border: 1px solid #cbd5e1;
           border-radius: 8px;
           font-size: 14px;
           background: #fff;
@@ -1532,7 +1532,7 @@ export default function MessengerPage() {
           display: none;
         }
         .msg-check-card {
-          border: 2px solid #E5E7EB;
+          border: 2px solid #e2e8f0;
           background: white;
           padding: 16px;
           border-radius: 12px;
@@ -1556,7 +1556,7 @@ export default function MessengerPage() {
           color: inherit;
           text-align: left;
           padding: 12px 16px;
-          border: 1px solid #D1D5DB;
+          border: 1px solid #cbd5e1;
           border-radius: 8px;
           font-size: 14px;
           background: #fff;
@@ -1572,7 +1572,7 @@ export default function MessengerPage() {
           position: static;
           margin-top: 4px;
           background: white;
-          border: 1px solid #E5E7EB;
+          border: 1px solid #e2e8f0;
           border-radius: 8px;
           box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
           z-index: 50;
@@ -1583,8 +1583,8 @@ export default function MessengerPage() {
           display: flex;
           justify-content: space-between;
           padding: 8px 12px;
-          border-bottom: 1px solid #E5E7EB;
-          background: #F9FAFB;
+          border-bottom: 1px solid #e2e8f0;
+          background: #f8fafc;
           position: sticky;
           top: 0;
         }
@@ -1604,7 +1604,7 @@ export default function MessengerPage() {
           transition: background 0.2s;
         }
         .msg-multiselect-item:hover {
-          background: #F3F4F6;
+          background: #f1f5f9;
         }
         .msg-multiselect-item.selected {
           background: #F5F3FF;
@@ -1619,7 +1619,7 @@ export default function MessengerPage() {
           gap: 20px;
           padding: 20px;
           margin: 0 0 16px;
-          background: linear-gradient(135deg, #006073 0%, #005a6b 100%);
+          background: linear-gradient(135deg, #005f73 0%, #005a6b 100%);
           color: white;
           border-radius: 8px;
           flex-shrink: 0;

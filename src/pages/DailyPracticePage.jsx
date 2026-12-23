@@ -752,7 +752,7 @@ function SetList({ canEdit, onOpenSet, showToast }) {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search sets by title"
             type="text"
             className="search-input"
             placeholder="Search sets by title..."

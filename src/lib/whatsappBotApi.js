@@ -15,6 +15,11 @@
 //             connectAckMessage, menuStyle: 'text' | 'list', silentKeywords: [],
 //             aiFallbackEnabled, aiInstructions,
 //             formsEnabled, formsMessage, formsNotFoundMessage }
+// rule set: { id, name, applied, options, appliedAt, updatedAt }
+//           A rule set is a whole menu with its rules. Several are kept side
+//           by side; the bot answers from the one that is `applied`, and the
+//           others can be edited without anyone receiving them. Settings,
+//           resources and admin numbers are shared by all of them.
 // option:   { id, parentId, number, depth, listed, displayText, keywords: [],
 //             matchMode, replyType, replyText, resourceId, resource,
 //             nextAction, leadInterest, active }
@@ -65,18 +70,27 @@ export const nextActionLabel = (value) => ({ menu: 'Show menu again', end: 'End'
 export const getBotConfig = (config = {}) => data(api.get(`${BASE}/config`, config));
 export const saveBotConfig = (settings) => data(api.put(`${BASE}/config`, settings));
 
-// → { options, menuText }
+// → { options, menuText }. An option is read and reordered within one rule
+// set (the applied one when no id is given); a new option names its set in
+// `ruleSetId`.
 const menu = (request) => request.then(({ data: body }) => ({
   options: Array.isArray(body?.data) ? body.data : [],
   menuText: body?.meta?.menuText || '',
 }));
-export const listBotOptions = (config = {}) => menu(api.get(`${BASE}/options`, config));
-export const reorderBotOptions = (ids) => menu(api.put(`${BASE}/options/order`, { ids }));
+export const listBotOptions = (ruleSetId, config = {}) => menu(api.get(`${BASE}/options`, { ...config, params: { ruleSetId: ruleSetId || undefined } }));
+export const reorderBotOptions = (ids, ruleSetId) => menu(api.put(`${BASE}/options/order`, { ids, ruleSetId: ruleSetId || undefined }));
 export const createBotOption = (payload) => data(api.post(`${BASE}/options`, payload));
 export const updateBotOption = (id, payload) => data(api.patch(`${BASE}/options/${id}`, payload));
 export const deleteBotOption = (id) => data(api.delete(`${BASE}/options/${id}`));
 
 const list = (request) => data(request).then((rows) => (Array.isArray(rows) ? rows : []));
+
+// Rule sets, the applied one first. `copyFrom` starts a new set as a copy of another.
+export const listBotRuleSets = (config = {}) => list(api.get(`${BASE}/rule-sets`, config));
+export const createBotRuleSet = ({ name, copyFrom }) => data(api.post(`${BASE}/rule-sets`, { name, copyFrom: copyFrom || undefined }));
+export const renameBotRuleSet = (id, name) => data(api.patch(`${BASE}/rule-sets/${id}`, { name }));
+export const applyBotRuleSet = (id) => list(api.post(`${BASE}/rule-sets/${id}/apply`));
+export const deleteBotRuleSet = (id) => data(api.delete(`${BASE}/rule-sets/${id}`));
 
 export const listBotAdminNumbers = (config = {}) => list(api.get(`${BASE}/admin-numbers`, config));
 export const createBotAdminNumber = (payload) => data(api.post(`${BASE}/admin-numbers`, payload));

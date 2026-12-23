@@ -11,7 +11,7 @@ export const NAV_GROUPS = [
   { id: 'batches',     label: 'Batches',       icon: 'ti ti-layout-grid2',
     paths: ['/batch', '/schedule-list', '/live-class-scheduler', '/offline-attendance'] },
   { id: 'admissions',  label: 'Admissions',    icon: 'ti ti-direction-alt',
-    paths: ['/leads-management', '/admission-workflow', '/enrollments', '/scholarships', '/referrals'] },
+    paths: ['/leads-management', '/pyq-app', '/admission-workflow', '/enrollments', '/scholarships', '/referrals'] },
   { id: 'students',    label: 'Students',      icon: 'ti ti-user',
     paths: ['/candidate-profile', '/student-360', '/parent-profiles', '/mentor-profiles',
       '/mentor-sessions', '/alumni', '/icard-generator'] },
@@ -521,7 +521,7 @@ const screens = [
   },
   {
     path: '/commerce-reports',
-    title: 'Reports',
+    title: 'Commerce Reports',
     legacyHtml: null,
     controller: null,
     protected: true,
@@ -675,7 +675,7 @@ const screens = [
   },
   {
     path: '/feedback-summary',
-    title: 'Feedbacks',
+    title: 'Feedback',
     legacyHtml: null,
     controller: null,
     protected: true,
@@ -762,6 +762,16 @@ const screens = [
     icon: 'ti ti-calendar-x',
     shortCode: 'IH',
     summary: 'The days each centre is closed, marked on a calendar for one, several or all centres. Attendance and the scheduler read them.',
+  },
+  {
+    path: '/pyq-app',
+    title: 'PYQ App',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    icon: 'ti ti-mobile',
+    shortCode: 'PQ',
+    summary: 'How the Crispr PYQ app is bringing students in: sign-ups and active students day by day, how far new students get, and the students with their numbers to follow up.',
   },
   {
     path: '/tasks',
@@ -995,6 +1005,8 @@ const VIEW_PERMISSIONS = {
   '/inventory': 'catalog.view',
   // Marketing
   '/leads-management': 'leads.view',
+  // The PYQ app is there to bring in leads: whoever sees leads sees how it is doing.
+  '/pyq-app': 'leads.view',
   '/messenger': 'broadcast.view',
   '/web-content-manager': 'webContent.view',
   '/social-posts': 'socialPosts.view',
@@ -1079,6 +1091,12 @@ export const superAdminScreens = [
     title: 'Syllabus',
     icon: 'ti ti-agenda',
     summary: 'Subjects, chapters and topics that courses, questions and notes are filed under.',
+  },
+  {
+    path: '/message-usage',
+    title: 'Messaging Usage',
+    icon: 'ti ti-bar-chart',
+    summary: 'How many emails, SMS and WhatsApp messages were sent, and which parts of the product sent them.',
   },
 ];
 export const allScreens = screens;

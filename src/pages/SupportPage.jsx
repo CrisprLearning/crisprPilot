@@ -136,7 +136,7 @@ function StudentProfileModal({ thread, onClose }) {
             <div className="profile-subtle-text" style={{ marginTop: '10px' }}>Loading student profile…</div>
           )}
           {!loading && error && (
-            <div className="profile-subtle-text" style={{ marginTop: '10px', color: '#b91c1c' }}>
+            <div className="profile-subtle-text" style={{ marginTop: '10px', color: '#b0123f' }}>
               {error}{' '}
               <button type="button" className="legacy-btn legacy-btn-default" style={{ marginLeft: '8px' }} onClick={() => setAttempt(n => n + 1)}>
                 Retry
@@ -1141,7 +1141,7 @@ export default function SupportPage() {
               <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`}
                  style={{ cursor: searchInput ? 'pointer' : 'default' }}
                  onClick={() => { if (searchInput) setSearchInput(''); }} />
-              <input
+              <input aria-label="Search chats, student names"
                 type="text"
                 className="search-input"
                 placeholder="Search chats, student names..."
@@ -1189,11 +1189,11 @@ export default function SupportPage() {
                 <Icon className="ti ti-alert" /> {threadsError}
               </div>
             ) : threadsLoading && threads.length === 0 ? (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#999', fontSize: '14px' }}>
+              <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '14px' }}>
                 Loading…
               </div>
             ) : threads.length === 0 ? (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#999', fontSize: '14px' }}>
+              <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '14px' }}>
                 No chats found matching criteria.
               </div>
             ) : (
@@ -1264,7 +1264,7 @@ export default function SupportPage() {
             >
               <Icon className="ti ti-angle-left" /> Prev
             </button>
-            <span style={{ fontSize: '12px', color: '#666' }}>Page {currentPage} of {totalPages}</span>
+            <span style={{ fontSize: '12px', color: '#64748b' }}>Page {currentPage} of {totalPages}</span>
             <button
               className="legacy-btn legacy-btn-default legacy-btn-small"
               disabled={currentPage >= totalPages || threadsLoading}
@@ -1370,11 +1370,11 @@ export default function SupportPage() {
                     <Icon className="ti ti-alert" /> {messagesError}
                   </div>
                 ) : messagesLoading && localMessages.length === 0 ? (
-                  <div style={{ textAlign: 'center', color: '#999', fontSize: '13px', padding: '20px' }}>
+                  <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '13px', padding: '20px' }}>
                     Loading messages…
                   </div>
                 ) : localMessages.length === 0 ? (
-                  <div style={{ textAlign: 'center', color: '#999', fontSize: '13px', padding: '20px' }}>
+                  <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '13px', padding: '20px' }}>
                     No messages yet.
                   </div>
                 ) : localMessages.filter(msg => !msg.queued).map(msg => (
@@ -1606,7 +1606,7 @@ export default function SupportPage() {
                       </span>
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <span style={{ color: '#c0392b', fontWeight: 700, fontSize: '12px', textDecoration: 'underline' }}>
+                      <span style={{ color: '#d1174a', fontWeight: 700, fontSize: '12px', textDecoration: 'underline' }}>
                         These details are not visible to Customers
                       </span>
                       <button
@@ -1976,9 +1976,9 @@ export default function SupportPage() {
                   )}
                 </div>
               ) : previousTicketsLoading ? (
-                <div style={{ color: '#999', fontSize: 13 }}>Loading…</div>
+                <div style={{ color: '#94a3b8', fontSize: 13 }}>Loading…</div>
               ) : previousTickets.length === 0 ? (
-                <div style={{ color: '#999', fontSize: 13 }}>No tickets yet.</div>
+                <div style={{ color: '#94a3b8', fontSize: 13 }}>No tickets yet.</div>
               ) : (
                 <div className="previous-tickets-list">
                   {previousTickets.map(t => (

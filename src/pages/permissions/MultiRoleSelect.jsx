@@ -66,19 +66,19 @@ export default function MultiRoleSelect({
           alignItems: 'center',
           minHeight: 40,
           padding: '6px 8px',
-          border: '1px solid var(--line, #d1d5db)',
+          border: '1px solid var(--line, #cbd5e1)',
           borderRadius: 8,
-          background: disabled ? '#f9fafb' : '#fff',
+          background: disabled ? '#f8fafc' : '#fff',
         }}
       >
         {selectedRoles.length === 0 && (
-          <span style={{ color: '#9ca3af', fontSize: 13, padding: '2px 4px' }}>
+          <span style={{ color: '#94a3b8', fontSize: 13, padding: '2px 4px' }}>
             No roles selected
           </span>
         )}
         {selectedRoles.map((r) => {
           const locked = isLocked ? isLocked(r.id) : false;
-          const color = r.badgeColor || '#374151';
+          const color = r.badgeColor || '#334155';
           return (
             <span
               key={r.id}
@@ -150,14 +150,14 @@ export default function MultiRoleSelect({
             maxHeight: 220,
             overflowY: 'auto',
             background: '#fff',
-            border: '1px solid var(--line, #d1d5db)',
+            border: '1px solid var(--line, #cbd5e1)',
             borderRadius: 10,
             boxShadow: '0 12px 30px rgba(0,0,0,.12)',
             padding: 4,
           }}
         >
           {availableRoles.map((r) => {
-            const color = r.badgeColor || '#374151';
+            const color = r.badgeColor || '#334155';
             return (
               <button
                 key={r.id}
@@ -176,7 +176,7 @@ export default function MultiRoleSelect({
                   cursor: 'pointer',
                   fontSize: 13,
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = '#f3f4f6')}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
               >
                 <span

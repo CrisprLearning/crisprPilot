@@ -287,7 +287,7 @@ export default function CoursesListPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-list-alt" /></span>
           <div>
-            <h2>Courses List</h2>
+            <h2>Courses</h2>
             <p>Every course bundle with its catalog code, status and enrolled students. Open a course to see its content or performance.</p>
           </div>
         </div>
@@ -299,7 +299,7 @@ export default function CoursesListPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchQuery('')} />
-          <input
+          <input aria-label="Search courses by name, ID, or category"
             type="text"
             className="search-input"
             placeholder="Search courses by name, ID, or category..."
@@ -374,7 +374,7 @@ export default function CoursesListPage() {
                   </td>
                   <td className={`center-align ${activeKebabId === course.id ? 'cell-active-menu' : ''}`} onClick={(event) => event.stopPropagation()}>
                     <div className="kebab-menu-container">
-                      <button type="button" className="kebab-button" onClick={(event) => toggleKebabMenu(course, event)}>
+                      <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(event) => toggleKebabMenu(course, event)}>
                         <Icon className="ti ti-more-alt" />
                       </button>
                       <div className={`kebab-dropdown ${activeKebabId === course.id ? 'active' : ''}`}>
@@ -463,7 +463,7 @@ export default function CoursesListPage() {
             <div className="courses-modal-search">
               <div className="search-wrapper">
                 <Icon className="ti ti-search" />
-                <input
+                <input aria-label="Search students by name or email"
                   type="text"
                   className="search-input"
                   placeholder="Search students by name or email..."

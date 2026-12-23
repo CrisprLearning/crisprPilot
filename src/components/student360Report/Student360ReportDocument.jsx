@@ -31,9 +31,9 @@ Font.register({
 Font.registerHyphenationCallback((word) => [word]);
 
 const C = {
-  teal: '#006073',
+  teal: '#005f73',
   teal2: '#00788f',
-  sky: '#00a8cc',
+  sky: '#2e9da1',
   gold: '#ffb805',
   violet: '#845ef7',
   ink: '#1d2b36',
@@ -46,7 +46,7 @@ const C = {
   good: '#2b8a3e',
   goodBg: '#e6f4ea',
   fair: '#b86e00',
-  fairBg: '#fff4dc',
+  fairBg: '#fff1c9',
   low: '#c92a2a',
   lowBg: '#fdecec',
 };
@@ -290,7 +290,7 @@ function LineChart({ points, width = 250, height = 120 }) {
     <View style={{ width, height, position: 'relative' }}>
       <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
         <Line x1={pad} y1={pad + ih} x2={width - pad} y2={pad + ih} stroke={C.line} strokeWidth={1} />
-        <Path d={area} fill="#00a8cc" fillOpacity={0.12} />
+        <Path d={area} fill="#2e9da1" fillOpacity={0.12} />
         <Path d={line} fill="none" stroke={C.teal} strokeWidth={2} strokeLinejoin="round" />
         {xy.map((c, i) => <Circle key={i} cx={c[0]} cy={c[1]} r={3.2} fill="#ffffff" stroke={C.teal} strokeWidth={1.8} />)}
       </Svg>

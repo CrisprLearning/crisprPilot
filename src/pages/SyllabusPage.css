@@ -2,14 +2,14 @@
    a module list beside each module's chapters. */
 
 .syllabus-page {
-  --syl-teal: #006073;
+  --syl-teal: #005f73;
   --syl-gold: #feb602;
   --syl-ink: #18343a;
   --syl-muted: #65777c;
   --syl-line: #dce7e9;
   --syl-surface: #ffffff;
   --syl-soft-teal: #eaf4f5;
-  --syl-danger: #b42318;
+  --syl-danger: #b0123f;
 
   color: var(--syl-ink);
   line-height: 1.45;
@@ -20,7 +20,7 @@
 .syl-wrap { padding-bottom: 8px; }
 .syllabus-page .syl-header-btn {
   display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 6px; padding: 10px 20px;
-  background: #ffb706; color: #006073; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  background: #ffb703; color: #005f73; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
   white-space: nowrap; transition: transform .2s ease, background .2s ease;
 }
 .syllabus-page .syl-header-btn:hover { background: #ffa500; transform: translateY(-2px); }
@@ -58,7 +58,7 @@
   font: inherit; font-size: 14px; color: var(--syl-ink); background: #fff;
 }
 .syl-input:focus { outline: none; border-color: var(--syl-teal); box-shadow: 0 0 0 3px rgba(0, 96, 115, .12); }
-.syl-input[readonly] { background: #f6f9fa; color: var(--syl-muted); }
+.syl-input[readonly] { background: #f8fafc; color: var(--syl-muted); }
 .syl-input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .syl-input.compact { padding: 6px 9px; font-size: 13px; }
 textarea.syl-input { resize: vertical; }
@@ -72,7 +72,7 @@ textarea.syl-input { resize: vertical; }
 .syl-btn.primary { background: var(--syl-teal); color: #fff; }
 .syl-btn.primary:hover:not(:disabled) { background: #004f5f; }
 .syl-btn.gold { background: var(--syl-gold); color: #3d320e; }
-.syl-btn.gold:hover:not(:disabled) { background: #f0aa00; }
+.syl-btn.gold:hover:not(:disabled) { background: #f0ab00; }
 .syl-btn.secondary { background: var(--syl-soft-teal); color: var(--syl-teal); border-color: #c8e1e5; }
 .syl-btn.secondary:hover:not(:disabled) { background: #dcedef; }
 .syl-btn.ghost { background: #fff; color: var(--syl-ink); border-color: var(--syl-line); }

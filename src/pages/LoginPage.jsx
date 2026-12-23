@@ -7,8 +7,11 @@ import { fetchResetIdentity, requestAdminOtp, resetAdminPassword, verifyAdminOtp
 import { defaultProtectedRoute } from '../lib/legacyScreens';
 import { usePageTitle } from '../lib/pageTitle';
 import {
-  ArrowLeft, ArrowRight, CircleAlert, CircleCheck, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Smartphone, UserRound,
+  ArrowLeft, ArrowRight, CircleAlert, CircleCheck, Eye, EyeOff, LockKeyhole, Mail, MessageCircleMore, MessageSquareText,
+  ShieldCheck, Smartphone, UserRound,
 } from 'lucide-react';
+import CountryCodePicker from './login/CountryCodePicker';
+import { DEFAULT_LOGIN_COUNTRY, OTP_CHANNELS, hasOwnCountryCode, identifierKind } from './login/loginIdentifier';
 import LoginBrandPanel from './login/LoginBrandPanel';
 import PilotMark from './login/PilotMark';
 import './login/login.css';
@@ -51,6 +54,19 @@ export default function LoginPage() {
   const [otpTimer, setOtpTimer] = useState(0);
   const [otpKey, setOtpKey] = useState('');
 
+  // A code asked for a mobile number: its country code, and whether its copy
+  // goes by SMS or WhatsApp. `sentChannel` is what the API says it used.
+  const [country, setCountry] = useState(DEFAULT_LOGIN_COUNTRY);
+  const [otpChannel, setOtpChannel] = useState('sms');
+  const [sentChannel, setSentChannel] = useState(null);
+
+  // What the "mobile number or email" field holds right now.
+  const usernameKind = identifierKind(username);
+  const isMobile = usernameKind === 'mobile';
+  // The picker's code applies unless the number was typed with its own.
+  const usesCountryPicker = isMobile && !hasOwnCountryCode(username);
+  const countryCode = usesCountryPicker ? country.dialCode : undefined;
+
   // Forgot password: the short-lived reset token lives only in this state —
   // never in storage — and is dropped once the password is set.
   const [resetToken, setResetToken] = useState('');
@@ -80,6 +96,7 @@ export default function LoginPage() {
     setOtpSent(false);
     setOtpTimer(0);
     setOtpKey('');
+    setSentChannel(null);
     setResetToken('');
     setResetUser(null);
     setNewPassword('');
@@ -137,16 +154,27 @@ export default function LoginPage() {
     }
     setState({ loading: true, error: '', success: '' });
     try {
-      const sent = await requestAdminOtp(username.trim(), purpose);
+      const sent = await requestAdminOtp(username.trim(), purpose, {
+        countryCode,
+        channel: isMobile ? otpChannel : undefined,
+      });
       setOtpKey(sent?.key || '');
+      setSentChannel(sent?.channel || null);
       setOtp('');
       setOtpSent(true);
       setOtpTimer(Number(sent?.resendAfter) || 0);
       const minutes = Math.max(1, Math.round((Number(sent?.expiresIn) || 300) / 60));
+      // A mobile's code goes out on the channel the API names, and to the
+      // account's email as well.
+      const where = sent?.channel === 'whatsapp'
+        ? 'by WhatsApp and to its registered email'
+        : sent?.channel === 'sms'
+          ? 'by SMS and to its registered email'
+          : 'to its registered email';
       setState({
         loading: false,
         error: '',
-        success: `If ${sent?.sentTo || 'this account'} belongs to an admin, a 6-digit code has been sent to its registered email. It is valid for ${minutes} min.`,
+        success: `If ${sent?.sentTo || 'this account'} belongs to an admin, a 6-digit code has been sent ${where}. It is valid for ${minutes} min.`,
       });
     } catch (error) {
       // 429 rate_limited carries retryAfterSeconds; 503 when the mail failed.
@@ -185,7 +213,7 @@ export default function LoginPage() {
     if (!codeIsComplete()) return;
     setState({ loading: true, error: '', success: '' });
     try {
-      const data = await verifyAdminOtp({ username: username.trim(), key: otpKey, otp, purpose: 'login' });
+      const data = await verifyAdminOtp({ username: username.trim(), countryCode, key: otpKey, otp, purpose: 'login' });
       if (data?.status && data?.response) {
         completeSignIn(data.response);
         return;
@@ -207,7 +235,7 @@ export default function LoginPage() {
     if (!codeIsComplete()) return;
     setState({ loading: true, error: '', success: '' });
     try {
-      const data = await verifyAdminOtp({ username: username.trim(), key: otpKey, otp, purpose: 'reset' });
+      const data = await verifyAdminOtp({ username: username.trim(), countryCode, key: otpKey, otp, purpose: 'reset' });
       if (!data?.response || !data?.temporary) {
         setState({ loading: false, error: 'Could not start the password reset.', success: '' });
         return;
@@ -327,11 +355,18 @@ export default function LoginPage() {
     </button>
   );
 
-  const renderUsernameField = ({ label, placeholder, Icon = UserRound, disabled = false, error, autoFocus = false }) => (
+  // `detect` (the OTP and recovery forms) makes the field follow what is
+  // typed: a phone icon with the country code for a number, a mail icon for
+  // an email.
+  const renderUsernameField = ({ label, placeholder, detect = false, disabled = false, error, autoFocus = false }) => {
+    const Icon = !detect || usernameKind === 'empty' ? UserRound : isMobile ? Smartphone : Mail;
+    const showCountry = detect && usesCountryPicker;
+    return (
     <div className="pl-field">
       <label className="pl-label" htmlFor="pl-username">{label}</label>
-      <div className="pl-input-wrap">
-        <Icon className="pl-input-icon" aria-hidden="true" strokeWidth={1.9} />
+      <div className={`pl-input-wrap${showCountry ? ' has-country' : ''}`}>
+        <Icon key={detect ? usernameKind : 'plain'} className="pl-input-icon pl-input-icon--swap" aria-hidden="true" strokeWidth={1.9} />
+        {showCountry && <CountryCodePicker value={country} onChange={setCountry} disabled={disabled} />}
         <input
           id="pl-username"
           className="pl-input"
@@ -350,7 +385,41 @@ export default function LoginPage() {
       </div>
       {renderFieldError('pl-username-error', error)}
     </div>
+    );
+  };
+
+  // Where a mobile number's code should go. Shown once a number is typed,
+  // until the code is sent.
+  const renderChannelChoice = () => (
+    <div className="pl-field pl-channel-field" role="radiogroup" aria-labelledby="pl-channel-label">
+      <span className="pl-label" id="pl-channel-label">Get the code by</span>
+      <div className="pl-channel">
+        {OTP_CHANNELS.map(({ value, label }) => {
+          const ChannelIcon = value === 'whatsapp' ? MessageCircleMore : MessageSquareText;
+          return (
+            <label key={value} className={`pl-channel-option${otpChannel === value ? ' is-selected' : ''}`}>
+              <input
+                type="radio"
+                name="pl-otp-channel"
+                value={value}
+                checked={otpChannel === value}
+                onChange={() => setOtpChannel(value)}
+              />
+              <ChannelIcon aria-hidden="true" strokeWidth={1.9} />
+              {label}
+            </label>
+          );
+        })}
+      </div>
+    </div>
   );
+
+  // Where the code just sent can be found, for the heading of the code step.
+  const codeSource = sentChannel === 'whatsapp'
+    ? 'from WhatsApp or your email'
+    : sentChannel === 'sms'
+      ? 'from the SMS or your email'
+      : 'from your email';
 
   const renderCodeInput = () => (
     <div className="pl-field">
@@ -430,7 +499,7 @@ export default function LoginPage() {
           <div className="pl-form-body">
             {view === 'password' && (
               <div className="pl-view" key="password">
-                {renderWelcome('Welcome back.', 'Sign in to continue to your institute workspace.')}
+                {renderWelcome('Welcome back', 'Sign in to continue to your institute workspace.')}
 
                 <form className="pl-form" onSubmit={submitPasswordForm} noValidate>
                   {renderUsernameField({
@@ -487,9 +556,10 @@ export default function LoginPage() {
 
                   {renderSubmit('Sign in', 'Signing in…')}
 
-                  <button type="button" className="pl-link pl-link--center" onClick={() => switchView('otp')}>
-                    Sign in with OTP
-                  </button>
+                  <p className="pl-alt">
+                    Prefer a one-time code?{' '}
+                    <button type="button" className="pl-link" onClick={() => switchView('otp')}>Sign in with OTP</button>
+                  </p>
                 </form>
               </div>
             )}
@@ -498,18 +568,19 @@ export default function LoginPage() {
               <div className="pl-view" key="otp">
                 {renderWelcome(
                   'Sign in with OTP',
-                  otpSent ? 'Enter the 6-digit code from your email.' : 'We will send a one-time code to your registered email.',
+                  otpSent ? `Enter the 6-digit code ${codeSource}.` : 'We will send a one-time code to your registered mobile number or email.',
                 )}
 
                 <form className="pl-form" onSubmit={otpSent ? handleOtpLogin : handleSendOtp}>
                   {renderUsernameField({
                     label: 'Mobile number or email',
                     placeholder: 'Enter your mobile number or email',
-                    Icon: Smartphone,
+                    detect: true,
                     disabled: otpSent,
                     autoFocus: !otpSent,
                   })}
 
+                  {isMobile && !otpSent && renderChannelChoice()}
                   {otpSent && renderCodeInput()}
                   {otpSent && renderResendRow('login')}
 
@@ -527,7 +598,7 @@ export default function LoginPage() {
                 {renderWelcome(
                   'Recover password',
                   otpSent
-                    ? 'Enter the 6-digit code from your email to set a new password.'
+                    ? `Enter the 6-digit code ${codeSource} to set a new password.`
                     : 'Enter your registered mobile number or email and we will send a one-time code.',
                 )}
 
@@ -535,11 +606,12 @@ export default function LoginPage() {
                   {renderUsernameField({
                     label: 'Mobile number or email',
                     placeholder: 'Enter your mobile number or email',
-                    Icon: Mail,
+                    detect: true,
                     disabled: otpSent,
                     autoFocus: !otpSent,
                   })}
 
+                  {isMobile && !otpSent && renderChannelChoice()}
                   {otpSent && renderCodeInput()}
                   {otpSent && renderResendRow('reset')}
 

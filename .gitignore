@@ -24,3 +24,6 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# UI audit screenshots show real-looking student data; keep them local (public repo)
+docs/ui-audit/screenshots/

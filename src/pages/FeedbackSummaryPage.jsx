@@ -53,7 +53,7 @@ function RatingStars({ rating }) {
           <span key={i} style={{ position: 'relative', display: 'inline-block' }}>
             <Icon className="fa fa-star" style={{ color: '#d6dde0' }} />
             <span style={{ position: 'absolute', left: 0, top: 0, width: `${fill * 100}%`, height: '100%', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-              <Icon className="fa fa-star" style={{ color: '#fbbf24' }} />
+              <Icon className="fa fa-star" style={{ color: '#ffb703' }} />
             </span>
           </span>
         );
@@ -92,9 +92,9 @@ function getPageNumbers(currentPage, totalPages) {
 
 function StarRating({ rating }) {
   return (
-    <div style={{ display: 'flex', color: '#fbbf24', fontSize: '16px', gap: '2px' }}>
+    <div style={{ display: 'flex', color: '#ffb703', fontSize: '16px', gap: '2px' }}>
       {[1, 2, 3, 4, 5].map((star) => (
-        <Icon key={star} className="fa fa-star" style={{ color: star <= rating ? '#fbbf24' : '#d6dde0' }} />
+        <Icon key={star} className="fa fa-star" style={{ color: star <= rating ? '#ffb703' : '#d6dde0' }} />
       ))}
     </div>
   );
@@ -402,7 +402,7 @@ export default function FeedbackSummaryPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-star-half-o" /></span>
           <div>
-            <h2>Feedback Summary</h2>
+            <h2>Feedback</h2>
             <p>Consolidated view of all student feedback for courses and exams.</p>
           </div>
         </div>
@@ -421,12 +421,12 @@ export default function FeedbackSummaryPage() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 12 }}>
-          <h4 style={{ margin: 0, color: '#16353c', fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Icon className="ti ti-time" style={{ color: '#006073' }} />
+          <h4 style={{ margin: 0, color: '#1e293b', fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Icon className="ti ti-time" style={{ color: '#005f73' }} />
             Feedback on Recent Sessions
-            {summaryLoading && <span style={{ fontSize: 12, color: '#59757b', fontWeight: 'normal' }}>Loading…</span>}
+            {summaryLoading && <span style={{ fontSize: 12, color: '#64748b', fontWeight: 'normal' }}>Loading…</span>}
             {summaryError && (
-              <span style={{ fontSize: 12, color: '#c0392b', fontWeight: 'normal' }}>
+              <span style={{ fontSize: 12, color: '#d1174a', fontWeight: 'normal' }}>
                 {summaryError}{' '}
                 <button type="button" className="ear-btn-default" style={{ fontSize: 12, padding: '2px 10px', marginLeft: 6 }} onClick={() => setSummaryAttempt((n) => n + 1)}>
                   <Icon className="ti ti-reload" /> Retry
@@ -436,14 +436,14 @@ export default function FeedbackSummaryPage() {
           </h4>
           {tilesLastPage > 1 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12, color: '#59757b', minWidth: 56, textAlign: 'center' }}>
+              <span style={{ fontSize: 12, color: '#64748b', minWidth: 56, textAlign: 'center' }}>
                 {tilesPage} / {tilesLastPage}
               </span>
             </div>
           )}
         </div>
         {!summaryLoading && !summaryError && summaryTiles.length === 0 ? (
-          <div style={{ padding: 16, background: '#fafbfc', borderRadius: 8, color: '#59757b', fontSize: 13 }}>
+          <div style={{ padding: 16, background: '#fafbfc', borderRadius: 8, color: '#64748b', fontSize: 13 }}>
             No feedback summary available yet.
           </div>
         ) : (
@@ -481,7 +481,7 @@ export default function FeedbackSummaryPage() {
                   title={item.title ? undefined : 'Reviews for an untitled item cannot be listed'}
                   style={{
                     background: isSelected ? '#e6f6f9' : '#fff',
-                    border: `1px solid ${isSelected ? '#00a8cc' : '#e3e8ec'}`,
+                    border: `1px solid ${isSelected ? '#2e9da1' : '#e3e8ec'}`,
                     borderRadius: 8,
                     padding: '12px 14px',
                     boxShadow: isSelected ? '0 0 0 2px rgba(0,168,204,0.18)' : '0 1px 2px rgba(0,0,0,0.03)',
@@ -494,7 +494,7 @@ export default function FeedbackSummaryPage() {
                     title={getSummaryTileTitle(item)}
                     style={{
                       fontWeight: 600,
-                      color: '#16353c',
+                      color: '#1e293b',
                       fontSize: 13,
                       marginBottom: 6,
                       overflow: 'hidden',
@@ -505,16 +505,16 @@ export default function FeedbackSummaryPage() {
                     {getSummaryTileTitle(item)}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                    <span style={{ fontSize: 18, fontWeight: 700, color: '#006073' }}>
+                    <span style={{ fontSize: 18, fontWeight: 700, color: '#005f73' }}>
                       {ratingNum.toFixed(2)}
                     </span>
-                    <span style={{ fontSize: 12, color: '#59757b' }}>of 5</span>
+                    <span style={{ fontSize: 12, color: '#64748b' }}>of 5</span>
                     <RatingStars rating={ratingNum} />
                   </div>
-                  <div style={{ fontSize: 11, color: '#59757b' }}>
+                  <div style={{ fontSize: 11, color: '#64748b' }}>
                     from <strong>{item.totalCount ?? 0}</strong> review{item.totalCount === 1 ? '' : 's'}
                   </div>
-                  <div style={{ fontSize: 11, color: '#59757b', marginTop: 2 }}>
+                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
                     {formatLastReceived(item.lastSubmissionAt)}
                   </div>
                 </button>
@@ -541,7 +541,7 @@ export default function FeedbackSummaryPage() {
       <div className="filter-bar">
         <div className="search-wrapper" style={selectedTile ? { opacity: 0.5 } : undefined}>
           <Icon className="ti ti-search search-icon" />
-          <input
+          <input aria-label="Search"
             type="text"
             className="search-input"
             placeholder={selectedTile ? 'Search disabled while viewing a tile' : 'Search title, student or remarks...'}
@@ -579,13 +579,13 @@ export default function FeedbackSummaryPage() {
               fontWeight: 600,
             }}
           >
-            <Icon className="fa fa-star" style={{ color: '#fbbf24' }} />
+            <Icon className="fa fa-star" style={{ color: '#ffb703' }} />
             {summary.avg} from {summary.count} review{summary.count === 1 ? '' : 's'}
           </span>
         )}
-        {listLoading && <span style={{ color: '#59757b', fontSize: 12 }}>Loading…</span>}
+        {listLoading && <span style={{ color: '#64748b', fontSize: 12 }}>Loading…</span>}
         {listError && (
-          <span style={{ color: '#c0392b', fontSize: 12 }}>
+          <span style={{ color: '#d1174a', fontSize: 12 }}>
             {listError}{' '}
             <button type="button" className="ear-btn-default" style={{ fontSize: 12, padding: '2px 10px', marginLeft: 6 }} onClick={() => setListAttempt((n) => n + 1)}>
               <Icon className="ti ti-reload" /> Retry
@@ -702,15 +702,15 @@ export default function FeedbackSummaryPage() {
             gap: 10,
             padding: '8px 12px',
             background: '#e6f6f9',
-            border: '1px solid #00a8cc',
+            border: '1px solid #2e9da1',
             borderRadius: 6,
             marginBottom: 10,
             fontSize: 13,
-            color: '#16353c',
+            color: '#1e293b',
           }}
         >
           <span>
-            <Icon className="ti ti-filter" style={{ marginRight: 6, color: '#006073' }} />
+            <Icon className="ti ti-filter" style={{ marginRight: 6, color: '#005f73' }} />
             Showing {TYPE_LABEL[selectedTile.type] || selectedTile.type} reviews titled <strong>{getSummaryTileTitle(selectedTile)}</strong>
           </span>
           <button
@@ -767,7 +767,7 @@ export default function FeedbackSummaryPage() {
                         <>
                           <strong>{candidate.name}</strong>
                           {candidate.email && (
-                            <div style={{ fontSize: '11px', color: '#59757b' }}>{candidate.email}</div>
+                            <div style={{ fontSize: '11px', color: '#64748b' }}>{candidate.email}</div>
                           )}
                         </>
                       ) : (
@@ -782,7 +782,7 @@ export default function FeedbackSummaryPage() {
                     </td>
                     <td>
                       {fb.comments ? (
-                        <span style={{ fontStyle: 'italic', color: '#16353c' }}>&quot;{fb.comments}&quot;</span>
+                        <span style={{ fontStyle: 'italic', color: '#1e293b' }}>&quot;{fb.comments}&quot;</span>
                       ) : (
                         <span className="ear-td-muted">-</span>
                       )}
@@ -846,7 +846,7 @@ export default function FeedbackSummaryPage() {
       ) : (
         <div className="ear-empty-state">
           <Icon className="ti ti-search" />
-          <h4>No Feedbacks Found</h4>
+          <h4>No feedback found</h4>
           <p>{hasActiveFilters ? 'Try adjusting your search or filters.' : 'No student feedback has been submitted yet.'}</p>
         </div>
       )}

@@ -598,12 +598,12 @@ export default function CatalogPage() {
       .cat-kebab-button { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 8px; background: rgba(255, 255, 255, 0.92); color: #475569; font-size: 18px; cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s, background 0.2s; }
       .cat-catalog-card:hover .cat-kebab-button, .cat-catalog-card.kebab-open .cat-kebab-button { opacity: 1; visibility: visible; }
       .cat-kebab-button:hover { background: #ffffff; color: #1e293b; }
-      .cat-kebab-dropdown { position: absolute; top: calc(100% + 6px); right: 0; min-width: 190px; display: none; overflow: hidden; border: 1px solid #d9e2e7; border-radius: 8px; background: white; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18); }
+      .cat-kebab-dropdown { position: absolute; top: calc(100% + 6px); right: 0; min-width: 190px; display: none; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 8px; background: white; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18); }
       .cat-kebab-dropdown.active { display: block; }
       .cat-kebab-item { display: flex; width: 100%; align-items: center; gap: 10px; padding: 11px 14px; border: 0; background: transparent; color: #334155; cursor: pointer; font: inherit; font-size: 14px; text-align: left; }
       .cat-kebab-item:hover { background: #f8fafc; }
       .cat-kebab-item:disabled { color: #b0bec5; cursor: not-allowed; }
-      .cat-kebab-item.danger-action { color: #b91c1c; }
+      .cat-kebab-item.danger-action { color: #b0123f; }
       .cat-kebab-item.enable-action { color: #0f766e; }
       .cat-kebab-item i { font-size: 16px; width: 18px; text-align: center; }
       .cat-badge-admission { background-color: #e8f5e9; color: #2e7d32; }
@@ -612,25 +612,25 @@ export default function CatalogPage() {
       .cat-badge-merch { background-color: #ede7f6; color: #5e35b1; }
       .cat-product-note { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: #e7f5f7; color: #00505f; font-size: 13px; line-height: 1.5; }
       .cat-catalog-content { padding: 15px; flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between; }
-      .cat-catalog-title { font-size: 16px; font-weight: bold; color: #333; margin: 0 0 8px 0; line-height: 1.3em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-      .cat-catalog-description { font-size: 14px; color: #666; margin: 0 0 12px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: left; line-height: 1.4; }
+      .cat-catalog-title { font-size: 16px; font-weight: bold; color: #1e293b; margin: 0 0 8px 0; line-height: 1.3em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+      .cat-catalog-description { font-size: 14px; color: #64748b; margin: 0 0 12px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: left; line-height: 1.4; }
       .cat-catalog-price-section { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; justify-content: flex-start; flex-wrap: wrap; }
-      .cat-catalog-stock { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 600; color: #15803d; }
-      .cat-catalog-stock.is-out { color: #b91c1c; }
+      .cat-catalog-stock { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 600; color: #146a62; }
+      .cat-catalog-stock.is-out { color: #b0123f; }
       .cat-catalog-stock.is-unmapped { color: #b45309; font-weight: 500; }
-      .cat-map-note { margin: 0 0 12px; font-size: 13px; color: #59757b; display: flex; align-items: center; gap: 6px; }
+      .cat-map-note { margin: 0 0 12px; font-size: 13px; color: #64748b; display: flex; align-items: center; gap: 6px; }
       .cat-map-note:empty { display: none; }
-      .cat-map-note.is-error { color: #b91c1c; }
+      .cat-map-note.is-error { color: #b0123f; }
       .cat-image-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
       .cat-image-pick { cursor: pointer; margin: 0; }
       .cat-image-file { font-size: 13px; color: #33545b; display: inline-flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-      .cat-catalog-price-original { font-size: 14px; color: #999; text-decoration: line-through; }
+      .cat-catalog-price-original { font-size: 14px; color: #94a3b8; text-decoration: line-through; }
       .cat-catalog-price-selling { font-size: 20px; font-weight: bold; color: #2e7d32; }
       .cat-catalog-discount-badge { background: #ff5722; color: white; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
       .cat-catalog-admin-actions { display: flex; gap: 8px; padding: 10px 15px; background: #f5f5f5; border-top: 1px solid #e0e0e0; justify-content: center; }
       .cat-catalog-actions { display: flex; gap: 8px; }
       .cat-catalog-actions .cat-btn { padding: 6px 12px; font-size: 14px; border-radius: 5px; border: none; cursor: pointer; transition: all 0.2s; }
-      .cat-btn-view { background: #006073; color: white; }
+      .cat-btn-view { background: #005f73; color: white; }
       .cat-btn-view:hover { background: #00505f; }
       .cat-btn-view:disabled { background: #b0bec5; cursor: not-allowed; }
       .cat-btn-edit { background: #2196F3; color: white; }
@@ -638,11 +638,11 @@ export default function CatalogPage() {
       .cat-btn-active { background: #9E9E9E; color: white; }
       .cat-btn-active:hover { background: #757575; }
       .cat-btn-inactive { background: #f44336; color: white; }
-      .cat-btn-inactive:hover { background: #d32f2f; }
-      .cat-catalog-meta { font-size: 11px; color: #999; text-align: left; margin-bottom: 8px; }
-      .cat-empty-state { text-align: center; padding: 80px 20px; color: #666; }
-      .cat-empty-state i { font-size: 64px; color: #ddd; margin-bottom: 20px; }
-      .cat-empty-state h4 { color: #999; margin-bottom: 15px; font-size: 24px; }
+      .cat-btn-inactive:hover { background: #d1174a; }
+      .cat-catalog-meta { font-size: 11px; color: #94a3b8; text-align: left; margin-bottom: 8px; }
+      .cat-empty-state { text-align: center; padding: 80px 20px; color: #64748b; }
+      .cat-empty-state i { font-size: 64px; color: #e2e8f0; margin-bottom: 20px; }
+      .cat-empty-state h4 { color: #94a3b8; margin-bottom: 15px; font-size: 24px; }
       .cat-empty-state p { color: #bbb; font-size: 16px; line-height: 1.6; }
       .cat-modal-body { max-height: 70vh; overflow-y: auto; }
       .cat-skeleton-card { width: 100%; max-width: 300px; min-width: 240px; height: 410px; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05); position: relative; flex: 1 0 0%; }
@@ -655,29 +655,29 @@ export default function CatalogPage() {
       .cat-skeleton-line.cat-short { width: 60%; }
       .cat-skeleton-line.cat-medium { width: 80%; }
       .cat-skeleton-line.cat-price { height: 24px; width: 40%; margin-top: 10px; }
-      .cat-form-control { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; box-sizing: border-box; }
+      .cat-form-control { width: 100%; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 14px; box-sizing: border-box; }
       .cat-text-muted { color: #888; font-size: 12px; display: block; margin-top: 4px; }
       .cat-alert { padding: 15px; border-radius: 8px; }
-      .cat-alert-warning { background: #fff3cd; border: 1px solid #ffeeba; }
-      .cat-plan-ok { background: #d4edda; border: 1px solid #c3e6cb; }
+      .cat-alert-warning { background: #fff1c9; border: 1px solid #ffe9a8; }
+      .cat-plan-ok { background: #e3f5ea; border: 1px solid #c9ecd2; }
       .cat-charge-add { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
       .cat-charge-add .ui-select { min-width: 260px; }
       .cat-charge-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(120px, 0.9fr) minmax(110px, 0.8fr) 36px; gap: 10px; align-items: center; margin: 12px 0; }
       .cat-charge-name { min-width: 0; font-size: 14px; font-weight: 600; color: #1e293b; }
-      .cat-charge-name small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #59757b; }
+      .cat-charge-name small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #64748b; }
       .cat-charge-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #e7f5f7; color: #00505f; vertical-align: middle; }
-      .cat-charge-tag.is-gone { background: #fff3cd; color: #856404; }
+      .cat-charge-tag.is-gone { background: #fff1c9; color: #7a4a00; }
       .cat-charge-amount { text-align: right; font-size: 14px; font-weight: 600; color: #1e293b; font-variant-numeric: tabular-nums; }
-      .cat-charge-error { grid-column: 1 / -1; margin: -6px 0 0; font-size: 12px; color: #b91c1c; }
-      .cat-breakdown { margin-top: 14px; padding: 12px 14px; border: 1px solid #d5e3e6; border-radius: 8px; background: #f7fbfc; font-size: 14px; color: #1e293b; }
+      .cat-charge-error { grid-column: 1 / -1; margin: -6px 0 0; font-size: 12px; color: #b0123f; }
+      .cat-breakdown { margin-top: 14px; padding: 12px 14px; border: 1px solid #d5e3e6; border-radius: 8px; background: #f8fafc; font-size: 14px; color: #1e293b; }
       .cat-breakdown-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-variant-numeric: tabular-nums; }
       .cat-breakdown-row.is-total { margin-top: 6px; padding-top: 8px; border-top: 1px solid #d5e3e6; font-weight: 700; }
-      .cat-breakdown-note { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #59757b; }
+      .cat-breakdown-note { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #64748b; }
       @media (max-width: 720px) { .cat-charge-row { grid-template-columns: 1fr 1fr; } }
       .cat-plan-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #1e293b; cursor: pointer; margin-bottom: 4px; }
       .cat-plan-toggle input { width: 16px; height: 16px; }
       .cat-plan-row { display: grid; grid-template-columns: 1.4fr 1fr 0.9fr 0.9fr 1.5fr 36px; gap: 10px; align-items: start; margin: 12px 0; }
-      .cat-plan-remove { width: 36px; height: 40px; border: 1px solid #f1c7c7; border-radius: 6px; background: #fff5f5; color: #b91c1c; cursor: pointer; }
+      .cat-plan-remove { width: 36px; height: 40px; border: 1px solid #f1c7c7; border-radius: 6px; background: #fff5f5; color: #b0123f; cursor: pointer; }
       .cat-plan-remove:disabled { opacity: 0.4; cursor: not-allowed; }
       @media (max-width: 720px) { .cat-plan-row { grid-template-columns: 1fr 1fr; } }
       `}</style>
@@ -687,7 +687,7 @@ export default function CatalogPage() {
          <div className="page-header-title-group">
             <span className="page-header-icon-box"><Icon className="fa fa-th-large" /></span>
             <div>
-               <h2>Catalog Management</h2>
+               <h2>Catalog</h2>
                <p>Manage catalog entries, pricing, status, and landing page metadata.</p>
             </div>
          </div>
@@ -697,7 +697,7 @@ export default function CatalogPage() {
       </div>
 
       <div className="cat-stats-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '16px', marginBottom: '24px' }}>
-         <div className="cat-stat-card" style={{ background: 'white', padding: '18px 20px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '16px', border: '1px solid #e6edf0' }}>
+         <div className="cat-stat-card" style={{ background: 'white', padding: '18px 20px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '16px', border: '1px solid #e2e8f0' }}>
             <div className="cat-stat-icon cat-blue" style={{ width: '46px', height: '46px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: '#4f46e5', background: '#e7e9fd' }}>
                <Icon className="ti ti-layers" />
             </div>
@@ -706,8 +706,8 @@ export default function CatalogPage() {
                <p style={{ fontSize: '12px', color: '#64748b', fontWeight: 400, margin: '4px 0 0' }}>Total Catalog Items</p>
             </div>
          </div>
-         <div className="cat-stat-card" style={{ background: 'white', padding: '18px 20px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '16px', border: '1px solid #e6edf0' }}>
-            <div className="cat-stat-icon cat-teal" style={{ width: '46px', height: '46px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: '#006073', background: '#e7f5f7' }}>
+         <div className="cat-stat-card" style={{ background: 'white', padding: '18px 20px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '16px', border: '1px solid #e2e8f0' }}>
+            <div className="cat-stat-icon cat-teal" style={{ width: '46px', height: '46px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: '#005f73', background: '#e7f5f7' }}>
                <Icon className="ti ti-book" />
             </div>
             <div className="cat-stat-info" style={{ flex: 1 }}>
@@ -715,8 +715,8 @@ export default function CatalogPage() {
                <p style={{ fontSize: '12px', color: '#64748b', fontWeight: 400, margin: '4px 0 0' }}>Courses &amp; Exams</p>
             </div>
          </div>
-         <div className="cat-stat-card" style={{ background: 'white', padding: '18px 20px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '16px', border: '1px solid #e6edf0' }}>
-            <div className="cat-stat-icon cat-orange" style={{ width: '46px', height: '46px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: '#856404', background: '#fff3cd' }}>
+         <div className="cat-stat-card" style={{ background: 'white', padding: '18px 20px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '16px', border: '1px solid #e2e8f0' }}>
+            <div className="cat-stat-icon cat-orange" style={{ width: '46px', height: '46px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: '#7a4a00', background: '#fff1c9' }}>
                <Icon className="ti ti-package" />
             </div>
             <div className="cat-stat-info" style={{ flex: 1 }}>
@@ -724,8 +724,8 @@ export default function CatalogPage() {
                <p style={{ fontSize: '12px', color: '#64748b', fontWeight: 400, margin: '4px 0 0' }}>Books &amp; Materials</p>
             </div>
          </div>
-         <div className="cat-stat-card" style={{ background: 'white', padding: '18px 20px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '16px', border: '1px solid #e6edf0' }}>
-            <div className="cat-stat-icon cat-green" style={{ width: '46px', height: '46px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: '#155724', background: '#d4edda' }}>
+         <div className="cat-stat-card" style={{ background: 'white', padding: '18px 20px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '16px', border: '1px solid #e2e8f0' }}>
+            <div className="cat-stat-icon cat-green" style={{ width: '46px', height: '46px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: '#0d3b2f', background: '#e3f5ea' }}>
                <Icon className="ti ti-check" />
             </div>
             <div className="cat-stat-info" style={{ flex: 1 }}>
@@ -738,7 +738,7 @@ export default function CatalogPage() {
       <div className="filter-bar">
          <div className="search-wrapper">
             <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'} search-icon`} onClick={() => setSearchQuery('')} aria-hidden="true" />
-            <input type="text" className="search-input" placeholder="Search catalog items by title, code, or description..." value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }} />
+            <input aria-label="Search catalog items by title, code, or description" type="text" className="search-input" placeholder="Search catalog items by title, code, or description..." value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }} />
          </div>
 
          <FilterDropdown
@@ -813,7 +813,7 @@ export default function CatalogPage() {
                          {item.status === 1 ? null : <span className="cat-catalog-inactive-badge" title="Not offered for sale until it is enabled again"><Icon className="ti ti-power-off" /> Inactive</span>}
 
                          <div className="cat-kebab-container">
-                            <button
+                            <button aria-label="Row actions" aria-haspopup="menu"
                                type="button"
                                className="cat-kebab-button"
                                title="Actions"
@@ -1054,8 +1054,8 @@ export default function CatalogPage() {
                   <div className="asset-form-section">
                      <div className="asset-form-section-title"><Icon className="ti ti-photo" /> Display Image</div>
                      <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start' }}>
-                        <div style={{ width: '150px', height: '100px', background: '#f5f5f5', border: '1px dashed #ccc', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                           {imagePreview || newCatalog.displayImage ? <img src={imagePreview || newCatalog.displayImage} alt="Preview" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <Icon className="ti ti-image" style={{ fontSize: '32px', color: '#ccc' }} />}
+                        <div style={{ width: '150px', height: '100px', background: '#f5f5f5', border: '1px dashed #cbd5e1', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                           {imagePreview || newCatalog.displayImage ? <img src={imagePreview || newCatalog.displayImage} alt="Preview" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <Icon className="ti ti-image" style={{ fontSize: '32px', color: '#cbd5e1' }} />}
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                            <div className="cat-image-upload">
@@ -1100,15 +1100,15 @@ export default function CatalogPage() {
                         </label>
                      </div>
                      <div className="cat-alert cat-alert-warning" style={{ marginTop: '15px' }}>
-                        <strong style={{ color: '#856404' }}>💡 Pricing Preview:</strong><br />
+                        <strong style={{ color: '#7a4a00' }}>💡 Pricing Preview:</strong><br />
                         {formOriginalPaise !== null && formSellingPaise !== null ? (
-                           <span style={{ color: '#856404' }}>
+                           <span style={{ color: '#7a4a00' }}>
                               Original: <span style={{ textDecoration: 'line-through' }}>{formatMoney(formOriginalPaise)}</span>
                               → Selling: <strong>{formatMoney(formSellingPaise)}</strong>
                               {formOriginalPaise > formSellingPaise && ` (Save ${formatMoney(formOriginalPaise - formSellingPaise)})`}
                            </span>
                         ) : (
-                           <span style={{ color: '#856404' }}>Enter prices to see preview</span>
+                           <span style={{ color: '#7a4a00' }}>Enter prices to see preview</span>
                         )}
                      </div>
                   </div>
@@ -1286,12 +1286,12 @@ export default function CatalogPage() {
                         </button>
 
                         <div className={`cat-alert ${plansMatch ? 'cat-plan-ok' : 'cat-alert-warning'}`} style={{ marginTop: '15px' }}>
-                           <span style={{ color: plansMatch ? '#155724' : '#856404' }}>
+                           <span style={{ color: plansMatch ? '#0d3b2f' : '#7a4a00' }}>
                               Registration fee + instalments: <strong>{formatMoney(plansTotal)}</strong>
                               {plansMatch ? ' — matches the selling price.' : ` — must equal the selling price (${formatMoney(formSellingPaise ?? 0)}).`}
                            </span>
                            {formInstalments.some((row) => row.reference === 'DOC') && (
-                              <span style={{ display: 'block', marginTop: '6px', color: '#856404' }}>
+                              <span style={{ display: 'block', marginTop: '6px', color: '#7a4a00' }}>
                                  An instalment counted from the date of commencement needs the course's commencement date in its details.
                               </span>
                            )}

@@ -249,18 +249,18 @@ function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
             <Icon className="ti ti-cloud-up" style={{ fontSize: '48px', color: '#94a3b8', marginBottom: '15px', display: 'block' }} />
             <h4 style={{ margin: '0 0 5px 0', color: '#334155', fontSize: '16px', fontWeight: 600 }}>Drag &amp; Drop Videos Here</h4>
             <p style={{ margin: '0 0 15px 0', color: '#64748b', fontSize: '14px' }}>or click to browse files</p>
-            <button type="button" className="ba-btn" disabled={running} style={{ background: '#006073', color: 'white', padding: '8px 16px', border: 'none', borderRadius: '4px' }}>
+            <button type="button" className="ba-btn" disabled={running} style={{ background: '#005f73', color: 'white', padding: '8px 16px', border: 'none', borderRadius: '4px' }}>
               Browse Files
             </button>
             <input ref={fileInputRef} type="file" accept="video/*" multiple style={{ display: 'none' }} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </div>
 
           {skipped.length > 0 && (
-            <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '13px' }}>
+            <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', background: '#fff0f3', border: '1px solid #ffd6df', borderRadius: '6px', color: '#b0123f', fontSize: '13px' }}>
               {skipped.map((item, index) => (
                 <div key={`${item.name}-${index}`} style={{ overflowWrap: 'anywhere' }}>“{item.name}” was not added: {item.reason}.</div>
               ))}
-              <div style={{ color: '#7f1d1d', marginTop: skipped.length > 0 ? '4px' : 0 }}>Only video files (MP4, MOV, MKV, WebM and similar) can be uploaded.</div>
+              <div style={{ color: '#b0123f', marginTop: skipped.length > 0 ? '4px' : 0 }}>Only video files (MP4, MOV, MKV, WebM and similar) can be uploaded.</div>
             </div>
           )}
 
@@ -286,7 +286,7 @@ function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
                     {(item.state === 'uploading' || item.state === 'done') && (
                       <div className="ba-progress-bar"><div className="ba-progress-fill" style={{ width: `${item.state === 'done' ? 100 : percent}%` }} /></div>
                     )}
-                    {item.error && <div role="alert" style={{ color: item.state === 'failed' ? '#b91c1c' : '#64748b', fontSize: '13px' }}>{item.error}</div>}
+                    {item.error && <div role="alert" style={{ color: item.state === 'failed' ? '#b0123f' : '#64748b', fontSize: '13px' }}>{item.error}</div>}
                   </div>
                 );
               })}
@@ -510,7 +510,7 @@ export default function BunnyAdminPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-film" /></span>
           <div>
-            <h2>Bunny Admin</h2>
+            <h2>Video Hosting</h2>
             <p>Manage the video library: organise videos into folders, upload new ones, and monitor storage use.</p>
           </div>
         </div>
@@ -543,13 +543,13 @@ export default function BunnyAdminPage() {
       <div className="ba-filter-bar" style={{ display: 'flex', gap: '15px', marginBottom: '20px', alignItems: 'center' }}>
         <div className="ba-search-wrapper" style={{ flex: 1, position: 'relative' }}>
           {searchText ? (
-            <button type="button" aria-label="Clear search" onClick={() => setSearchText('')} style={{ position: 'absolute', left: '15px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#9ca3af', display: 'flex', alignItems: 'center' }}>
+            <button type="button" aria-label="Clear search" onClick={() => setSearchText('')} style={{ position: 'absolute', left: '15px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center' }}>
               <Icon className="ti ti-close" />
             </button>
           ) : (
-            <Icon className="ti ti-search" style={{ position: 'absolute', left: '15px', top: '50%', transform: 'translateY(-50%)', color: '#9ca3af' }} />
+            <Icon className="ti ti-search" style={{ position: 'absolute', left: '15px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
           )}
-          <input type="text" className="ba-search-input" placeholder="Search videos by title..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+          <input aria-label="Search videos by title" type="text" className="ba-search-input" placeholder="Search videos by title..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
         </div>
         <Select value={orderBy} aria-label="Sort videos" onChange={(e) => { setOrderBy(e.target.value); setCurrentPage(1); }}>
           {VIDEO_ORDERS.map((o) => <option key={o.value} value={o.value}>Sort by {o.label}</option>)}
@@ -561,7 +561,7 @@ export default function BunnyAdminPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
             <h3 style={{ margin: 0 }}>Video Folders</h3>
             {canEdit && (
-              <button type="button" className="ba-btn ba-btn-sm" style={{ background: '#006073', color: 'white', border: 'none', padding: '5px 10px', borderRadius: '4px', cursor: 'pointer' }} onClick={handleCreateFolder} title="Create New Folder" aria-label="Create New Folder">
+              <button type="button" className="ba-btn ba-btn-sm" style={{ background: '#005f73', color: 'white', border: 'none', padding: '5px 10px', borderRadius: '4px', cursor: 'pointer' }} onClick={handleCreateFolder} title="Create New Folder" aria-label="Create New Folder">
                 <Icon className="ti ti-plus" />
               </button>
             )}
@@ -569,13 +569,13 @@ export default function BunnyAdminPage() {
 
           <div className="ba-search-wrapper" style={{ position: 'relative', marginBottom: '15px' }}>
             {folderSearchQuery ? (
-              <button type="button" aria-label="Clear search" onClick={() => { setFolderSearchQuery(''); setCurrentFolderPage(1); }} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', color: '#9ca3af', display: 'flex', alignItems: 'center' }}>
+              <button type="button" aria-label="Clear search" onClick={() => { setFolderSearchQuery(''); setCurrentFolderPage(1); }} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', color: '#94a3b8', display: 'flex', alignItems: 'center' }}>
                 <Icon className="ti ti-close" />
               </button>
             ) : (
-              <Icon className="ti ti-search" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#9ca3af' }} />
+              <Icon className="ti ti-search" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#94a3b8' }} />
             )}
-            <input type="text" className="ba-search-input" placeholder="Search folders..." value={folderSearchQuery} onChange={(e) => { setFolderSearchQuery(e.target.value); setCurrentFolderPage(1); }} style={{ padding: '8px 10px 8px 30px', fontSize: '13px', height: '36px' }} />
+            <input aria-label="Search folders" type="text" className="ba-search-input" placeholder="Search folders..." value={folderSearchQuery} onChange={(e) => { setFolderSearchQuery(e.target.value); setCurrentFolderPage(1); }} style={{ padding: '8px 10px 8px 30px', fontSize: '13px', height: '36px' }} />
           </div>
 
           <ul className="ba-folder-list">
@@ -612,7 +612,7 @@ export default function BunnyAdminPage() {
 
           {foldersState === 'loading' && folders.length === 0 && <p style={{ color: '#64748b', fontSize: '13px', margin: '10px 0 0' }}>Loading folders…</p>}
           {foldersState === 'error' && (
-            <p role="alert" style={{ color: '#b91c1c', fontSize: '13px', margin: '10px 0 0' }}>
+            <p role="alert" style={{ color: '#b0123f', fontSize: '13px', margin: '10px 0 0' }}>
               {foldersError} <button type="button" className="name-link" onClick={loadFolders}>Retry</button>
             </p>
           )}
@@ -622,9 +622,9 @@ export default function BunnyAdminPage() {
 
           {filteredFolders.length > FOLDER_PAGE_SIZE && (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '15px', borderTop: '1px solid #eee', paddingTop: '10px' }}>
-              <button type="button" aria-label="Previous folders" onClick={() => setCurrentFolderPage(Math.max(1, safeFolderPage - 1))} disabled={safeFolderPage === 1} style={{ padding: '4px 8px', background: 'none', border: '1px solid #ddd', borderRadius: '4px', cursor: safeFolderPage === 1 ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-left" /></button>
-              <span style={{ fontSize: '12px', color: '#666', padding: '0 10px' }}>{safeFolderPage} / {folderTotalPages}</span>
-              <button type="button" aria-label="Next folders" onClick={() => setCurrentFolderPage(Math.min(folderTotalPages, safeFolderPage + 1))} disabled={safeFolderPage >= folderTotalPages} style={{ padding: '4px 8px', background: 'none', border: '1px solid #ddd', borderRadius: '4px', cursor: safeFolderPage >= folderTotalPages ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-right" /></button>
+              <button type="button" aria-label="Previous folders" onClick={() => setCurrentFolderPage(Math.max(1, safeFolderPage - 1))} disabled={safeFolderPage === 1} style={{ padding: '4px 8px', background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', cursor: safeFolderPage === 1 ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-left" /></button>
+              <span style={{ fontSize: '12px', color: '#64748b', padding: '0 10px' }}>{safeFolderPage} / {folderTotalPages}</span>
+              <button type="button" aria-label="Next folders" onClick={() => setCurrentFolderPage(Math.min(folderTotalPages, safeFolderPage + 1))} disabled={safeFolderPage >= folderTotalPages} style={{ padding: '4px 8px', background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', cursor: safeFolderPage >= folderTotalPages ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-right" /></button>
             </div>
           )}
         </div>
@@ -649,7 +649,7 @@ export default function BunnyAdminPage() {
               <Icon className="ti ti-alert" />
               <h3>Could not load videos</h3>
               <p>{loadError}</p>
-              <button type="button" className="ba-btn" onClick={refreshAll} style={{ marginTop: '15px', background: '#006073', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}>
+              <button type="button" className="ba-btn" onClick={refreshAll} style={{ marginTop: '15px', background: '#005f73', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}>
                 <Icon className="ti ti-reload" style={{ fontSize: 'inherit', color: 'inherit', margin: 0, display: 'inline' }} /> Try Again
               </button>
             </div>
@@ -662,7 +662,7 @@ export default function BunnyAdminPage() {
                   <div className="ba-video-thumbnail">
                     {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" loading="lazy" /> : <Icon className="ti ti-video-camera" />}
                     {video.status !== 'finished' && (
-                      <span style={{ position: 'absolute', top: '10px', left: '10px', background: ['error', 'upload_failed'].includes(video.status) ? '#b91c1c' : 'rgba(0, 0, 0, 0.8)', color: 'white', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 600 }}>
+                      <span style={{ position: 'absolute', top: '10px', left: '10px', background: ['error', 'upload_failed'].includes(video.status) ? '#b0123f' : 'rgba(0, 0, 0, 0.8)', color: 'white', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 600 }}>
                         {STATUS_LABELS[video.status] || video.status}{['processing', 'transcoding'].includes(video.status) ? ` ${video.encodeProgress}%` : ''}
                       </span>
                     )}
@@ -688,12 +688,12 @@ export default function BunnyAdminPage() {
           )}
 
           {!isLoading && !loadError && videos.length > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px', padding: '15px', border: '1px solid #dee2e6', borderRadius: '6px', background: 'white', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ color: '#6b7280', fontSize: '14px' }}>Showing {rangeStart}-{rangeEnd} of {total.toLocaleString()} videos</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px', padding: '15px', border: '1px solid #e2e8f0', borderRadius: '6px', background: 'white', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ color: '#64748b', fontSize: '14px' }}>Showing {rangeStart}-{rangeEnd} of {total.toLocaleString()} videos</div>
               <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                <button type="button" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} style={{ padding: '6px 12px', border: '1px solid #ddd', background: 'white', borderRadius: '4px', cursor: currentPage === 1 ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-left" /> Previous</button>
-                <span style={{ fontSize: '14px', color: '#374151', padding: '0 10px' }}>Page {currentPage} of {lastPage}</span>
-                <button type="button" onClick={() => setCurrentPage((p) => Math.min(lastPage, p + 1))} disabled={currentPage >= lastPage} style={{ padding: '6px 12px', border: '1px solid #ddd', background: 'white', borderRadius: '4px', cursor: currentPage >= lastPage ? 'not-allowed' : 'pointer' }}>Next <Icon className="ti ti-angle-right" /></button>
+                <button type="button" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} style={{ padding: '6px 12px', border: '1px solid #e2e8f0', background: 'white', borderRadius: '4px', cursor: currentPage === 1 ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-left" /> Previous</button>
+                <span style={{ fontSize: '14px', color: '#334155', padding: '0 10px' }}>Page {currentPage} of {lastPage}</span>
+                <button type="button" onClick={() => setCurrentPage((p) => Math.min(lastPage, p + 1))} disabled={currentPage >= lastPage} style={{ padding: '6px 12px', border: '1px solid #e2e8f0', background: 'white', borderRadius: '4px', cursor: currentPage >= lastPage ? 'not-allowed' : 'pointer' }}>Next <Icon className="ti ti-angle-right" /></button>
               </div>
             </div>
           )}

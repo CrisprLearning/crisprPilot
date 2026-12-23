@@ -216,6 +216,8 @@ export default function ExamListingPage() {
   async function handleDuplicate(exam) {
     setActiveKebabId(null);
     if (busyRef.current) return;
+    if (!(await confirmDialog({ title: 'Duplicate Exam', message: `Make a copy of "${exam.title}"? The copy is created as a draft.`, confirmLabel: 'Duplicate Exam', icon: 'ti-files' }))) return;
+    if (busyRef.current) return;
     busyRef.current = true;
     setBusyId(exam.id);
     try {
@@ -333,9 +335,12 @@ export default function ExamListingPage() {
     <section className="exam-listing-page data-table-page">
 
       <div className="page-header-section">
-        <div>
-          <h2><Icon className="ti ti-clipboard" /> Exam Listing</h2>
-          <p>Manage exams, their status and their attempt reports.</p>
+        <div className="page-header-title-group">
+          <span className="page-header-icon-box"><Icon className="ti ti-clipboard" /></span>
+          <div>
+            <h2>Exams</h2>
+            <p>Manage exams, their status and their attempt reports.</p>
+          </div>
         </div>
         {canEdit ? (
           <button type="button" className="create-exam-button" onClick={() => navigate('/exam-creation-wizard')}>
@@ -366,7 +371,7 @@ export default function ExamListingPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search exams by title, description, ID or display key"
             type="text"
             className="search-input"
             placeholder="Search exams by title, description, ID or display key..."
@@ -468,7 +473,7 @@ export default function ExamListingPage() {
                     <td><StatusBadge exam={exam} /></td>
                     <td className="center-align">
                       <div className="kebab-menu-container">
-                        <button
+                        <button aria-label="Row actions" aria-haspopup="menu"
                           type="button"
                           className="kebab-button"
                           disabled={busyId === exam.id}

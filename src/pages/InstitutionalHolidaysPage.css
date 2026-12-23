@@ -3,10 +3,10 @@
    banner, buttons, drawer and fields reuse the shared console styles. */
 
 .ih-page {
-  --ih-brand: var(--brand, #006073);
-  --ih-ink: var(--ink, #16353c);
-  --ih-muted: var(--muted, #59757b);
-  --ih-line: var(--line, #d7e5e8);
+  --ih-brand: var(--brand, #005f73);
+  --ih-ink: var(--ink, #1e293b);
+  --ih-muted: var(--muted, #64748b);
+  --ih-line: var(--line, #e2e8f0);
   --ih-soft: #eef6f8;
   /* Holiday: a warm amber, apart from the green/red of present/absent. */
   --ih-holiday-bg: #fff4d6;
@@ -59,7 +59,7 @@
   cursor: pointer;
 }
 .ih-icon-btn:hover:not(:disabled) { border-color: var(--ih-brand); color: var(--ih-brand); background: var(--ih-soft); }
-.ih-icon-btn.is-danger:hover:not(:disabled) { border-color: #dc2626; color: #b42318; background: #fef2f2; }
+.ih-icon-btn.is-danger:hover:not(:disabled) { border-color: #d1174a; color: #b0123f; background: #fff0f3; }
 .ih-icon-btn:disabled { opacity: 0.5; cursor: default; }
 .ih-today-btn {
   height: 34px;
@@ -154,7 +154,7 @@ button.ih-cell:disabled { cursor: progress; }
 .ih-cell.is-picked { border-color: var(--ih-brand); box-shadow: 0 0 0 2px rgba(0, 96, 115, 0.3); }
 .ih-cell-holiday { display: flex; flex-direction: column; min-width: 0; }
 .ih-cell-name { font-size: 12.5px; font-weight: 700; line-height: 1.25; color: var(--ih-holiday-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ih-cell-where { font-size: 11px; line-height: 1.25; color: #8a5a00; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ih-cell-where { font-size: 11px; line-height: 1.25; color: #7a4a00; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ih-cell-more { font-size: 11px; color: var(--ih-muted); }
 
 .ih-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; font-size: 12.5px; color: var(--ih-muted); }
@@ -182,7 +182,7 @@ button.ih-cell:disabled { cursor: progress; }
 .ih-list h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; color: var(--ih-ink); }
 .ih-list-count { margin-left: auto; min-width: 26px; padding: 2px 8px; border-radius: 999px; background: var(--ih-holiday-bg); color: var(--ih-holiday-ink); font-size: 12.5px; text-align: center; }
 .ih-list ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.ih-list li { display: flex; align-items: flex-start; gap: 10px; padding: 8px; border: 1px solid #eef2f4; border-radius: 10px; }
+.ih-list li { display: flex; align-items: flex-start; gap: 10px; padding: 8px; border: 1px solid #f0f5fa; border-radius: 10px; }
 .ih-list li.is-partial { border-style: dashed; }
 .ih-list-date { display: flex; flex-direction: column; align-items: center; flex: 0 0 42px; padding: 4px 0; border-radius: 8px; background: var(--ih-holiday-bg); color: var(--ih-holiday-ink); }
 .ih-list-date b { font-size: 16px; line-height: 1.1; }

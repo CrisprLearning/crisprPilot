@@ -291,39 +291,39 @@ export default function MobileAppSettingsPage() {
     <section className="mobile-app-settings-page data-table-page">
 
       <style>{`
-        .mobile-app-settings-page .mas-version-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #006073; font-size: 14px; }
+        .mobile-app-settings-page .mas-version-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #005f73; font-size: 14px; }
         .mobile-app-settings-page .mas-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-        .mobile-app-settings-page .mas-badge.yes { background: #fee2e2; color: #dc2626; }
-        .mobile-app-settings-page .mas-badge.no { background: #e7f5f7; color: #006073; }
-        .mobile-app-settings-page .mas-view-btn { background: none; border: 1px solid #cfe6ec; color: #006073; padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .mobile-app-settings-page .mas-badge.yes { background: #ffe3ea; color: #d1174a; }
+        .mobile-app-settings-page .mas-badge.no { background: #e7f5f7; color: #005f73; }
+        .mobile-app-settings-page .mas-view-btn { background: none; border: 1px solid #cfe6ec; color: #005f73; padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
         .mobile-app-settings-page .mas-view-btn:hover { background: #e7f5f7; }
         .mobile-app-settings-page .mas-field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
         .mobile-app-settings-page .mas-field label { font-size: 13px; font-weight: 600; color: #334155; display: flex; align-items: center; gap: 6px; }
-        .mobile-app-settings-page .mas-field label i { color: #006073; }
-        .mobile-app-settings-page .mas-input { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #d7e1e7; border-radius: 8px; font-size: 14px; box-sizing: border-box; }
-        .mobile-app-settings-page .mas-input:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
-        .mobile-app-settings-page .mas-input-error { border-color: #dc2626; }
-        .mobile-app-settings-page .mas-error-text { color: #dc2626; font-size: 12px; }
+        .mobile-app-settings-page .mas-field label i { color: #005f73; }
+        .mobile-app-settings-page .mas-input { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; box-sizing: border-box; }
+        .mobile-app-settings-page .mas-input:focus { outline: none; border-color: #005f73; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
+        .mobile-app-settings-page .mas-input-error { border-color: #d1174a; }
+        .mobile-app-settings-page .mas-error-text { color: #d1174a; font-size: 12px; }
         .mobile-app-settings-page .mas-hint { color: #94a3b8; font-size: 12px; }
         .mobile-app-settings-page .static-field-label { display: block; font-size: 12px; font-weight: 600; color: #52606d; margin-bottom: 8px; }
-        .mobile-app-settings-page .mas-toggle { display: inline-flex; background: #f1f5f8; border: 1px solid #d7e1e7; border-radius: 8px; padding: 3px; gap: 3px; }
+        .mobile-app-settings-page .mas-toggle { display: inline-flex; background: #f1f5f8; border: 1px solid #e2e8f0; border-radius: 8px; padding: 3px; gap: 3px; }
         .mobile-app-settings-page .mas-toggle button { border: none; background: transparent; padding: 8px 22px; border-radius: 6px; font-size: 13px; font-weight: 600; color: #52606d; cursor: pointer; transition: all .15s ease; }
-        .mobile-app-settings-page .mas-toggle button.active { background: #006073; color: #fff; }
+        .mobile-app-settings-page .mas-toggle button.active { background: #005f73; color: #fff; }
         .mobile-app-settings-page .mas-switch { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; }
         .mobile-app-settings-page .mas-switch-track { position: relative; width: 44px; height: 24px; flex: none; background: #cbd5e1; border-radius: 999px; transition: background .15s ease; }
         .mobile-app-settings-page .mas-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: #fff; border-radius: 50%; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s ease; }
-        .mobile-app-settings-page .mas-switch.on .mas-switch-track { background: #006073; }
+        .mobile-app-settings-page .mas-switch.on .mas-switch-track { background: #005f73; }
         .mobile-app-settings-page .mas-switch.on .mas-switch-track::after { transform: translateX(20px); }
         .mobile-app-settings-page .mas-switch-label { font-size: 13px; font-weight: 600; color: #52606d; }
         .mobile-app-settings-page .field-cell-inline { flex-direction: row; align-items: center; justify-content: space-between; }
         .mobile-app-settings-page .field-cell-inline .static-field-label { margin-bottom: 0; }
         .mobile-app-settings-page .mas-check-row { flex-direction: row; align-items: center; gap: 9px; cursor: pointer; user-select: none; }
-        .mobile-app-settings-page .mas-check { width: 17px; height: 17px; flex: none; accent-color: #006073; cursor: pointer; }
+        .mobile-app-settings-page .mas-check { width: 17px; height: 17px; flex: none; accent-color: #005f73; cursor: pointer; }
         .mobile-app-settings-page .mas-check-label { font-size: 13px; font-weight: 600; color: #334155; }
-        .mobile-app-settings-page .mas-rte { border: 1px solid #d7e1e7; border-radius: 8px; overflow: hidden; }
+        .mobile-app-settings-page .mas-rte { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
         .mobile-app-settings-page .mas-rte-toolbar { display: flex; gap: 2px; padding: 6px 8px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
         .mobile-app-settings-page .mas-rte-toolbar button { width: 32px; height: 32px; border: none; background: transparent; border-radius: 6px; color: #475569; cursor: pointer; font-size: 15px; }
-        .mobile-app-settings-page .mas-rte-toolbar button:hover { background: #e2e8f0; color: #006073; }
+        .mobile-app-settings-page .mas-rte-toolbar button:hover { background: #e2e8f0; color: #005f73; }
         .mobile-app-settings-page .mas-rte-area { min-height: 150px; max-height: 300px; overflow-y: auto; padding: 12px 14px; font-size: 14px; line-height: 1.6; color: #1e293b; }
         .mobile-app-settings-page .mas-rte-area:focus { outline: none; }
         .mobile-app-settings-page .mas-rte-area:empty:before { content: attr(data-placeholder); color: #94a3b8; }
@@ -332,12 +332,12 @@ export default function MobileAppSettingsPage() {
         .mobile-app-settings-page .wcm-section-header { flex-wrap: wrap; gap: 10px; }
         .mobile-app-settings-page .wcm-section-title { display: inline-flex; align-items: center; }
         .mobile-app-settings-page .mas-section-sub { font-size: 12px; color: #64748b; margin: 4px 0 0; }
-        .mobile-app-settings-page .wcm-btn-primary-custom { display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #006073 0%, #004d5c 100%); background-image: linear-gradient(135deg, #006073 0%, #004d5c 100%); color: #fff; border: none; padding: 8px 20px; border-radius: 6px; font-weight: 600; }
+        .mobile-app-settings-page .wcm-btn-primary-custom { display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #005f73 0%, #004a5a 100%); background-image: linear-gradient(135deg, #005f73 0%, #004a5a 100%); color: #fff; border: none; padding: 8px 20px; border-radius: 6px; font-weight: 600; }
         .mobile-app-settings-page .wcm-btn-primary-custom:hover { color: #fff; box-shadow: 0 4px 12px rgba(0,96,115,0.2); }
         .mobile-app-settings-page .mas-slider-thumb { width: 84px; height: 52px; border-radius: 8px; object-fit: cover; border: 1px solid #e2e8f0; background: #f1f5f8; }
         .mobile-app-settings-page .mas-carousel { display: flex; align-items: center; justify-content: center; gap: 18px; }
-        .mobile-app-settings-page .mas-carousel-nav { width: 42px; height: 42px; border-radius: 50%; border: 1px solid #d7e1e7; background: #fff; color: #006073; font-size: 18px; cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; transition: all .15s ease; }
-        .mobile-app-settings-page .mas-carousel-nav:hover:not(:disabled) { background: #006073; color: #fff; border-color: #006073; }
+        .mobile-app-settings-page .mas-carousel-nav { width: 42px; height: 42px; border-radius: 50%; border: 1px solid #e2e8f0; background: #fff; color: #005f73; font-size: 18px; cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; transition: all .15s ease; }
+        .mobile-app-settings-page .mas-carousel-nav:hover:not(:disabled) { background: #005f73; color: #fff; border-color: #005f73; }
         .mobile-app-settings-page .mas-carousel-nav:disabled { opacity: .4; cursor: not-allowed; }
         .mobile-app-settings-page .mas-phone { width: 270px; background: #1e293b; border-radius: 34px; padding: 12px 12px 16px; box-shadow: 0 12px 34px rgba(15,23,42,0.28); position: relative; }
         .mobile-app-settings-page .mas-phone-notch { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 110px; height: 20px; background: #1e293b; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; z-index: 2; }
@@ -349,46 +349,46 @@ export default function MobileAppSettingsPage() {
         .mobile-app-settings-page .mas-slide-image img { width: 100%; height: 100%; object-fit: cover; }
         .mobile-app-settings-page .mas-slide-dots { display: flex; justify-content: center; gap: 7px; margin-top: 14px; }
         .mobile-app-settings-page .mas-dot { width: 7px; height: 7px; border-radius: 50%; border: none; background: #cbd5e1; padding: 0; cursor: pointer; transition: all .15s ease; }
-        .mobile-app-settings-page .mas-dot.active { background: #006073; width: 20px; border-radius: 4px; }
+        .mobile-app-settings-page .mas-dot.active { background: #005f73; width: 20px; border-radius: 4px; }
         .mobile-app-settings-page .mas-slide-actions { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
         .mobile-app-settings-page .mas-slide-action { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
         .mobile-app-settings-page .mas-slide-action:hover { background: rgba(255,255,255,0.22); }
-        .mobile-app-settings-page .mas-slide-action.danger:hover { background: #dc2626; border-color: #dc2626; }
-        .mobile-app-settings-page .mas-cdn-link { color: #006073; font-size: 12px; word-break: break-all; }
+        .mobile-app-settings-page .mas-slide-action.danger:hover { background: #d1174a; border-color: #d1174a; }
+        .mobile-app-settings-page .mas-cdn-link { color: #005f73; font-size: 12px; word-break: break-all; }
         .mobile-app-settings-page .mas-flag-thumb { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: #f1f5f8; flex-shrink: 0; }
         .mobile-app-settings-page .mas-row-strong { font-weight: 600; color: #1e293b; }
-        .mobile-app-settings-page .mas-inline-select { padding: 6px 10px; border: 1px solid #d7e1e7; border-radius: 6px; font-size: 13px; background: #fff; color: #334155; cursor: pointer; }
-        .mobile-app-settings-page .mas-inline-select:focus { outline: none; border-color: #006073; }
+        .mobile-app-settings-page .mas-inline-select { padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; background: #fff; color: #334155; cursor: pointer; }
+        .mobile-app-settings-page .mas-inline-select:focus { outline: none; border-color: #005f73; }
         .mobile-app-settings-page .mas-switch-wrap { display: inline-flex; align-items: center; gap: 9px; }
         .mobile-app-settings-page .mas-switch { position: relative; width: 40px; height: 22px; border-radius: 999px; border: none; background: #cbd5e1; cursor: pointer; padding: 0; transition: background .18s ease; flex-shrink: 0; }
-        .mobile-app-settings-page .mas-switch.on { background: #16a34a; }
+        .mobile-app-settings-page .mas-switch.on { background: #146a62; }
         .mobile-app-settings-page .mas-switch .mas-switch-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: transform .18s ease; }
         .mobile-app-settings-page .mas-switch.on .mas-switch-knob { transform: translateX(18px); }
         .mobile-app-settings-page .mas-switch-label { font-size: 12px; font-weight: 600; min-width: 56px; text-align: left; }
-        .mobile-app-settings-page .mas-switch-label.on { color: #16a34a; }
+        .mobile-app-settings-page .mas-switch-label.on { color: #146a62; }
         .mobile-app-settings-page .mas-switch-label.off { color: #94a3b8; }
         .mobile-app-settings-page .mas-icon-btn { background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 15px; padding: 4px; border-radius: 6px; }
-        .mobile-app-settings-page .mas-icon-btn:hover { color: #dc2626; background: #fee2e2; }
+        .mobile-app-settings-page .mas-icon-btn:hover { color: #d1174a; background: #ffe3ea; }
         .mobile-app-settings-page .mas-minver { position: relative; margin-left: auto; }
-        .mobile-app-settings-page .mas-minver-btn { display: inline-flex; align-items: center; gap: 8px; height: 100%; min-height: 44px; background: #fff; border: 1px solid #d7e1e7; border-radius: 8px; padding: 0 14px; font-size: 13px; font-weight: 600; color: #334155; cursor: pointer; transition: all .15s ease; }
-        .mobile-app-settings-page .mas-minver-btn:hover, .mobile-app-settings-page .mas-minver-btn.open { border-color: #006073; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
-        .mobile-app-settings-page .mas-minver-btn > i.ti-shield-check { color: #006073; font-size: 16px; }
+        .mobile-app-settings-page .mas-minver-btn { display: inline-flex; align-items: center; gap: 8px; height: 100%; min-height: 44px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 14px; font-size: 13px; font-weight: 600; color: #334155; cursor: pointer; transition: all .15s ease; }
+        .mobile-app-settings-page .mas-minver-btn:hover, .mobile-app-settings-page .mas-minver-btn.open { border-color: #005f73; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
+        .mobile-app-settings-page .mas-minver-btn > i.ti-shield-check { color: #005f73; font-size: 16px; }
         .mobile-app-settings-page .mas-minver-label { color: #64748b; font-weight: 600; }
-        .mobile-app-settings-page .mas-minver-value { background: #e7f5f7; color: #006073; padding: 3px 10px; border-radius: 999px; font-weight: 700; }
+        .mobile-app-settings-page .mas-minver-value { background: #e7f5f7; color: #005f73; padding: 3px 10px; border-radius: 999px; font-weight: 700; }
         .mobile-app-settings-page .mas-minver-menu { position: absolute; top: calc(100% + 6px); right: 0; min-width: 220px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 12px 30px rgba(15,23,42,0.16); padding: 6px; z-index: 30; max-height: 280px; overflow-y: auto; }
         .mobile-app-settings-page .mas-minver-menu-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #94a3b8; padding: 8px 10px 6px; }
         .mobile-app-settings-page .mas-minver-item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; padding: 9px 10px; border-radius: 7px; font-size: 13px; font-weight: 600; color: #334155; cursor: pointer; text-align: left; }
-        .mobile-app-settings-page .mas-minver-item i.ti-package { color: #006073; }
+        .mobile-app-settings-page .mas-minver-item i.ti-package { color: #005f73; }
         .mobile-app-settings-page .mas-minver-item:hover { background: #f1f5f8; }
         .mobile-app-settings-page .mas-minver-item.active { background: #e7f5f7; }
         .mobile-app-settings-page .mas-status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-        .mobile-app-settings-page .mas-status-badge.active { background: #dcfce7; color: #16a34a; }
+        .mobile-app-settings-page .mas-status-badge.active { background: #e3f5ea; color: #146a62; }
         .mobile-app-settings-page .mas-status-badge.completed { background: #e2e8f0; color: #475569; }
         .mobile-app-settings-page .mas-status-badge i { font-size: 8px; }
-        .mobile-app-settings-page .mas-jfilter-select { min-height: 44px; padding: 0 38px 0 14px; border: 1px solid #d7e1e7; border-radius: 8px; font-size: 13px; font-weight: 600; color: #334155; background-color: #fff; cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23006073' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
-        .mobile-app-settings-page .mas-jfilter-select:focus { outline: none; border-color: #006073; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
+        .mobile-app-settings-page .mas-jfilter-select { min-height: 44px; padding: 0 38px 0 14px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; font-weight: 600; color: #334155; background-color: #fff; cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23006073' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+        .mobile-app-settings-page .mas-jfilter-select:focus { outline: none; border-color: #005f73; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
         .mobile-app-settings-page .mas-checkbox { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; color: #334155; cursor: pointer; }
-        .mobile-app-settings-page .mas-checkbox input { width: 17px; height: 17px; accent-color: #006073; cursor: pointer; }
+        .mobile-app-settings-page .mas-checkbox input { width: 17px; height: 17px; accent-color: #005f73; cursor: pointer; }
       `}</style>
 
       <div className="page-header-section" style={{ flexWrap: 'wrap' }}>
@@ -678,7 +678,7 @@ export default function MobileAppSettingsPage() {
                 {canEditJourneys && (
                 <td style={{ textAlign: 'center' }}>
                   <div className="kebab-menu-container">
-                    <button type="button" className="kebab-button" onClick={(e) => { e.stopPropagation(); setActiveJourneyMenu(activeJourneyMenu === j.id ? null : j.id); }}>
+                    <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(e) => { e.stopPropagation(); setActiveJourneyMenu(activeJourneyMenu === j.id ? null : j.id); }}>
                       <Icon className="ti ti-more-alt" />
                     </button>
                     <div className={`kebab-dropdown ${activeJourneyMenu === j.id ? 'active' : ''}`} onClick={(e) => e.stopPropagation()}>

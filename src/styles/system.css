@@ -1,0 +1,53 @@
+/* ==========================================================================
+   Crispr Pilot system layer
+   --------------------------------------------------------------------------
+   Loaded after every global stylesheet (src/main.jsx). It sets the shared
+   look of the patterns every page repeats, so one rule here replaces the
+   copies that used to live in each page's CSS:
+
+     1. Keyboard focus ring
+     2. Money figure in the Orders summary tiles
+
+   The portal is designed for desktop (1280px and wider); nothing here
+   targets tablet or phone widths.
+
+   Page headers and table heads keep their existing styling (the teal
+   gradient banner in dataTable.css): the owner preferred it.
+
+   Page stylesheets are lazy-loaded after this file, so selectors here are
+   anchored on `main.content` to outrank the page-scoped copies, and use
+   !important only where a page sets the same property inline or with
+   !important (noted on each rule). Values come from tokens.css.
+   See PILOT_PORTAL_DESIGN_SYSTEM.md.
+   ========================================================================== */
+
+/* ── 1. Keyboard focus ──────────────────────────────────────────────────
+   One visible ring for every interactive element reached by keyboard.
+   Inputs keep their own focus border + halo.
+   !important: the legacy Bootstrap theme loaded by index.html / app.html sets
+   `:focus, :active { outline: 0 !important }`, which removed every focus
+   indicator in the console. */
+.app-shell :is(a, button, summary, [role="button"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--focus-color) !important;
+  outline-offset: 2px;
+}
+
+/* ── 2. Money figure in the Orders summary tiles ──────────────────────
+   "Collected" (e.g. ₹65,67,850.11) did not fit an equal fifth of the row on
+   a laptop and was cut off. Give that tile more of the row instead of
+   shrinking the numbers: the other four figures are short counts. Desktop
+   widths only; OrdersPage.css keeps its own layout below 1100px. */
+@media (min-width: 1101px) {
+  main.content .orders-page .orders-stats-row.has-attention-card {
+    grid-template-columns: 1fr 1fr 1fr 1.6fr 1fr;
+  }
+}
+
+main.content .orders-stats-row .stat-info {
+  min-width: 0;
+}
+
+main.content .orders-stats-row .stat-info h3 {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

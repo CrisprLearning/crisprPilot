@@ -68,7 +68,7 @@ export default function PermissionsPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-shield" /></span>
           <div>
-            <h2>Roles &amp; permissions</h2>
+            <h2>Roles &amp; Permissions</h2>
             <p>Define roles and control what each role can access across the platform.</p>
           </div>
         </div>

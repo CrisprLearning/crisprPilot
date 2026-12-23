@@ -26,7 +26,7 @@ function KebabMenu({ children }) {
 
   return (
     <div className="kebab-menu-container" ref={ref}>
-      <button
+      <button aria-label="Row actions" aria-haspopup="menu"
         type="button"
         className="kebab-button"
         onClick={(event) => { event.stopPropagation(); setOpen((v) => !v); }}
@@ -46,10 +46,10 @@ const STANDARD_ACTIONS = ['view', 'edit', 'delete'];
 
 const thStyle = {
   fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.3,
-  padding: '10px 12px', borderBottom: '1px solid #e5e7eb',
-  position: 'sticky', top: 0, background: '#f9fafb', color: '#374151', zIndex: 1,
+  padding: '10px 12px', borderBottom: '1px solid #e2e8f0',
+  position: 'sticky', top: 0, background: '#f8fafc', color: '#334155', zIndex: 1,
 };
-const tdStyle = { padding: '12px', verticalAlign: 'middle', borderBottom: '1px solid #e5e7eb' };
+const tdStyle = { padding: '12px', verticalAlign: 'middle', borderBottom: '1px solid #e2e8f0' };
 
 const ROLE_NAME_MAX = 120;
 
@@ -339,12 +339,12 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
         }}
       >
         {loading && roles.length === 0 && (
-          <div style={{ padding: 16, color: 'var(--muted, #6b7280)', fontSize: 13 }}>
+          <div style={{ padding: 16, color: 'var(--muted, #64748b)', fontSize: 13 }}>
             <Icon className="fa fa-spinner fa-spin" /> Loading roles…
           </div>
         )}
         {!loading && roles.length === 0 && (
-          <div style={{ padding: 16, color: 'var(--muted, #6b7280)', fontSize: 13 }}>No roles found.</div>
+          <div style={{ padding: 16, color: 'var(--muted, #64748b)', fontSize: 13 }}>No roles found.</div>
         )}
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {roles.map((r) => {
@@ -373,7 +373,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                       </span>
                     )}
                   </span>
-                  <span style={{ fontSize: 12, color: active ? '#3730a3' : 'var(--muted, #6b7280)', background: active ? '#e0e7ff' : '#f3f4f6', padding: '2px 8px', borderRadius: 999 }}>
+                  <span style={{ fontSize: 12, color: active ? '#3730a3' : 'var(--muted, #64748b)', background: active ? '#e0e7ff' : '#f1f5f9', padding: '2px 8px', borderRadius: 999 }}>
                     {active && draft ? draft.size : (r.permissionCount ?? 0)}
                   </span>
                 </button>
@@ -422,18 +422,18 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
 
             <div style={{ padding: '12px 24px 96px' }}>
               {loadingRole ? (
-                <div style={{ padding: 32, textAlign: 'center', color: 'var(--muted, #6b7280)' }}>
+                <div style={{ padding: 32, textAlign: 'center', color: 'var(--muted, #64748b)' }}>
                   <Icon className="fa fa-spinner fa-spin" /> Loading permissions…
                 </div>
               ) : groups.length === 0 ? (
-                <p style={{ color: 'var(--muted, #6b7280)', padding: '16px 0' }}>
+                <p style={{ color: 'var(--muted, #64748b)', padding: '16px 0' }}>
                   No permissions have been seeded yet.
                 </p>
               ) : (
-                <div style={{ maxHeight: 'calc(100vh - 300px)', overflowY: 'auto', border: '1px solid #f3f4f6', borderRadius: 12 }}>
+                <div style={{ maxHeight: 'calc(100vh - 300px)', overflowY: 'auto', border: '1px solid #f1f5f9', borderRadius: 12 }}>
                   <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
                     <thead>
-                      <tr style={{ textAlign: 'left', color: 'var(--muted, #6b7280)' }}>
+                      <tr style={{ textAlign: 'left', color: 'var(--muted, #64748b)' }}>
                         <th style={thStyle}>Name</th>
                         <th style={{ ...thStyle, width: 70, textAlign: 'center' }}>View</th>
                         <th style={{ ...thStyle, width: 70, textAlign: 'center' }}>Edit</th>
@@ -445,7 +445,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                       {groups.map((g) => (
                         <tr key={g.page}>
                           <td style={tdStyle}>
-                            <span style={{ fontWeight: 600, color: '#111827' }}>{g.label || formatPageLabel(g.page)}</span>
+                            <span style={{ fontWeight: 600, color: '#1e293b' }}>{g.label || formatPageLabel(g.page)}</span>
                           </td>
                           {STANDARD_ACTIONS.map((action) => {
                             const perm = g.standard[action];
@@ -521,7 +521,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
             )}
           </>
         ) : (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted, #6b7280)' }}>
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted, #64748b)' }}>
             Select a role from the left to manage its permissions.
           </div>
         )}

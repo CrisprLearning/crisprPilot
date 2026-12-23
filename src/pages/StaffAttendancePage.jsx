@@ -154,7 +154,7 @@ export default function StaffAttendancePage() {
           : <MonthStepper value={month} max={today.slice(0, 7)} onChange={setMonth} />}
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
+          <input aria-label="Search by name or staff code" type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
         </div>
         <FilterDropdown label="All Centres" value={locationId} options={centreOptions} maxHeight="280px" onChange={setLocationId} />
         <FilterDropdown label="All Departments" value={department} options={departmentOptions} maxHeight="280px" onChange={setDepartment} />

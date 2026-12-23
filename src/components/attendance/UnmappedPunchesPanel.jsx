@@ -153,7 +153,7 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
         .unmapped-panel .up-note > i,.unmapped-panel .up-note > svg{flex-shrink:0;margin-top:2px;}
         .unmapped-panel .up-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:#f3f6f7;border-radius:5px;padding:2px 7px;}
         .unmapped-panel .up-sub{display:block;font-size:11.5px;color:#667085;margin-top:2px;}
-        .unmapped-panel .up-date{border:1px solid var(--line,#d7e5e8);border-radius:8px;padding:0 10px;min-height:40px;font-size:13px;background:#fff;color:var(--ink,#16353c);}
+        .unmapped-panel .up-date{border:1px solid var(--line,#e2e8f0);border-radius:8px;padding:0 10px;min-height:40px;font-size:13px;background:#fff;color:var(--ink,#1e293b);}
         .unmapped-panel .up-filter-label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#667085;}
         .unmapped-panel .up-actions{display:flex;flex-direction:column;gap:4px;align-items:flex-start;}
         .unmapped-panel .up-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 4px;font-size:13px;color:#667085;}

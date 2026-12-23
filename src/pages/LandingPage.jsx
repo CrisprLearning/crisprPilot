@@ -509,7 +509,7 @@ export default function LandingPage() {
       {pwOpen && (
         <div className="crispr-modal-backdrop active" onClick={() => !pwSaving && setPwOpen(false)}>
           <div className="crispr-modal-dialog" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
-            <div className="crispr-modal-header" style={{ background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)' }}>
+            <div className="crispr-modal-header" style={{ background: 'linear-gradient(135deg, #005f73 0%, #005a6b 100%)' }}>
               <h3><Icon className="ti ti-lock" /> Change Password</h3>
               <button className="crispr-modal-close" onClick={() => !pwSaving && setPwOpen(false)}>
                 <Icon className="ti ti-close" />

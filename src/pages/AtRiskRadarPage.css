@@ -28,7 +28,7 @@
 .at-risk-page .arr-owner-cell .is-none { color: #b45309; font-weight: 600; }
 .at-risk-page .arr-status-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .at-risk-page .arr-status-cell small { font-size: 11.5px; color: #64748b; white-space: nowrap; }
-.at-risk-page .arr-status-cell small.is-due { color: #b91c1c; font-weight: 600; }
+.at-risk-page .arr-status-cell small.is-due { color: #b0123f; font-weight: 600; }
 .at-risk-page .arr-foot-note { margin: 12px 2px 0; font-size: 12px; color: var(--muted); }
 
 /* Nine filters: keep them in wrapping rows on a tablet instead of the one-column stack of the Orders pages. */

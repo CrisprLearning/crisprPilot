@@ -7,20 +7,20 @@
 .vl-page .vl-step { width: 34px; height: 34px; border: 1px solid #d5dde5; border-radius: 8px; background: #fff; color: #334155; cursor: pointer; }
 .vl-page .vl-step:disabled { opacity: 0.4; cursor: default; }
 .vl-page .vl-chip { border: 1px solid #d5dde5; background: #fff; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 600; color: #475569; cursor: pointer; }
-.vl-page .vl-chip.is-on, .vl-page .vl-chip:hover { border-color: var(--brand, #006073); color: var(--brand, #006073); background: #eef7f9; }
-.vl-page .vl-alert { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 10px; background: #fdecea; color: #b42318; margin-bottom: 12px; font-size: 13.5px; }
+.vl-page .vl-chip.is-on, .vl-page .vl-chip:hover { border-color: var(--brand, #005f73); color: var(--brand, #005f73); background: #eef7f9; }
+.vl-page .vl-alert { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 10px; background: #fdecea; color: #b0123f; margin-bottom: 12px; font-size: 13.5px; }
 .vl-page .vl-period { margin: 0 0 12px; color: #475569; font-size: 14px; }
 .vl-page .vl-stale { opacity: 0.55; transition: opacity 0.15s; }
 .vl-page .wl-stat.muted > i, .vl-page .wl-stat.muted > .ti { background: #eef1f3; color: #55676d; }
 .vl-page .vl-strip { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 12px 16px; margin-bottom: 8px; border-radius: 12px; background: #f3f8f9; font-size: 13.5px; color: #334155; }
 .vl-page .vl-strip .wl-muted { padding: 0; }
-.vl-page .vl-owed strong { color: #8a5a00; }
+.vl-page .vl-owed strong { color: #7a4a00; }
 .vl-page .vl-zero td { color: #94a3b8; }
-.vl-page .vl-daylink { border: 0; background: none; padding: 0; font: inherit; color: var(--brand, #006073); font-weight: 600; cursor: pointer; }
+.vl-page .vl-daylink { border: 0; background: none; padding: 0; font: inherit; color: var(--brand, #005f73); font-weight: 600; cursor: pointer; }
 .vl-page .vl-daylink:hover { text-decoration: underline; }
 .vl-page .wl-table tfoot th { background: #f8fafc; font-weight: 700; }
 .vl-page .vl-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 18px; }
 .vl-page .vl-title-row { display: flex; justify-content: space-between; align-items: baseline; }
-.vl-page .vl-link { border: 0; background: none; color: var(--brand, #006073); font-weight: 600; font-size: 13px; cursor: pointer; }
+.vl-page .vl-link { border: 0; background: none; color: var(--brand, #005f73); font-weight: 600; font-size: 13px; cursor: pointer; }
 @media (max-width: 1100px) { .vl-page .vl-two { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .vl-page .wl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

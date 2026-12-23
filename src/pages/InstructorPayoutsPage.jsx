@@ -678,7 +678,7 @@ export default function InstructorPayoutsPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'} search-icon`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} aria-hidden="true" />
-          <input
+          <input aria-label="Search by instructor or subject"
             type="text"
             className="search-input"
             placeholder="Search by instructor or subject..."

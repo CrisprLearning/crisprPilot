@@ -589,7 +589,7 @@ export default function ChapterQuestions({ chapterId, canEdit, onBack, showToast
         <div className="filter-bar">
           <div className="search-wrapper">
             <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-            <input
+            <input aria-label="Search this chapter's questions"
               type="text"
               className="search-input"
               placeholder="Search this chapter's questions..."

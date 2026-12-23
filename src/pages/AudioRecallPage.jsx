@@ -385,6 +385,8 @@ export default function AudioRecallPage() {
 
   const handleToggle = async (book) => {
     const turnOn = book.recall.status !== STATUS_ON;
+    // Switching off takes it away from students at once: ask first.
+    if (!turnOn && !(await confirmDialog({ title: 'Switch Off Audio Recall', message: `Switch off “${book.recall.title}”? Students stop seeing it straight away. You can switch it on again later.`, confirmLabel: 'Switch Off', icon: 'ti-power-off' }))) return;
     try {
       // The chapters go back exactly as they are; only the switch changes.
       await saveAudioRecall(book.bookId, {
@@ -447,7 +449,7 @@ export default function AudioRecallPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search books by title..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+          <input aria-label="Search books by title" type="text" className="search-input" placeholder="Search books by title..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
         <FilterDropdown label="All Courses" value={batchId} options={courseOptions} ariaLabel="Filter by course" onChange={setBatchId} />
         <FilterDropdown label="All Books" value={hasRecall} options={RECALL_OPTIONS} ariaLabel="Filter by Audio Recall" onChange={setHasRecall} />

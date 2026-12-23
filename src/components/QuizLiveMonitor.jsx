@@ -122,10 +122,10 @@ function printSheet(sheet) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(sheetFileName(sheet, 'pdf').replace(/\.pdf$/, ''))}</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', Arial, sans-serif; color: #16353c; margin: 28px; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 28px; }
   h1 { font-size: 20px; margin: 0 0 4px; }
   .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 24px; margin: 12px 0 18px; font-size: 13px; }
-  .meta b { color: #59757b; font-weight: 600; }
+  .meta b { color: #64748b; font-weight: 600; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th, td { border: 1px solid #c9d9dd; padding: 6px 10px; text-align: left; }
   thead th { background: #0b5566; color: #fff; }
@@ -134,7 +134,7 @@ function printSheet(sheet) {
   td.n, th.n { width: 54px; text-align: center; font-weight: 600; }
   td.t { width: 90px; font-variant-numeric: tabular-nums; }
   tbody tr { break-inside: avoid; }
-  .foot { margin-top: 14px; font-size: 11px; color: #59757b; }
+  .foot { margin-top: 14px; font-size: 11px; color: #64748b; }
   @media print { body { margin: 12mm; } thead { display: table-header-group; } }
 </style></head><body>
   <h1>Response Sheet — ${esc(sheet.quiz?.title)}</h1>

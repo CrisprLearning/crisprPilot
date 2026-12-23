@@ -230,7 +230,7 @@ export default function QuizListingPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-list-ul" /></span>
           <div>
-            <h2>Quiz Listing</h2>
+            <h2>Quizzes</h2>
             <p>Manage practice quizzes and review student attempts.</p>
           </div>
         </div>
@@ -245,7 +245,7 @@ export default function QuizListingPage() {
         <div className="filter-bar">
           <div className="search-wrapper">
             <Icon className={`ti ${quizSearchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setQuizSearchQuery('')} />
-            <input
+            <input aria-label="Search quizzes by title, description or unique ID"
               className="search-input"
               type="text"
               placeholder="Search quizzes by title, description or unique ID..."
@@ -362,7 +362,7 @@ export default function QuizListingPage() {
                   <td className="created-cell">{formatDate(quiz.createdAt)}</td>
                   <td className={`center-align actions-column ${activeKebabId === quiz.id ? 'cell-active-menu' : ''}`}>
                     <div className="kebab-menu-container" ref={kebabRef}>
-                      <button
+                      <button aria-label="Row actions" aria-haspopup="menu"
                         type="button"
                         className="kebab-button"
                         onClick={(event) => {

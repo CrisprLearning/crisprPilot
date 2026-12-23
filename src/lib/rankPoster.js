@@ -43,24 +43,24 @@ export const POSTER_TYPES = [
 
 // Curated backgrounds — the first one is the default.
 export const BG_PRESETS = [
-  { name: 'Ocean', mode: 'gradient', color1: '#006073', color2: '#0b2e4f', angle: 135 },
+  { name: 'Ocean', mode: 'gradient', color1: '#005f73', color2: '#0b2e4f', angle: 135 },
   { name: 'Royal', mode: 'gradient', color1: '#1e1b4b', color2: '#7c3aed', angle: 135 },
-  { name: 'Sunset', mode: 'gradient', color1: '#7f1d1d', color2: '#f59e0b', angle: 160 },
+  { name: 'Sunset', mode: 'gradient', color1: '#b0123f', color2: '#f59e0b', angle: 160 },
   { name: 'Forest', mode: 'gradient', color1: '#064e3b', color2: '#10b981', angle: 135 },
   { name: 'Midnight', mode: 'gradient', color1: '#0f172a', color2: '#1e293b', angle: 180 },
-  { name: 'Charcoal', mode: 'solid', color1: '#111827', color2: '#111827', angle: 135 },
-  { name: 'Teal', mode: 'solid', color1: '#006073', color2: '#006073', angle: 135 },
+  { name: 'Charcoal', mode: 'solid', color1: '#1e293b', color2: '#1e293b', angle: 135 },
+  { name: 'Teal', mode: 'solid', color1: '#005f73', color2: '#005f73', angle: 135 },
   { name: 'Snow', mode: 'solid', color1: '#f8fafc', color2: '#f8fafc', angle: 135 },
 ];
 
 export const RANK_COLORS = {
   1: { fill: '#f5b301', text: '#3b2a00', label: 'Gold' },
-  2: { fill: '#c8d0d9', text: '#1f2937', label: 'Silver' },
+  2: { fill: '#c8d0d9', text: '#1e293b', label: 'Silver' },
   3: { fill: '#cd7f32', text: '#2b1600', label: 'Bronze' },
 };
 
 const AVATAR_PALETTE = [
-  ['#f97316', '#ef4444'], ['#8b5cf6', '#6366f1'], ['#06b6d4', '#3b82f6'],
+  ['#f97316', '#d1174a'], ['#8b5cf6', '#6366f1'], ['#06b6d4', '#3b82f6'],
   ['#10b981', '#14b8a6'], ['#ec4899', '#f43f5e'], ['#f59e0b', '#eab308'],
 ];
 
@@ -301,13 +301,13 @@ export function buildPoster(type, entries, meta = {}) {
     case 'top5-light': {
       bg = presetBg('Snow');
       const top = pickTop(entries, 5);
-      elements.push(makeShape(0, 0, POSTER_W, 260, '#006073'));
+      elements.push(makeShape(0, 0, POSTER_W, 260, '#005f73'));
       elements.push(makeText(title, 160, 60, 1600, 66));
       elements.push(makeText('Top 5 Performers', 160, 160, 1600, 34, soft));
       const size = Math.min(240, Math.floor((POSTER_W - 160 - 36 * (top.length - 1)) / top.length / 1.55));
       const boxH = winnerBoxHeight(size);
       elements.push(...layoutWinnersGrid(top, 260 + Math.max(0, (680 - boxH) / 2), size, 1, { nameColor: '#0f172a', scoreColor: '#475569' }));
-      elements.push(makeText('Congratulations to all our achievers!', 160, 960, 1600, 36, { weight: 600, color: '#006073' }));
+      elements.push(makeText('Congratulations to all our achievers!', 160, 960, 1600, 36, { weight: 600, color: '#005f73' }));
       break;
     }
     case 'top30-list': {
@@ -711,7 +711,7 @@ function drawImage(ctx, el, images) {
 
 function drawShape(ctx, el) {
   roundRect(ctx, el.x, el.y, el.w, el.h, el.radius || 0);
-  ctx.fillStyle = el.fill || '#006073';
+  ctx.fillStyle = el.fill || '#005f73';
   ctx.fill();
 }
 

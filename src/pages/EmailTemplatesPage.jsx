@@ -527,7 +527,7 @@ function TemplatesTab({ templates, canEdit, canSend, showToast, onOpen, onSend }
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input type="text" className="search-input" placeholder="Search by id, name or subject..." value={search} onChange={(event) => setSearch(event.target.value)} />
+          <input aria-label="Search by id, name or subject" type="text" className="search-input" placeholder="Search by id, name or subject..." value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
         <FilterDropdown label="All templates" value={kind} ariaLabel="Filter by type" onChange={setKind} options={[{ value: '', label: 'All templates' }, { value: 'system', label: 'System templates' }, { value: 'custom', label: 'Custom templates' }]} />
       </div>
@@ -725,7 +725,7 @@ function LogsTab({ templates, version }) {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input type="text" className="search-input" placeholder="Search by recipient, subject or sender..." value={search} onChange={(event) => setSearch(event.target.value)} />
+          <input aria-label="Search by recipient, subject or sender" type="text" className="search-input" placeholder="Search by recipient, subject or sender..." value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
         <FilterDropdown label="All templates" value={template} options={templateOptions} maxHeight="320px" ariaLabel="Filter by template" onChange={(value) => { setTemplate(value); setPage(1); }} />
         <FilterDropdown label="Sent & failed" value={status} ariaLabel="Filter by status" onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: '', label: 'Sent & failed' }, { value: 'sent', label: 'Sent' }, { value: 'failed', label: 'Failed' }]} />

@@ -330,7 +330,7 @@ export function ExpenseDrawer({ expense, options, defaults, onClose, onSaved, on
       {editing && current.status !== 'paid' ? (
         <dl className="rf-summary" data-testid="expense-balance">
           <div><dt>Paid so far</dt><dd>{formatMoney(current.amountPaid, { currency: current.currency })}</dd></div>
-          <div><dt>Balance</dt><dd>{formatMoney(current.balance, { currency: current.currency })}{current.overdue ? <small style={{ color: '#b91c1c' }}>Overdue since {fmtExpenseDay(current.dueOn)}</small> : null}</dd></div>
+          <div><dt>Balance</dt><dd>{formatMoney(current.balance, { currency: current.currency })}{current.overdue ? <small style={{ color: '#b0123f' }}>Overdue since {fmtExpenseDay(current.dueOn)}</small> : null}</dd></div>
         </dl>
       ) : null}
 
@@ -516,7 +516,7 @@ export function PayExpenseDrawer({ expense, options, onClose, onPaid }) {
         <div className="is-wide"><dt>Bill</dt><dd>{expense.description}<small>{[expense.vendor?.name, expense.category?.name, expense.center?.name].filter(Boolean).join(' · ')}</small></dd></div>
         <div><dt>Bill amount</dt><dd>{formatMoney(expense.amount, { currency: expense.currency })}<small>Paid so far {formatMoney(expense.amountPaid, { currency: expense.currency })}</small></dd></div>
         <div><dt>Balance</dt><dd className="rf-amount">{formatMoney(expense.balance, { currency: expense.currency })}</dd></div>
-        <div><dt>Due on</dt><dd style={expense.overdue ? { color: '#b91c1c' } : undefined}>{fmtExpenseDay(expense.dueOn) || 'Not set'}{expense.overdue ? <small>Overdue</small> : null}</dd></div>
+        <div><dt>Due on</dt><dd style={expense.overdue ? { color: '#b0123f' } : undefined}>{fmtExpenseDay(expense.dueOn) || 'Not set'}{expense.overdue ? <small>Overdue</small> : null}</dd></div>
         {expense.billNumber ? <div><dt>Bill number</dt><dd className="is-mono">{expense.billNumber}</dd></div> : null}
       </dl>
       <div className="exp-grid">
@@ -716,7 +716,7 @@ export function PettyCashDrawer({ type, float, options, onClose, onSaved }) {
     <Drawer icon={spend ? 'ti-shopping-cart' : 'ti-plus'} title={spend ? 'Record a Spend' : 'Top Up Petty Cash'} busy={saving} onClose={onClose} onSubmit={submit} testId="petty-cash-drawer" footer={<Footer busy={saving} onClose={onClose} label={spend ? 'Record Spend' : 'Add Top-Up'} busyLabel="Recording…" />}>
       <dl className="rf-summary">
         <div><dt>Centre</dt><dd>{float.name}</dd></div>
-        <div><dt>Cash in hand</dt><dd className="rf-amount">{formatMoney(float.balance, { currency: float.currency })}{after !== null ? <small style={after < 0 ? { color: '#b91c1c' } : undefined}>After this entry: {formatMoney(after)}</small> : null}</dd></div>
+        <div><dt>Cash in hand</dt><dd className="rf-amount">{formatMoney(float.balance, { currency: float.currency })}{after !== null ? <small style={after < 0 ? { color: '#b0123f' } : undefined}>After this entry: {formatMoney(after)}</small> : null}</dd></div>
       </dl>
       <div className="exp-grid">
         <Field label="Date" required error={errors.entryDate}>

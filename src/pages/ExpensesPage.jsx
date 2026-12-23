@@ -307,7 +307,7 @@ function ExpensesTab({ options, preset, canManage, showToast, headerSlot }) {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by description, bill number, or reference..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
+          <input aria-label="Search by description, bill number, or reference" type="text" className="search-input" placeholder="Search by description, bill number, or reference..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
         <FilterDropdown label="All Categories" value={filters.categoryIds} options={categoryOptions} maxHeight="280px" onChange={(value) => setFilter('categoryIds', value)} />
         <FilterDropdown label="All Centres" value={filters.locationIds} options={centerOptions} maxHeight="280px" onChange={(value) => { setFilters((current) => ({ ...current, locationIds: value, batchIds: '' })); setCurrentPage(1); }} />

@@ -355,7 +355,7 @@ export default function AlumniPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input
+          <input aria-label="Search by name, email or mobile number"
             type="text"
             className="search-input"
             placeholder="Search by name, email or mobile number..."

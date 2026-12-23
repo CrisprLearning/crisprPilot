@@ -16,7 +16,7 @@ import { instituteToday } from './instituteTime';
 // LIVE    → green + video camera icon
 const CLASS_STYLE = { color: '#7c3aed', soft: '#ede9fe', icon: 'ti-blackboard' };
 const EXAM_STYLE  = { color: '#be123c', soft: '#ffe4e6', icon: 'ti-clipboard' };
-const LIVE_STYLE  = { color: '#a16207', soft: '#fef3c7', icon: 'ti-video-camera' };
+const LIVE_STYLE  = { color: '#a16207', soft: '#fff1c9', icon: 'ti-video-camera' };
 
 export const EVENT_TYPES = {
   CLASSROOM_LECTURE: { id: 'CLASSROOM_LECTURE', label: 'Classroom Lecture', ...CLASS_STYLE },

@@ -617,6 +617,7 @@ export default function SocialPostsPage() {
   };
 
   const handleMarkSharePosted = async (share) => {
+    if (!(await confirmDialog({ title: 'Mark as Posted', message: 'Mark this share as posted? Use this when it was published by hand, outside Crispr Pilot.', confirmLabel: 'Mark as Posted', icon: 'ti-check' }))) return;
     try {
       replaceShare(await markSocialPostSharePosted(share.id));
     } catch (error) {
@@ -673,7 +674,7 @@ export default function SocialPostsPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search posts by title or content"
             type="text"
             className="search-input"
             placeholder="Search posts by title or content..."

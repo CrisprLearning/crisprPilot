@@ -51,8 +51,8 @@ export const TRANSITIONS = [
 
 export const SEVERITIES = [
   { id: 'info',     label: 'Info',     color: '#0369a1', bg: '#e0f2fe' },
-  { id: 'warning',  label: 'Warning',  color: '#b45309', bg: '#fef3c7' },
-  { id: 'critical', label: 'Critical', color: '#b91c1c', bg: '#fee2e2' },
+  { id: 'warning',  label: 'Warning',  color: '#b45309', bg: '#fff1c9' },
+  { id: 'critical', label: 'Critical', color: '#b0123f', bg: '#ffe3ea' },
 ];
 
 // Visual/UI metadata for the content-type catalog. Keys must match the
@@ -67,7 +67,7 @@ export const CONTENT_TYPES = [
   { id: 'VIDEO',          label: 'Silent Video Loop',   icon: 'ti-video',         color: '#0369a1', scope: 'GLOBAL', desc: 'A video from the media library, on repeat with no sound.', needs: 'video' },
   { id: 'LIVE_CLASSES',   label: 'Live Class Board',    icon: 'ti-blackboard',    color: '#0d9488', scope: 'CENTER', desc: "Live classes running now at the screen's branch.", live: 'Live Class Scheduler' },
   { id: 'CLASS_SCHEDULE', label: 'Class Schedule',      icon: 'ti-calendar-time', color: '#1d4ed8', scope: 'CENTER', desc: "Today's and tomorrow's timetable for the branch.", live: 'Timetable' },
-  { id: 'ATTENDANCE',     label: 'Attendance Summary',  icon: 'ti-checks',        color: '#059669', scope: 'CENTER', desc: "Today's attendance across the branch's batches.", live: 'Biometric attendance' },
+  { id: 'ATTENDANCE',     label: 'Attendance Summary',  icon: 'ti-checks',        color: '#146a62', scope: 'CENTER', desc: "Today's attendance across the branch's batches.", live: 'Biometric attendance' },
   { id: 'TESTIMONIALS',   label: 'Testimonials',        icon: 'ti-quote',         color: '#be185d', scope: 'GLOBAL', desc: 'Student reviews, with a QR code to leave one.', needs: 'entries' },
   { id: 'TOPPERS',        label: 'Topper Hall of Fame', icon: 'ti-trophy',        color: '#b45309', scope: 'GLOBAL', desc: 'Rank holders: name, rank, exam, college.', needs: 'entries' },
   { id: 'COUNTDOWN',      label: 'Countdown Timer',     icon: 'ti-hourglass',     color: '#c026d3', scope: 'GLOBAL', desc: 'Days and hours left to a target date.', needs: 'target' },
@@ -82,7 +82,7 @@ export const LEGACY_CONTENT_TYPES = {
 
 export const SCOPE_STYLES = {
   GLOBAL: { color: '#1d4ed8', bg: '#dbeafe', label: 'YOU SET UP', hint: 'Shows what you enter here, the same at every branch' },
-  CENTER: { color: '#b45309', bg: '#fef3c7', label: 'LIVE', hint: "Filled automatically from each screen's branch" },
+  CENTER: { color: '#b45309', bg: '#fff1c9', label: 'LIVE', hint: "Filled automatically from each screen's branch" },
 };
 
 export const CONTENT_TYPE_MAP = { ...LEGACY_CONTENT_TYPES, ...Object.fromEntries(CONTENT_TYPES.map((t) => [t.id, t])) };

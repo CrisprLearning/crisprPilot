@@ -122,6 +122,7 @@ export default function InventoryPage() {
 
   async function toggleStatus(item) {
     const next = item.status === 'active' ? 'inactive' : 'active';
+    if (next === 'inactive' && !(await confirmDialog({ title: 'Deactivate Item', message: `Mark “${item.name}” inactive? Its stock is kept and you can activate it again later.`, confirmLabel: 'Deactivate', icon: 'ti-power-off', danger: true }))) return;
     try {
       itemChanged(await updateInventoryItem(item.id, { status: next }));
       showToast('success', item.name, next === 'active' ? 'Active again.' : 'Marked inactive. Its stock is kept.');
@@ -583,7 +584,7 @@ function ItemDrawer({ item, showToast, onClose, onSaved }) {
                       <input type="text" maxLength={VARIANT_NAME_MAX} value={newVariant.name} disabled={saving} onChange={(event) => setNewVariant((current) => ({ ...current, name: event.target.value }))} placeholder="New variant name" aria-label="New variant name"
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addVariant(); } }} />
                       <input type="number" min="0" max={STOCK_MAX} step="1" inputMode="numeric" value={newVariant.stock} disabled={saving} onChange={(event) => setNewVariant((current) => ({ ...current, stock: event.target.value }))} placeholder="Stock" aria-label="New variant opening stock" />
-                      <button type="button" className="inv-icon-btn" onClick={addVariant} disabled={saving} aria-label="Add variant" title="Add variant" style={{ color: '#15803d' }}><Icon className="ti ti-plus" /></button>
+                      <button type="button" className="inv-icon-btn" onClick={addVariant} disabled={saving} aria-label="Add variant" title="Add variant" style={{ color: '#146a62' }}><Icon className="ti ti-plus" /></button>
                     </div>
                   ) : null}
                 </div>

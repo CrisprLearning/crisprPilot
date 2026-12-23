@@ -905,7 +905,7 @@ function StudentsTab({ book, canEdit, batches, onChanged, showToast }) {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search students by name, email or mobile"
             type="text"
             className="search-input"
             placeholder="Search students by name, email or mobile..."
@@ -1193,7 +1193,7 @@ export default function EbooksPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search books by title or author"
             type="text"
             className="search-input"
             placeholder="Search books by title or author..."

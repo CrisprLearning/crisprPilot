@@ -278,7 +278,7 @@ export default function OrdersPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-shopping-cart" /></span>
           <div>
-            <h2>Orders Management</h2>
+            <h2>Orders</h2>
             <p>Every order in one place, online and manual: courses, test series, and books &amp; materials, with what has been paid on each.</p>
           </div>
         </div>
@@ -308,7 +308,7 @@ export default function OrdersPage() {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search by order ID, customer name, email, phone, or payment reference"
             type="text"
             className="search-input"
             placeholder="Search by order ID, customer name, email, phone, or payment reference..."

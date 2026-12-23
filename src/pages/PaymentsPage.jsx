@@ -249,7 +249,7 @@ export default function PaymentsPage() {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search by order #, reference, invoice no., or student"
             type="text"
             className="search-input"
             placeholder="Search by order #, reference, invoice no., or student..."

@@ -71,7 +71,7 @@ function VoucherKebabMenu({ voucher, onViewUsers, onRevoke }) {
 
   return (
     <div className="kebab-menu-container" ref={ref}>
-      <button
+      <button aria-label="Row actions" aria-haspopup="menu"
         type="button"
         className="kebab-button"
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
@@ -551,8 +551,8 @@ export default function WebContentManagerPage() {
 
             <div className="wcm-form-group">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                    <label style={{ fontWeight: 600, color: '#4b5563', margin: 0 }}>Selected Courses</label>
-                    <button className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={openCoursePicker} disabled={enrollLoading || !!enrollError}>
+                    <label style={{ fontWeight: 600, color: '#334155', margin: 0 }}>Selected Courses</label>
+                    <button className="wcm-btn wcm-btn-default" style={{ border: '1px solid #cbd5e1', color: '#334155' }} onClick={openCoursePicker} disabled={enrollLoading || !!enrollError}>
                         <Icon className="ti ti-plus" /> Select Courses
                     </button>
                 </div>
@@ -568,15 +568,15 @@ export default function WebContentManagerPage() {
 
                 <div className="wcm-course-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(30%, 1fr))' }}>
                     {enrollLoading ? (
-                       <div style={{ padding: '30px', background: '#f9fafb', borderRadius: '8px', border: '1px dashed #d1d5db', color: '#6b7280', textAlign: 'center', gridColumn: '1 / -1' }}>
+                       <div style={{ padding: '30px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', color: '#64748b', textAlign: 'center', gridColumn: '1 / -1' }}>
                            Loading auto-enrollment courses…
                        </div>
                     ) : enrollError ? (
-                       <div style={{ padding: '30px', background: '#fef2f2', borderRadius: '8px', border: '1px dashed #fca5a5', color: '#b91c1c', textAlign: 'center', gridColumn: '1 / -1' }}>
+                       <div style={{ padding: '30px', background: '#fff0f3', borderRadius: '8px', border: '1px dashed #fca5a5', color: '#b0123f', textAlign: 'center', gridColumn: '1 / -1' }}>
                            <Icon className="ti ti-alert" style={{ fontSize: '24px', marginBottom: '10px', display: 'block' }} />
                            {enrollError}
                            <div style={{ marginTop: '12px' }}>
-                               <button type="button" className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={loadAutoEnrollment}>
+                               <button type="button" className="wcm-btn wcm-btn-default" style={{ border: '1px solid #cbd5e1', color: '#334155' }} onClick={loadAutoEnrollment}>
                                    <Icon className="ti ti-reload" /> Retry
                                </button>
                            </div>
@@ -584,16 +584,16 @@ export default function WebContentManagerPage() {
                     ) : selectedCourses.length > 0 ? selectedCourses.map((course, index) => {
                        const duplicate = mappingCountByCode[course.code] > 1;
                        return (
-                       <div key={`${course.code}-${course.id}-${index}`} className="wcm-course-card" style={{ cursor: 'default', borderColor: duplicate ? '#f97316' : '#006073', background: duplicate ? '#fff7ed' : '#e5faff' }}>
-                           <div className="wcm-course-icon" style={{ background: duplicate ? '#f97316' : '#006073', color: 'white' }}><Icon className="ti ti-book" /></div>
+                       <div key={`${course.code}-${course.id}-${index}`} className="wcm-course-card" style={{ cursor: 'default', borderColor: duplicate ? '#f97316' : '#005f73', background: duplicate ? '#fff7ed' : '#e5faff' }}>
+                           <div className="wcm-course-icon" style={{ background: duplicate ? '#f97316' : '#005f73', color: 'white' }}><Icon className="ti ti-book" /></div>
                            <div style={{ flex: 1, minWidth: 0 }}>
                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'flex-start' }}>
                                    <strong>{catalogTitleByCode[course.code] || course.code}</strong>
-                                   <button type="button" className="wcm-btn wcm-btn-default" style={{ padding: '2px 8px', fontSize: '12px', border: '1px solid #d1d5db', color: '#b91c1c', flexShrink: 0 }} onClick={() => removeSelectedCourse(index)} aria-label={`Remove ${catalogTitleByCode[course.code] || course.code}${course.id !== -1 ? ` (mapping ${course.id})` : ''}`}>
+                                   <button type="button" className="wcm-btn wcm-btn-default" style={{ padding: '2px 8px', fontSize: '12px', border: '1px solid #cbd5e1', color: '#b0123f', flexShrink: 0 }} onClick={() => removeSelectedCourse(index)} aria-label={`Remove ${catalogTitleByCode[course.code] || course.code}${course.id !== -1 ? ` (mapping ${course.id})` : ''}`}>
                                        <Icon className="ti ti-close" /> Remove
                                    </button>
                                </div>
-                               <div style={{ fontSize: '12px', color: '#666' }}>
+                               <div style={{ fontSize: '12px', color: '#64748b' }}>
                                    {course.code}
                                    {duplicate ? <span style={{ color: '#c2410c', fontWeight: 600 }}>{` · Duplicate${course.id !== -1 ? ` (mapping ${course.id})` : ''}`}</span> : null}
                                </div>
@@ -621,12 +621,12 @@ export default function WebContentManagerPage() {
                                        onChange={e => updateSelectedCourse(index, { value: e.target.value })}
                                    />
                                </div>
-                               {course.type === 'duration' && course.unit === 'M' ? <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>In months, as saved earlier.</div> : null}
+                               {course.type === 'duration' && course.unit === 'M' ? <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>In months, as saved earlier.</div> : null}
                            </div>
                        </div>
                        );
                     }) : (
-                       <div style={{ padding: '30px', background: '#f9fafb', borderRadius: '8px', border: '1px dashed #d1d5db', color: '#6b7280', textAlign: 'center', gridColumn: '1 / -1' }}>
+                       <div style={{ padding: '30px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1', color: '#64748b', textAlign: 'center', gridColumn: '1 / -1' }}>
                            <Icon className="ti ti-book" style={{ fontSize: '24px', marginBottom: '10px', display: 'block' }} />
                            No courses selected for auto-enrollment.
                        </div>
@@ -640,7 +640,7 @@ export default function WebContentManagerPage() {
             <div className="wcm-section-header">
                 <h2 className="wcm-section-title"><Icon className="ti ti-ticket" style={{ marginRight: '10px' }} />Discount Codes</h2>
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <Select id="wcm-statusFilter" style={{ padding: '8px 35px 8px 15px', border: '1px solid #d1d5db', borderRadius: '6px', background: 'white', color: '#4b5563', fontSize: '14px', fontWeight: 500 }} value={discountStatusFilter} onChange={(e) => { setDiscountStatusFilter(e.target.value); setDiscountPage(1); }}>
+                    <Select id="wcm-statusFilter" style={{ padding: '8px 35px 8px 15px', border: '1px solid #cbd5e1', borderRadius: '6px', background: 'white', color: '#334155', fontSize: '14px', fontWeight: 500 }} value={discountStatusFilter} onChange={(e) => { setDiscountStatusFilter(e.target.value); setDiscountPage(1); }}>
                         <option value="all">All Codes</option>
                         <option value="active">Active Only</option>
                     </Select>
@@ -697,10 +697,10 @@ export default function WebContentManagerPage() {
                             </tr>
                         ))}
                         {paginatedVouchers.length === 0 && (vouchersError ? (
-                            <tr><td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: '#b91c1c' }}>
+                            <tr><td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: '#b0123f' }}>
                                 {vouchersError}
                                 <div style={{ marginTop: '12px' }}>
-                                    <button type="button" className="wcm-btn wcm-btn-default" style={{ border: '1px solid #d1d5db', color: '#4b5563' }} onClick={loadVouchers}>
+                                    <button type="button" className="wcm-btn wcm-btn-default" style={{ border: '1px solid #cbd5e1', color: '#334155' }} onClick={loadVouchers}>
                                         <Icon className="ti ti-reload" /> Retry
                                     </button>
                                 </div>
@@ -755,7 +755,7 @@ export default function WebContentManagerPage() {
                     <div className="crispr-modal-body" style={{ padding: 0 }}>
                         <div style={{ padding: '20px', borderBottom: '1px solid #eee' }}>
                             <input type="text" className="wcm-form-control" placeholder="Search courses and test series by name or code..." value={courseSearch} onChange={e => setCourseSearch(e.target.value)} />
-                            <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '8px' }}>Courses and test series only: books and merchandise cannot be given on sign-up. Each can be picked once.</div>
+                            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '8px' }}>Courses and test series only: books and merchandise cannot be given on sign-up. Each can be picked once.</div>
                         </div>
                         <div style={{ maxHeight: '400px', overflowY: 'auto', padding: '20px' }}>
                             <div className="wcm-course-grid">
@@ -769,7 +769,7 @@ export default function WebContentManagerPage() {
                                                <div className="wcm-course-icon"><Icon className="ti ti-book" /></div>
                                                <div>
                                                    <strong>{course.title}</strong>
-                                                   <div style={{ fontSize: '12px', color: '#666' }}>{course.code} · {ENROLLABLE_TYPES[Number(course.type)]}</div>
+                                                   <div style={{ fontSize: '12px', color: '#64748b' }}>{course.code} · {ENROLLABLE_TYPES[Number(course.type)]}</div>
                                                    {locked ? <div style={{ fontSize: '12px', color: '#c2410c' }}>{count} mappings: remove the extras on the page</div> : null}
                                                </div>
                                            </div>
@@ -777,7 +777,7 @@ export default function WebContentManagerPage() {
                                     );
                                 })}
                                 {filteredCatalogForEnrollment.length === 0 && (
-                                    <div style={{ textAlign: 'center', padding: '40px', color: '#6c757d', gridColumn: '1 / -1' }}>
+                                    <div style={{ textAlign: 'center', padding: '40px', color: '#64748b', gridColumn: '1 / -1' }}>
                                         <Icon className="ti ti-search" style={{ fontSize: '48px', marginBottom: '15px', display: 'block', opacity: 0.5 }} />
                                         <p style={{ margin: 0 }}>No courses found</p>
                                     </div>
@@ -919,16 +919,16 @@ export default function WebContentManagerPage() {
                                     {/* Search Input */}
                                     <div style={{ position: 'relative', marginBottom: '10px' }}>
                                         <input type="text" className="form-control" value={userSearchQuery} onChange={e => setUserSearchQuery(e.target.value)} placeholder="Search user by name, email, or mobile..." style={{ width: '100%', padding: '12px 16px 12px 40px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '14px' }} />
-                                        <Icon className="ti ti-search" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', fontSize: '16px' }} />
+                                        <Icon className="ti ti-search" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', fontSize: '16px' }} />
                                     </div>
 
                                     {/* Selected Users Tags */}
                                     {selectedUsers.length > 0 && (
                                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                                             {selectedUsers.map(u => (
-                                                <span key={u.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', background: '#e0f2f1', color: '#006073', borderRadius: '20px', fontSize: '13px', fontWeight: 500 }}>
+                                                <span key={u.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', background: '#e0f2f1', color: '#005f73', borderRadius: '20px', fontSize: '13px', fontWeight: 500 }}>
                                                     {u.name}
-                                                    <button type="button" onClick={() => setSelectedUsers(selectedUsers.filter(s => s.id !== u.id))} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: '#dc2626', fontSize: '14px', lineHeight: 1 }}>
+                                                    <button type="button" onClick={() => setSelectedUsers(selectedUsers.filter(s => s.id !== u.id))} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: '#d1174a', fontSize: '14px', lineHeight: 1 }}>
                                                         <Icon className="ti ti-close" />
                                                     </button>
                                                 </span>
@@ -938,25 +938,25 @@ export default function WebContentManagerPage() {
 
                                     {/* Search Results Dropdown */}
                                     {filteredUsers.length > 0 && (
-                                        <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', maxHeight: '200px', overflowY: 'auto', background: 'white', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}>
+                                        <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', maxHeight: '200px', overflowY: 'auto', background: 'white', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}>
                                             {filteredUsers.map(u => (
-                                                <div key={u.id} style={{ padding: '10px 15px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between', alignItems: 'center', transition: 'background 0.15s' }} className="wcm-user-result-hover" onClick={() => { setSelectedUsers([...selectedUsers, u]); setUserSearchQuery(''); }}>
+                                                <div key={u.id} style={{ padding: '10px 15px', cursor: 'pointer', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', transition: 'background 0.15s' }} className="wcm-user-result-hover" onClick={() => { setSelectedUsers([...selectedUsers, u]); setUserSearchQuery(''); }}>
                                                     <div>
                                                         <strong style={{ fontSize: '14px' }}>{u.name}</strong>
-                                                        <div style={{ fontSize: '12px', color: '#6b7280' }}>{[u.email, u.phone].filter(Boolean).join(' · ') || '—'}</div>
+                                                        <div style={{ fontSize: '12px', color: '#64748b' }}>{[u.email, u.phone].filter(Boolean).join(' · ') || '—'}</div>
                                                     </div>
-                                                    <Icon className="ti ti-plus" style={{ color: '#006073' }} />
+                                                    <Icon className="ti ti-plus" style={{ color: '#005f73' }} />
                                                 </div>
                                             ))}
                                         </div>
                                     )}
 
                                     {userSearchState === 'loading' && (
-                                        <div style={{ textAlign: 'center', padding: '15px', color: '#9ca3af', fontSize: '13px' }}>Searching…</div>
+                                        <div style={{ textAlign: 'center', padding: '15px', color: '#94a3b8', fontSize: '13px' }}>Searching…</div>
                                     )}
 
                                     {userSearchState === 'done' && userSearchQuery.trim() === debouncedUserSearch && filteredUsers.length === 0 && (
-                                        <div style={{ textAlign: 'center', padding: '15px', color: '#9ca3af', fontSize: '13px' }}>
+                                        <div style={{ textAlign: 'center', padding: '15px', color: '#94a3b8', fontSize: '13px' }}>
                                             No users found matching "{userSearchQuery}"
                                         </div>
                                     )}
@@ -988,7 +988,7 @@ export default function WebContentManagerPage() {
                             <div className="asset-form-section-title"><Icon className="ti ti-users" /> {selectedVoucherForUsers.code}</div>
                             <div className="search-wrapper" style={{ marginBottom: '16px' }}>
                                 <Icon className={`ti ${voucherUserSearch ? 'ti-close' : 'ti-search'}`} onClick={() => { setVoucherUserSearch(''); setVoucherUserPage(1); }} aria-hidden="true" />
-                                <input
+                                <input aria-label="Search by name or mobile"
                                     type="text"
                                     className="search-input"
                                     value={voucherUserSearch}
@@ -1008,7 +1008,7 @@ export default function WebContentManagerPage() {
                                         {voucherUsersLoading ? (
                                            <tr><td colSpan="2" style={{ textAlign: 'center', padding: '20px' }}>Loading…</td></tr>
                                         ) : voucherUsersError ? (
-                                           <tr><td colSpan="2" style={{ textAlign: 'center', padding: '20px', color: '#b91c1c' }}>
+                                           <tr><td colSpan="2" style={{ textAlign: 'center', padding: '20px', color: '#b0123f' }}>
                                                {voucherUsersError}
                                                <div style={{ marginTop: '10px' }}>
                                                    <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setVoucherUsersReload(n => n + 1)}>Retry</button>
@@ -1061,7 +1061,7 @@ export default function WebContentManagerPage() {
         {revokeModalOpen && voucherToRevoke && (
             <div className="crispr-modal-backdrop active" onClick={() => setRevokeModalOpen(false)}>
                 <div className="crispr-modal-dialog" style={{ maxWidth: '450px' }} onClick={e => e.stopPropagation()}>
-                    <div className="crispr-modal-header" style={{ background: 'linear-gradient(135deg, #dc2626 0%, #991b1b 100%)' }}>
+                    <div className="crispr-modal-header" style={{ background: 'linear-gradient(135deg, #d1174a 0%, #b0123f 100%)' }}>
                         <h3><Icon className="ti ti-alert-circle" /> Confirm Revoke</h3>
                         <button className="crispr-modal-close" onClick={() => setRevokeModalOpen(false)}>
                             <Icon className="ti ti-close" />
@@ -1069,16 +1069,16 @@ export default function WebContentManagerPage() {
                     </div>
                     <div className="crispr-modal-body">
                         <div style={{ textAlign: 'center', padding: '20px 0' }}>
-                            <Icon className="ti ti-ban" style={{ fontSize: '64px', color: '#dc2626', marginBottom: '15px' }} />
-                            <h4 style={{ margin: '0 0 10px 0', color: '#1f2937' }}>Revoke Voucher Code?</h4>
-                            <p style={{ color: '#6b7280', margin: '0 0 5px 0' }}>Are you sure you want to revoke this voucher code?</p>
-                            <p style={{ color: '#dc2626', fontWeight: 600, margin: 0 }}>{voucherToRevoke.code}</p>
-                            <p style={{ color: '#6b7280', fontSize: '13px', marginTop: '15px' }}>This action cannot be undone.</p>
+                            <Icon className="ti ti-ban" style={{ fontSize: '64px', color: '#d1174a', marginBottom: '15px' }} />
+                            <h4 style={{ margin: '0 0 10px 0', color: '#1e293b' }}>Revoke Voucher Code?</h4>
+                            <p style={{ color: '#64748b', margin: '0 0 5px 0' }}>Are you sure you want to revoke this voucher code?</p>
+                            <p style={{ color: '#d1174a', fontWeight: 600, margin: 0 }}>{voucherToRevoke.code}</p>
+                            <p style={{ color: '#64748b', fontSize: '13px', marginTop: '15px' }}>This action cannot be undone.</p>
                         </div>
                     </div>
                     <div className="crispr-modal-footer">
                         <button className="btn btn-default" onClick={() => setRevokeModalOpen(false)}>Cancel</button>
-                        <button className="btn btn-danger" style={{ background: '#dc2626', color: 'white', border: 'none', fontWeight: 600 }} onClick={handleRevokeConfirm} disabled={revoking}>
+                        <button className="btn btn-danger" style={{ background: '#d1174a', color: 'white', border: 'none', fontWeight: 600 }} onClick={handleRevokeConfirm} disabled={revoking}>
                             <Icon className="ti ti-ban" /> Revoke Code
                         </button>
                     </div>

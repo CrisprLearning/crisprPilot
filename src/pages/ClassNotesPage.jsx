@@ -750,6 +750,8 @@ export default function ClassNotesPage() {
   const handleToggleHidden = useCallback(async (note) => {
     setOpenKebabId(null);
     const hidden = !note.hidden;
+    // Hiding takes the note away from students at once: ask first. Showing it again does not.
+    if (hidden && !(await confirmDialog({ title: 'Hide Note', message: `Hide “${note.displayName}” from students? They stop seeing it straight away. You can show it again later.`, confirmLabel: 'Hide Note', icon: 'ti-na' }))) return;
     try {
       await setClassNoteHidden(note.id, hidden);
       showToast('success', hidden ? 'Note hidden' : 'Note visible',
@@ -942,7 +944,7 @@ export default function ClassNotesPage() {
       <div className="filter-bar cn-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchQuery('')} />
-          <input
+          <input aria-label="Search by file name, chapter, or subject"
             type="text"
             className="search-input"
             placeholder="Search by file name, chapter, or subject..."
@@ -1077,7 +1079,7 @@ export default function ClassNotesPage() {
                           </button>
                           {canEdit ? (
                             <div className="kebab-menu-container" onClick={(e) => e.stopPropagation()}>
-                              <button
+                              <button aria-label="Row actions" aria-haspopup="menu"
                                 type="button"
                                 className="kebab-button"
                                 onClick={() => setOpenKebabId((cur) => (cur === n.id ? null : n.id))}

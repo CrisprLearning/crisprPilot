@@ -422,7 +422,7 @@ export default function InstructorPortfolioPage() {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-male" /></span>
           <div>
-            <h2>Instructor Management</h2>
+            <h2>Instructors</h2>
             <p>Manage instructor portfolios and subject ownership.</p>
           </div>
         </div>
@@ -436,7 +436,7 @@ export default function InstructorPortfolioPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} />
-          <input
+          <input aria-label="Search by name, email, or mobile"
             type="text"
             className="search-input"
             placeholder="Search by name, email, or mobile..."
@@ -528,7 +528,7 @@ export default function InstructorPortfolioPage() {
                     <td><span className="experience-badge">{experienceLabel(instructor.experienceYears)}</span></td>
                     <td className="instructor-actions-cell" onClick={(event) => event.stopPropagation()}>
                       <div className="kebab-menu-container">
-                        <button type="button" className="kebab-button" onClick={(event) => { event.stopPropagation(); setActiveKebabId((current) => (current === instructor.id ? null : instructor.id)); }}>
+                        <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(event) => { event.stopPropagation(); setActiveKebabId((current) => (current === instructor.id ? null : instructor.id)); }}>
                           <Icon className="ti ti-more-alt" />
                         </button>
                         <div className={`kebab-dropdown ${activeKebabId === instructor.id ? 'active' : ''}`}>
@@ -806,7 +806,7 @@ export default function InstructorPortfolioPage() {
                             {teaching.data.chapters.length} {teaching.data.chapters.length === 1 ? 'chapter' : 'chapters'} assigned
                           </div>
                           {teaching.data.chapters.length > 0 ? (
-                            <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 180, overflowY: 'auto', fontSize: 13, color: '#495057' }}>
+                            <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 180, overflowY: 'auto', fontSize: 13, color: '#334155' }}>
                               {teaching.data.chapters.map((chapter) => (
                                 <li key={`${chapter.bundleId}-${chapter.segment}-${chapter.moduleId}-${chapter.chapterId}`}>
                                   {chapter.chapterTitle || `Chapter ${chapter.chapterId}`}

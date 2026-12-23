@@ -10,7 +10,7 @@ export const ROLES = {
   },
   admin: {
     label: 'Admin',
-    badgeColor: '#006073',
+    badgeColor: '#005f73',
     paths: [
       '/landing',
       '/candidate-profile', '/candidate-detail', '/at-risk',
@@ -46,7 +46,7 @@ export const ROLES = {
   },
   instructor: {
     label: 'Instructor',
-    badgeColor: '#059669',
+    badgeColor: '#146a62',
     paths: [
       '/landing',
       '/courses-list', '/course-view', '/batch-performance',

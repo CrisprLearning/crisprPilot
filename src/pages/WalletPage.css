@@ -4,8 +4,8 @@
 
 .wallet-page .wl-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
 .wallet-page .wl-stat { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
-.wallet-page .wl-stat > i, .wallet-page .wl-stat > .ti { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; background: #e0f0f3; color: var(--brand, #006073); font-size: 18px; }
-.wallet-page .wl-stat.warn > i, .wallet-page .wl-stat.warn > .ti { background: #fff4de; color: #8a5a00; }
+.wallet-page .wl-stat > i, .wallet-page .wl-stat > .ti { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; background: #e0f0f3; color: var(--brand, #005f73); font-size: 18px; }
+.wallet-page .wl-stat.warn > i, .wallet-page .wl-stat.warn > .ti { background: #fff4de; color: #7a4a00; }
 .wallet-page .wl-stat.good > i, .wallet-page .wl-stat.good > .ti { background: #e6f6ec; color: #1a7f43; }
 .wallet-page .wl-stat-value { margin: 0; font-size: 20px; font-weight: 700; color: #0f172a; }
 .wallet-page .wl-stat-label { margin: 2px 0 0; font-size: 12.5px; color: #64748b; }
@@ -13,7 +13,7 @@
 
 .wallet-page .wl-seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: #eef2f6; }
 .wallet-page .wl-seg > button { border: 0; background: none; padding: 7px 12px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; }
-.wallet-page .wl-seg > button.is-on { background: #fff; color: var(--brand, #006073); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+.wallet-page .wl-seg > button.is-on { background: #fff; color: var(--brand, #005f73); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
 
 .wallet-page .wl-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .wallet-page .wl-date { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: #475569; }
@@ -43,8 +43,8 @@
 
 .wl-tag { display: inline-flex; align-items: center; gap: 4px; margin: 4px 6px 0 0; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .wl-tone-good { background: #e6f6ec; color: #1a7f43; }
-.wl-tone-bad { background: #fdecea; color: #b42318; }
-.wl-tone-warn { background: #fff4de; color: #8a5a00; }
+.wl-tone-bad { background: #fdecea; color: #b0123f; }
+.wl-tone-warn { background: #fff4de; color: #7a4a00; }
 .wl-tone-muted { background: #eef1f3; color: #55676d; }
 
 .wl-drawer-wide { width: min(760px, 100vw) !important; max-width: 100vw; }
@@ -58,7 +58,7 @@
 
 .wl-card { padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px; }
 .wl-card-main { display: flex; align-items: center; gap: 12px; }
-.wl-card-main > .ti { font-size: 22px; color: var(--brand, #006073); }
+.wl-card-main > .ti { font-size: 22px; color: var(--brand, #005f73); }
 .wl-card-main > div { flex: 1; min-width: 0; }
 .wl-uid { font-size: 16px; font-weight: 700; }
 .wl-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -78,7 +78,7 @@
 .wl-search { margin-bottom: 8px; }
 .wl-results { display: flex; flex-direction: column; gap: 6px; }
 .wl-result { display: flex; flex-direction: column; align-items: flex-start; padding: 9px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; text-align: left; font: inherit; cursor: pointer; }
-.wl-result:hover { border-color: var(--brand, #006073); background: #f3f8f9; }
+.wl-result:hover { border-color: var(--brand, #005f73); background: #f3f8f9; }
 .wl-result small, .wl-picked small { color: #64748b; font-size: 12px; }
 .wl-picked { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: #f3f8f9; }
 .wl-picked > div { display: flex; flex-direction: column; }

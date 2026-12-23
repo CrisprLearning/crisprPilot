@@ -18,6 +18,7 @@ import './OrdersPage.css';
 import './DeliveryOrdersPage.css';
 import { currencySymbol, formatMoney, paiseToDecimal, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 import { useToast } from '../lib/toast';
+import { confirmDialog } from '../components/DialogHost';
 
 // The warehouse's list (crispr-api /api/admin/commerce/deliveries): the paid
 // orders with books or materials on them, what to pack, where it goes and
@@ -193,8 +194,21 @@ export default function DeliveryOrdersPage() {
     else if (status === 'cancelled') setCancelTarget(order);
     else if (status === 'called_back') setCallbackTarget(order);
     else if (status === 'returned') setReturnTarget(order);
-    else move(order, { status });
+    else confirmMove(order, status);
     setOpenMenuId(null);
+  }
+
+  // A step with nothing more to fill in (Start Processing, Mark Completed)
+  // still changes what the customer and the store see: ask first.
+  async function confirmMove(order, status) {
+    const meta = deliveryStatusMeta(status);
+    const ok = await confirmDialog({
+      title: meta.action || meta.label,
+      message: `Move order #${order.orderNumber} to "${meta.label}"?`,
+      confirmLabel: meta.action || 'Confirm',
+      icon: meta.icon,
+    });
+    if (ok) move(order, { status });
   }
 
   async function copyAddress(order) {

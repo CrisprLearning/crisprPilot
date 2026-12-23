@@ -107,7 +107,7 @@ export default function UnsettledTab({ options, canManage, showToast, onOpenSett
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by gateway payment id or student name..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
+          <input aria-label="Search by gateway payment id or student name" type="text" className="search-input" placeholder="Search by gateway payment id or student name..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
         <FilterDropdown label="Age" value={filters.scope} options={scopeOptions} onChange={(value) => setFilter('scope', value || 'overdue')} />
         <FilterDropdown label="State" value={filters.state} options={STATE_OPTIONS} onChange={(value) => setFilter('state', value || 'open')} />

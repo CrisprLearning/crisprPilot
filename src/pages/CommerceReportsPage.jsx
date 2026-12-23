@@ -135,21 +135,21 @@ function openReportWindow({ title, meta, highlights, columns, rows, totalsRow, p
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', Arial, sans-serif; color: #16353c; margin: 28px; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 28px; }
   h2 { margin: 0 0 2px; }
-  .brand { color: #59757b; font-size: 12px; margin: 0 0 14px; }
-  .meta { font-size: 13px; color: #16353c; margin: 0 0 4px; }
+  .brand { color: #64748b; font-size: 12px; margin: 0 0 14px; }
+  .meta { font-size: 13px; color: #1e293b; margin: 0 0 4px; }
   .meta strong { display: inline-block; min-width: 110px; }
   .highlights { display: flex; gap: 12px; margin: 16px 0; }
-  .highlight { border: 1px solid #d7e5e8; border-radius: 8px; padding: 10px 16px; }
-  .highlight small { display: block; color: #59757b; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .highlight { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 16px; }
+  .highlight small { display: block; color: #64748b; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
   .highlight strong { font-size: 16px; }
   table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; }
-  th, td { border: 1px solid #d7e5e8; padding: 6px 8px; text-align: left; }
-  thead th { background: #006073; color: #fff; }
+  th, td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+  thead th { background: #005f73; color: #fff; }
   td.num, th.num { text-align: right; white-space: nowrap; }
   tr.totals td { font-weight: 700; background: #f4f9fa; }
-  .footer { margin-top: 18px; font-size: 11px; color: #59757b; }
+  .footer { margin-top: 18px; font-size: 11px; color: #64748b; }
   @media print { body { margin: 10mm; } }
 </style></head><body>
   <h2>${esc(title)}</h2>

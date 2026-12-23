@@ -97,8 +97,8 @@ function Donut({ value, size = 150, stroke = 14, label, sub }) {
           />
           <defs>
             <linearGradient id="s360grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#00a8cc" />
-              <stop offset="100%" stopColor="#006073" />
+              <stop offset="0%" stopColor="#2e9da1" />
+              <stop offset="100%" stopColor="#005f73" />
             </linearGradient>
           </defs>
         </svg>
@@ -112,7 +112,7 @@ function Donut({ value, size = 150, stroke = 14, label, sub }) {
   );
 }
 
-function BarChart({ data, labels, height = 160, color = '#006073' }) {
+function BarChart({ data, labels, height = 160, color = '#005f73' }) {
   const [ref, inView] = useInView();
   const max = Math.max(...data, 1);
   return (
@@ -164,15 +164,15 @@ function LineChart({ points, height = 180, width = 460 }) {
     >
       <defs>
         <linearGradient id="s360area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#00a8cc" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="#00a8cc" stopOpacity="0" />
+          <stop offset="0%" stopColor="#2e9da1" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#2e9da1" stopOpacity="0" />
         </linearGradient>
       </defs>
       <path className="s360-line-area" d={area} fill="url(#s360area)" />
-      <path className="s360-line-path" d={path} pathLength="1" fill="none" stroke="#006073" strokeWidth="2.5" strokeLinejoin="round" />
+      <path className="s360-line-path" d={path} pathLength="1" fill="none" stroke="#005f73" strokeWidth="2.5" strokeLinejoin="round" />
       {coords.map((c, i) => (
         <g className="s360-line-pt" style={{ animationDelay: `${0.55 + i * 0.08}s` }} key={i}>
-          <circle cx={c[0]} cy={c[1]} r="4.5" fill="#fff" stroke="#006073" strokeWidth="2.5" />
+          <circle cx={c[0]} cy={c[1]} r="4.5" fill="#fff" stroke="#005f73" strokeWidth="2.5" />
           <text x={c[0]} y={c[1] - 12} textAnchor="middle" className="s360-line-val">
             {points[i].percentile}
           </text>
@@ -255,7 +255,7 @@ function StudentSearch({ onSelect }) {
   return (
     <div className="s360-search" ref={boxRef}>
       <Icon className="fa fa-search s360-search-icon" />
-      <input
+      <input aria-label="Search a student by name, email or phone"
         type="text"
         className="s360-search-input"
         placeholder="Search a student by name, email or phone…"
@@ -600,7 +600,7 @@ export default function Student360Page() {
           <div className="s360-kpis">
             <KpiTile
               icon="fa-bullseye"
-              tint="#006073"
+              tint="#005f73"
               value={tiles.strikeRateFrom > 0 ? `${tiles.strikeRate}%` : '—'}
               label="Strike Rate"
               sub={tiles.strikeRateFrom > 0 ? `${tiles.strikeRateFrom} quiz${tiles.strikeRateFrom === 1 ? '' : 'zes'}` : undefined}
@@ -620,7 +620,7 @@ export default function Student360Page() {
             />
             <KpiTile
               icon="fa-check-square-o"
-              tint="#00a8cc"
+              tint="#2e9da1"
               value={attendance.tracked ? `${attendance.percent}%` : '—'}
               label="Attendance (30 days)"
               sub={attendance.tracked && attendance.percentDelta ? `${attendance.percentDelta > 0 ? '+' : ''}${attendance.percentDelta}%` : undefined}

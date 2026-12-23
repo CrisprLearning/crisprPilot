@@ -29,7 +29,7 @@ function HighRiskBadge() {
         gap: 4,
         color: '#b45309',
         background: '#fffbeb',
-        border: '1px solid #fde68a',
+        border: '1px solid #ffe9a8',
         borderRadius: 999,
         fontSize: 10,
         fontWeight: 700,
@@ -79,7 +79,7 @@ export default function RolePermissionTree({
 
   if (modules.length === 0) {
     return (
-      <p style={{ color: 'var(--muted, #6b7280)', padding: '16px 0' }}>
+      <p style={{ color: 'var(--muted, #64748b)', padding: '16px 0' }}>
         No permissions have been seeded yet.
       </p>
     );
@@ -107,7 +107,7 @@ export default function RolePermissionTree({
                 justifyContent: 'space-between',
                 gap: 12,
                 padding: '10px 14px',
-                background: '#f9fafb',
+                background: '#f8fafc',
                 borderBottom: '1px solid #eef0f3',
               }}
             >
@@ -116,11 +116,11 @@ export default function RolePermissionTree({
                   margin: 0,
                   fontSize: 14,
                   textTransform: 'capitalize',
-                  color: '#111827',
+                  color: '#1e293b',
                 }}
               >
                 {formatSegment(m.module)}{' '}
-                <span style={{ color: 'var(--muted, #6b7280)', fontWeight: 400 }}>
+                <span style={{ color: 'var(--muted, #64748b)', fontWeight: 400 }}>
                   ({st.checked}/{st.total})
                 </span>
               </h4>
@@ -153,7 +153,7 @@ export default function RolePermissionTree({
                   return (
                     <div
                       key={pg.page}
-                      style={{ padding: '10px 0', borderBottom: '1px solid #f3f4f6' }}
+                      style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}
                     >
                       <div
                         style={{
@@ -163,9 +163,9 @@ export default function RolePermissionTree({
                           marginBottom: 8,
                         }}
                       >
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>
                           {formatPageLabel(pg.page)}{' '}
-                          <span style={{ color: 'var(--muted, #6b7280)', fontWeight: 400 }}>
+                          <span style={{ color: 'var(--muted, #64748b)', fontWeight: 400 }}>
                             ({pageChecked}/{pageKeys.length})
                           </span>
                         </div>
@@ -176,7 +176,7 @@ export default function RolePermissionTree({
                             style={{
                               background: 'transparent',
                               border: 'none',
-                              color: '#6b7280',
+                              color: '#64748b',
                               cursor: 'pointer',
                               fontSize: 11,
                               fontWeight: 600,
@@ -220,7 +220,7 @@ export default function RolePermissionTree({
                                   style={{ margin: 0 }}
                                 />
                               )}
-                              <span style={{ fontSize: 13, color: '#1f2937' }}>
+                              <span style={{ fontSize: 13, color: '#1e293b' }}>
                                 {formatActionLabel(perm.action) || perm.label}
                               </span>
                               {perm.is_high_risk && <HighRiskBadge />}

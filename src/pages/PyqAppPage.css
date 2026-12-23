@@ -1,0 +1,79 @@
+/* Admissions → PYQ App. Scoped under .pyq-app-page; the date inputs come from
+   OrdersPage.css (.co-date-filter) and the table from styles/dataTable.css. */
+.pyq-app-page .pq-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 18px; }
+.pyq-app-page .pq-presets { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-right: 6px; }
+.pyq-app-page .pq-presets button { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pyq-app-page .pq-presets button:hover { border-color: var(--brand-200); background: var(--brand-50); }
+.pyq-app-page .pq-presets button.is-on { border-color: var(--brand); background: var(--brand); color: #fff; }
+.pyq-app-page .pq-presets button:focus-visible, .pyq-app-page .pq-tile:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.pyq-app-page .pq-loading { padding: 40px 0; text-align: center; color: var(--muted); }
+.pyq-app-page .pq-body.is-loading { opacity: 0.55; transition: opacity var(--duration-fast); }
+
+/* The four figures of the range. A tile also chooses what the chart shows. */
+.pyq-app-page .pq-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1100px) { .pyq-app-page .pq-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pyq-app-page .pq-tiles { grid-template-columns: 1fr; } }
+.pyq-app-page .pq-tile { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--panel); box-shadow: var(--shadow-xs); font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
+.pyq-app-page .pq-tile:hover { border-color: var(--brand-200); }
+.pyq-app-page .pq-tile.is-on { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+.pyq-app-page .pq-tile-head { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pyq-app-page .pq-tile-icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: var(--radius-sm); background: var(--brand-50); color: var(--brand); font-size: 14px; }
+.pyq-app-page .pq-tile strong { font-size: 28px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pyq-app-page .pq-trend { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; font-size: 13px; color: var(--muted); }
+.pyq-app-page .pq-trend.is-up { color: var(--success); }
+.pyq-app-page .pq-trend.is-down { color: var(--danger); }
+
+/* As of today and all time: not tied to the range. */
+.pyq-app-page .pq-now { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; margin: 16px 0 0; padding: 14px 4px; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--surface-sunken); }
+@media (max-width: 1100px) { .pyq-app-page .pq-now { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; } }
+@media (max-width: 560px) { .pyq-app-page .pq-now { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pyq-app-page .pq-now div { padding: 0 16px; }
+.pyq-app-page .pq-now dt { font-size: 12px; color: var(--muted); }
+.pyq-app-page .pq-now dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pyq-app-page .pq-now em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--muted); }
+
+.pyq-app-page .pq-panel { padding: 18px 20px; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--panel); }
+.pyq-app-page .pq-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 14px; }
+.pyq-app-page .pq-panel-head h3, .pyq-app-page .pq-students-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.pyq-app-page .pq-panel-note { font-size: 13px; color: var(--muted); }
+.pyq-app-page .pq-none { margin: 0; font-size: 14px; color: var(--subtle); }
+
+.pyq-app-page .pq-daily { margin-top: 16px; }
+.pyq-app-page .pq-columns { display: flex; align-items: flex-end; gap: 6px; height: 220px; overflow-x: auto; }
+.pyq-app-page .pq-column { display: flex; flex: 1 0 26px; flex-direction: column; align-items: center; max-width: 56px; height: 100%; }
+.pyq-app-page .pq-columns.is-dense { gap: 2px; }
+.pyq-app-page .pq-columns.is-dense .pq-column { flex-basis: 7px; }
+.pyq-app-page .pq-column-total { height: 16px; font-size: 11px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pyq-app-page .pq-bar-well { display: flex; flex: 1; align-items: flex-end; width: 100%; max-width: 28px; min-height: 0; border-bottom: 1px solid var(--line); }
+.pyq-app-page .pq-bar { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--brand); }
+.pyq-app-page .pq-column:hover .pq-bar { background: var(--brand-deep); }
+.pyq-app-page .pq-column-day { height: 18px; margin-top: 6px; overflow: visible; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+.pyq-app-page .pq-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
+@media (max-width: 1100px) { .pyq-app-page .pq-grid { grid-template-columns: 1fr; } }
+.pyq-app-page .pq-funnel { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pyq-app-page .pq-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--ink-2); }
+.pyq-app-page .pq-count { flex-shrink: 0; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pyq-app-page .pq-count em { display: inline-block; min-width: 44px; text-align: right; font-style: normal; font-weight: 600; color: var(--muted); }
+.pyq-app-page .pq-meter { height: 6px; margin-top: 5px; border-radius: var(--radius-pill); background: var(--neutral-bg); overflow: hidden; }
+.pyq-app-page .pq-meter span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--brand); }
+
+.pyq-app-page .pq-exams { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pyq-app-page .pq-exams th { padding: 0 0 8px; border-bottom: 1px solid var(--line-soft); font-size: 12px; font-weight: 600; text-align: right; color: var(--muted); }
+.pyq-app-page .pq-exams td { padding: 9px 0; border-bottom: 1px solid var(--line-soft); text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pyq-app-page .pq-exams th:first-child, .pyq-app-page .pq-exams td:first-child { text-align: left; color: var(--ink); }
+.pyq-app-page .pq-exams tr:last-child td { border-bottom: 0; }
+
+.pyq-app-page .pq-notes { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--surface-sunken); font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.pyq-app-page .pq-notes p { margin: 0; }
+.pyq-app-page .pq-notes p + p { margin-top: 6px; }
+
+.pyq-app-page .pq-students { margin-top: 28px; }
+.pyq-app-page .pq-students-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.pyq-app-page .pq-students-head .pq-presets { margin-right: 0; }
+.pyq-app-page .pq-mobile { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pyq-app-page .pq-whatsapp { display: inline-flex; margin-left: 8px; color: var(--success); text-decoration: none; }
+.pyq-app-page .pq-whatsapp:focus-visible { outline: none; border-radius: var(--radius-sm); box-shadow: var(--focus-ring); }
+.pyq-app-page .pq-sub { font-size: 12px; color: var(--muted); }
+.pyq-app-page .pq-faint { color: var(--subtle); }

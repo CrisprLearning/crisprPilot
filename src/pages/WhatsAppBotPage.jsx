@@ -3,10 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiError, apiErrorMessage, apiFieldErrors } from '../lib/api';
 import {
   ADMIN_ROLES, MATCH_MODES, NEXT_ACTIONS, REPLY_TYPES, RESOURCE_TYPES,
-  createBotAdminNumber, createBotOption, createBotResource,
-  deleteBotAdminNumber, deleteBotOption, deleteBotResource,
-  getBotConfig, listBotAdminNumbers, listBotLogs, listBotOptions, listBotResources,
-  nextActionLabel, reorderBotOptions, replyTypeLabel, saveBotConfig,
+  applyBotRuleSet, createBotAdminNumber, createBotOption, createBotResource, createBotRuleSet,
+  deleteBotAdminNumber, deleteBotOption, deleteBotResource, deleteBotRuleSet,
+  getBotConfig, listBotAdminNumbers, listBotLogs, listBotOptions, listBotResources, listBotRuleSets,
+  nextActionLabel, renameBotRuleSet, reorderBotOptions, replyTypeLabel, saveBotConfig,
   updateBotAdminNumber, updateBotOption, updateBotResource,
 } from '../lib/whatsappBotApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -466,7 +466,7 @@ const blankOption = () => ({ displayText: '', keywords: [], matchMode: 'contains
 // Where an option appears: 'none' (keyword only), 'main', or the id of the option whose sub-menu it is in.
 const placeOf = (option) => (option.listed === false ? 'none' : option.parentId ? String(option.parentId) : 'main');
 
-function OptionDrawer({ option, options, resources, onClose, onSaved, showToast }) {
+function OptionDrawer({ option, options, resources, ruleSet, onClose, onSaved, showToast }) {
   const isNew = !option.id;
   const [form, setForm] = useState(() => ({ ...blankOption(), ...option, resourceId: option.resourceId ? String(option.resourceId) : '', place: placeOf(option) }));
   const subMenus = options.filter((other) => other.nextAction === 'submenu' && other.listed && other.id !== option.id);
@@ -495,8 +495,8 @@ function OptionDrawer({ option, options, resources, onClose, onSaved, showToast 
       active: form.active,
     };
     try {
-      const saved = isNew ? await createBotOption(payload) : await updateBotOption(option.id, payload);
-      showToast('success', isNew ? 'Option Added' : 'Option Saved', `“${saved.displayText}” is live from the next message.`);
+      const saved = isNew ? await createBotOption({ ...payload, ruleSetId: ruleSet.id }) : await updateBotOption(option.id, payload);
+      showToast('success', isNew ? 'Option Added' : 'Option Saved', ruleSet.applied ? `“${saved.displayText}” is live from the next message.` : `“${saved.displayText}” is saved in “${ruleSet.name}”, which the bot is not using yet.`);
       onSaved();
     } catch (error) {
       const fields = apiFieldErrors(error);
@@ -725,8 +725,9 @@ function FlowTreeModal({ options, settings, onClose }) {
   );
 }
 
-function MenuTab({ config, canEdit, showToast, adding, onAddHandled }) {
-  const menu = useLoaded(listBotOptions, 'The menu could not be loaded.');
+// The menu and rules of one rule set. Remounted (by key) when another set is chosen.
+function RuleSetMenu({ config, ruleSet, canEdit, showToast, adding, onAddHandled }) {
+  const menu = useLoaded(() => listBotOptions(ruleSet.id), 'The menu could not be loaded.');
   const resources = useLoaded(listBotResources, 'The resources could not be loaded.');
   const [editing, setEditing] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -796,7 +797,7 @@ function MenuTab({ config, canEdit, showToast, adding, onAddHandled }) {
     const ids = options.map((entry) => entry.id);
     const [from, to] = [ids.indexOf(option.id), ids.indexOf(other.id)];
     [ids[from], ids[to]] = [ids[to], ids[from]];
-    return change(option.id, async () => menu.setValue(await reorderBotOptions(ids)), 'Could Not Reorder');
+    return change(option.id, async () => menu.setValue(await reorderBotOptions(ids, ruleSet.id)), 'Could Not Reorder');
   };
 
   async function remove(option) {
@@ -905,13 +906,13 @@ function MenuTab({ config, canEdit, showToast, adding, onAddHandled }) {
   return (
     <div className="wb-menu-layout">
       <div ref={rowMenu.ref}>
-        <p className="wb-intro">The bot matches a message to an option by its number or a keyword, sends the reply, then does the next action. An option can open a sub-menu of its own. Changes are live from the next message.</p>
+        <p className="wb-intro">The bot matches a message to an option by its number or a keyword, sends the reply, then does the next action. An option can open a sub-menu of its own. {ruleSet.applied ? 'Changes are live from the next message.' : 'Changes here reach people only once this rule set is applied.'}</p>
 
         {options.length === 0 ? (
           <div className="empty-state">
             <Icon className="ti ti-list" />
-            <h3>The menu is empty</h3>
-            <p>Add an option so people have something to choose. Until then every message gets the welcome or fallback message on its own.</p>
+            <h3>{ruleSet.applied ? 'The menu is empty' : 'This rule set is empty'}</h3>
+            <p>{ruleSet.applied ? 'Add an option so people have something to choose. Until then every message gets the welcome or fallback message on its own.' : 'Add its options with “Add Option”. Nobody receives them until the rule set is applied.'}</p>
           </div>
         ) : (
           <>
@@ -936,7 +937,7 @@ function MenuTab({ config, canEdit, showToast, adding, onAddHandled }) {
       </div>
 
       <aside className="wb-preview" aria-label="Menu preview">
-        <h4>What people receive</h4>
+        <h4>{ruleSet.applied ? 'What people receive' : 'What people would receive'}</h4>
         <div className="wb-phone">
           <div className="wb-bubble in">Hi</div>
           <div className="wb-bubble out">{phrase(settings.welcomeMessage, settings.botName)}{menu.value.menuText ? `\n\n${menu.value.menuText}` : ''}</div>
@@ -949,10 +950,144 @@ function MenuTab({ config, canEdit, showToast, adding, onAddHandled }) {
       {flowOpen ? <FlowTreeModal options={options} settings={settings} onClose={() => setFlowOpen(false)} /> : null}
 
       {editing ? (
-        <OptionDrawer option={editing} options={options} resources={resources.value || []} onClose={() => setEditing(null)} showToast={showToast}
+        <OptionDrawer option={editing} options={options} resources={resources.value || []} ruleSet={ruleSet} onClose={() => setEditing(null)} showToast={showToast}
           onSaved={() => { setEditing(null); menu.reload({ quiet: true }); }} />
       ) : null}
     </div>
+  );
+}
+
+// A new rule set (empty, or a copy of another), or a new name for one.
+function RuleSetDrawer({ ruleSet, ruleSets, renaming, onClose, onSaved, showToast }) {
+  const [name, setName] = useState(renaming ? ruleSet.name : '');
+  const [copyFrom, setCopyFrom] = useState(renaming ? '' : String(ruleSet.id));
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    if (saving) return;
+    setSaving(true);
+    setErrors({});
+    try {
+      const saved = renaming ? await renameBotRuleSet(ruleSet.id, name.trim()) : await createBotRuleSet({ name: name.trim(), copyFrom: copyFrom ? Number(copyFrom) : null });
+      showToast('success', renaming ? 'Rule Set Renamed' : 'Rule Set Added', renaming ? saved.name : `“${saved.name}” is ready to edit. The bot keeps using its current rule set until you apply this one.`);
+      onSaved(saved);
+    } catch (error) {
+      const fields = apiFieldErrors(error);
+      setErrors(Object.keys(fields).length ? fields : { form: apiError(error, 'The rule set could not be saved.').message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Drawer title={renaming ? `Rename · ${ruleSet.name}` : 'New Rule Set'} icon="ti-layers" onClose={onClose} busy={saving} onSubmit={submit} submitLabel={renaming ? 'Save Name' : 'Add Rule Set'} error={errors.form}>
+      {renaming ? null : <p className="wb-card-lead">A rule set is a whole menu with its rules. Keep as many as you need and apply one at a time: the others stay exactly as you left them.</p>}
+      <Field label="Name" error={errors.name} help="How you will tell this rule set from the others, for example “Admission season” or “Exam week”.">
+        <input type="text" autoFocus maxLength={60} value={name} disabled={saving} onChange={(event) => { setName(event.target.value); setErrors({}); }} placeholder="e.g. Admission season" />
+      </Field>
+      {renaming ? null : (
+        <Field label="Start from" error={errors.copyFrom} help={copyFrom ? 'Every option, keyword and sub-menu is copied. Changing the copy never changes the original.' : 'It starts with no options. Add them one by one.'}>
+          <Select value={copyFrom} disabled={saving} onChange={(event) => setCopyFrom(event.target.value)} aria-label="Start from">
+            {ruleSets.map((set) => <option key={set.id} value={String(set.id)}>{`A copy of “${set.name}”`}</option>)}
+            <option value="">An empty rule set</option>
+          </Select>
+        </Field>
+      )}
+    </Drawer>
+  );
+}
+
+// Menu & Rules: the rule sets, and the menu of the one in view. The bot
+// answers from the applied set; any other can be edited and applied later.
+function MenuTab({ config, canEdit, showToast, adding, onAddHandled }) {
+  const sets = useLoaded(listBotRuleSets, 'The rule sets could not be loaded.');
+  const [viewId, setViewId] = useState(null);
+  const [drawer, setDrawer] = useState(null); // 'new' | 'rename'
+  const [busy, setBusy] = useState(false);
+
+  if (sets.loading && !sets.value) return <LoadState loading what="the rule sets" />;
+  if (sets.error) return <LoadState error={sets.error} onRetry={sets.reload} what="the rule sets" />;
+
+  const ruleSets = sets.value || [];
+  const applied = ruleSets.find((set) => set.applied) || ruleSets[0];
+  const current = ruleSets.find((set) => set.id === viewId) || applied;
+  if (!current) return <LoadState error="There is no rule set yet." onRetry={sets.reload} what="the rule sets" />;
+
+  async function run(work, failure) {
+    setBusy(true);
+    try {
+      await work();
+    } catch (error) {
+      showToast('error', failure, apiErrorMessage(error, 'Please try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function apply() {
+    const ok = await confirmDialog({
+      title: 'Apply Rule Set',
+      message: `Make “${current.name}” the rule set the bot answers from? “${applied.name}” stops being used but is kept exactly as it is, so you can apply it again later. Everyone gets the new main menu from their next message.`,
+      confirmLabel: 'Apply',
+    });
+    if (!ok) return;
+    await run(async () => {
+      sets.setValue(await applyBotRuleSet(current.id));
+      showToast('success', 'Rule Set Applied', `The bot now answers from “${current.name}”.`);
+    }, 'Could Not Apply');
+  }
+
+  async function remove() {
+    const ok = await confirmDialog({
+      title: 'Delete Rule Set',
+      message: `Delete “${current.name}” and its ${current.options} ${current.options === 1 ? 'option' : 'options'}? This cannot be undone here. The bot is not using it, so nobody notices.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    await run(async () => {
+      await deleteBotRuleSet(current.id);
+      setViewId(null);
+      await sets.reload({ quiet: true });
+      showToast('success', 'Rule Set Deleted', `“${current.name}” is gone.`);
+    }, 'Could Not Delete');
+  }
+
+  return (
+    <>
+      <div className="wb-ruleset-bar">
+        <label className="wb-ruleset-pick">
+          <span>Rule set</span>
+          <Select value={String(current.id)} disabled={busy} onChange={(event) => setViewId(Number(event.target.value))} aria-label="Rule set">
+            {ruleSets.map((set) => <option key={set.id} value={String(set.id)}>{set.applied ? `${set.name} (in use)` : set.name}</option>)}
+          </Select>
+        </label>
+        <span className={`wb-ruleset-state ${current.applied ? 'on' : 'off'}`}>
+          <Icon className={`ti ${current.applied ? 'ti-check' : 'ti-time'}`} /> {current.applied ? 'In use by the bot' : 'Not in use'}
+        </span>
+        {canEdit ? (
+          <div className="wb-ruleset-actions">
+            {!current.applied ? <button type="button" className="legacy-btn legacy-btn-success" disabled={busy} onClick={apply}><Icon className="ti ti-control-play" /> Apply This Rule Set</button> : null}
+            <button type="button" className="wb-tree-view" disabled={busy} onClick={() => setDrawer('new')}><Icon className="ti ti-plus" /> New Rule Set</button>
+            <button type="button" className="wb-tree-view" disabled={busy} onClick={() => setDrawer('rename')}><Icon className="ti ti-pencil" /> Rename</button>
+            <button type="button" className="wb-tree-view danger" disabled={busy || current.applied} title={current.applied ? 'The bot is using this rule set. Apply another one before deleting it.' : undefined} onClick={remove}><Icon className="ti ti-trash" /> Delete</button>
+          </div>
+        ) : null}
+      </div>
+      {!current.applied ? (
+        <p className="wb-ruleset-note" role="status">
+          <Icon className="ti ti-info-alt" /> The bot is answering from “{applied.name}”. Nothing you change in “{current.name}” reaches anyone until you apply it.
+        </p>
+      ) : null}
+
+      <RuleSetMenu key={current.id} config={config} ruleSet={current} canEdit={canEdit} showToast={showToast} adding={adding} onAddHandled={onAddHandled} />
+
+      {drawer ? (
+        <RuleSetDrawer ruleSet={current} ruleSets={ruleSets} renaming={drawer === 'rename'} onClose={() => setDrawer(null)} showToast={showToast}
+          onSaved={(saved) => { const wasNew = drawer === 'new'; setDrawer(null); if (wasNew) setViewId(saved.id); sets.reload({ quiet: true }); }} />
+      ) : null}
+    </>
   );
 }
 

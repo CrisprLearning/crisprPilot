@@ -42,7 +42,7 @@
   justify-content: center;
   border-radius: 50%;
   background: #e0f0f3;
-  color: #006073;
+  color: #005f73;
   font-weight: 700;
   object-fit: cover;
 }
@@ -58,7 +58,7 @@
   border: 1px dashed #9dbcc4;
   border-radius: 999px;
   background: transparent;
-  color: #006073;
+  color: #005f73;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -73,7 +73,7 @@
   margin-right: auto;
   border: 0;
   background: none;
-  color: #b42318;
+  color: #b0123f;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -113,7 +113,7 @@
 }
 
 .batch-management-page .ct-table tr:last-child td { border-bottom: 0; }
-.batch-management-page .ct-table a { color: #006073; }
+.batch-management-page .ct-table a { color: #005f73; }
 
 .batch-management-page .ct-teacher { display: flex; align-items: center; gap: 10px; min-width: 180px; }
 .batch-management-page .ct-teacher-name { color: #1e293b; font-weight: 700; }
@@ -126,7 +126,7 @@
   align-items: center;
   gap: 8px;
   padding: 5px 10px;
-  border: 1px solid #d7e1e7;
+  border: 1px solid #e2e8f0;
   border-radius: 999px;
   background: #fff;
   color: #1e293b;
@@ -143,8 +143,8 @@
 }
 
 .batch-management-page .ct-batch-action { cursor: pointer; }
-.batch-management-page .ct-batch-action:hover { border-color: #006073; background: #eef6f8; }
-.batch-management-page .ct-batch-action .ct-batch-count { color: #006073; font-weight: 600; }
+.batch-management-page .ct-batch-action:hover { border-color: #005f73; background: #eef6f8; }
+.batch-management-page .ct-batch-action .ct-batch-count { color: #005f73; font-weight: 600; }
 
 .batch-management-page .ct-untagged { margin-top: 18px; }
 
@@ -184,7 +184,7 @@
 
 .batch-management-page .badge-full {
   background: #fee4e2;
-  color: #b42318;
+  color: #b0123f;
 }
 
 .batch-management-page .batch-teachers { display: flex; flex-direction: column; gap: 6px; }
@@ -197,7 +197,7 @@
   gap: 12px;
   margin-bottom: 16px;
   padding: 12px 14px;
-  border: 1px solid #d7e1e7;
+  border: 1px solid #e2e8f0;
   border-radius: 6px;
   background: #f8fafb;
   color: #334155;
@@ -225,7 +225,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #006073;
+  color: #005f73;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -233,7 +233,7 @@
 }
 
 .batch-management-page .batch-link-button:hover { text-decoration: underline; }
-.batch-management-page .batch-link-button.danger { color: #b42318; }
+.batch-management-page .batch-link-button.danger { color: #b0123f; }
 .batch-management-page .batch-link-button:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
 
 .batch-management-page .batch-seat-summary {
@@ -281,7 +281,7 @@
 .batch-management-page .batch-impact-number { color: #1e293b; font-size: 24px; font-weight: 700; line-height: 1; }
 .batch-management-page .batch-impact-label { color: #64748b; font-size: 12px; font-weight: 600; }
 .batch-management-page .batch-impact-tile.revoked { border-color: #f4b4ae; background: #fef3f2; }
-.batch-management-page .batch-impact-tile.revoked .batch-impact-number { color: #b42318; }
+.batch-management-page .batch-impact-tile.revoked .batch-impact-number { color: #b0123f; }
 .batch-management-page .batch-impact-tile.kept .batch-impact-number { color: #067647; }
 
 .batch-management-page .batch-impact-group { margin-bottom: 14px; }
@@ -294,7 +294,7 @@
   text-transform: uppercase;
 }
 
-.batch-management-page .batch-impact-group-title.revoked { color: #b42318; }
+.batch-management-page .batch-impact-group-title.revoked { color: #b0123f; }
 .batch-management-page .batch-impact-group-title.kept { color: #067647; }
 
 .batch-management-page .batch-impact-list {
@@ -312,13 +312,13 @@
 .batch-management-page .batch-impact-table th,
 .batch-management-page .batch-impact-table td {
   padding: 10px 12px;
-  border-bottom: 1px solid #eef2f4;
+  border-bottom: 1px solid #f0f5fa;
   text-align: left;
 }
 
 .batch-management-page .batch-impact-table .center-align { text-align: center; }
 .batch-management-page .batch-impact-count { color: #475569; font-weight: 700; }
-.batch-management-page .batch-impact-count.revoked { color: #b42318; }
+.batch-management-page .batch-impact-count.revoked { color: #b0123f; }
 
 .batch-management-page .batch-teacher-chosen { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 
@@ -343,7 +343,7 @@
 .batch-management-page .batch-warning-points:empty { display: none; }
 .batch-management-page .batch-warning-points li + li { margin-top: 6px; }
 .batch-management-page .batch-warning-check { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; font-size: 14px; font-weight: 600; color: #334155; cursor: pointer; }
-.batch-management-page .batch-warning-check input { width: 16px; height: 16px; accent-color: #006073; }
+.batch-management-page .batch-warning-check input { width: 16px; height: 16px; accent-color: #005f73; }
 .batch-management-page .batch-student-status.expired { background: #fde8d7; color: #9a3412; }
 .batch-management-page .batch-student-status.revoked { background: #fee4e2; color: #912018; }
 .batch-management-page .batch-access-detail { color: #64748b; font-size: 12px; }

@@ -195,12 +195,12 @@ export default function SchedulesListPage() {
       <div style={{ marginBottom: 18, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <style>{`
           .fb-date-menu { position:relative; }
-          .fb-date-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:170px; padding:9px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; font-size:13px; font-weight:600; color:var(--ink,#16353c); cursor:pointer; outline:none; }
+          .fb-date-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:170px; padding:9px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; font-size:13px; font-weight:600; color:var(--ink,#1e293b); cursor:pointer; outline:none; }
           .fb-date-btn.active { border-color:var(--brand); }
           .fb-date-lbl { display:flex; align-items:center; gap:6px; }
-          .fb-date-lbl i { color:#6b7280; font-size:14px; }
-          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:200px; background:#fff; border:1px solid var(--line,#d7e5e8); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
-          .fb-date-opt { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 14px; border:none; background:#fff; color:#374151; font-size:13px; text-align:left; cursor:pointer; }
+          .fb-date-lbl i { color:#64748b; font-size:14px; }
+          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:200px; background:#fff; border:1px solid var(--line,#e2e8f0); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
+          .fb-date-opt { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 14px; border:none; background:#fff; color:#334155; font-size:13px; text-align:left; cursor:pointer; }
           .fb-date-opt:hover { background:#f3f8f9; }
           .fb-date-opt.on { background:#e0f2f1; font-weight:600; }
           .fb-date-opt.on i { color:var(--brand); font-size:12px; }
@@ -208,7 +208,7 @@ export default function SchedulesListPage() {
         `}</style>
         <div className="search-wrapper" style={{ flex: '1 1 50%', minWidth: 240 }}>
           <Icon className="ti ti-search" />
-          <input
+          <input aria-label="Search by name or batch"
             type="text" className="search-input"
             value={search} onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name or batch…"
@@ -240,10 +240,10 @@ export default function SchedulesListPage() {
               </button>
               {filter === 'range' && (
                 <div style={{ padding: '10px 14px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label style={{ fontSize: 11, fontWeight: 600, color: '#6b7280' }}>From
+                  <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>From
                     <input type="date" value={draftFrom} onChange={(e) => pickFrom(e.target.value)} style={{ ...inputStyle, width: '100%', marginTop: 3 }} />
                   </label>
-                  <label style={{ fontSize: 11, fontWeight: 600, color: '#6b7280' }}>To
+                  <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>To
                     <input
                       type="date" value={draftTo}
                       min={DATE_RE.test(draftFrom) ? draftFrom : undefined}
@@ -512,7 +512,7 @@ function ScheduleKebab({ schedule: s, onView, onEdit, onCancel }) {
 
   return (
     <div className="kebab-menu-container" ref={ref}>
-      <button
+      <button aria-label="Row actions" aria-haspopup="menu"
         type="button"
         className="kebab-button"
         onClick={(event) => { event.stopPropagation(); setOpen((v) => !v); }}
@@ -644,7 +644,7 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
             type="text" autoFocus value={name}
             aria-invalid={!!nameError}
             onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameError(''); }}
-            style={{ ...inputStyle, ...(nameError ? { border: '1px solid #dc2626' } : {}) }}
+            style={{ ...inputStyle, ...(nameError ? { border: '1px solid #d1174a' } : {}) }}
           />
           {nameError && <span role="alert" style={fieldErrorStyle}>{nameError}</span>}
         </Field>
@@ -654,7 +654,7 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
             min={isPastKey(schedule.date) ? undefined : todayKey()}
             aria-invalid={!!dateError}
             onChange={(e) => setDate(e.target.value)}
-            style={{ ...inputStyle, ...(dateError ? { border: '1px solid #dc2626' } : {}) }}
+            style={{ ...inputStyle, ...(dateError ? { border: '1px solid #d1174a' } : {}) }}
           />
           {dateError && <span role="alert" style={fieldErrorStyle}>{dateError}</span>}
         </Field>
@@ -798,6 +798,6 @@ const selStyle = { ...inputStyle, appearance: 'auto' };
 const btnPrimary = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--brand)', color: '#fff', border: 'none', padding: '8px 14px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 13 };
 const btnGhost = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
 const btnDanger = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: 'var(--danger)', border: '1px solid #f3cdc8', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
-const fieldErrorStyle = { color: '#dc2626', fontSize: 11, fontWeight: 500 };
+const fieldErrorStyle = { color: '#d1174a', fontSize: 11, fontWeight: 500 };
 const thStyle = { padding: '10px 18px', fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', borderBottom: '1px solid var(--line)' };
 const tdStyle = { padding: '14px 18px', verticalAlign: 'middle', color: 'var(--ink)' };

@@ -6,12 +6,12 @@
 
 .eb-cell-book { display: flex; align-items: center; gap: 12px; min-width: 220px; }
 .eb-cell-book-text { min-width: 0; }
-.eb-book-title { color: #111827; font-weight: 600; overflow-wrap: anywhere; }
+.eb-book-title { color: #1e293b; font-weight: 600; overflow-wrap: anywhere; }
 
-.eb-subtext { margin-top: 2px; color: #6b7280; font-size: 12px; }
+.eb-subtext { margin-top: 2px; color: #64748b; font-size: 12px; }
 .eb-subtext .lucide-i,
 .eb-subtext > i { font-size: 11px; }
-.eb-muted { color: #6b7280; font-size: 13px; }
+.eb-muted { color: #64748b; font-size: 13px; }
 
 /* Covers are A4 portrait, 21 : 29.7. */
 .eb-cover {
@@ -73,14 +73,14 @@
   border: 1px dashed #d5dbe4;
   border-radius: 14px;
   background: #fff;
-  color: #6b7280;
+  color: #64748b;
   font-size: 14px;
   text-align: center;
 }
 
 .eb-state .lucide-i,
 .eb-state > i { display: block; margin: 0 auto 8px; color: #94a3b8; font-size: 30px; }
-.eb-state h3 { margin: 0 0 4px; color: #1f2937; font-size: 16px; }
+.eb-state h3 { margin: 0 0 4px; color: #1e293b; font-size: 16px; }
 .eb-state p { margin: 0 0 12px; }
 .eb-state p:last-child { margin-bottom: 0; }
 
@@ -124,7 +124,7 @@
 .eb-dropzone.dragging { border-color: var(--brand); background: #eef8fa; }
 .eb-dropzone:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .eb-dropzone.has-image { padding: 0; border-style: solid; }
-.eb-dropzone.invalid { border-color: #dc2626; }
+.eb-dropzone.invalid { border-color: #d1174a; }
 .eb-dropzone .lucide-i,
 .eb-dropzone > i { margin-bottom: 8px; font-size: 28px; }
 .eb-dropzone small { margin-top: 4px; color: #94a3b8; }
@@ -150,7 +150,7 @@
 .eb-field-label {
   display: block;
   margin-bottom: 5px;
-  color: #374151;
+  color: #334155;
   font-size: 13px;
   font-weight: 600;
 }
@@ -162,7 +162,7 @@
   border: 1px solid #dbe1ea;
   border-radius: 9px;
   background: #fff;
-  color: #1f2937;
+  color: #1e293b;
   font: inherit;
   font-size: 14px;
 }
@@ -174,12 +174,12 @@
   border-color: var(--brand);
 }
 
-.eb-field input:disabled { background: #f3f4f6; color: #9ca3af; }
+.eb-field input:disabled { background: #f1f5f9; color: #94a3b8; }
 
 .eb-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-.eb-field-error { display: block; margin-top: 4px; color: #dc2626; font-size: 12px; }
-.eb-field-hint { display: block; margin-top: 4px; color: #6b7280; font-size: 12px; }
+.eb-field-error { display: block; margin-top: 4px; color: #d1174a; font-size: 12px; }
+.eb-field-hint { display: block; margin-top: 4px; color: #64748b; font-size: 12px; }
 .eb-fields > .eb-field-hint { margin-top: -8px; }
 
 .eb-pdf-row { display: flex; align-items: center; gap: 10px; }
@@ -197,7 +197,7 @@
   font-size: 14px;
 }
 
-.eb-picked-name { flex: 1; min-width: 0; overflow: hidden; color: #1f2937; text-overflow: ellipsis; white-space: nowrap; }
+.eb-picked-name { flex: 1; min-width: 0; overflow: hidden; color: #1e293b; text-overflow: ellipsis; white-space: nowrap; }
 
 .eb-link {
   display: inline-flex;
@@ -214,14 +214,14 @@
   font-weight: 600;
 }
 
-.eb-link:disabled { color: #9ca3af; cursor: not-allowed; }
+.eb-link:disabled { color: #94a3b8; cursor: not-allowed; }
 .eb-picked-file .eb-link { margin-top: 0; }
 
 .eb-check {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #374151;
+  color: #334155;
   cursor: pointer;
   font-size: 13px;
 }
@@ -247,8 +247,8 @@
   gap: 8px;
 }
 
-.eb-chapter-labels { color: #6b7280; font-size: 12px; font-weight: 600; }
-.eb-chapter-row.invalid input { border-color: #dc2626; }
+.eb-chapter-labels { color: #64748b; font-size: 12px; font-weight: 600; }
+.eb-chapter-row.invalid input { border-color: #d1174a; }
 .eb-chapter-error { margin-top: -4px; }
 
 .eb-icon-btn {
@@ -264,7 +264,7 @@
   cursor: pointer;
 }
 
-.eb-icon-btn:hover { background: #fdecec; border-color: #f5c2c2; color: #b91c1c; }
+.eb-icon-btn:hover { background: #fdecec; border-color: #f5c2c2; color: #b0123f; }
 .eb-icon-btn:disabled { cursor: not-allowed; opacity: 0.5; }
 
 /* ── Who has a book ────────────────────────────────────────────────── */
@@ -282,18 +282,18 @@
   padding: 9px 12px;
   border-radius: 9px;
   background: #fef3e2;
-  color: #92400e;
+  color: #7a4a00;
   font-size: 13px;
 }
 
 /* A book whose PDF anyone can open by link, or no private storage to upload to. */
-.eb-unprotected-note { align-items: flex-start; background: #fef2f2; color: #991b1b; line-height: 1.45; }
+.eb-unprotected-note { align-items: flex-start; background: #fff0f3; color: #b0123f; line-height: 1.45; }
 .eb-unprotected-note > svg, .eb-unprotected-note > i { flex: none; margin-top: 2px; }
 .eb-page > .eb-unprotected-note { margin-bottom: 16px; }
-.eb-unprotected { color: #b91c1c; }
-.eb-field input[readonly] { background: #f3f4f6; color: #4b5563; cursor: default; }
+.eb-unprotected { color: #b0123f; }
+.eb-field input[readonly] { background: #f1f5f9; color: #334155; cursor: default; }
 
-.eb-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid #e5e7eb; }
+.eb-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid #e2e8f0; }
 
 .eb-tab {
   display: inline-flex;

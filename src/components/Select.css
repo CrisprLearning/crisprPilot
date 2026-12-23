@@ -14,12 +14,12 @@
 }
 
 .ui-select.filter-dropdown-btn:disabled:hover {
-  border-color: #d9e2e7;
+  border-color: #e2e8f0;
 }
 
 .ui-select.filter-dropdown-btn:focus-visible {
   outline: none;
-  border-color: #006073;
+  border-color: #005f73;
   box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12);
 }
 
@@ -93,7 +93,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-bottom: 1px solid #eef2f4;
+  border-bottom: 1px solid #f0f5fa;
   color: #8aa2a8;
   font-size: 12px;
 }
@@ -112,5 +112,5 @@
 .ui-select-empty {
   padding: 12px 14px;
   font-size: 13px;
-  color: #6c757d;
+  color: #64748b;
 }

@@ -3,18 +3,18 @@
    "Quiz Going On" badge of the quiz listing. */
 
 /* ── The badge in the listing ── */
-.quiz-live-badge { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 4px; padding: 3px 10px 3px 8px; border: 1px solid #b7e4c7; border-radius: 999px; background: #eefaf2; color: #166534; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.quiz-live-badge { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 4px; padding: 3px 10px 3px 8px; border: 1px solid #b7e4c7; border-radius: 999px; background: #eefaf2; color: #0d3b2f; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .quiz-live-badge:hover { background: #dcf5e5; border-color: #86d3a3; }
 .quiz-live-badge small { font-size: 11px; font-weight: 600; color: #2f7d4f; }
 .quiz-live-dot,
-.qlm-live-dot { position: relative; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; }
+.qlm-live-dot { position: relative; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #146a62; }
 .quiz-live-dot::after,
-.qlm-live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #22c55e; animation: quiz-live-pulse 1.4s ease-out infinite; }
+.qlm-live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #146a62; animation: quiz-live-pulse 1.4s ease-out infinite; }
 @keyframes quiz-live-pulse { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(2.8); opacity: 0; } }
 
 /* ── The screen ── */
 .qlm-backdrop {
-  --qlm-teal: #0b5566; --qlm-ink: #12333b; --qlm-muted: #5d7a81; --qlm-line: #dce8eb;
+  --qlm-teal: #0b5566; --qlm-ink: #1e293b; --qlm-muted: #5d7a81; --qlm-line: #dce8eb;
   --qlm-writing: #38a9dc; --qlm-done: #0b5566; --qlm-warn: #e0a019; --qlm-alert: #e23b3b; --qlm-empty: #dfe5e8;
   position: fixed; inset: 0; z-index: 9999; display: flex; background: #eaf2f4;
 }
@@ -35,7 +35,7 @@
 .qlm-icon-btn:hover { background: rgba(255, 255, 255, 0.24); }
 .qlm-icon-btn.is-busy .ti { animation: qlm-spin 0.9s linear infinite; }
 @keyframes qlm-spin { to { transform: rotate(360deg); } }
-.qlm-icon-btn.is-small { width: 28px; height: 28px; margin-left: auto; border-radius: 8px; background: #eef4f5; color: #40585e; }
+.qlm-icon-btn.is-small { width: 28px; height: 28px; margin-left: auto; border-radius: 8px; background: #f0f5fa; color: #40585e; }
 .qlm-icon-btn.is-small:hover { background: #dde9eb; }
 
 .qlm-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; padding: 8px 20px; background: #fff; border-bottom: 1px solid var(--qlm-line); }
@@ -51,7 +51,7 @@
 .qlm-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--qlm-muted); }
 .qlm-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .qlm-key { width: 10px; height: 10px; border-radius: 50%; }
-.qlm-key.is-writing { background: #22c55e; }
+.qlm-key.is-writing { background: #146a62; }
 .qlm-key.is-warn { background: var(--qlm-warn); }
 .qlm-key.is-alert { background: var(--qlm-alert); }
 .qlm-key.is-done { background: #b7c4c9; }
@@ -133,7 +133,7 @@ button.qlm-seat:hover .qlm-seat-cushion { transform: translateY(-2px); box-shado
 .qlm-groups { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; max-height: 150px; overflow-y: auto; }
 .qlm-groups li { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 10px; background: #fdecec; }
 .qlm-groups li > div { flex: 1; min-width: 0; }
-.qlm-groups small { display: block; margin-top: 6px; font-size: 11px; line-height: 1.45; color: #7f1d1d; }
+.qlm-groups small { display: block; margin-top: 6px; font-size: 11px; line-height: 1.45; color: #b0123f; }
 .qlm-group-members { display: flex; flex-wrap: wrap; gap: 6px; }
 .qlm-group-members button { padding: 3px 10px; border: 1px solid #f1b5b5; border-radius: 999px; background: #fff; color: var(--qlm-ink); font-size: 12px; font-weight: 700; cursor: pointer; }
 .qlm-group-members button:hover,
@@ -149,7 +149,7 @@ button.qlm-seat:hover .qlm-seat-cushion { transform: translateY(-2px); box-shado
 .qlm-donut { position: relative; flex: none; width: 112px; height: 112px; }
 .qlm-donut svg { width: 100%; height: 100%; }
 .qlm-donut circle { fill: none; stroke-width: 13; }
-.qlm-donut-track { stroke: #e6eef0; }
+.qlm-donut-track { stroke: #e2e8f0; }
 .qlm-donut-value { stroke: #22a95a; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease; }
 .qlm-donut-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .qlm-donut-text strong { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -201,8 +201,8 @@ button.qlm-seat:hover .qlm-seat-cushion { transform: translateY(-2px); box-shado
 .qlm-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: #e7f3f5; color: var(--qlm-teal); font-size: 14px; font-weight: 700; }
 .qlm-callout { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5; }
 .qlm-callout.is-warn { background: #fff8db; color: #7a5200; }
-.qlm-callout.is-alert { background: #fdecec; color: #991b1b; }
-.qlm-callout.is-good { background: #e6f6ec; color: #166534; }
+.qlm-callout.is-alert { background: #fdecec; color: #b0123f; }
+.qlm-callout.is-good { background: #e6f6ec; color: #0d3b2f; }
 .qlm-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* What the invigilator can do to the seat in view */
@@ -212,21 +212,21 @@ button.qlm-seat:hover .qlm-seat-cushion { transform: translateY(-2px); box-shado
 .qlm-btn:hover:not(:disabled) { border-color: var(--qlm-ink); }
 .qlm-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .qlm-btn.is-primary { border-color: var(--qlm-teal); background: var(--qlm-teal); color: #fff; }
-.qlm-btn.is-danger { border-color: #e9b4b4; color: #b42318; }
-.qlm-btn.is-danger:hover:not(:disabled) { border-color: #b42318; background: #fdecec; }
+.qlm-btn.is-danger { border-color: #e9b4b4; color: #b0123f; }
+.qlm-btn.is-danger:hover:not(:disabled) { border-color: #b0123f; background: #fdecec; }
 .qlm-btn.is-small { flex: none; min-height: 30px; padding: 0 12px; border-radius: 8px; font-size: 12px; }
 .qlm-downloads { display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--qlm-line); }
 .qlm-downloads > span { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: #40585e; }
 .qlm-progress-bar { display: flex; gap: 2px; height: 10px; border-radius: 999px; overflow: hidden; background: #e3ecee; }
 .qlm-progress-bar i { flex-basis: 0; min-width: 0; }
 .qlm-list { display: grid; margin: 0; }
-.qlm-list div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid #eef4f5; }
+.qlm-list div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid #f0f5fa; }
 .qlm-list div:last-child { border-bottom: 0; }
 .qlm-list dt { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 400; color: #40585e; }
 .qlm-list dd { margin: 0; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .qlm-list dd small { font-size: 12px; font-weight: 400; color: #7b9198; }
 .qlm-dot { flex: none; width: 10px; height: 10px; border-radius: 3px; }
-.qlm-backdrop .is-answered { background: #16a34a; }
+.qlm-backdrop .is-answered { background: #146a62; }
 .qlm-backdrop .is-answered-review { background: #7c3aed; }
 .qlm-backdrop .is-review { background: #a78bfa; }
 .qlm-backdrop .is-seen { background: #f59e0b; }

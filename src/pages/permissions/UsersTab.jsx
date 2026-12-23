@@ -382,11 +382,11 @@ export default function UsersTab({ roles, showToast }) {
   const endIndex = Math.min(safeCurrentPage * pageSize, totalUsers);
 
   function RoleChips({ list }) {
-    if (!list || list.length === 0) return <span style={{ color: '#9ca3af' }}>—</span>;
+    if (!list || list.length === 0) return <span style={{ color: '#94a3b8' }}>—</span>;
     return (
       <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4 }}>
         {list.map((r) => {
-          const color = roleLookup.get(String(r.id))?.badgeColor || '#374151';
+          const color = roleLookup.get(String(r.id))?.badgeColor || '#334155';
           return (
             <span
               key={r.id}
@@ -409,7 +409,7 @@ export default function UsersTab({ roles, showToast }) {
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-users" /></span>
           <div>
-            <h2>User accounts</h2>
+            <h2>User Accounts</h2>
             <p>Create admin users, assign roles, and enable or disable access.</p>
           </div>
         </div>
@@ -421,7 +421,7 @@ export default function UsersTab({ roles, showToast }) {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
+          <input aria-label="Search by name, email, mobile, or role"
             type="text"
             className="search-input"
             placeholder="Search by name, email, mobile, or role..."
@@ -486,7 +486,7 @@ export default function UsersTab({ roles, showToast }) {
                         <div><div className="profile-name">{user.name}</div></div>
                       </div>
                     </td>
-                    <td>{formatPhone(user) || <span style={{ color: '#9ca3af' }}>—</span>}</td>
+                    <td>{formatPhone(user) || <span style={{ color: '#94a3b8' }}>—</span>}</td>
                     <td className="mentor-small-copy">{user.email}</td>
                     <td><RoleChips list={user.roles} /></td>
                     <td className="mentor-small-copy">{formatLastLogin(user.lastLogin)}</td>
@@ -503,7 +503,7 @@ export default function UsersTab({ roles, showToast }) {
                     </td>
                     <td className="mentor-actions-cell">
                       <div className="kebab-menu-container">
-                        <button type="button" className="kebab-button" onClick={(event) => { event.stopPropagation(); setActiveKebabId((c) => (c === user.id ? null : user.id)); }}>
+                        <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(event) => { event.stopPropagation(); setActiveKebabId((c) => (c === user.id ? null : user.id)); }}>
                           <Icon className="ti ti-more-alt" />
                         </button>
                         <div className={`kebab-dropdown ${activeKebabId === user.id ? 'active' : ''}`}>
@@ -664,12 +664,12 @@ export default function UsersTab({ roles, showToast }) {
         .ua-toggle input { opacity: 0; width: 0; height: 0; }
         .ua-toggle-slider { position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; transition: background .15s ease; }
         .ua-toggle-slider::before { content: ''; position: absolute; height: 16px; width: 16px; left: 3px; top: 3px; background: white; border-radius: 50%; transition: transform .15s ease; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
-        .ua-toggle input:checked + .ua-toggle-slider { background: #16a34a; }
+        .ua-toggle input:checked + .ua-toggle-slider { background: #146a62; }
         .ua-toggle input:checked + .ua-toggle-slider::before { transform: translateX(16px); }
         .ua-inline-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-        .ua-form-error { color: #b91c1c; font-size: 12px; margin-top: 4px; }
-        .ua-phone-label { display: block; font-size: 12px; font-weight: 600; color: #6b7280; margin-bottom: 4px; }
-        .ua-form-hint { color: #6b7280; font-size: 12px; margin-top: 4px; }
+        .ua-form-error { color: #b0123f; font-size: 12px; margin-top: 4px; }
+        .ua-phone-label { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 4px; }
+        .ua-form-hint { color: #64748b; font-size: 12px; margin-top: 4px; }
       `}</style>
       {resetUser ? (
         <EmailPreviewDialog

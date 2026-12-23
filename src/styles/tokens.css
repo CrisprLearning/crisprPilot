@@ -1,0 +1,99 @@
+/* ==========================================================================
+   Crispr Pilot design tokens
+   --------------------------------------------------------------------------
+   The single source of truth for colour, type, spacing, radius, elevation,
+   focus and layering. Loaded before every other stylesheet (src/main.jsx).
+   New and edited CSS should read these variables instead of typing literals;
+   see PILOT_PORTAL_DESIGN_SYSTEM.md for when to use which.
+
+   The ten original tokens (--bg, --panel, --ink, --brand, ...) keep their
+   names and values, so existing rules that already read them are unchanged.
+   ========================================================================== */
+
+:root {
+  /* ── Brand ─────────────────────────────────────────────────────────── */
+  --brand: #005f73;          /* Crispr teal: primary actions, links, active nav */
+  --brand-deep: #004a5a;     /* hover / pressed on brand surfaces            */
+  --brand-50: #eef7f8;       /* selected rows, active nav background         */
+  --brand-100: #d9eef1;      /* icon tiles, subtle brand fills               */
+  --brand-200: #c9e4e8;      /* brand borders                                */
+  --accent: #ffb703;         /* Crispr amber: the one primary page action    */
+  --accent-hover: #f0ab00;
+  --accent-ink: #004a5a;     /* text on amber                                */
+
+  /* ── Neutrals ──────────────────────────────────────────────────────── */
+  --bg: #f3f7fa;             /* app canvas                                   */
+  --panel: #ffffff;          /* cards, tables, dialogs                       */
+  --panel-soft: #f0f5fa;     /* legacy name: soft panel                      */
+  --surface-sunken: #f8fafc; /* table heads, wells, read-only fields         */
+  --ink: #1e293b;            /* primary text                                 */
+  --ink-2: #334155;          /* secondary text in tables and forms           */
+  --muted: #64748b;          /* supporting text, labels                      */
+  --subtle: #94a3b8;         /* placeholders, disabled text, sort icons      */
+  --line: #e2e8f0;           /* control borders                              */
+  --line-soft: #e9eef4;      /* card borders, row dividers                   */
+
+  /* ── Semantic status (text on its own -bg passes WCAG AA) ──────────── */
+  --success: #146a62;  --success-bg: #e3f5ea;  --success-line: #c9ecd2;
+  --warning: #7a4a00;  --warning-bg: #fff1c9;  --warning-line: #ffe9a8;
+  --danger:  #b0123f;  --danger-bg:  #fff0f3;  --danger-line:  #ffd6df;
+  --info:    #0b65a0;  --info-bg:    #e8f2fb;  --info-line:    #bcd8ef;
+  --neutral: #64748b;  --neutral-bg: #f0f5fa;  --neutral-line: #e2e8f0;
+
+  /* ── Typography ────────────────────────────────────────────────────── */
+  --font-sans: 'Source Sans Pro', 'Segoe UI', 'Droid Sans', Tahoma, Arial, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --text-caption: 12px;      /* metadata, table head, helper text            */
+  --text-label: 13px;        /* form labels, pills, table cells (dense)      */
+  --text-body: 14px;         /* body copy, table cells, inputs               */
+  --text-section: 16px;      /* card and section headings                    */
+  --text-title: 22px;        /* page title                                   */
+  --text-display: 28px;      /* Home greeting only                           */
+  --weight-regular: 400;
+  --weight-medium: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+
+  /* ── Spacing (4px grid) ────────────────────────────────────────────── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* ── Radius ────────────────────────────────────────────────────────── */
+  --radius-sm: 6px;          /* inputs, buttons, pills-as-tags               */
+  --radius-md: 8px;          /* cards, tables, menus                         */
+  --radius-lg: 12px;         /* dialogs, drawers, large panels               */
+  --radius-pill: 999px;      /* status pills, avatars                        */
+
+  /* ── Elevation ─────────────────────────────────────────────────────── */
+  --shadow-xs: 0 1px 2px rgba(0, 95, 115, 0.05);
+  --shadow-sm: 0 1px 3px rgba(0, 95, 115, 0.08), 0 1px 2px rgba(0, 95, 115, 0.04);
+  --shadow-md: 0 6px 16px rgba(0, 95, 115, 0.10);
+  --shadow-lg: 0 16px 40px rgba(0, 95, 115, 0.16);
+
+  /* ── Focus ─────────────────────────────────────────────────────────── */
+  --focus-color: #005f73;
+  --focus-ring: 0 0 0 3px rgba(0, 95, 115, 0.22);
+
+  /* ── Motion ────────────────────────────────────────────────────────── */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+
+  /* ── Layering ──────────────────────────────────────────────────────── */
+  --z-sidebar: 100;
+  --z-dropdown: 1000;
+  --z-modal: 9999;
+  --z-toast: 10000;
+
+  /* ── Layout ────────────────────────────────────────────────────────── */
+  --sidebar-width: 272px;
+  --sidebar-rail-width: 72px;
+  --content-padding: 28px;
+}

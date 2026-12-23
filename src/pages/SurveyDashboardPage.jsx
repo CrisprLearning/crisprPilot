@@ -206,7 +206,7 @@ function KebabMenu({ survey, onAction, can }) {
 
   return (
     <div className="kebab-menu-container" ref={ref}>
-      <button
+      <button aria-label="Row actions" aria-haspopup="menu"
         type="button"
         className="kebab-button"
         onClick={(event) => { event.stopPropagation(); setOpen((v) => !v); }}
@@ -318,7 +318,7 @@ export default function SurveyDashboardPage() {
   const optionsNotice = optionsLoading ? (
     <span className="field-hint">Loading batches…</span>
   ) : optionsError ? (
-    <span className="field-hint" style={{ color: '#b91c1c' }}>
+    <span className="field-hint" style={{ color: '#b0123f' }}>
       {optionsError}{' '}
       <button type="button" className="legacy-btn legacy-btn-default" onClick={loadOptions}>Retry</button>
     </span>
@@ -727,7 +727,7 @@ export default function SurveyDashboardPage() {
             <div className="page-header-title-group">
               <span className="page-header-icon-box"><Icon className="fa fa-bar-chart" /></span>
               <div>
-                <h2>Survey Dashboard</h2>
+                <h2>Surveys</h2>
                 <p>Create, dispatch, and review custom surveys for students.</p>
               </div>
             </div>
@@ -741,7 +741,7 @@ export default function SurveyDashboardPage() {
           <div className="filter-bar" style={{ marginBottom: '24px' }}>
             <div className="search-wrapper">
               <Icon className={`ti ${listSearch ? 'ti-close' : 'ti-search'}`} onClick={() => setListSearch('')} aria-hidden="true" />
-              <input
+              <input aria-label="Search surveys by title or brief"
                 type="text"
                 className="search-input"
                 value={listSearch}
@@ -836,7 +836,7 @@ export default function SurveyDashboardPage() {
                           <button
                             type="button"
                             onClick={() => setAudienceModalSurvey(s)}
-                            style={{ background: 'none', border: 'none', padding: 0, color: '#006073', fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' }}
+                            style={{ background: 'none', border: 'none', padding: 0, color: '#005f73', fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' }}
                           >
                             {s.audienceLabel}
                           </button>
@@ -851,12 +851,12 @@ export default function SurveyDashboardPage() {
                         {timeWindowLabel(s)}
                       </div>
                     </td>
-                    <td>{s.anonymousSubmissionsAllowed ? <span style={{ color: '#006073', fontWeight: 'bold' }}>Yes</span> : <span style={{ color: '#dc2626', fontWeight: 'bold' }}>No</span>}</td>
+                    <td>{s.anonymousSubmissionsAllowed ? <span style={{ color: '#005f73', fontWeight: 'bold' }}>Yes</span> : <span style={{ color: '#d1174a', fontWeight: 'bold' }}>No</span>}</td>
                     <td>
                       <SurveyStatus survey={s} />
                     </td>
                     <td>
-                      <span className="courses-badge" style={{ fontWeight: 'bold', background: '#eef4f5', color: '#006073', padding: '4px 12px', borderRadius: '12px' }}>
+                      <span className="courses-badge" style={{ fontWeight: 'bold', background: '#f0f5fa', color: '#005f73', padding: '4px 12px', borderRadius: '12px' }}>
                         {s.responseCount}
                       </span>
                     </td>
@@ -1121,8 +1121,8 @@ export default function SurveyDashboardPage() {
           {/* Consolidated summary — aggregated server-side over the whole
               filtered response set (§4.3), so it stays correct across pages. */}
           {summary && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', marginBottom: '20px', fontSize: '13px', color: '#59757b' }}>
-              <span><strong style={{ color: '#006073', fontSize: '16px' }}>{summary.totalResponses ?? rsTotal}</strong> total responses</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', marginBottom: '20px', fontSize: '13px', color: '#64748b' }}>
+              <span><strong style={{ color: '#005f73', fontSize: '16px' }}>{summary.totalResponses ?? rsTotal}</strong> total responses</span>
               {Number(summary.anonymousCount) > 0 && <span><strong style={{ color: 'var(--ink)' }}>{summary.anonymousCount}</strong> anonymous</span>}
               {summary.lastResponseAt && <span>Last response {formatDateTime(new Date(Number(summary.lastResponseAt) * 1000).toISOString())}</span>}
             </div>
@@ -1149,16 +1149,16 @@ export default function SurveyDashboardPage() {
                   const avg = Number(sq.average || 0).toFixed(1);
                   return (
                     <div key={sq.o} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: '12px', padding: '20px' }}>
-                      <div style={{ fontSize: '13px', color: '#59757b', marginBottom: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>Avg. Rating on QN #{sq.o}</div>
+                      <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>Avg. Rating on QN #{sq.o}</div>
                       <div style={{ fontWeight: 'bold', marginBottom: '16px', color: 'var(--ink)' }}>{q.text}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <span style={{ fontSize: '32px', fontWeight: 'bold', color: '#006073', lineHeight: 1 }}>{avg}</span>
-                        <div style={{ display: 'flex', color: '#fbbf24', fontSize: '20px', gap: '2px' }}>
+                        <span style={{ fontSize: '32px', fontWeight: 'bold', color: '#005f73', lineHeight: 1 }}>{avg}</span>
+                        <div style={{ display: 'flex', color: '#ffb703', fontSize: '20px', gap: '2px' }}>
                           {[1, 2, 3, 4, 5].map(star => (
-                            <Icon key={star} className="fa fa-star" style={{ color: star <= Math.round(Number(avg)) ? '#fbbf24' : '#d6dde0' }} />
+                            <Icon key={star} className="fa fa-star" style={{ color: star <= Math.round(Number(avg)) ? '#ffb703' : '#d6dde0' }} />
                           ))}
                         </div>
-                        <span style={{ fontSize: '12px', color: '#59757b', marginLeft: 'auto' }}>{sq.answered} responses</span>
+                        <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>{sq.answered} responses</span>
                       </div>
                     </div>
                   );
@@ -1169,7 +1169,7 @@ export default function SurveyDashboardPage() {
                   const options = Array.isArray(sq.options) ? sq.options : [];
                   return (
                     <div key={sq.o} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: '12px', padding: '20px' }}>
-                      <div style={{ fontSize: '13px', color: '#59757b', marginBottom: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>Summary of QN #{sq.o}</div>
+                      <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>Summary of QN #{sq.o}</div>
                       <div style={{ fontWeight: 'bold', marginBottom: '16px', color: 'var(--ink)' }}>{q.text}</div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {options.map((opt) => {
@@ -1178,10 +1178,10 @@ export default function SurveyDashboardPage() {
                             <div key={opt.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                                 <span style={{ fontWeight: '500' }}>{opt.label}</span>
-                                <span style={{ color: '#59757b' }}><strong>{pct}%</strong> <span style={{ opacity: 0.7 }}>({opt.count} responses)</span></span>
+                                <span style={{ color: '#64748b' }}><strong>{pct}%</strong> <span style={{ opacity: 0.7 }}>({opt.count} responses)</span></span>
                               </div>
-                              <div style={{ width: '100%', height: '8px', background: '#eef4f5', borderRadius: '4px', overflow: 'hidden' }}>
-                                <div style={{ width: `${pct}%`, height: '100%', background: '#00a8cc', borderRadius: '4px' }}></div>
+                              <div style={{ width: '100%', height: '8px', background: '#f0f5fa', borderRadius: '4px', overflow: 'hidden' }}>
+                                <div style={{ width: `${pct}%`, height: '100%', background: '#2e9da1', borderRadius: '4px' }}></div>
                               </div>
                             </div>
                           );
@@ -1199,7 +1199,7 @@ export default function SurveyDashboardPage() {
           <div className="filter-bar" style={{ marginBottom: '12px' }}>
             <div className="search-wrapper">
               <Icon className={`ti ${rsSearch ? 'ti-close' : 'ti-search'}`} onClick={() => setRsSearch('')} aria-hidden="true" />
-              <input
+              <input aria-label="Search by student name or email"
                 type="text"
                 className="search-input"
                 value={rsSearch}
@@ -1231,7 +1231,7 @@ export default function SurveyDashboardPage() {
                 className="ear-btn-export"
                 disabled={rsTotal === 0 || csvExporting}
                 onClick={handleDownloadCsv}
-                style={{ marginLeft: 'auto', background: '#006073', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: (rsTotal === 0 || csvExporting) ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', opacity: (rsTotal === 0 || csvExporting) ? 0.5 : 1 }}
+                style={{ marginLeft: 'auto', background: '#005f73', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: (rsTotal === 0 || csvExporting) ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', opacity: (rsTotal === 0 || csvExporting) ? 0.5 : 1 }}
               >
                 <Icon className="ti ti-download" /> {csvExporting ? 'Exporting…' : 'Export to CSV'}
               </button>
@@ -1255,12 +1255,12 @@ export default function SurveyDashboardPage() {
                     <td className="qar-datetime">{formatDateTime(r.date)}</td>
                     <td>
                       {r.isAnonymous ? (
-                        <span style={{ fontStyle: 'italic', color: '#6c757d' }}>Anonymous</span>
+                        <span style={{ fontStyle: 'italic', color: '#64748b' }}>Anonymous</span>
                       ) : (
                         <a
                           href={`${window.location.origin}/candidate-detail`}
                           onClick={(e) => { e.preventDefault(); openStudentProfile(r); }}
-                          style={{ color: '#006073', fontWeight: 500, cursor: 'pointer', textDecoration: 'none' }}
+                          style={{ color: '#005f73', fontWeight: 500, cursor: 'pointer', textDecoration: 'none' }}
                         >
                           {r.studentName}
                         </a>
@@ -1272,9 +1272,9 @@ export default function SurveyDashboardPage() {
                         const val = Math.round(Number(ans));
                         return (
                           <td key={i}>
-                            <span style={{ display: 'inline-flex', gap: '2px', color: '#fbbf24', fontSize: '15px' }}>
+                            <span style={{ display: 'inline-flex', gap: '2px', color: '#ffb703', fontSize: '15px' }}>
                               {[1, 2, 3, 4, 5].map((s) => (
-                                <Icon key={s} className="fa fa-star" style={{ color: s <= val ? '#fbbf24' : '#d6dde0' }} />
+                                <Icon key={s} className="fa fa-star" style={{ color: s <= val ? '#ffb703' : '#d6dde0' }} />
                               ))}
                             </span>
                           </td>
@@ -1468,21 +1468,21 @@ export default function SurveyDashboardPage() {
               </div>
 
               <div>
-                <h4 style={{ color: '#006073', marginBottom: '16px' }}>Configured Questions ({surveyToView.questions.length})</h4>
+                <h4 style={{ color: '#005f73', marginBottom: '16px' }}>Configured Questions ({surveyToView.questions.length})</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   {surveyToView.questions.map((q, i) => (
                     <div key={i} style={{ border: '1px solid var(--line)', borderRadius: '12px', padding: '16px', background: '#f8fafc' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
                         <strong style={{ color: 'var(--ink)', fontSize: '14px' }}>{i + 1}. {q.text}</strong>
-                        {q.required && <span style={{ color: '#dc2626', fontSize: '12px', fontWeight: 'bold' }}>Required</span>}
+                        {q.required && <span style={{ color: '#d1174a', fontSize: '12px', fontWeight: 'bold' }}>Required</span>}
                       </div>
-                      <div style={{ fontSize: '12px', color: '#59757b', marginBottom: '12px' }}><Icon className="ti ti-info-circle" /> Type: {q.type}</div>
+                      <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '12px' }}><Icon className="ti ti-info-circle" /> Type: {q.type}</div>
                       
                       {q.type === 'Text Input' && (
-                        <input type="text" disabled placeholder="Text response block..." style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--line)', borderRadius: '6px', background: '#eef4f5', color: '#a0aab2' }} />
+                        <input type="text" disabled placeholder="Text response block..." style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--line)', borderRadius: '6px', background: '#f0f5fa', color: '#a0aab2' }} />
                       )}
                       {(q.type === 'Star Rating' || q.type === 'Rating') && (
-                        <div style={{ display: 'flex', color: '#fbbf24', fontSize: '24px', gap: '4px' }}>
+                        <div style={{ display: 'flex', color: '#ffb703', fontSize: '24px', gap: '4px' }}>
                           {[1,2,3,4,5].map(s => <Icon key={s} className="ti ti-star" style={{ opacity: 0.4 }} /> )}
                         </div>
                       )}
@@ -1499,7 +1499,7 @@ export default function SurveyDashboardPage() {
                     </div>
                   ))}
                   {surveyToView.questions.length === 0 && (
-                    <div style={{ color: '#59757b', fontSize: '13px', fontStyle: 'italic' }}>No questions configured for this survey.</div>
+                    <div style={{ color: '#64748b', fontSize: '13px', fontStyle: 'italic' }}>No questions configured for this survey.</div>
                   )}
                 </div>
               </div>
@@ -1519,7 +1519,7 @@ export default function SurveyDashboardPage() {
               <button type="button" className="crispr-modal-close" onClick={() => setAudienceModalSurvey(null)}><Icon className="ti ti-close" /></button>
             </div>
             <div className="crispr-modal-body">
-              <p style={{ margin: '0 0 16px', color: '#59757b', fontSize: '13px' }}>
+              <p style={{ margin: '0 0 16px', color: '#64748b', fontSize: '13px' }}>
                 This survey is targeted to the following {audienceModalSurvey.audienceBatchIds.length === 1 ? 'batch' : `${audienceModalSurvey.audienceBatchIds.length} batches`}:
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -1531,9 +1531,9 @@ export default function SurveyDashboardPage() {
                   const note = !name ? 'This batch no longer exists' : (named && !named.active ? 'Inactive batch' : '');
                   return (
                     <div key={bid} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', border: '1px solid var(--line)', borderRadius: '8px', background: '#f8fafc' }}>
-                      <Icon className="ti ti-users" style={{ color: '#006073' }} />
+                      <Icon className="ti ti-users" style={{ color: '#005f73' }} />
                       <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{name || `Batch ID ${bid}`}</span>
-                      {note && <span style={{ marginLeft: 'auto', fontSize: '12px', color: '#59757b' }}>{note}</span>}
+                      {note && <span style={{ marginLeft: 'auto', fontSize: '12px', color: '#64748b' }}>{note}</span>}
                     </div>
                   );
                 })}

@@ -301,7 +301,7 @@ export default function ScholarshipsPage() {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by student, order #, reason, or request #..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
+          <input aria-label="Search by student, order #, reason, or request #" type="text" className="search-input" placeholder="Search by student, order #, reason, or request #..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
         <MultiSelectDropdown value={schemeIds} onChange={page(setSchemeIds)} options={schemes.map((scheme) => scheme.id)} getLabel={schemeName} allLabel="All Schemes" plural="schemes" searchPlaceholder="Search schemes…" buttonClassName="filter-dropdown-btn" panelMinWidth={240} />
         <MultiSelectDropdown value={batchIds} onChange={page(setBatchIds)} options={options.batches.map((batch) => batch.id)} getLabel={batchName} allLabel="All Batches" plural="batches" searchPlaceholder="Search batches…" buttonClassName="filter-dropdown-btn" panelMinWidth={240} />

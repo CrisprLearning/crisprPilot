@@ -104,7 +104,7 @@ function getPageNumbers(currentPage, totalPages) {
 
 function Avatar({ name, size = 24 }) {
   return (
-    <div style={{ width: size, height: size, borderRadius: '50%', background: '#006073', color: 'white', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: size <= 24 ? '10px' : '12px', flexShrink: 0 }}>
+    <div style={{ width: size, height: size, borderRadius: '50%', background: '#005f73', color: 'white', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: size <= 24 ? '10px' : '12px', flexShrink: 0 }}>
       {(name || '??').slice(0, 2).toUpperCase()}
     </div>
   );
@@ -194,7 +194,7 @@ function KebabMenu({ session, onAction }) {
 
   return (
     <div className="kebab-menu-container" ref={ref}>
-      <button type="button" className="kebab-button" onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
+      <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
         <Icon className="ti ti-more-alt" />
       </button>
       <div className={`kebab-dropdown${open ? ' active' : ''}`}>
@@ -382,6 +382,9 @@ export default function MentorSessionsPage() {
         showToast('error', isStreamError(e.code) ? 'Stream provisioning failed' : 'Could not open room', e.message);
       }
     } else if (actionName === 'end') {
+      // Ending a live room cuts everyone off and cannot be undone: ask first.
+      const ok = await confirmDialog({ title: 'End Room', message: `End "${session.title}" now? Everyone in the room is disconnected and it cannot be reopened.`, confirmLabel: 'End Room', cancelLabel: 'Keep Open', danger: true, defaultCancel: true });
+      if (!ok) return;
       try {
         replaceSession(await endMentorSession(session.id));
         showToast('success', 'Room ended', `"${session.title}" has been closed.`);
@@ -582,7 +585,7 @@ export default function MentorSessionsPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'} search-icon`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} aria-hidden="true" />
-          <input
+          <input aria-label="Search by title"
             type="text"
             className="search-input"
             placeholder="Search by title..."
@@ -612,10 +615,10 @@ export default function MentorSessionsPage() {
       {/* ── Table ── */}
       {loadError ? (
         <div className="ear-empty-state" style={{ background: 'white', border: '1px solid var(--line)', marginTop: '24px' }}>
-          <Icon className="ti ti-alert-triangle" style={{ color: '#dc2626' }} />
+          <Icon className="ti ti-alert-triangle" style={{ color: '#d1174a' }} />
           <h4>Couldn't load mentor sessions</h4>
           <p>{loadError}</p>
-          <button type="button" onClick={loadSessions} style={{ marginTop: '8px', background: '#006073', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}>
+          <button type="button" onClick={loadSessions} style={{ marginTop: '8px', background: '#005f73', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}>
             <Icon className="ti ti-reload" /> Retry
           </button>
         </div>
@@ -667,7 +670,7 @@ export default function MentorSessionsPage() {
                       </div>
                     </td>
                     <td className="ear-td-muted">
-                      <span style={{ display: 'inline-block', background: '#f4f7f8', padding: '4px 8px', borderRadius: '4px', fontSize: '12px' }}>
+                      <span style={{ display: 'inline-block', background: '#f3f7fa', padding: '4px 8px', borderRadius: '4px', fontSize: '12px' }}>
                         {(s.audience_batches || []).length === 0
                           ? '—'
                           : (s.audience_batches.length === 1
@@ -676,7 +679,7 @@ export default function MentorSessionsPage() {
                       </span>
                     </td>
                     <td>
-                      {s.status === 'live' && <span className="status-pill status-danger"><span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#dc2626', marginRight: '4px', animation: 'msblink 1.5s infinite' }} />Live Now</span>}
+                      {s.status === 'live' && <span className="status-pill status-danger"><span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#d1174a', marginRight: '4px', animation: 'msblink 1.5s infinite' }} />Live Now</span>}
                       {s.status === 'scheduled' && <span className="status-pill status-upcoming">Scheduled</span>}
                       {s.status === 'ended' && <span className="status-pill status-completed">Ended</span>}
                       {s.status === 'cancelled' && <span className="status-pill status-inactive">Cancelled</span>}
@@ -685,7 +688,7 @@ export default function MentorSessionsPage() {
                     <td>{s.duration_label || '—'}</td>
                     <td>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px' }} title="Joined / peak listeners">
-                        <Icon className="ti ti-headphones" style={{ color: '#006073' }} />
+                        <Icon className="ti ti-headphones" style={{ color: '#005f73' }} />
                         <strong>{s.stats?.joined_count ?? 0}</strong>
                         <span className="ear-td-muted">/ {s.stats?.peak_listeners ?? 0} peak</span>
                       </span>
@@ -697,7 +700,7 @@ export default function MentorSessionsPage() {
                             type="button"
                             onClick={() => openRoom(s)}
                             title="Join this live audio room"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: '#006073', color: 'white', border: 'none', borderRadius: '6px', padding: '5px 11px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: '#005f73', color: 'white', border: 'none', borderRadius: '6px', padding: '5px 11px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
                           >
                             <Icon className="ti ti-microphone" /> Join
                           </button>

@@ -179,6 +179,7 @@ export default function ReferralsPage() {
   }
 
   async function reopen(referral) {
+    if (!(await confirmDialog({ title: 'Reopen Referral', message: 'Open this referral again? Its status is worked out afresh from the student\'s enrolment and payments.', confirmLabel: 'Reopen', icon: 'ti-reload' }))) return;
     setBusyId(referral.id);
     try {
       const updated = await reopenReferral(referral.id);
@@ -380,7 +381,7 @@ export default function ReferralsPage() {
           <div className="filter-bar payments-filter-bar">
             <div className="search-wrapper">
               <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-              <input type="text" className="search-input" placeholder="Search by lead, referrer, phone, or referral code..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
+              <input aria-label="Search by lead, referrer, phone, or referral code" type="text" className="search-input" placeholder="Search by lead, referrer, phone, or referral code..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
             </div>
             <FilterDropdown label="All Referrers" value={referrerType} options={TYPE_OPTIONS} onChange={page(setReferrerType)} />
             <label className="co-date-filter">From

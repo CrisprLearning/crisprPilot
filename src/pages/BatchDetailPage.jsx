@@ -196,7 +196,7 @@ function SearchBox({ value, onChange, placeholder }) {
   return (
     <div className="search-wrapper">
       <Icon className={`ti ${value ? 'ti-close' : 'ti-search'}`} onClick={() => onChange('')} aria-hidden="true" />
-      <input type="text" className="search-input" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
+      <input aria-label={placeholder || 'Search'} type="text" className="search-input" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
     </div>
   );
 }

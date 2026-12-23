@@ -3,10 +3,10 @@
    the shared console styles. */
 
 .assets-page {
-  --as-brand: var(--brand, #006073);
-  --as-ink: var(--ink, #16353c);
-  --as-muted: var(--muted, #59757b);
-  --as-line: var(--line, #d7e5e8);
+  --as-brand: var(--brand, #005f73);
+  --as-ink: var(--ink, #1e293b);
+  --as-muted: var(--muted, #64748b);
+  --as-line: var(--line, #e2e8f0);
   --as-soft: #eef6f8;
   padding-bottom: 32px;
 }
@@ -21,7 +21,7 @@
 .as-header-actions .page-back-button:disabled { opacity: 0.6; cursor: default; transform: none; }
 .as-export { position: relative; }
 .assets-page .as-export-menu { right: 0; left: auto; min-width: 220px; z-index: 40; }
-.as-export-note { margin: 0; padding: 8px 14px 10px; border-top: 1px solid #eef2f4; font-size: 12px; color: var(--as-muted); }
+.as-export-note { margin: 0; padding: 8px 14px 10px; border-top: 1px solid #f0f5fa; font-size: 12px; color: var(--as-muted); }
 .assets-page .payments-clear-btn { height: 44px; }
 
 .as-selection-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid #b9dde4; border-radius: 10px; background: var(--as-soft); color: var(--as-ink); font-size: 14px; }
@@ -34,7 +34,7 @@
 .as-table .as-check-col { width: 36px; padding-right: 0; }
 .as-table input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--as-brand); cursor: pointer; }
 .as-row { cursor: pointer; }
-.as-row:hover td { background: #f7fbfc; }
+.as-row:hover td { background: #f8fafc; }
 .as-row.is-selected td { background: #eef7f9; }
 .as-row.is-inactive .as-name, .as-row.is-inactive .as-num { color: #8a9ba0; }
 .as-code-chip { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--as-soft); color: var(--as-brand); font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; letter-spacing: 0.3px; white-space: nowrap; }
@@ -47,7 +47,7 @@
 .as-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 th.as-num { text-align: right; }
 .as-nowrap { white-space: nowrap; }
-.as-manual { display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 700; vertical-align: middle; }
+.as-manual { display: inline-block; margin-left: 5px; padding: 0 4px; border-radius: 4px; background: #fff1c9; color: #7a4a00; font-size: 10px; font-weight: 700; vertical-align: middle; }
 /* Thirteen columns fit the page like the other lists (no sideways scroll,
    which would clip the row menu): names and locations wrap, the cells use
    tighter padding, dates and amounts stay on one line. */
@@ -70,7 +70,7 @@ th.as-num { text-align: right; }
 .as-lead { margin: 0 0 14px; color: var(--as-muted); font-size: 13px; }
 .as-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--as-muted); }
 .as-optional { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--as-muted); text-transform: none; letter-spacing: 0; }
-.as-picker-error { border-radius: 8px; box-shadow: 0 0 0 1px #dc2626; }
+.as-picker-error { border-radius: 8px; box-shadow: 0 0 0 1px #d1174a; }
 
 .as-calc { display: flex; align-items: center; padding: 12px 14px; border-radius: 10px; background: var(--as-soft); border: 1px dashed #b9dde4; }
 .as-calc > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; width: 100%; }
@@ -90,7 +90,7 @@ th.as-num { text-align: right; }
 .as-attach.has-error { border-color: #fca5a5; }
 .as-attach-thumb { width: 64px; height: 64px; flex-shrink: 0; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: #f1f5f6; color: #8aa2a8; font-size: 24px; }
 .as-attach-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.as-attach-thumb.is-pdf { background: #fef2f2; color: #b91c1c; }
+.as-attach-thumb.is-pdf { background: #fff0f3; color: #b0123f; }
 .as-attach-body { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .as-attach-body strong { font-size: 14px; color: var(--as-ink); overflow-wrap: anywhere; }
 .as-file-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 12px; border: 1px solid var(--as-line); border-radius: 8px; background: #fff; color: var(--as-brand); font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -110,7 +110,7 @@ th.as-num { text-align: right; }
 .as-detail-loading { display: grid; gap: 12px; }
 .as-detail-top { display: grid; grid-template-columns: 240px 1fr; gap: 18px; }
 .as-detail-image { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-.as-detail-image img, .as-detail-noimg { width: 240px; height: 240px; border-radius: 12px; border: 1px solid var(--as-line); object-fit: cover; display: block; background: #f6f9fa; }
+.as-detail-image img, .as-detail-noimg { width: 240px; height: 240px; border-radius: 12px; border: 1px solid var(--as-line); object-fit: cover; display: block; background: #f8fafc; }
 .as-detail-noimg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #8aa2a8; font-size: 13px; }
 .as-detail-noimg .ti { font-size: 36px; }
 .as-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border: 1px solid var(--as-line); border-radius: 8px; background: #fff; color: var(--as-brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -122,7 +122,7 @@ th.as-num { text-align: right; }
 .as-value-cards > div { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--as-line); background: #fff; }
 .as-value-cards > div.is-current { background: var(--as-soft); border-color: #b9dde4; }
 .as-value-cards span { display: block; font-size: 12px; font-weight: 600; color: var(--as-muted); }
-.as-value-cards em { font-style: normal; margin-left: 4px; padding: 0 5px; border-radius: 4px; background: #fef3c7; color: #92400e; font-size: 10px; text-transform: uppercase; }
+.as-value-cards em { font-style: normal; margin-left: 4px; padding: 0 5px; border-radius: 4px; background: #fff1c9; color: #7a4a00; font-size: 10px; text-transform: uppercase; }
 .as-value-cards strong { font-size: 20px; color: var(--as-ink); font-variant-numeric: tabular-nums; }
 .as-detail-where { margin: 0; color: var(--as-ink); font-weight: 600; display: flex; align-items: center; gap: 6px; }
 .as-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -138,10 +138,10 @@ th.as-num { text-align: right; }
 .as-dl-item dd .as-hint { display: inline; }
 .as-dl-item code { font-size: 13px; background: #f4f6f7; padding: 1px 6px; border-radius: 4px; }
 .as-empty-line { margin: 0; color: var(--as-muted); font-size: 13px; }
-.as-danger-text { color: #b91c1c !important; }
+.as-danger-text { color: #b0123f !important; }
 
 .as-invoice-current { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: #fafcfc; border: 1px solid var(--as-line); }
-.as-invoice-current > .ti { font-size: 26px; color: #b91c1c; }
+.as-invoice-current > .ti { font-size: 26px; color: #b0123f; }
 .as-invoice-current > div { flex: 1; min-width: 0; }
 .as-invoice-current strong { display: block; font-size: 14px; color: var(--as-ink); overflow-wrap: anywhere; }
 .as-invoice-current .legacy-btn { display: inline-flex; align-items: center; gap: 6px; }
@@ -165,8 +165,8 @@ th.as-num { text-align: right; }
 .as-timeline li { position: relative; display: flex; gap: 10px; padding: 0 0 12px; }
 .as-timeline li:not(:last-child)::before { content: ''; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--as-line); }
 .as-timeline-dot { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--as-soft); color: var(--as-brand); font-size: 13px; }
-.as-timeline li.is-status_changed .as-timeline-dot { background: #fef3c7; color: #92400e; }
-.as-timeline li.is-invoice_removed .as-timeline-dot { background: #fee2e2; color: #b91c1c; }
+.as-timeline li.is-status_changed .as-timeline-dot { background: #fff1c9; color: #7a4a00; }
+.as-timeline li.is-invoice_removed .as-timeline-dot { background: #ffe3ea; color: #b0123f; }
 .as-timeline strong { display: block; font-size: 13px; color: var(--as-ink); }
 .as-timeline .as-hint { margin-top: 1px; }
 

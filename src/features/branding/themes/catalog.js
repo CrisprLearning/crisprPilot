@@ -8,12 +8,12 @@
 // occasional underline) and is never used as default text colour.
 
 export const THEMES = [
-  { id: 'aurora',   name: 'Aurora',   from: '#7c3aed', to: '#ec4899', accent: '#fde68a' },
+  { id: 'aurora',   name: 'Aurora',   from: '#7c3aed', to: '#ec4899', accent: '#ffe9a8' },
   { id: 'midnight', name: 'Midnight', from: '#0f172a', to: '#1e40af', accent: '#60a5fa' },
-  { id: 'sunset',   name: 'Sunset',   from: '#f97316', to: '#dc2626', accent: '#fde047' },
-  { id: 'forest',   name: 'Forest',   from: '#059669', to: '#0d9488', accent: '#a7f3d0' },
+  { id: 'sunset',   name: 'Sunset',   from: '#f97316', to: '#d1174a', accent: '#fde047' },
+  { id: 'forest',   name: 'Forest',   from: '#146a62', to: '#0d9488', accent: '#a7f3d0' },
   { id: 'ocean',    name: 'Ocean',    from: '#0ea5e9', to: '#6366f1', accent: '#e0f2fe' },
-  { id: 'mono',     name: 'Mono',     from: '#1f2937', to: '#6b7280', accent: '#f8fafc' },
+  { id: 'mono',     name: 'Mono',     from: '#1e293b', to: '#64748b', accent: '#f8fafc' },
 ];
 
 export const DEFAULT_THEME = THEMES[1]; // Midnight — safest hero default.

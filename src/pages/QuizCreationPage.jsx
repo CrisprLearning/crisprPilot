@@ -50,15 +50,15 @@ const SERVER_FIELD_STEP = { questionsData: 2, totalQuestions: 2 };
 function fmtDate(ts) { if (!ts) return '—'; const d = new Date(ts); const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return `${m[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; }
 /* ── Inline styles matching legacy CSS ── */
 const sty = {
-  pageHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' },
+  pageHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', padding: '20px', background: 'linear-gradient(135deg, #005f73 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' },
   sectionCard: { background: 'white', padding: '25px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', marginBottom: '20px' },
-  sectionTitle: { fontSize: '18px', fontWeight: 600, color: '#333', marginBottom: '20px', paddingBottom: '10px', borderBottom: '2px solid #e9ecef' },
+  sectionTitle: { fontSize: '18px', fontWeight: 600, color: '#1e293b', marginBottom: '20px', paddingBottom: '10px', borderBottom: '2px solid #e2e8f0' },
   formGrid: { display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '20px' },
   formGroup: { marginBottom: '15px' },
-  formLabel: { display: 'block', fontSize: '13px', fontWeight: 600, color: '#495057', marginBottom: '8px' },
-  formInput: { width: '100%', padding: '10px 15px', border: '1px solid #ced4da', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' },
-  fieldError: { marginTop: '6px', fontSize: '12px', fontWeight: 600, color: '#b42318' },
-  retryBtn: { marginTop: '15px', background: '#006073', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: 'pointer', fontWeight: 600 },
+  formLabel: { display: 'block', fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '8px' },
+  formInput: { width: '100%', padding: '10px 15px', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '14px', boxSizing: 'border-box' },
+  fieldError: { marginTop: '6px', fontSize: '12px', fontWeight: 600, color: '#b0123f' },
+  retryBtn: { marginTop: '15px', background: '#005f73', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: 'pointer', fontWeight: 600 },
 };
 
 export default function QuizCreationPage() {
@@ -654,17 +654,17 @@ export default function QuizCreationPage() {
     return (
       <div className="container-fluid" style={{ paddingTop: '1%' }}>
         {pageHeader}
-        <div style={{ ...sty.sectionCard, textAlign: 'center', color: '#6c757d', padding: '40px' }}>
+        <div style={{ ...sty.sectionCard, textAlign: 'center', color: '#64748b', padding: '40px' }}>
           <Icon className={`ti ${failed || bundlesFailed ? 'ti-alert' : 'ti-reload'}`} style={{ fontSize: '40px', marginBottom: '15px', display: 'block' }} />
           {editState?.status === 'blocked' ? (
             <>
-              <p style={{ fontSize: '16px', marginBottom: '10px', color: '#333' }}>This quiz cannot be edited</p>
+              <p style={{ fontSize: '16px', marginBottom: '10px', color: '#1e293b' }}>This quiz cannot be edited</p>
               <p role="alert" style={{ fontSize: '14px' }}>{editState.message}</p>
               <button type="button" onClick={() => navigate('/quiz-listing')} style={sty.retryBtn}><Icon className="ti ti-arrow-left" /> Back to Quiz Listing</button>
             </>
           ) : editState?.status === 'error' || bundlesFailed ? (
             <>
-              <p style={{ fontSize: '16px', marginBottom: '10px', color: '#333' }}>Could not open the quiz</p>
+              <p style={{ fontSize: '16px', marginBottom: '10px', color: '#1e293b' }}>Could not open the quiz</p>
               <p role="alert" style={{ fontSize: '14px' }}>{editState?.status === 'error' ? editState.message : bundlesFailed}</p>
               <button
                 type="button"
@@ -706,12 +706,12 @@ export default function QuizCreationPage() {
           <div style={sty.sectionCard}>
             <div style={sty.sectionTitle}><Icon className="ti ti-package" style={{ marginRight: '8px' }} />Select Question Bundles</div>
             {bundlesLoading ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: '#6c757d' }}>
+              <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
                 <Icon className="ti ti-reload" style={{ fontSize: '32px', marginBottom: '15px', display: 'block' }} />
                 <p style={{ fontSize: '14px' }}>Loading question bundles…</p>
               </div>
             ) : bundlesError ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: '#6c757d' }}>
+              <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
                 <Icon className="ti ti-alert" style={{ fontSize: '48px', marginBottom: '15px', display: 'block' }} />
                 <p style={{ fontSize: '16px', marginBottom: '10px' }}>Could not load question bundles</p>
                 <p style={{ fontSize: '14px' }}>{bundlesError}</p>
@@ -720,7 +720,7 @@ export default function QuizCreationPage() {
                 </button>
               </div>
             ) : availableBundles.length === 0 ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: '#6c757d' }}>
+              <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
                 <Icon className="ti ti-info-alt" style={{ fontSize: '48px', marginBottom: '15px', display: 'block' }} />
                 <p style={{ fontSize: '16px', marginBottom: '10px' }}>No bundles available</p>
                 <p style={{ fontSize: '14px' }}>Please upload questions in Practice Questions page first.</p>
@@ -730,24 +730,24 @@ export default function QuizCreationPage() {
               </div>
             ) : (
               <div>
-                <p style={{ marginBottom: '20px', color: '#6c757d' }}>Click on a bundle to select or deselect it for this quiz</p>
+                <p style={{ marginBottom: '20px', color: '#64748b' }}>Click on a bundle to select or deselect it for this quiz</p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '15px', marginBottom: '20px' }}>
                   {availableBundles.map(bundle => {
                     const sel = selectedBundleIds.includes(bundle.id);
                     const loaded = bundleQuestions[bundle.id];
                     return (
-                      <div key={bundle.id} onClick={() => toggleBundle(bundle.id)} style={{ border: `2px solid ${sel ? '#006073' : '#e9ecef'}`, borderRadius: '6px', padding: '15px', cursor: 'pointer', transition: 'all 0.2s', background: sel ? '#e3f2f5' : 'white' }}>
+                      <div key={bundle.id} onClick={() => toggleBundle(bundle.id)} style={{ border: `2px solid ${sel ? '#005f73' : '#e2e8f0'}`, borderRadius: '6px', padding: '15px', cursor: 'pointer', transition: 'all 0.2s', background: sel ? '#e3f2f5' : 'white' }}>
                         <div style={{ display: 'flex', alignItems: 'center', marginBottom: '10px' }}>
                           <input type="checkbox" checked={sel} onChange={() => toggleBundle(bundle.id)} onClick={e => e.stopPropagation()} style={{ width: '18px', height: '18px', cursor: 'pointer', marginRight: '10px' }} />
                           <strong style={{ fontSize: '15px' }}>{bundle.title || `Bundle ${bundle.id}`}</strong>
                         </div>
-                        <div style={{ fontSize: '13px', color: '#6c757d' }}>
+                        <div style={{ fontSize: '13px', color: '#64748b' }}>
                           {sel && loaded?.status === 'loading' && <div><Icon className="ti ti-reload" /> Loading questions…</div>}
                           {sel && loaded?.status === 'ready' && <div><Icon className="ti ti-files" /> {loaded.rows.length} question(s)</div>}
                           {sel && loaded?.status === 'error' && (
-                            <div style={{ color: '#b42318' }}>
+                            <div style={{ color: '#b0123f' }}>
                               <Icon className="ti ti-alert" /> {loaded.error}{' '}
-                              <button type="button" onClick={e => { e.stopPropagation(); loadBundleQuestions(bundle.id); }} style={{ background: 'none', border: 'none', color: '#006073', cursor: 'pointer', fontWeight: 600, padding: 0 }}>Retry</button>
+                              <button type="button" onClick={e => { e.stopPropagation(); loadBundleQuestions(bundle.id); }} style={{ background: 'none', border: 'none', color: '#005f73', cursor: 'pointer', fontWeight: 600, padding: 0 }}>Retry</button>
                             </div>
                           )}
                           <div style={{ marginTop: '5px' }}><Icon className="ti ti-calendar" /> {fmtDate(bundle.createdAt)}</div>
@@ -757,14 +757,14 @@ export default function QuizCreationPage() {
                   })}
                 </div>
                 {selectedBundleCount > 0 ? (
-                  <div style={{ marginTop: '20px', padding: '15px', background: '#e3f2f5', borderRadius: '6px', borderLeft: '4px solid #006073' }}>
-                    <strong style={{ color: '#006073' }}><Icon className="ti ti-check" /> Selected: </strong>
+                  <div style={{ marginTop: '20px', padding: '15px', background: '#e3f2f5', borderRadius: '6px', borderLeft: '4px solid #005f73' }}>
+                    <strong style={{ color: '#005f73' }}><Icon className="ti ti-check" /> Selected: </strong>
                     <span>{selectedBundleCount} bundle(s){selectedBundlesReady ? `, ${totalQuestionsFromBundles} question(s) ready` : ''}</span>
                   </div>
                 ) : (
-                  <div style={{ marginTop: '20px', padding: '15px', background: '#fff3cd', borderRadius: '6px', borderLeft: '4px solid #ffc107' }}>
-                    <strong style={{ color: '#856404' }}><Icon className="ti ti-alert-triangle" /> No bundles selected: </strong>
-                    <span style={{ color: '#856404' }}>Please select at least one bundle to continue</span>
+                  <div style={{ marginTop: '20px', padding: '15px', background: '#fff1c9', borderRadius: '6px', borderLeft: '4px solid #ffc107' }}>
+                    <strong style={{ color: '#7a4a00' }}><Icon className="ti ti-alert-triangle" /> No bundles selected: </strong>
+                    <span style={{ color: '#7a4a00' }}>Please select at least one bundle to continue</span>
                   </div>
                 )}
               </div>
@@ -779,17 +779,17 @@ export default function QuizCreationPage() {
           <div style={sty.sectionCard}>
             <div style={sty.sectionTitle}><Icon className="ti ti-list" style={{ marginRight: '8px' }} />Questions from Bundles ({questionsFromBundles.length})</div>
             {isEdit && droppedQuestions.length > 0 && (
-              <div role="alert" style={{ padding: '12px 15px', background: '#fff3cd', borderLeft: '4px solid #ffc107', borderRadius: '4px', marginBottom: '15px', color: '#856404', fontSize: '13px' }}>
+              <div role="alert" style={{ padding: '12px 15px', background: '#fff1c9', borderLeft: '4px solid #ffc107', borderRadius: '4px', marginBottom: '15px', color: '#7a4a00', fontSize: '13px' }}>
                 <Icon className="ti ti-alert" /> {questionsAre(droppedQuestions.length, 'of this quiz is', 'of this quiz are')} no longer in the question bank ({idList(droppedQuestions.map(q => q.qi))}): {droppedQuestions.length === 1 ? 'its bundle was' : 'their bundles were'} removed, so {droppedQuestions.length === 1 ? 'it' : 'they'} will be left out when you save.
               </div>
             )}
             {(serverErrors.questionsData || serverErrors.totalQuestions) && (
-              <div role="alert" style={{ padding: '12px 15px', background: '#fdecea', borderLeft: '4px solid #b42318', borderRadius: '4px', marginBottom: '15px', color: '#b42318', fontSize: '13px', fontWeight: 600 }}>
+              <div role="alert" style={{ padding: '12px 15px', background: '#fdecea', borderLeft: '4px solid #b0123f', borderRadius: '4px', marginBottom: '15px', color: '#b0123f', fontSize: '13px', fontWeight: 600 }}>
                 <Icon className="ti ti-alert" /> {[serverErrors.questionsData, serverErrors.totalQuestions].filter(Boolean).join(' ')}
               </div>
             )}
             {(unverifiedQuestions.length > 0 || answerlessQuestions.length > 0) && (
-              <div style={{ padding: '12px 15px', background: '#fff3cd', borderLeft: '4px solid #ffc107', borderRadius: '4px', marginBottom: '15px', color: '#856404', fontSize: '13px' }}>
+              <div style={{ padding: '12px 15px', background: '#fff1c9', borderLeft: '4px solid #ffc107', borderRadius: '4px', marginBottom: '15px', color: '#7a4a00', fontSize: '13px' }}>
                 <Icon className="ti ti-alert" />{' '}
                 {[
                   unverifiedQuestions.length > 0 ? `${questionsAre(unverifiedQuestions.length, 'is not verified', 'are not verified')}.` : '',
@@ -804,52 +804,52 @@ export default function QuizCreationPage() {
                   const open = previewIds.includes(q.id);
                   const solutionUrl = /^https?:\/\//i.test(q.solutionUrl || '') ? q.solutionUrl : null;
                   return (
-                    <div key={q.id} style={{ background: 'white', border: '1px solid #dee2e6', borderRadius: '6px', padding: '15px', marginBottom: '15px' }}>
+                    <div key={q.id} style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '15px', marginBottom: '15px' }}>
                       <div style={{ display: 'flex', gap: '15px' }}>
                         <div style={{ flex: 1 }}>
                           <div style={{ marginBottom: '8px' }}>
-                            <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginRight: '5px', background: '#e3f2f5', color: '#006073' }}><Icon className="ti ti-package" /> {bundleTitle(q.bundleId)}</span>
+                            <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginRight: '5px', background: '#e3f2f5', color: '#005f73' }}><Icon className="ti ti-package" /> {bundleTitle(q.bundleId)}</span>
                             <strong>Question #{q.id}</strong>
-                            <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginLeft: '8px', background: q.verified ? '#d4edda' : '#fff3cd', color: q.verified ? '#155724' : '#856404' }}>{q.verified ? 'Verified' : 'Unverified'}</span>
+                            <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginLeft: '8px', background: q.verified ? '#e3f5ea' : '#fff1c9', color: q.verified ? '#0d3b2f' : '#7a4a00' }}>{q.verified ? 'Verified' : 'Unverified'}</span>
                             {q.answer
-                              ? <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginLeft: '8px', background: '#e9ecef', color: '#333' }}>Answer: {q.answer}</span>
-                              : <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginLeft: '8px', background: '#fdecea', color: '#b42318' }}>No answer key</span>}
+                              ? <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginLeft: '8px', background: '#e2e8f0', color: '#1e293b' }}>Answer: {q.answer}</span>
+                              : <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginLeft: '8px', background: '#fdecea', color: '#b0123f' }}>No answer key</span>}
                           </div>
-                          <div style={{ fontSize: '12px', color: '#6c757d', marginBottom: '8px' }}>
+                          <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '8px' }}>
                             Level: <strong>{q.level || 'Not set'}</strong> • Subject: <strong>{q.subject || 'Not set'}</strong> • Chapter: <strong>{q.chapter || 'Not set'}</strong>
                           </div>
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                          <button type="button" aria-expanded={open} onClick={() => togglePreview(q.id)} style={{ padding: '4px 8px', fontSize: '11px', background: 'white', color: '#006073', border: '1px solid #006073', borderRadius: '4px', cursor: 'pointer' }}>
+                          <button type="button" aria-expanded={open} onClick={() => togglePreview(q.id)} style={{ padding: '4px 8px', fontSize: '11px', background: 'white', color: '#005f73', border: '1px solid #005f73', borderRadius: '4px', cursor: 'pointer' }}>
                             <Icon className="ti ti-eye" /> {open ? 'Hide question' : 'View question'}
                           </button>
-                          <button type="button" onClick={() => removeQuestion(idx, 'batch')} style={{ padding: '4px 8px', fontSize: '11px', background: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
+                          <button type="button" onClick={() => removeQuestion(idx, 'batch')} style={{ padding: '4px 8px', fontSize: '11px', background: '#d1174a', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
                             <Icon className="ti ti-trash" /> Remove
                           </button>
                         </div>
                       </div>
                       {open && (
-                        <div style={{ marginTop: '10px', padding: '15px', background: '#f8f9fa', border: '1px solid #e9ecef', borderRadius: '6px' }}>
+                        <div style={{ marginTop: '10px', padding: '15px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px' }}>
                           {q.imageUrl ? (
                             <div style={{ display: 'flex', justifyContent: 'center' }}>
-                              <img src={q.imageUrl} alt={`Question ${q.id}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '600px', border: '1px solid #dee2e6', borderRadius: '6px', background: 'white' }} />
+                              <img src={q.imageUrl} alt={`Question ${q.id}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '600px', border: '1px solid #e2e8f0', borderRadius: '6px', background: 'white' }} />
                             </div>
                           ) : q.text ? (
-                            <div style={{ fontSize: '14px', color: '#333', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}><LatexText text={q.text} /></div>
+                            <div style={{ fontSize: '14px', color: '#1e293b', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}><LatexText text={q.text} /></div>
                           ) : (
-                            <div style={{ fontSize: '13px', color: '#6c757d' }}>This question has no image or text stored.</div>
+                            <div style={{ fontSize: '13px', color: '#64748b' }}>This question has no image or text stored.</div>
                           )}
-                          <div style={{ marginTop: '12px', fontSize: '13px', color: '#333' }}>
+                          <div style={{ marginTop: '12px', fontSize: '13px', color: '#1e293b' }}>
                             {q.answer
                               ? <>Marked answer: <strong>{q.answer}</strong></>
-                              : <span style={{ color: '#b42318', fontWeight: 600 }}>No answer is stored for this question, so students cannot score on it.</span>}
+                              : <span style={{ color: '#b0123f', fontWeight: 600 }}>No answer is stored for this question, so students cannot score on it.</span>}
                             {' • '}{q.verified ? 'Verified' : 'Not verified yet'}
                           </div>
                           {solutionUrl && (
                             <details style={{ marginTop: '10px' }}>
-                              <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#006073' }}><Icon className="ti ti-light-bulb" /> Show solution</summary>
+                              <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#005f73' }}><Icon className="ti ti-light-bulb" /> Show solution</summary>
                               <div style={{ display: 'flex', justifyContent: 'center', marginTop: '10px' }}>
-                                <img src={solutionUrl} alt={`Solution to question ${q.id}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '600px', border: '1px solid #dee2e6', borderRadius: '6px', background: 'white' }} />
+                                <img src={solutionUrl} alt={`Solution to question ${q.id}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '600px', border: '1px solid #e2e8f0', borderRadius: '6px', background: 'white' }} />
                               </div>
                             </details>
                           )}
@@ -860,20 +860,20 @@ export default function QuizCreationPage() {
                 })}
               </div>
             ) : (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#6c757d' }}>No questions from selected bundles.</div>
+              <div style={{ padding: '20px', textAlign: 'center', color: '#64748b' }}>No questions from selected bundles.</div>
             )}
             {removedQuestions.length > 0 && (
-              <div style={{ marginTop: '15px', padding: '15px', background: '#f8f9fa', border: '1px dashed #ced4da', borderRadius: '6px' }}>
+              <div style={{ marginTop: '15px', padding: '15px', background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: '6px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <strong style={{ fontSize: '14px', color: '#333' }}><Icon className="ti ti-trash" /> Removed from this quiz ({removedQuestions.length})</strong>
-                  <button type="button" onClick={() => restoreQuestions(removedQuestions.map(q => q.id))} style={{ padding: '4px 10px', fontSize: '12px', background: 'white', color: '#006073', border: '1px solid #006073', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}>
+                  <strong style={{ fontSize: '14px', color: '#1e293b' }}><Icon className="ti ti-trash" /> Removed from this quiz ({removedQuestions.length})</strong>
+                  <button type="button" onClick={() => restoreQuestions(removedQuestions.map(q => q.id))} style={{ padding: '4px 10px', fontSize: '12px', background: 'white', color: '#005f73', border: '1px solid #005f73', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}>
                     <Icon className="ti ti-back-left" /> Restore all
                   </button>
                 </div>
                 {removedQuestions.map(q => (
-                  <div key={q.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 0', borderTop: '1px solid #e9ecef', fontSize: '13px', color: '#6c757d' }}>
-                    <span><strong style={{ color: '#333' }}>Question #{q.id}</strong> • {bundleTitle(q.bundleId)}</span>
-                    <button type="button" onClick={() => restoreQuestions([q.id])} style={{ padding: '4px 10px', fontSize: '12px', background: 'white', color: '#006073', border: '1px solid #006073', borderRadius: '4px', cursor: 'pointer' }}>
+                  <div key={q.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 0', borderTop: '1px solid #e2e8f0', fontSize: '13px', color: '#64748b' }}>
+                    <span><strong style={{ color: '#1e293b' }}>Question #{q.id}</strong> • {bundleTitle(q.bundleId)}</span>
+                    <button type="button" onClick={() => restoreQuestions([q.id])} style={{ padding: '4px 10px', fontSize: '12px', background: 'white', color: '#005f73', border: '1px solid #005f73', borderRadius: '4px', cursor: 'pointer' }}>
                       <Icon className="ti ti-back-left" /> Restore
                     </button>
                   </div>
@@ -884,35 +884,35 @@ export default function QuizCreationPage() {
 
           <div style={sty.sectionCard}>
             <div style={sty.sectionTitle}><Icon className="ti ti-plus" style={{ marginRight: '8px' }} />Add Custom Questions</div>
-            <div onClick={() => customFileRef.current?.click()} style={{ border: '2px dashed #006073', borderRadius: '8px', padding: '40px', textAlign: 'center', cursor: 'pointer', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = '#f0f8fa'} onMouseLeave={e => e.currentTarget.style.background = 'white'}>
-              <Icon className="ti ti-image" style={{ fontSize: '48px', color: '#006073', marginBottom: '15px', display: 'block' }} />
-              <div style={{ fontSize: '16px', fontWeight: 600, color: '#333', marginBottom: '8px' }}>Upload Custom Question Images</div>
-              <div style={{ fontSize: '14px', color: '#6c757d' }}>Click to browse for image files</div>
-              <div style={{ fontSize: '12px', color: '#adb5bd', marginTop: '8px' }}>Supported formats: JPG, PNG • Maximum 10MB per image • Saved to the practice question bank when the quiz is published</div>
+            <div onClick={() => customFileRef.current?.click()} style={{ border: '2px dashed #005f73', borderRadius: '8px', padding: '40px', textAlign: 'center', cursor: 'pointer', transition: 'all 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = '#f0f8fa'} onMouseLeave={e => e.currentTarget.style.background = 'white'}>
+              <Icon className="ti ti-image" style={{ fontSize: '48px', color: '#005f73', marginBottom: '15px', display: 'block' }} />
+              <div style={{ fontSize: '16px', fontWeight: 600, color: '#1e293b', marginBottom: '8px' }}>Upload Custom Question Images</div>
+              <div style={{ fontSize: '14px', color: '#64748b' }}>Click to browse for image files</div>
+              <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '8px' }}>Supported formats: JPG, PNG • Maximum 10MB per image • Saved to the practice question bank when the quiz is published</div>
             </div>
 
             {customQuestions.length > 0 && (
               <div style={{ marginTop: '20px' }}>
-                <h5 style={{ marginBottom: '15px', color: '#333' }}>Custom Questions ({customQuestions.length})</h5>
+                <h5 style={{ marginBottom: '15px', color: '#1e293b' }}>Custom Questions ({customQuestions.length})</h5>
                 <div style={{ maxHeight: '500px', overflowY: 'auto' }}>
                   {customQuestions.map((q, idx) => (
-                    <div key={q.key} style={{ background: 'white', border: '1px solid #dee2e6', borderRadius: '6px', padding: '15px', marginBottom: '15px', display: 'flex', gap: '15px' }}>
-                      {q.imageData && <img src={q.imageData} alt={`CQ${idx + 1}`} style={{ width: '150px', height: '150px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #dee2e6' }} />}
+                    <div key={q.key} style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '15px', marginBottom: '15px', display: 'flex', gap: '15px' }}>
+                      {q.imageData && <img src={q.imageData} alt={`CQ${idx + 1}`} style={{ width: '150px', height: '150px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #e2e8f0' }} />}
                       <div style={{ flex: 1 }}>
                         <div style={{ marginBottom: '8px' }}>
-                          <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginRight: '5px', background: '#fff3cd', color: '#856404' }}><Icon className="ti ti-image" /> Custom</span>
+                          <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 600, marginRight: '5px', background: '#fff1c9', color: '#7a4a00' }}><Icon className="ti ti-image" /> Custom</span>
                           <strong>{q.fileName}</strong>
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', marginTop: '10px' }}>
                           <div>
-                            <label style={{ fontSize: '11px', color: '#6c757d' }}>Correct Answer *</label>
+                            <label style={{ fontSize: '11px', color: '#64748b' }}>Correct Answer *</label>
                             <Select value={q.correctAnswer} disabled={Boolean(q.serverId)} onChange={e => setCustomQuestions(prev => prev.map((cq, i) => i === idx ? { ...cq, correctAnswer: e.target.value } : cq))} className="form-control" style={{ padding: '5px', fontSize: '13px' }}>
                               <option value="">Select</option>
                               <option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option>
                             </Select>
                           </div>
                           <div>
-                            <label style={{ fontSize: '11px', color: '#6c757d' }}>Level</label>
+                            <label style={{ fontSize: '11px', color: '#64748b' }}>Level</label>
                             <Select value={q.level} disabled={Boolean(q.serverId)} onChange={e => setCustomQuestions(prev => prev.map((cq, i) => i === idx ? { ...cq, level: e.target.value } : cq))} className="form-control" style={{ padding: '5px', fontSize: '13px' }}>
                               <option value="">Not set</option>
                               <option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option>
@@ -921,7 +921,7 @@ export default function QuizCreationPage() {
                         </div>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                        <button onClick={() => removeQuestion(idx, 'custom')} style={{ padding: '4px 8px', fontSize: '11px', background: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
+                        <button onClick={() => removeQuestion(idx, 'custom')} style={{ padding: '4px 8px', fontSize: '11px', background: '#d1174a', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
                           <Icon className="ti ti-trash" /> Remove
                         </button>
                       </div>
@@ -968,14 +968,14 @@ export default function QuizCreationPage() {
                 { key: 'one', title: '1 Mark per Question', icon: 'ti-check', details: '+1 mark for correct answer\n0 marks for incorrect answer\n0 marks for unanswered' },
                 { key: 'custom', title: 'Custom Marks', icon: 'ti-pencil', details: 'Set the marks for a correct answer' },
               ].map(preset => (
-                <div key={preset.key} onClick={() => upd('markingScheme', preset.key)} style={{ border: `2px solid ${quizConfig.markingScheme === preset.key ? '#006073' : '#e9ecef'}`, borderRadius: '6px', padding: '15px', cursor: 'pointer', transition: 'all 0.2s', background: quizConfig.markingScheme === preset.key ? '#e3f2f5' : 'white' }}>
-                  <div style={{ fontWeight: 600, color: '#333', marginBottom: '8px' }}><Icon className={`ti ${preset.icon}`} /> {preset.title}</div>
-                  <div style={{ fontSize: '13px', color: '#6c757d', whiteSpace: 'pre-line' }}>{preset.details}</div>
+                <div key={preset.key} onClick={() => upd('markingScheme', preset.key)} style={{ border: `2px solid ${quizConfig.markingScheme === preset.key ? '#005f73' : '#e2e8f0'}`, borderRadius: '6px', padding: '15px', cursor: 'pointer', transition: 'all 0.2s', background: quizConfig.markingScheme === preset.key ? '#e3f2f5' : 'white' }}>
+                  <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: '8px' }}><Icon className={`ti ${preset.icon}`} /> {preset.title}</div>
+                  <div style={{ fontSize: '13px', color: '#64748b', whiteSpace: 'pre-line' }}>{preset.details}</div>
                 </div>
               ))}
             </div>
             {quizConfig.markingScheme === 'custom' && (
-              <div style={{ marginTop: '20px', padding: '20px', background: '#f8f9fa', borderRadius: '6px' }}>
+              <div style={{ marginTop: '20px', padding: '20px', background: '#f8fafc', borderRadius: '6px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '15px' }}>
                   <div style={sty.formGroup}><label style={sty.formLabel}>Correct Answer Marks (whole number)</label><input type="number" min="1" max={MAX_MARKS_PER_QUESTION} step="1" value={quizConfig.customMarks} onChange={e => upd('customMarks', e.target.value)} style={sty.formInput} /></div>
                 </div>
@@ -983,7 +983,7 @@ export default function QuizCreationPage() {
               </div>
             )}
             {serverErrors.markingScheme && <div role="alert" style={sty.fieldError}>{serverErrors.markingScheme}</div>}
-            <div style={{ marginTop: '15px', fontSize: '12px', color: '#6c757d' }}>
+            <div style={{ marginTop: '15px', fontSize: '12px', color: '#64748b' }}>
               <Icon className="ti ti-info-alt" /> Quizzes have no negative marking: incorrect and unanswered questions score 0.
             </div>
           </div>
@@ -991,12 +991,12 @@ export default function QuizCreationPage() {
           {/* Attempts */}
           <div style={sty.sectionCard}>
             <div style={sty.sectionTitle}><Icon className="ti ti-reload" style={{ marginRight: '8px' }} />Attempts</div>
-            <div style={{ padding: '15px', background: '#f8f9fa', borderRadius: '6px', border: '1px solid #e9ecef' }}>
+            <div style={{ padding: '15px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', margin: 0 }}>
                 <input type="checkbox" checked={quizConfig.allowMultipleAttempts} onChange={e => upd('allowMultipleAttempts', e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />
-                <span style={{ fontSize: '14px', color: '#333' }}>
+                <span style={{ fontSize: '14px', color: '#1e293b' }}>
                   <strong>Allow Multiple Attempts for given Candidate</strong>
-                  <span style={{ display: 'block', fontSize: '12px', color: '#6c757d', marginTop: '3px' }}>When enabled, candidates can retake this quiz while it is open to their batch</span>
+                  <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '3px' }}>When enabled, candidates can retake this quiz while it is open to their batch</span>
                 </span>
               </label>
             </div>
@@ -1020,15 +1020,15 @@ export default function QuizCreationPage() {
         <>
           <div style={sty.sectionCard}>
             <div style={sty.sectionTitle}><Icon className="ti ti-eye" style={{ marginRight: '8px' }} />Quiz Preview</div>
-            <div style={{ background: '#f8f9fa', padding: '20px', borderRadius: '6px', marginBottom: '20px' }}>
-              <h3 style={{ margin: '0 0 15px 0', color: '#333' }}>{quizConfig.title}</h3>
-              {quizConfig.description && <p style={{ color: '#6c757d', marginBottom: '15px' }}>{quizConfig.description}</p>}
+            <div style={{ background: '#f8fafc', padding: '20px', borderRadius: '6px', marginBottom: '20px' }}>
+              <h3 style={{ margin: '0 0 15px 0', color: '#1e293b' }}>{quizConfig.title}</h3>
+              {quizConfig.description && <p style={{ color: '#64748b', marginBottom: '15px' }}>{quizConfig.description}</p>}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
-                <div><div style={{ fontSize: '12px', color: '#6c757d', marginBottom: '5px' }}>Total Questions</div><div style={{ fontSize: '24px', fontWeight: 600, color: '#006073' }}>{totalQuestions}</div></div>
-                <div><div style={{ fontSize: '12px', color: '#6c757d', marginBottom: '5px' }}>Duration</div><div style={{ fontSize: '24px', fontWeight: 600, color: '#006073' }}>{quizConfig.duration} min</div></div>
-                <div><div style={{ fontSize: '12px', color: '#6c757d', marginBottom: '5px' }}>Maximum Marks</div><div style={{ fontSize: '24px', fontWeight: 600, color: '#006073' }}>{maxMarks}</div></div>
+                <div><div style={{ fontSize: '12px', color: '#64748b', marginBottom: '5px' }}>Total Questions</div><div style={{ fontSize: '24px', fontWeight: 600, color: '#005f73' }}>{totalQuestions}</div></div>
+                <div><div style={{ fontSize: '12px', color: '#64748b', marginBottom: '5px' }}>Duration</div><div style={{ fontSize: '24px', fontWeight: 600, color: '#005f73' }}>{quizConfig.duration} min</div></div>
+                <div><div style={{ fontSize: '12px', color: '#64748b', marginBottom: '5px' }}>Maximum Marks</div><div style={{ fontSize: '24px', fontWeight: 600, color: '#005f73' }}>{maxMarks}</div></div>
               </div>
-              <div style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #dee2e6' }}>
+              <div style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px', fontSize: '13px' }}>
                   <div><strong>Marking Scheme:</strong> <span>{markingLabel}</span></div>
                   <div><strong>Multiple Attempts:</strong> {quizConfig.allowMultipleAttempts ? 'Allowed' : 'Not allowed'}</div>
@@ -1036,11 +1036,11 @@ export default function QuizCreationPage() {
                 </div>
               </div>
             </div>
-            <div style={{ background: 'white', border: '1px solid #dee2e6', borderRadius: '6px', padding: '20px' }}>
+            <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '20px' }}>
               <h5 style={{ margin: '0 0 15px 0' }}>Questions Breakdown</h5>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px', fontSize: '14px' }}>
-                <div><Icon className="ti ti-package" style={{ color: '#006073' }} /> <strong>From Bundles:</strong> {questionsFromBundles.length} questions</div>
-                <div><Icon className="ti ti-image" style={{ color: '#856404' }} /> <strong>Custom Questions:</strong> {customQuestions.length} questions</div>
+                <div><Icon className="ti ti-package" style={{ color: '#005f73' }} /> <strong>From Bundles:</strong> {questionsFromBundles.length} questions</div>
+                <div><Icon className="ti ti-image" style={{ color: '#7a4a00' }} /> <strong>Custom Questions:</strong> {customQuestions.length} questions</div>
               </div>
             </div>
           </div>

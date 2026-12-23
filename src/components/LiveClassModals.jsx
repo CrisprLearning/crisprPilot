@@ -15,7 +15,7 @@ import {
 //   WaitingRoomModal      — participants asking to join, for an admin to let in
 // Contract: LIVE_CLASS_ROOM_API_CONTRACT.md §3, §4; crispr-api docs/LIVE_CLASSES_API.md §14.
 
-const fieldLabel = { fontWeight: 'bold', fontSize: '12px', color: '#59757b' };
+const fieldLabel = { fontWeight: 'bold', fontSize: '12px', color: '#64748b' };
 const readOnlyInput = {
   flex: 1, minWidth: 0, border: '1px solid var(--line)', borderRadius: '8px', padding: '10px 12px',
   fontFamily: 'monospace', fontSize: '13px', background: '#f8fafc',
@@ -27,7 +27,7 @@ function ModalState({ icon, color, title, children }) {
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', textAlign: 'center', padding: '28px 12px' }}>
       <Icon className={`ti ${icon}`} style={{ fontSize: '28px', color }} />
       <div style={{ fontWeight: 'bold', fontSize: '15px' }}>{title}</div>
-      <div style={{ fontSize: '13px', color: '#59757b', maxWidth: '400px' }}>{children}</div>
+      <div style={{ fontSize: '13px', color: '#64748b', maxWidth: '400px' }}>{children}</div>
     </div>
   );
 }
@@ -111,7 +111,7 @@ export function HostAccessModal({ cls, onClose, showToast }) {
         </div>
         <div className="crispr-modal-body">
           {error ? (
-            <ModalState icon="ti-alert-triangle" color="#dc2626" title="Couldn't load the host link">
+            <ModalState icon="ti-alert-triangle" color="#d1174a" title="Couldn't load the host link">
               {error}
               <div style={{ marginTop: '12px' }}>
                 <button type="button" className="btn btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
@@ -124,8 +124,8 @@ export function HostAccessModal({ cls, onClose, showToast }) {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ fontSize: '13px', color: '#59757b' }}>
-                <strong style={{ color: '#1f2937' }}>{cls.host_name}</strong> opens this link in a browser and enters the start secret to start and run the class.
+              <div style={{ fontSize: '13px', color: '#64748b' }}>
+                <strong style={{ color: '#1e293b' }}>{cls.host_name}</strong> opens this link in a browser and enters the start secret to start and run the class.
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -151,7 +151,7 @@ export function HostAccessModal({ cls, onClose, showToast }) {
                 </div>
               </div>
 
-              <div style={{ fontSize: '11px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px' }}>
+              <div style={{ fontSize: '11px', color: '#7a4a00', background: '#fffbeb', border: '1px solid #ffe9a8', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px' }}>
                 <Icon className="ti ti-shield-lock" style={{ marginTop: '1px' }} />
                 <span>Anyone with both the link and the secret can run this class. Send them to the host only, ideally over two different channels.</span>
               </div>
@@ -247,9 +247,9 @@ export function AttendanceReportModal({ cls, onClose }) {
   }
 
   const stat = (label, value) => (
-    <div style={{ flex: '1 1 120px', background: '#f4f7f8', borderRadius: '8px', padding: '10px 14px' }}>
-      <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#59757b', textTransform: 'uppercase' }}>{label}</div>
-      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1f2937' }}>{value}</div>
+    <div style={{ flex: '1 1 120px', background: '#f3f7fa', borderRadius: '8px', padding: '10px 14px' }}>
+      <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b', textTransform: 'uppercase' }}>{label}</div>
+      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1e293b' }}>{value}</div>
     </div>
   );
 
@@ -262,7 +262,7 @@ export function AttendanceReportModal({ cls, onClose }) {
         </div>
         <div className="crispr-modal-body">
           {error && !report ? (
-            <ModalState icon="ti-alert-triangle" color="#dc2626" title="Couldn't load the attendance report">
+            <ModalState icon="ti-alert-triangle" color="#d1174a" title="Couldn't load the attendance report">
               {error}
               <div style={{ marginTop: '12px' }}>
                 <button type="button" className="btn btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
@@ -273,7 +273,7 @@ export function AttendanceReportModal({ cls, onClose }) {
               {Array.from({ length: 6 }, (_, i) => <div key={i} className="table-skeleton medium" style={{ height: '28px', width: '100%' }} />)}
             </div>
           ) : total === 0 ? (
-            <ModalState icon="ti-user" color="#59757b" title={cls.status === 'scheduled' ? 'This class has not started' : 'Nobody joined this class'}>
+            <ModalState icon="ti-user" color="#64748b" title={cls.status === 'scheduled' ? 'This class has not started' : 'Nobody joined this class'}>
               {cls.status === 'scheduled'
                 ? 'Attendance is recorded from the moment participants join the live room.'
                 : 'No participant opened the live room while the class was running.'}
@@ -281,7 +281,7 @@ export function AttendanceReportModal({ cls, onClose }) {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {cls.status === 'live' && (
-                <div style={{ fontSize: '12px', color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '8px 12px' }}>
+                <div style={{ fontSize: '12px', color: '#b0123f', background: '#fff0f3', border: '1px solid #ffd6df', borderRadius: '8px', padding: '8px 12px' }}>
                   This class is still live. Times are up to now and refresh every 5 seconds.
                 </div>
               )}
@@ -418,7 +418,7 @@ export function MeetLinkModal({ cls, onClose, onSaved, showToast }) {
           <div className="crispr-modal-body">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {!current && (
-                <div style={{ fontSize: '12px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '10px 12px' }}>
+                <div style={{ fontSize: '12px', color: '#7a4a00', background: '#fffbeb', border: '1px solid #ffe9a8', borderRadius: '8px', padding: '10px 12px' }}>
                   This class has no Google Meet link yet, so it is not scheduled and students cannot see it. Add the link to schedule it.
                 </div>
               )}
@@ -434,9 +434,9 @@ export function MeetLinkModal({ cls, onClose, onSaved, showToast }) {
                     <button type="button" style={squareButton} title="Copy link" aria-label="Copy Google Meet link" onClick={copy}><Icon className="ti ti-copy" /></button>
                   )}
                 </div>
-                {error && <div role="alert" style={{ fontSize: '12px', color: '#b91c1c' }}>{error}</div>}
+                {error && <div role="alert" style={{ fontSize: '12px', color: '#b0123f' }}>{error}</div>}
               </div>
-              <div style={{ fontSize: '12px', color: '#59757b' }}>
+              <div style={{ fontSize: '12px', color: '#64748b' }}>
                 Google Meet takes up to {cls.meet?.max_participants || 150} people. The host and admitted participants open this link from the live room; it is never shown to anyone else.
               </div>
             </div>
@@ -507,7 +507,7 @@ export function WaitingRoomModal({ cls, onClose, showToast }) {
         </div>
         <div className="crispr-modal-body">
           {error && !data ? (
-            <ModalState icon="ti-alert-triangle" color="#dc2626" title="Couldn't load the waiting room">
+            <ModalState icon="ti-alert-triangle" color="#d1174a" title="Couldn't load the waiting room">
               {error}
               <div style={{ marginTop: '12px' }}>
                 <button type="button" className="btn btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
@@ -519,11 +519,11 @@ export function WaitingRoomModal({ cls, onClose, showToast }) {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ fontSize: '13px', color: '#59757b' }} aria-live="polite">
-                <strong style={{ color: '#1f2937' }}>{data.online}</strong> in the class now &middot; <strong style={{ color: '#1f2937' }}>{waiting.length}</strong> waiting. This list refreshes on its own.
+              <div style={{ fontSize: '13px', color: '#64748b' }} aria-live="polite">
+                <strong style={{ color: '#1e293b' }}>{data.online}</strong> in the class now &middot; <strong style={{ color: '#1e293b' }}>{waiting.length}</strong> waiting. This list refreshes on its own.
               </div>
               {waiting.length === 0 ? (
-                <ModalState icon="ti-user" color="#59757b" title="Nobody is waiting">
+                <ModalState icon="ti-user" color="#64748b" title="Nobody is waiting">
                   Participants who ask to join appear here. You or the host can let them in.
                 </ModalState>
               ) : (

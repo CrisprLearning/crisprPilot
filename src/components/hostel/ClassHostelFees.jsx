@@ -123,7 +123,7 @@ export default function ClassHostelFees() {
         </div>
         <div className="search-wrapper">
           <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} aria-hidden="true" />
-          <input type="text" className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or student ID" />
+          <input aria-label="Search name or student ID" type="text" className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or student ID" />
         </div>
         <FilterDropdown
           label="All students"

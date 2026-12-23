@@ -993,24 +993,24 @@ function printInvoice(order) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(order.orderNumber)}</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', Arial, sans-serif; color: #16353c; margin: 32px; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 32px; }
   .top { display: flex; justify-content: space-between; align-items: flex-start; }
   .top h2 { margin: 0 0 4px; }
-  .top p { margin: 0; color: #59757b; font-size: 13px; line-height: 1.5; }
+  .top p { margin: 0; color: #64748b; font-size: 13px; line-height: 1.5; }
   .meta { text-align: right; }
   .meta h3 { margin: 0 0 6px; letter-spacing: 1px; }
-  hr { border: none; border-top: 1px solid #d7e5e8; margin: 18px 0; }
+  hr { border: none; border-top: 1px solid #e2e8f0; margin: 18px 0; }
   .info { display: flex; justify-content: space-between; gap: 24px; margin-bottom: 18px; }
   .info h5 { margin: 0 0 6px; font-size: 13px; }
   .info p { margin: 0; font-size: 13px; line-height: 1.5; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 18px; }
-  th, td { border: 1px solid #d7e5e8; padding: 7px 10px; text-align: left; }
-  thead th { background: #006073; color: #fff; }
+  th, td { border: 1px solid #e2e8f0; padding: 7px 10px; text-align: left; }
+  thead th { background: #005f73; color: #fff; }
   .summary { width: 260px; margin-left: auto; }
   .summary table { margin: 0; }
   .summary td:last-child { text-align: right; }
   .summary tr.total td { font-weight: 700; background: #f4f9fa; }
-  .terms { margin-top: 24px; font-size: 11px; color: #59757b; line-height: 1.6; }
+  .terms { margin-top: 24px; font-size: 11px; color: #64748b; line-height: 1.6; }
   @media print { body { margin: 12mm; } }
 </style></head><body>
   <div class="top">

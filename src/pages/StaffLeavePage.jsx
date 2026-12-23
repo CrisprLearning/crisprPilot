@@ -252,7 +252,7 @@ function Requests({ version, onDecide }) {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
+          <input aria-label="Search by name or staff code" type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
         </div>
         <FilterDropdown label="All Centres" value={locationId} options={centreOptions} maxHeight="280px" onChange={(value) => { setLocationId(value); setPage(1); }} />
         {filtered ? <button type="button" className="payments-clear-btn" onClick={() => { setSearchInput(''); setQ(''); setLocationId(''); setPage(1); }}><Icon className="ti ti-close" /> Clear</button> : null}
@@ -337,7 +337,7 @@ function Balances({ version, canManage, onLedger }) {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
+          <input aria-label="Search by name or staff code" type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
         </div>
         <FilterDropdown label="Year" value={String(year)} options={yearOptions} onChange={(value) => setYear(Number(value) || thisYear)} />
         <div className="stf-filter-end"><button type="button" className="filter-toggle-btn" onClick={exportExcel} disabled={!rows.length}><Icon className="ti ti-download" /> Export Excel</button></div>

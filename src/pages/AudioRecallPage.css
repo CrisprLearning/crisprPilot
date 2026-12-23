@@ -32,7 +32,7 @@
 .ar-row-line { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .ar-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ar-cell label { color: #6b7280; font-size: 12px; font-weight: 600; }
+.ar-cell label { color: #64748b; font-size: 12px; font-weight: 600; }
 
 .ar-cell input,
 .ar-cell select {
@@ -42,15 +42,15 @@
   border: 1px solid #dfe5eb;
   border-radius: 8px;
   background: #fff;
-  color: #1f2937;
+  color: #1e293b;
   font-size: 14px;
 }
 
 .ar-cell input:focus,
 .ar-cell select:focus { border-color: var(--brand); outline: none; }
 .ar-cell input:disabled,
-.ar-cell select:disabled { background: #f3f4f6; color: #6b7280; }
-.ar-row.invalid .ar-cell:has(.eb-field-error) input { border-color: #dc2626; }
+.ar-cell select:disabled { background: #f1f5f9; color: #64748b; }
+.ar-row.invalid .ar-cell:has(.eb-field-error) input { border-color: #d1174a; }
 
 .ar-cell-chapter { flex: 1 1 220px; }
 .ar-cell-title { flex: 2 1 260px; }

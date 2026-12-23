@@ -277,15 +277,15 @@ export default function DefaultAttendanceLocationPage() {
       {/* ── Filter bar ── */}
       <div className="filter-bar">
         <style>{`
-          .am-combo { display:flex; align-items:stretch; flex:0 1 auto; width:380px; max-width:100%; min-height:40px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; overflow:hidden; transition:width .28s ease; }
+          .am-combo { display:flex; align-items:stretch; flex:0 1 auto; width:380px; max-width:100%; min-height:40px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; overflow:hidden; transition:width .28s ease; }
           .am-combo.collapsed { width:auto; }
           .am-combo.collapsed .am-combo-select { border-right:none; border-radius:8px; padding-right:28px; }
-          .am-combo-select { border:none; background:#f3f8f9; border-right:1px solid var(--line,#d7e5e8); padding:0 14px 0 12px; font-size:13px; font-weight:600; color:var(--ink,#16353c); cursor:pointer; outline:none; max-width:170px; }
+          .am-combo-select { border:none; background:#f3f8f9; border-right:1px solid var(--line,#e2e8f0); padding:0 14px 0 12px; font-size:13px; font-weight:600; color:var(--ink,#1e293b); cursor:pointer; outline:none; max-width:170px; }
           .am-combo-field { display:flex; flex:1; align-items:stretch; overflow:hidden; animation:amComboReveal .3s ease; }
           @keyframes amComboReveal { from { opacity:0; max-width:0; transform:translateX(-8px); } to { opacity:1; max-width:300px; transform:none; } }
           .am-combo-icon { display:flex; align-items:center; padding:0 12px; border:none; background:transparent; color:#94a3b8; }
           .am-combo-icon.clearable { cursor:pointer; color:#64748b; }
-          .am-combo-input { flex:1; border:none; outline:none; padding:10px 12px; font-size:13px; color:var(--ink,#16353c); background:transparent; min-width:0; }
+          .am-combo-input { flex:1; border:none; outline:none; padding:10px 12px; font-size:13px; color:var(--ink,#1e293b); background:transparent; min-width:0; }
         `}</style>
         <div className={`am-combo${audienceFilter ? '' : ' collapsed'}`}>
           <Select className="am-combo-select" value={audienceFilter} onChange={(e) => { const v = e.target.value; setAudienceFilter(v); if (!v) setSearchQuery(''); }}>
@@ -376,7 +376,7 @@ export default function DefaultAttendanceLocationPage() {
                     <td className={`center-align ${activeKebabId === r.id ? 'cell-active-menu' : ''}`}>
                       <Can permission={PERMS.ATTENDANCE_MAPPING_EDIT}>
                         <div className="kebab-menu-container">
-                          <button type="button" className="kebab-button" onClick={(event) => toggleKebab(r.id, event)}>
+                          <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(event) => toggleKebab(r.id, event)}>
                             <Icon className="ti ti-more-alt" />
                           </button>
                           <div className={`kebab-dropdown ${activeKebabId === r.id ? 'active' : ''}`}>
@@ -622,22 +622,22 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
     >
       <style>{`
         .dal-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
-        .dal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#16353c); }
-        .dal-tab.active { background:var(--brand,#006073); border-color:var(--brand,#006073); color:#fff; }
+        .dal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#1e293b); }
+        .dal-tab.active { background:var(--brand,#005f73); border-color:var(--brand,#005f73); color:#fff; }
         .dal-list { max-height:200px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:10px; }
         .dal-row { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid #f1f5f8; cursor:pointer; }
         .dal-row:last-child { border-bottom:none; }
         .dal-row:hover { background:#f8fafc; }
         .dal-check { width:18px; height:18px; border:1.5px solid #cbd5e1; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
-        .dal-check.on { background:#006073; border-color:#006073; }
+        .dal-check.on { background:#005f73; border-color:#005f73; }
         .dal-radio { border-radius:50%; }
-        .dal-name { font-weight:600; font-size:14px; color:#16353c; }
-        .dal-detail { font-size:12px; color:#6c757d; }
-        .dal-any { display:flex; align-items:center; gap:10px; padding:10px 0; cursor:pointer; font-size:13px; font-weight:600; color:#16353c; }
+        .dal-name { font-weight:600; font-size:14px; color:#1e293b; }
+        .dal-detail { font-size:12px; color:#64748b; }
+        .dal-any { display:flex; align-items:center; gap:10px; padding:10px 0; cursor:pointer; font-size:13px; font-weight:600; color:#1e293b; }
         .dal-typeahead { position:relative; }
         .dal-chips { display:flex; flex-wrap:wrap; gap:6px; }
-        .dal-chip { display:inline-flex; align-items:center; gap:6px; background:#eef4f5; border-radius:14px; padding:4px 10px; font-size:12px; font-weight:600; color:#16353c; }
-        .dal-chip i { cursor:pointer; color:#6c757d; }
+        .dal-chip { display:inline-flex; align-items:center; gap:6px; background:#f0f5fa; border-radius:14px; padding:4px 10px; font-size:12px; font-weight:600; color:#1e293b; }
+        .dal-chip i { cursor:pointer; color:#64748b; }
         .dal-suggestions { position:absolute; left:0; right:0; top:100%; margin-top:4px; z-index:20; background:#fff; border:1px solid #e2e8f0; border-radius:10px; box-shadow:0 8px 24px rgba(16,53,60,.12); max-height:220px; overflow-y:auto; }
       `}</style>
       <div className="legacy-modal-dialog" style={{ maxWidth: 640 }} role="dialog" aria-modal="true">
@@ -681,7 +681,7 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
                   <div className="dal-typeahead" ref={subjectBoxRef}>
                     <div className="search-wrapper">
                       <Icon className="ti ti-search search-icon" />
-                      <input
+                      <input aria-label="Search"
                         type="text"
                         className="search-input"
                         value={subject ? subject.name : query}
@@ -700,9 +700,9 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
                     {subjectOpen && (
                       <div className="dal-suggestions">
                         {searching ? (
-                          <div style={{ padding: '12px 14px', color: '#6c757d', fontSize: 13 }}>Searching…</div>
+                          <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>Searching…</div>
                         ) : results.length === 0 ? (
-                          <div style={{ padding: '12px 14px', color: '#6c757d', fontSize: 13 }}>Nothing found.</div>
+                          <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>Nothing found.</div>
                         ) : results.map((p) => {
                           const checked = subject?.id === p.id;
                           return (
@@ -749,7 +749,7 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
                   )}
                   <div className="search-wrapper" style={{ margin: '8px 0 0' }}>
                     <Icon className="ti ti-search search-icon" />
-                    <input
+                    <input aria-label="Type to search locations"
                       type="text"
                       className="search-input"
                       value={locSearch}
@@ -761,14 +761,14 @@ function AddDefaultLocationModal({ submitting, editRecord, onClose, onSubmit }) 
                   {locOpen && (
                     <div className="dal-suggestions">
                       {locLoading ? (
-                        <div style={{ padding: '12px 14px', color: '#6c757d', fontSize: 13 }}>Searching…</div>
+                        <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>Searching…</div>
                       ) : locSuggestions.length === 0 ? (
-                        <div style={{ padding: '12px 14px', color: '#6c757d', fontSize: 13 }}>No locations found.</div>
+                        <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>No locations found.</div>
                       ) : locSuggestions.map((l) => {
                         const id = String(l.id ?? l.code);
                         return (
                           <div key={id} className="dal-row" onClick={() => addLocation(l)}>
-                            <Icon className="ti ti-location-pin" style={{ color: '#6c757d' }} />
+                            <Icon className="ti ti-location-pin" style={{ color: '#64748b' }} />
                             <div className="dal-name">{locName(l)}</div>
                           </div>
                         );

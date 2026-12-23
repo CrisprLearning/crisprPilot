@@ -76,13 +76,13 @@ export function RankPosterTypeModal({ entries, title, hasActiveFilters, onClose,
           </div>
           {hasActiveFilters && (
             <div className="qar-filter-notice" style={{ marginTop: 14 }}>
-              <Icon className="ti ti-filter" style={{ color: '#006073', fontSize: 18, marginTop: 2 }} />
+              <Icon className="ti ti-filter" style={{ color: '#005f73', fontSize: 18, marginTop: 2 }} />
               <div><strong>Note:</strong> Active filters are applied. Only filtered students are considered for the poster.</div>
             </div>
           )}
           {entries.length === 0 && (
             <div className="qar-warning-box" style={{ marginTop: 14 }}>
-              <Icon className="ti ti-alert-circle" style={{ color: '#856404', fontSize: 18, marginTop: 2 }} />
+              <Icon className="ti ti-alert-circle" style={{ color: '#7a4a00', fontSize: 18, marginTop: 2 }} />
               <div>No completed attempts to rank yet.</div>
             </div>
           )}

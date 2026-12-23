@@ -365,9 +365,9 @@ export default function AttendanceMappingPage() {
 
       <div className="am-views" role="tablist" aria-label="Attendance mapping views">
         <style>{`
-          .am-views{display:inline-flex;gap:4px;margin:0 0 14px;padding:4px;border:1px solid var(--line,#d7e5e8);border-radius:10px;background:#f6fafb;}
-          .am-views button{border:none;background:transparent;border-radius:7px;padding:7px 16px;font-size:13.5px;font-weight:600;color:#59757b;cursor:pointer;display:inline-flex;align-items:center;gap:8px;}
-          .am-views button.active{background:#fff;color:#006073;box-shadow:0 1px 2px rgba(16,24,40,.08);}
+          .am-views{display:inline-flex;gap:4px;margin:0 0 14px;padding:4px;border:1px solid var(--line,#e2e8f0);border-radius:10px;background:#f6fafb;}
+          .am-views button{border:none;background:transparent;border-radius:7px;padding:7px 16px;font-size:13.5px;font-weight:600;color:#64748b;cursor:pointer;display:inline-flex;align-items:center;gap:8px;}
+          .am-views button.active{background:#fff;color:#005f73;box-shadow:0 1px 2px rgba(16,24,40,.08);}
           .am-views .am-view-count{background:#fde8c8;color:#7a4b00;border-radius:999px;font-size:11.5px;padding:1px 8px;}
         `}</style>
         <button type="button" role="tab" aria-selected={view === 'mappings'} className={view === 'mappings' ? 'active' : ''} onClick={() => setView('mappings')}>Mappings</button>
@@ -394,15 +394,15 @@ export default function AttendanceMappingPage() {
       {/* ── Filter bar ── */}
       <div className="filter-bar" style={view === 'unmapped' ? { display: 'none' } : undefined}>
         <style>{`
-          .am-combo { display:flex; align-items:stretch; flex:0 1 auto; width:380px; max-width:100%; min-height:40px; border:1px solid var(--line,#d7e5e8); border-radius:8px; background:#fff; overflow:hidden; transition:width .28s ease; }
+          .am-combo { display:flex; align-items:stretch; flex:0 1 auto; width:380px; max-width:100%; min-height:40px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; overflow:hidden; transition:width .28s ease; }
           .am-combo.collapsed { width:auto; }
           .am-combo.collapsed .am-combo-select { border-right:none; border-radius:8px; padding-right:28px; }
-          .am-combo-select { border:none; background:#f3f8f9; border-right:1px solid var(--line,#d7e5e8); padding:0 14px 0 12px; font-size:13px; font-weight:600; color:var(--ink,#16353c); cursor:pointer; outline:none; max-width:170px; }
+          .am-combo-select { border:none; background:#f3f8f9; border-right:1px solid var(--line,#e2e8f0); padding:0 14px 0 12px; font-size:13px; font-weight:600; color:var(--ink,#1e293b); cursor:pointer; outline:none; max-width:170px; }
           .am-combo-field { display:flex; flex:1; align-items:stretch; overflow:hidden; animation:amComboReveal .3s ease; }
           @keyframes amComboReveal { from { opacity:0; max-width:0; transform:translateX(-8px); } to { opacity:1; max-width:300px; transform:none; } }
           .am-combo-icon { display:flex; align-items:center; padding:0 12px; border:none; background:transparent; color:#94a3b8; }
           .am-combo-icon.clearable { cursor:pointer; color:#64748b; }
-          .am-combo-input { flex:1; border:none; outline:none; padding:10px 12px; font-size:13px; color:var(--ink,#16353c); background:transparent; min-width:0; }
+          .am-combo-input { flex:1; border:none; outline:none; padding:10px 12px; font-size:13px; color:var(--ink,#1e293b); background:transparent; min-width:0; }
         `}</style>
         <div className={`am-combo${userTypeFilter ? '' : ' collapsed'}`}>
           <Select className="am-combo-select" value={userTypeFilter} onChange={(e) => { const v = e.target.value; setUserTypeFilter(v); if (!v) setSearchQuery(''); }}>
@@ -562,7 +562,7 @@ export default function AttendanceMappingPage() {
                       <Can permission={PERMS.ATTENDANCE_MAPPING_EDIT}>
                         {statusKey === 1 ? (
                           <div className="kebab-menu-container">
-                            <button type="button" className="kebab-button" onClick={(event) => toggleKebab(r.id, event)}>
+                            <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" onClick={(event) => toggleKebab(r.id, event)}>
                               <Icon className="ti ti-more-alt" />
                             </button>
                             <div className={`kebab-dropdown ${activeKebabId === r.id ? 'active' : ''}`}>
@@ -772,7 +772,7 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
   }
 
   const captionStyle = { fontSize: 11, fontWeight: 600, letterSpacing: '0.2px', color: '#64748b' };
-  const fieldErrStyle = { fontSize: 12, color: '#dc2626', marginTop: 4 };
+  const fieldErrStyle = { fontSize: 12, color: '#d1174a', marginTop: 4 };
   const keyError = error && (error.field === 'key' || error.code === 'biometric_key_in_use' || error.code === 'attendance_mapping_exists') ? error.message : '';
   const batchError = error && error.field === 'batchId' ? error.message : '';
   const generalError = error && !keyError && !batchError ? error.message : '';
@@ -794,7 +794,7 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
         <form className="batch-modal-form form-modal" onSubmit={(e) => { e.preventDefault(); if (canSubmit) submit(); }}>
           <div className="legacy-modal-body">
             {generalError && (
-              <div role="alert" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', marginBottom: 12, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: 13 }}>
+              <div role="alert" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', marginBottom: 12, borderRadius: 8, border: '1px solid #ffd6df', background: '#fff0f3', color: '#b0123f', fontSize: 13 }}>
                 <Icon className="ti ti-alert" /> <span>{generalError}</span>
               </div>
             )}

@@ -259,7 +259,7 @@ export default function EnrollmentsPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} aria-hidden="true" />
-          <input
+          <input aria-label="Search student name, mobile, email or ID"
             type="text"
             className="search-input"
             placeholder="Search student name, mobile, email or ID"

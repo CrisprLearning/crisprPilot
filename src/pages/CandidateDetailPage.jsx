@@ -32,9 +32,9 @@ function getValidityStatus(validUntil) {
   return 'ACTIVE';
 }
 function getScoreColor(pct) {
-  if (pct >= 75) return '#28a745';
+  if (pct >= 75) return '#146a62';
   if (pct >= 50) return '#ffc107';
-  return '#dc3545';
+  return '#d1174a';
 }
 
 // Every amount is in the currency's minor unit (src/lib/money.js), in its row's `currency`
@@ -111,11 +111,11 @@ function useSection(load, onError) {
   return { ...state, reload };
 }
 
-const boxStyle = { background: 'white', border: '1px solid #e9ecef', borderRadius: '8px', padding: '20px' };
+const boxStyle = { background: 'white', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' };
 
 function SectionNotice({ icon = 'ti-info-alt', children, onRetry }) {
   return (
-    <div style={{ textAlign: 'center', padding: '40px', color: '#6c757d' }}>
+    <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
       <Icon className={`ti ${icon}`} style={{ fontSize: '48px', opacity: 0.3 }} />
       <p style={{ marginTop: '15px' }}>{children}</p>
       {onRetry ? (
@@ -133,24 +133,24 @@ function fmtDateTime(sec) {
 
 const FEEDBACK_TYPE_LABEL = { COURSE: 'Course', LIVE: 'Live class', QUIZ: 'Quiz' };
 const ACTIVITY_META = {
-  enrollment: { icon: 'ti-book', color: '#006073' },
+  enrollment: { icon: 'ti-book', color: '#005f73' },
   exam: { icon: 'ti-clipboard', color: '#6f42c1' },
   quiz: { icon: 'ti-pencil-alt', color: '#fd7e14' },
-  attendance: { icon: 'ti-location-pin', color: '#28a745' },
+  attendance: { icon: 'ti-location-pin', color: '#146a62' },
   feedback: { icon: 'ti-comments', color: '#17a2b8' },
 };
 
 // A round avatar of `size` px; also styles the initials shown without a photo.
 const avatarStyle = (size) => ({
   width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  background: '#e3f2f5', color: '#006073', fontWeight: 600, fontSize: Math.round(size * 0.36),
+  background: '#e3f2f5', color: '#005f73', fontWeight: 600, fontSize: Math.round(size * 0.36),
 });
 
 function RatingStars({ value }) {
   const rating = Math.max(0, Math.min(5, Number(value) || 0));
   return (
     <span title={`${rating} of 5`} style={{ color: '#f5a623', letterSpacing: '1px', whiteSpace: 'nowrap' }}>
-      {'★'.repeat(rating)}<span style={{ color: '#dee2e6' }}>{'★'.repeat(5 - rating)}</span>
+      {'★'.repeat(rating)}<span style={{ color: '#e2e8f0' }}>{'★'.repeat(5 - rating)}</span>
     </span>
   );
 }
@@ -158,19 +158,19 @@ function RatingStars({ value }) {
 function MentorCard({ mapping, muted = false }) {
   const mentor = mapping.mentor || {};
   return (
-    <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', background: muted ? '#f8f9fa' : 'white', border: '1px solid #e9ecef', borderRadius: '8px', padding: '16px', marginBottom: '10px' }}>
+    <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', background: muted ? '#f8fafc' : 'white', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px', marginBottom: '10px' }}>
       <Avatar src={mentor.photo} name={mentor.name} style={{ ...avatarStyle(muted ? 44 : 64), objectFit: 'cover' }} placeholderStyle={avatarStyle(muted ? 44 : 64)} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: muted ? '14px' : '17px', color: '#333' }}>
+        <div style={{ fontWeight: 600, fontSize: muted ? '14px' : '17px', color: '#1e293b' }}>
           {mentor.name}
           {mentor.active === false ? <small style={{ marginLeft: 8, color: '#b54708', fontWeight: 600 }}>Inactive</small> : null}
         </div>
-        <div style={{ fontSize: '13px', color: '#6c757d', marginTop: '2px' }}>
+        <div style={{ fontSize: '13px', color: '#64748b', marginTop: '2px' }}>
           {[mentor.specialisation, mentor.almaMater, mentor.graduationYear].filter(Boolean).join(' · ') || '—'}
         </div>
-        {!muted && mentor.brief ? <p style={{ fontSize: '13px', color: '#495057', margin: '8px 0 0' }}>{mentor.brief}</p> : null}
+        {!muted && mentor.brief ? <p style={{ fontSize: '13px', color: '#334155', margin: '8px 0 0' }}>{mentor.brief}</p> : null}
         {!muted && (mentor.email || mentor.mobile) ? (
-          <div style={{ fontSize: '13px', color: '#495057', marginTop: '8px', display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
+          <div style={{ fontSize: '13px', color: '#334155', marginTop: '8px', display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
             {mentor.email ? <span><Icon className="ti ti-email" /> {mentor.email}</span> : null}
             {mentor.mobile ? <span><Icon className="ti ti-mobile" /> {formatPhone(mentor)}</span> : null}
           </div>
@@ -199,28 +199,28 @@ function MentorPicker({ currentMentorId, busy, onPick, onCancel }) {
   }, [query]);
 
   return (
-    <div style={{ border: '1px solid #cfe0e4', borderRadius: '8px', padding: '16px', marginBottom: '20px', background: '#f7fbfc' }}>
+    <div style={{ border: '1px solid #cfe0e4', borderRadius: '8px', padding: '16px', marginBottom: '20px', background: '#f8fafc' }}>
       <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
         <input type="search" className="form-control" autoFocus placeholder="Search mentors by name, email or mobile" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button type="button" className="cd-btn cd-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
       {state.loading ? (
-        <div style={{ color: '#6c757d', fontSize: '13px', padding: '8px 2px' }}>Loading mentors…</div>
+        <div style={{ color: '#64748b', fontSize: '13px', padding: '8px 2px' }}>Loading mentors…</div>
       ) : state.error ? (
-        <div style={{ color: '#c0392b', fontSize: '13px', padding: '8px 2px' }}>{state.error}</div>
+        <div style={{ color: '#d1174a', fontSize: '13px', padding: '8px 2px' }}>{state.error}</div>
       ) : state.items.length === 0 ? (
-        <div style={{ color: '#6c757d', fontSize: '13px', padding: '8px 2px' }}>No active mentors match.</div>
+        <div style={{ color: '#64748b', fontSize: '13px', padding: '8px 2px' }}>No active mentors match.</div>
       ) : (
         <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
           {state.items.map((mentor) => (
-            <div key={mentor.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 4px', borderBottom: '1px solid #e9ecef' }}>
+            <div key={mentor.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 4px', borderBottom: '1px solid #e2e8f0' }}>
               <Avatar src={mentor.photo} name={mentor.name} style={{ ...avatarStyle(36), objectFit: 'cover' }} placeholderStyle={avatarStyle(36)} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, color: '#333', fontSize: '14px' }}>{mentor.name}</div>
-                <div style={{ color: '#6c757d', fontSize: '12px' }}>{[mentor.specialisation, mentor.almaMater].filter(Boolean).join(' · ')}</div>
+                <div style={{ fontWeight: 600, color: '#1e293b', fontSize: '14px' }}>{mentor.name}</div>
+                <div style={{ color: '#64748b', fontSize: '12px' }}>{[mentor.specialisation, mentor.almaMater].filter(Boolean).join(' · ')}</div>
               </div>
               {Number(mentor.id) === Number(currentMentorId) ? (
-                <span style={{ fontSize: '12px', color: '#28a745', fontWeight: 600 }}>Current mentor</span>
+                <span style={{ fontSize: '12px', color: '#146a62', fontWeight: 600 }}>Current mentor</span>
               ) : (
                 <button type="button" className="cd-btn cd-btn-primary" disabled={busy} onClick={() => onPick(mentor)}>Assign</button>
               )}
@@ -498,7 +498,7 @@ export default function CandidateDetailPage() {
   }, [studentOrders, payments]);
 
   const backButton = (
-    <button onClick={() => navigate('/candidate-profile')} style={{ background: 'white', color: '#006073', border: 'none', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '14px' }}>
+    <button onClick={() => navigate('/candidate-profile')} style={{ background: 'white', color: '#005f73', border: 'none', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '14px' }}>
       <Icon className="ti ti-arrow-left" /> Back
     </button>
   );
@@ -506,7 +506,7 @@ export default function CandidateDetailPage() {
   if (!candidateId || !profileSection.data) {
     return (
       <div className="container-fluid" style={{ paddingTop: '1%' }}>
-        <div style={{ background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ background: 'linear-gradient(135deg, #005f73 0%, #004a5a 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0, fontSize: '28px', color: 'white' }}>Student Detail</h2>
           {backButton}
         </div>
@@ -543,7 +543,7 @@ export default function CandidateDetailPage() {
     <div className="container-fluid" style={{ paddingTop: '1%' }}>
 
       {/* ═══ Student Header ═══ */}
-      <div className="cd-hero" style={{ background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px' }}>
+      <div className="cd-hero" style={{ background: 'linear-gradient(135deg, #005f73 0%, #004a5a 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px' }}>
         <div className="cd-hero-row" style={{ display: 'flex', alignItems: 'center', gap: '25px' }}>
           <Avatar
             src={candidate.photo}
@@ -556,7 +556,7 @@ export default function CandidateDetailPage() {
               {candidate.name}
               <span
                 title={isOfflineStudent ? 'Offline student: marks biometric attendance at a centre' : 'Online student'}
-                style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', padding: '3px 10px', borderRadius: '999px', background: isOfflineStudent ? '#fef3c7' : 'rgba(255,255,255,0.18)', color: isOfflineStudent ? '#92400e' : 'white' }}
+                style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', padding: '3px 10px', borderRadius: '999px', background: isOfflineStudent ? '#fff1c9' : 'rgba(255,255,255,0.18)', color: isOfflineStudent ? '#7a4a00' : 'white' }}
               >
                 {isOfflineStudent ? 'Offline Student' : 'Online Student'}
               </span>
@@ -595,9 +595,9 @@ export default function CandidateDetailPage() {
       </div>
 
       {/* ═══ Tab Navigation ═══ */}
-      <div className="cd-tabs" style={{ display: 'flex', gap: 0, marginBottom: '25px', borderBottom: '2px solid #e9ecef' }}>
+      <div className="cd-tabs" style={{ display: 'flex', gap: 0, marginBottom: '25px', borderBottom: '2px solid #e2e8f0' }}>
         {tabs.map(t => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)} style={{ padding: '15px 30px', background: 'transparent', border: 'none', borderBottom: `3px solid ${activeTab === t.key ? '#006073' : 'transparent'}`, cursor: 'pointer', fontSize: '15px', fontWeight: 600, color: activeTab === t.key ? '#006073' : '#6c757d', transition: 'all 0.2s' }}>
+          <button key={t.key} onClick={() => setActiveTab(t.key)} style={{ padding: '15px 30px', background: 'transparent', border: 'none', borderBottom: `3px solid ${activeTab === t.key ? '#005f73' : 'transparent'}`, cursor: 'pointer', fontSize: '15px', fontWeight: 600, color: activeTab === t.key ? '#005f73' : '#64748b', transition: 'all 0.2s' }}>
             <Icon className={`ti ${t.icon}`} style={{ marginRight: '6px' }} />{t.label}
           </button>
         ))}
@@ -632,19 +632,19 @@ export default function CandidateDetailPage() {
               { label: "Mother's Name", value: profile.motherName },
             ], extra: (
               <div>
-                <div style={{ fontSize: '12px', color: '#6c757d', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>Linked Parent Accounts</div>
+                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>Linked Parent Accounts</div>
                 <StudentParentLinks key={candidate.id} candidateId={candidate.id} studentName={candidate.name} parents={profile.parents} notify={showToast} />
               </div>
             ) },
           ].map(card => (
             <div key={card.title} style={boxStyle}>
-              <h5 style={{ color: '#006073', margin: '0 0 15px 0', fontSize: '16px', fontWeight: 600, borderBottom: '2px solid #e9ecef', paddingBottom: '10px' }}>
+              <h5 style={{ color: '#005f73', margin: '0 0 15px 0', fontSize: '16px', fontWeight: 600, borderBottom: '2px solid #e2e8f0', paddingBottom: '10px' }}>
                 <Icon className={`ti ${card.icon}`} style={{ marginRight: '8px' }} />{card.title}
               </h5>
               {card.fields.map(f => (
                 <div key={f.label} style={{ marginBottom: '15px' }}>
-                  <div style={{ fontSize: '12px', color: '#6c757d', fontWeight: 600, textTransform: 'uppercase' }}>{f.label}</div>
-                  <div style={{ fontSize: '14px', color: '#333', marginTop: '4px' }}>{dash(f.value)}</div>
+                  <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>{f.label}</div>
+                  <div style={{ fontSize: '14px', color: '#1e293b', marginTop: '4px' }}>{dash(f.value)}</div>
                 </div>
               ))}
               {card.extra}
@@ -721,7 +721,7 @@ export default function CandidateDetailPage() {
           <div style={{ display: 'flex', gap: '20px' }}>
             {/* Course Progress */}
             <div style={{ ...boxStyle, flex: 1, marginBottom: '20px' }}>
-              <h4 style={{ margin: '0 0 20px 0', color: '#333' }}><Icon className="ti ti-bar-chart" /> Course Progress</h4>
+              <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-bar-chart" /> Course Progress</h4>
               {coursesSection.loading ? (
                 <SectionNotice icon="ti-reload">Loading courses…</SectionNotice>
               ) : coursesSection.error ? (
@@ -734,8 +734,8 @@ export default function CandidateDetailPage() {
                     <span>{en.courseName}</span>
                     <span><strong>{en.progress}%</strong></span>
                   </div>
-                  <div style={{ height: '12px', background: '#e9ecef', borderRadius: '6px', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', background: 'linear-gradient(90deg, #006073 0%, #00a8cc 100%)', borderRadius: '6px', width: `${en.progress}%` }}></div>
+                  <div style={{ height: '12px', background: '#e2e8f0', borderRadius: '6px', overflow: 'hidden' }}>
+                    <div style={{ height: '100%', background: 'linear-gradient(90deg, #005f73 0%, #2e9da1 100%)', borderRadius: '6px', width: `${en.progress}%` }}></div>
                   </div>
                 </div>
               ))}
@@ -743,7 +743,7 @@ export default function CandidateDetailPage() {
 
             {/* Exam Results */}
             <div style={{ ...boxStyle, flex: 1, marginBottom: '20px' }}>
-              <h4 style={{ margin: '0 0 20px 0', color: '#333' }}><Icon className="ti ti-clipboard" /> Recent Exam Results</h4>
+              <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-clipboard" /> Recent Exam Results</h4>
               {s360Section.loading ? (
                 <SectionNotice icon="ti-reload">Loading results…</SectionNotice>
               ) : s360Section.error ? (
@@ -753,16 +753,16 @@ export default function CandidateDetailPage() {
               ) : lastTests.map(r => {
                 const pct = r.max > 0 ? Math.round(Math.max(0, Math.min(100, (r.score / r.max) * 100))) : null;
                 return (
-                  <div key={r.id} style={{ background: '#f8f9fa', borderRadius: '6px', padding: '15px', marginBottom: '12px', borderLeft: '4px solid #006073' }}>
+                  <div key={r.id} style={{ background: '#f8fafc', borderRadius: '6px', padding: '15px', marginBottom: '12px', borderLeft: '4px solid #005f73' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      <div style={{ fontWeight: 600, color: '#333' }}>{r.name}</div>
-                      <div style={{ fontSize: '20px', fontWeight: 700, color: pct == null ? '#6c757d' : getScoreColor(pct) }}>{pct == null ? '—' : `${pct}%`}</div>
+                      <div style={{ fontWeight: 600, color: '#1e293b' }}>{r.name}</div>
+                      <div style={{ fontSize: '20px', fontWeight: 700, color: pct == null ? '#64748b' : getScoreColor(pct) }}>{pct == null ? '—' : `${pct}%`}</div>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', fontSize: '12px' }}>
-                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{dash(r.score)}/{dash(r.max)}</span><div style={{ fontSize: '11px', color: '#6c757d' }}>Score</div></div>
-                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{r.rank != null ? `${r.rank}${r.batchStrength ? ` / ${r.batchStrength}` : ''}` : '—'}</span><div style={{ fontSize: '11px', color: '#6c757d' }}>Rank</div></div>
-                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{dash(r.percentile)}</span><div style={{ fontSize: '11px', color: '#6c757d' }}>Percentile</div></div>
-                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{r.date ? fmtDate(dateToSec(r.date)) : '—'}</span><div style={{ fontSize: '11px', color: '#6c757d' }}>{dash(r.subject)}</div></div>
+                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{dash(r.score)}/{dash(r.max)}</span><div style={{ fontSize: '11px', color: '#64748b' }}>Score</div></div>
+                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{r.rank != null ? `${r.rank}${r.batchStrength ? ` / ${r.batchStrength}` : ''}` : '—'}</span><div style={{ fontSize: '11px', color: '#64748b' }}>Rank</div></div>
+                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{dash(r.percentile)}</span><div style={{ fontSize: '11px', color: '#64748b' }}>Percentile</div></div>
+                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{r.date ? fmtDate(dateToSec(r.date)) : '—'}</span><div style={{ fontSize: '11px', color: '#64748b' }}>{dash(r.subject)}</div></div>
                     </div>
                   </div>
                 );
@@ -772,7 +772,7 @@ export default function CandidateDetailPage() {
 
           {/* Progress reports issued for the student */}
           <div style={boxStyle}>
-            <h4 style={{ margin: '0 0 20px 0', color: '#333' }}><Icon className="ti ti-files" /> Progress Reports</h4>
+            <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-files" /> Progress Reports</h4>
             {reportsSection.loading ? (
               <SectionNotice icon="ti-reload">Loading reports…</SectionNotice>
             ) : reportsSection.error ? (
@@ -780,8 +780,8 @@ export default function CandidateDetailPage() {
             ) : (reportsSection.data || []).length === 0 ? (
               <SectionNotice icon="ti-files">No progress reports issued yet.</SectionNotice>
             ) : (reportsSection.data || []).map((report) => (
-              <div key={report.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8f9fa', borderRadius: '6px', padding: '12px 15px', marginBottom: '10px' }}>
-                <span style={{ fontWeight: 600, color: '#333' }}>{report.title} <small style={{ color: '#6c757d', fontWeight: 400, textTransform: 'uppercase' }}>{report.fileType}</small></span>
+              <div key={report.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', borderRadius: '6px', padding: '12px 15px', marginBottom: '10px' }}>
+                <span style={{ fontWeight: 600, color: '#1e293b' }}>{report.title} <small style={{ color: '#64748b', fontWeight: 400, textTransform: 'uppercase' }}>{report.fileType}</small></span>
                 <a className="cd-btn cd-btn-ghost" href={report.url} target="_blank" rel="noopener noreferrer"><Icon className="ti ti-eye" /> Open</a>
               </div>
             ))}
@@ -792,7 +792,7 @@ export default function CandidateDetailPage() {
       {/* ═══ Feedbacks Tab ═══ */}
       {activeTab === 'feedbacks' && (
         <div style={boxStyle}>
-          <h4 style={{ margin: '0 0 20px 0', color: '#333' }}><Icon className="ti ti-comments" /> Student Feedback History</h4>
+          <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-comments" /> Student Feedback History</h4>
           {feedbackSection.loading ? (
             <SectionNotice icon="ti-reload">Loading feedback…</SectionNotice>
           ) : feedbackSection.error ? (
@@ -802,20 +802,20 @@ export default function CandidateDetailPage() {
           ) : (
             <>
               {feedbackSection.data.items.map((fb) => (
-                <div key={fb.id} style={{ background: '#f8f9fa', borderRadius: '6px', padding: '14px 16px', marginBottom: '10px' }}>
+                <div key={fb.id} style={{ background: '#f8fafc', borderRadius: '6px', padding: '14px 16px', marginBottom: '10px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'baseline', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 600, color: '#333' }}>
+                    <span style={{ fontWeight: 600, color: '#1e293b' }}>
                       {fb.title || 'Untitled item'}
-                      <small style={{ marginLeft: 8, color: '#6c757d', fontWeight: 400 }}>{FEEDBACK_TYPE_LABEL[fb.type] || fb.type}</small>
+                      <small style={{ marginLeft: 8, color: '#64748b', fontWeight: 400 }}>{FEEDBACK_TYPE_LABEL[fb.type] || fb.type}</small>
                     </span>
-                    <span style={{ fontSize: '12px', color: '#6c757d' }}><RatingStars value={fb.rating} /> · {fmtDateTime(fb.createdAt)}</span>
+                    <span style={{ fontSize: '12px', color: '#64748b' }}><RatingStars value={fb.rating} /> · {fmtDateTime(fb.createdAt)}</span>
                   </div>
-                  {fb.comments ? <p style={{ margin: '8px 0 0', color: '#495057', fontSize: '14px', whiteSpace: 'pre-wrap' }}>{fb.comments}</p> : null}
+                  {fb.comments ? <p style={{ margin: '8px 0 0', color: '#334155', fontSize: '14px', whiteSpace: 'pre-wrap' }}>{fb.comments}</p> : null}
                 </div>
               ))}
               {feedbackSection.data.totalPages > 1 ? (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px' }}>
-                  <span style={{ fontSize: '13px', color: '#6c757d' }}>Page {feedbackPage} of {feedbackSection.data.totalPages} · {feedbackSection.data.total} in all</span>
+                  <span style={{ fontSize: '13px', color: '#64748b' }}>Page {feedbackPage} of {feedbackSection.data.totalPages} · {feedbackSection.data.total} in all</span>
                   <span style={{ display: 'flex', gap: '8px' }}>
                     <button type="button" className="cd-btn cd-btn-ghost" disabled={feedbackPage <= 1} onClick={() => setFeedbackPage((n) => Math.max(1, n - 1))}>Previous</button>
                     <button type="button" className="cd-btn cd-btn-ghost" disabled={feedbackPage >= feedbackSection.data.totalPages} onClick={() => setFeedbackPage((n) => n + 1)}>Next</button>
@@ -831,7 +831,7 @@ export default function CandidateDetailPage() {
       {/* ═══ Activity Tab ═══ */}
       {activeTab === 'activity' && (
         <div style={boxStyle}>
-          <h4 style={{ margin: '0 0 20px 0', color: '#333' }}><Icon className="ti ti-time" /> Recent Activity</h4>
+          <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-time" /> Recent Activity</h4>
           {activitySection.loading ? (
             <SectionNotice icon="ti-reload">Loading activity…</SectionNotice>
           ) : activitySection.error ? (
@@ -841,15 +841,15 @@ export default function CandidateDetailPage() {
           ) : (
             <>
               {(activitySection.data || []).map((item, index) => {
-                const meta = ACTIVITY_META[item.type] || { icon: 'ti-time', color: '#6c757d' };
+                const meta = ACTIVITY_META[item.type] || { icon: 'ti-time', color: '#64748b' };
                 return (
                   <div key={`${item.type}-${item.at}-${index}`} style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid #f1f3f5' }}>
                     <span style={{ width: 34, height: 34, borderRadius: '50%', background: `${meta.color}1a`, color: meta.color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       <Icon className={`ti ${meta.icon}`} />
                     </span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, color: '#333', fontSize: '14px' }}>{item.detail}</div>
-                      {item.title ? <div style={{ color: '#6c757d', fontSize: '13px' }}>{item.title}</div> : null}
+                      <div style={{ fontWeight: 600, color: '#1e293b', fontSize: '14px' }}>{item.detail}</div>
+                      {item.title ? <div style={{ color: '#64748b', fontSize: '13px' }}>{item.title}</div> : null}
                     </div>
                     <span style={{ fontSize: '12px', color: '#868e96', whiteSpace: 'nowrap' }}>{fmtDateTime(item.at)}</span>
                   </div>
@@ -865,7 +865,7 @@ export default function CandidateDetailPage() {
       {activeTab === 'mentor' && (
         <div style={{ ...boxStyle, padding: '25px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px' }}>
-            <h4 style={{ margin: 0, color: '#333' }}><Icon className="ti ti-user" /> Assigned Mentor</h4>
+            <h4 style={{ margin: 0, color: '#1e293b' }}><Icon className="ti ti-user" /> Assigned Mentor</h4>
             <div style={{ display: 'flex', gap: '8px' }}>
               {canRemoveMentor && mentors?.current ? (
                 <button type="button" className="cd-btn cd-btn-ghost" disabled={mentorSaving} onClick={removeMentor}>
@@ -891,7 +891,7 @@ export default function CandidateDetailPage() {
               {mentors.current ? <MentorCard mapping={mentors.current} /> : <SectionNotice icon="ti-user">No mentor is assigned to this student.</SectionNotice>}
               {mentors.previous.length > 0 ? (
                 <div style={{ marginTop: '22px' }}>
-                  <h5 style={{ color: '#6c757d', fontSize: '13px', textTransform: 'uppercase', fontWeight: 600, margin: '0 0 10px' }}>Previous Mentors</h5>
+                  <h5 style={{ color: '#64748b', fontSize: '13px', textTransform: 'uppercase', fontWeight: 600, margin: '0 0 10px' }}>Previous Mentors</h5>
                   {mentors.previous.map((mapping) => <MentorCard key={mapping.mappingId} mapping={mapping} muted />)}
                 </div>
               ) : null}

@@ -96,7 +96,7 @@ export default function IssuesTab({ options, canManage, showToast, onChanged, he
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by payment id, refund id, settlement id or UTR..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
+          <input aria-label="Search by payment id, refund id, settlement id or UTR" type="text" className="search-input" placeholder="Search by payment id, refund id, settlement id or UTR..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
         <FilterDropdown label="All Issue Types" value={filters.type} options={ISSUE_TYPE_OPTIONS} onChange={(value) => setFilter('type', value)} />
         <FilterDropdown label="Any State" value={filters.state} options={STATE_OPTIONS} onChange={(value) => setFilter('state', value)} />

@@ -1622,10 +1622,10 @@ export default function CourseManagementPage() {
                                             {!selectedModule ? (
                                                 <div className="row">
                                                     <div className="col-md-12">
-                                                        <div style={{ textAlign: 'center', padding: '60px 20px', background: '#f9f9f9', borderRadius: 8, border: '2px dashed #ddd' }}>
-                                                            <Icon className="ti ti-info-alt" style={{ fontSize: 48, color: '#999', marginBottom: 20 }} />
-                                                            <h4 style={{ color: '#666', marginBottom: 10 }}>No Module Selected</h4>
-                                                            <p style={{ color: '#999' }}>Please select a module from the <strong>Modules</strong> tab to view its chapters.</p>
+                                                        <div style={{ textAlign: 'center', padding: '60px 20px', background: '#f9f9f9', borderRadius: 8, border: '2px dashed #e2e8f0' }}>
+                                                            <Icon className="ti ti-info-alt" style={{ fontSize: 48, color: '#94a3b8', marginBottom: 20 }} />
+                                                            <h4 style={{ color: '#64748b', marginBottom: 10 }}>No Module Selected</h4>
+                                                            <p style={{ color: '#94a3b8' }}>Please select a module from the <strong>Modules</strong> tab to view its chapters.</p>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1700,12 +1700,12 @@ export default function CourseManagementPage() {
                                                                                             className="teacher-not-mapped"
                                                                                             title="No instructor is assigned to this chapter"
                                                                                             onClick={e => { e.stopPropagation(); assignInstructorToChapterPicker(chapter); }}
-                                                                                            style={{ cursor: 'pointer', padding: '8px 10px', border: '2px dashed #ccc', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8, background: '#f9f9f9', transition: 'all 0.3s ease' }}
+                                                                                            style={{ cursor: 'pointer', padding: '8px 10px', border: '2px dashed #cbd5e1', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8, background: '#f9f9f9', transition: 'all 0.3s ease' }}
                                                                                         >
-                                                                                            <Icon className="ti ti-user" style={{ fontSize: 20, color: '#999' }} />
+                                                                                            <Icon className="ti ti-user" style={{ fontSize: 20, color: '#94a3b8' }} />
                                                                                             <div style={{ textAlign: 'left', flex: 1 }}>
-                                                                                                <div style={{ color: '#666', fontSize: 12, fontWeight: 500, lineHeight: 1.2 }}>Instructor</div>
-                                                                                                <div style={{ color: '#999', fontSize: 10, lineHeight: 1.2 }}>Click to assign</div>
+                                                                                                <div style={{ color: '#64748b', fontSize: 12, fontWeight: 500, lineHeight: 1.2 }}>Instructor</div>
+                                                                                                <div style={{ color: '#94a3b8', fontSize: 10, lineHeight: 1.2 }}>Click to assign</div>
                                                                                             </div>
                                                                                         </div>
                                                                                     )}
@@ -1741,8 +1741,8 @@ export default function CourseManagementPage() {
                                                                                         )}
                                                                                     </div>
                                                                                 ) : getPartsCount(chapter.partsIncluded) > 0 ? (
-                                                                                    <div style={{ padding: 20, background: '#f8f9fa' }}>
-                                                                                        <h5 style={{ margin: '0 0 15px 0', color: '#006073', fontWeight: 600 }}>
+                                                                                    <div style={{ padding: 20, background: '#f8fafc' }}>
+                                                                                        <h5 style={{ margin: '0 0 15px 0', color: '#005f73', fontWeight: 600 }}>
                                                                                             <Icon className="ti ti-layers" /> Parts Included in This Chapter ({getPartsCount(chapter.partsIncluded)})
                                                                                         </h5>
                                                                                         <div className="list-group">
@@ -1859,9 +1859,9 @@ export default function CourseManagementPage() {
                                                         <div className="panel-body">
                                                             {/* Selected parts list */}
                                                             <div className="form-group">
-                                                                <label style={{ fontSize: 16, fontWeight: 'bold', color: '#006073' }}>
+                                                                <label style={{ fontSize: 16, fontWeight: 'bold', color: '#005f73' }}>
                                                                     <Icon className="ti ti-check-box" /> Parts Included in This Chapter ({getSelectedPartsCount()})
-                                                                    <span style={{ fontSize: 12, color: '#999', fontWeight: 'normal', marginLeft: 10 }}>
+                                                                    <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 'normal', marginLeft: 10 }}>
                                                                         <Icon className="ti ti-hand-drag" /> Drag to reorder
                                                                     </span>
                                                                 </label>
@@ -2112,8 +2112,8 @@ export default function CourseManagementPage() {
                                     <Avatar
                                         src={selectedTeacherProfile.photo}
                                         name={selectedTeacherProfile.name}
-                                        style={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid #006073' }}
-                                        placeholderStyle={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid #006073', background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 40, fontWeight: 700 }}
+                                        style={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid #005f73' }}
+                                        placeholderStyle={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid #005f73', background: 'linear-gradient(135deg, #005f73 0%, #004a5a 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 40, fontWeight: 700 }}
                                     />
 
                                 </div>
@@ -2167,7 +2167,7 @@ export default function CourseManagementPage() {
                                 <div className="data-table-page" style={{ padding: 0, marginTop: 16 }}>
                                     <div className="search-wrapper" style={{ marginBottom: 16 }}>
                                         <Icon className="ti ti-search" />
-                                        <input
+                                        <input aria-label="Search instructors by name or subject"
                                             type="text"
                                             className="search-input"
                                             placeholder="Search instructors by name or subject..."
@@ -2198,7 +2198,7 @@ export default function CourseManagementPage() {
                                                     src={instructor.photo}
                                                     name={instructor.name}
                                                     style={{ width: 54, height: 54, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                                                    placeholderStyle={{ width: 54, height: 54, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg, #006073 0%, #004d5c 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 18, fontWeight: 700 }}
+                                                    placeholderStyle={{ width: 54, height: 54, borderRadius: '50%', flexShrink: 0, background: 'linear-gradient(135deg, #005f73 0%, #004a5a 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 18, fontWeight: 700 }}
                                                 />
                                                 <div style={{ flex: 1 }}>
                                                     <div className="cm-instructor-name">
@@ -2348,8 +2348,8 @@ export default function CourseManagementPage() {
                             </div>
 
                             {libraryState === 'error' && (
-                                <div role="alert" style={{ textAlign: 'center', padding: 40, background: '#f8f9fa', borderRadius: 8 }}>
-                                    <Icon className="ti ti-alert" style={{ fontSize: 48, color: '#dee2e6' }} />
+                                <div role="alert" style={{ textAlign: 'center', padding: 40, background: '#f8fafc', borderRadius: 8 }}>
+                                    <Icon className="ti ti-alert" style={{ fontSize: 48, color: '#e2e8f0' }} />
                                     <p className="text-muted" style={{ marginTop: 15 }}>{libraryError}</p>
                                     <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setLibraryReload(n => n + 1)}>
                                         <Icon className="ti ti-reload" /> Retry
@@ -2357,8 +2357,8 @@ export default function CourseManagementPage() {
                                 </div>
                             )}
                             {libraryState === 'ready' && libraryVideos.length === 0 && (
-                                <div style={{ textAlign: 'center', padding: 40, background: '#f8f9fa', borderRadius: 8 }}>
-                                    <Icon className="ti ti-video-camera" style={{ fontSize: 48, color: '#dee2e6' }} />
+                                <div style={{ textAlign: 'center', padding: 40, background: '#f8fafc', borderRadius: 8 }}>
+                                    <Icon className="ti ti-video-camera" style={{ fontSize: 48, color: '#e2e8f0' }} />
                                     <p className="text-muted" style={{ marginTop: 15 }}>{contentLibrarySearch ? 'No videos found matching your search.' : 'The video library is empty.'}</p>
                                 </div>
                             )}

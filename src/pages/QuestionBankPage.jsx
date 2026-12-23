@@ -15,7 +15,7 @@ import { useToast } from '../lib/toast';
 // What stops a field from saving, under the field.
 function FieldError({ message }) {
   if (!message) return null;
-  return <div role="alert" style={{ color: '#b91c1c', fontSize: 12, marginTop: 4 }}>{message}</div>;
+  return <div role="alert" style={{ color: '#b0123f', fontSize: 12, marginTop: 4 }}>{message}</div>;
 }
 
 function getPYQLabel(q) {
@@ -77,7 +77,7 @@ function KebabMenu({ question, onView, onEdit, onToggleVerify, onResetChallenge 
 
   return (
     <div className="kebab-menu-container" ref={ref}>
-      <button
+      <button aria-label="Row actions" aria-haspopup="menu"
         type="button"
         className="kebab-button"
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
@@ -151,7 +151,7 @@ function ViewModal({ question, onClose, onEdit }) {
           {detail && (
             <>
               {detail.url ? (
-                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid #dee2e6', borderRadius: 6, marginBottom: 16 }} />
+                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid #e2e8f0', borderRadius: 6, marginBottom: 16 }} />
               ) : null}
               <table className="qb-detail-table">
                 <tbody>
@@ -179,7 +179,7 @@ function ViewModal({ question, onClose, onEdit }) {
                   {detail.solutionURL && (
                     <tr>
                       <td>Solution</td>
-                      <td><img src={detail.solutionURL} alt="Solution" style={{ maxWidth: '100%', border: '1px solid #dee2e6', borderRadius: 6 }} /></td>
+                      <td><img src={detail.solutionURL} alt="Solution" style={{ maxWidth: '100%', border: '1px solid #e2e8f0', borderRadius: 6 }} /></td>
                     </tr>
                   )}
                 </tbody>
@@ -294,7 +294,7 @@ function EditModal({ question, onClose, onSaved, onError }) {
           {form && (
             <>
               {detail.url ? (
-                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid #dee2e6', borderRadius: 6, marginBottom: 16 }} />
+                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid #e2e8f0', borderRadius: 6, marginBottom: 16 }} />
               ) : null}
 
               {/* Level */}
@@ -333,7 +333,7 @@ function EditModal({ question, onClose, onSaved, onError }) {
                       ))}
                     </div>
                     {form.answer && !['A', 'B', 'C', 'D'].includes(form.answer) && (
-                      <div style={{ fontSize: 12, color: '#6c757d', marginTop: 6 }}>Stored now: “{form.answer}”, which is not one of the options. Choose the correct option.</div>
+                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Stored now: “{form.answer}”, which is not one of the options. Choose the correct option.</div>
                     )}
                     {form.answer && !detail.verified && (
                       <div className="qb-year-presets">
@@ -682,7 +682,7 @@ export default function QuestionBankPage() {
             className={`ti ${searchText ? 'ti-close' : 'ti-search'}`}
             onClick={() => { setSearchText(''); setCurrentPage(1); }}
             style={{ cursor: searchText ? 'pointer' : 'default' }} />
-          <input
+          <input aria-label="Search question ID or chapter"
             type="text"
             className="search-input"
             placeholder="Search question ID or chapter..."

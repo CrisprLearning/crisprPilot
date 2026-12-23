@@ -172,7 +172,7 @@ export default function RefundsPage() {
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by student, order #, payment reference, or request #..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
+          <input aria-label="Search by student, order #, payment reference, or request #" type="text" className="search-input" placeholder="Search by student, order #, payment reference, or request #..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
         </div>
         <label className="rf-toggle"><input type="checkbox" checked={mine} onChange={(e) => { setMine(e.target.checked); setCurrentPage(1); }} /> Raised by me</label>
       </div>
@@ -224,9 +224,12 @@ export default function RefundsPage() {
                       </td>
                       <td>
                         <div className="profile-name">{request.customer?.name || `Student #${request.customer?.candidateId}`}</div>
-                        <button type="button" className="payments-order-link" onClick={() => setDrawer({ target: { source: request.payment.source, id: request.payment.orderId }, highlightPaymentId: request.payment.id })} title="Open the order">
-                          Order {request.payment.orderNumber}
-                        </button>
+                        {/* A payment recorded without an order (orderId 0) has nothing to open. */}
+                        {request.payment.orderId ? (
+                          <button type="button" className="payments-order-link" onClick={() => setDrawer({ target: { source: request.payment.source, id: request.payment.orderId }, highlightPaymentId: request.payment.id })} title="Open the order">
+                            Order {request.payment.orderNumber}
+                          </button>
+                        ) : null}
                         <div className="profile-subtext" title={request.payment.itemTitle || ''}>{request.payment.itemTitle}</div>
                       </td>
                       <td>
@@ -253,7 +256,7 @@ export default function RefundsPage() {
                         ) : null}
                         {request.decisionNote ? <div className="profile-subtext">“{request.decisionNote}”</div> : null}
                         {request.gatewayRefundId ? <div className="profile-subtext is-mono">{request.gatewayRefundId}</div> : null}
-                        {request.gatewayError && (request.status === 'pending' || request.status === 'processing') ? <div className="profile-subtext" style={{ color: '#856404' }}><Icon className="ti ti-alert" /> {request.gatewayError}</div> : null}
+                        {request.gatewayError && (request.status === 'pending' || request.status === 'processing') ? <div className="profile-subtext" style={{ color: '#7a4a00' }}><Icon className="ti ti-alert" /> {request.gatewayError}</div> : null}
                       </td>
                       <td className="actions-column">
                         <div className="rf-row-actions">

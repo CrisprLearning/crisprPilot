@@ -129,7 +129,7 @@ export default function SettlementsTab({ options, canManage, showToast, onChange
       <div className="filter-bar payments-filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by settlement id or UTR..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} data-testid="recon-settlements-search" />
+          <input aria-label="Search by settlement id or UTR" type="text" className="search-input" placeholder="Search by settlement id or UTR..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} data-testid="recon-settlements-search" />
         </div>
         <FilterDropdown label="All Gateways" value={filters.gateway} options={gatewayOptions} onChange={(value) => setFilter('gateway', value)} />
         <FilterDropdown label="Any Bank Status" value={filters.bank} options={BANK_OPTIONS} onChange={(value) => setFilter('bank', value)} />

@@ -35,7 +35,7 @@
 .stf-drawer .stf-pay { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 13px; }
 .stf-drawer .stf-pay td { padding: 8px 14px; border-bottom: 1px solid #eef3f5; }
 .stf-drawer .stf-pay td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stf-drawer .stf-pay tr.is-total td { border-bottom: 0; background: #f7fbfc; font-weight: 700; font-size: 15px; }
+.stf-drawer .stf-pay tr.is-total td { border-bottom: 0; background: #f8fafc; font-weight: 700; font-size: 15px; }
 .stf-drawer .stf-pay tr.is-minus td:last-child { color: var(--danger); }
 .stf-drawer .stf-pay small { color: var(--muted); }
 
@@ -47,9 +47,9 @@
 /* ── Pages ───────────────────────────────────────────────────────────────── */
 .stf-page .stf-num, .stf-drawer .stf-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stf-page .students-table th.stf-num, .stf-drawer .students-table th.stf-num { text-align: right; }
-.stf-page .stf-warn, .stf-drawer .stf-warn { color: #856404; }
+.stf-page .stf-warn, .stf-drawer .stf-warn { color: #7a4a00; }
 .stf-page .stf-bad, .stf-drawer .stf-bad { color: var(--danger); }
-.stf-page .stf-good, .stf-drawer .stf-good { color: #166534; }
+.stf-page .stf-good, .stf-drawer .stf-good { color: #0d3b2f; }
 /* The stat row holds as many cards a row as it has (four at least), like Inventory's five. */
 .stf-page.orders-page .orders-stats-row { grid-template-columns: repeat(var(--stf-stats, 4), minmax(0, 1fr)); }
 @media (max-width: 1500px) { .stf-page.orders-page .orders-stats-row.is-many { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -105,10 +105,10 @@
 .stf-att thead th.is-today { box-shadow: inset 0 -3px 0 var(--accent); }
 .stf-att .stf-att-name { position: sticky; left: 0; z-index: 1; min-width: 210px; max-width: 240px; padding: 8px 14px; background: var(--panel); text-align: left; white-space: normal; box-shadow: 1px 0 0 var(--line); }
 .stf-att thead .stf-att-name { z-index: 3; background: var(--brand); font-size: 13px; letter-spacing: 0.5px; text-transform: uppercase; box-shadow: none; }
-.stf-att .stf-att-name small { display: block; margin-top: 2px; color: #6c757d; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.stf-att .stf-att-name small { display: block; margin-top: 2px; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
 .stf-att td.stf-att-sum { padding: 4px 10px; background: #eef5f6; color: var(--brand); font-weight: 700; font-variant-numeric: tabular-nums; }
 .stf-att td.stf-att-sum.stf-bad { color: var(--danger); }
-.stf-att tbody tr:hover .stf-att-name { background: #f7fbfc; }
+.stf-att tbody tr:hover .stf-att-name { background: #f8fafc; }
 .stf-cell { display: block; width: 34px; height: 32px; line-height: 32px; border: 0; background: none; font: inherit; font-style: normal; font-weight: 700; font-size: 11.5px; text-align: center; cursor: pointer; position: relative; color: #4b5d62; }
 .stf-cell:disabled { cursor: default; }
 /* A day cell fills its row, also when a long name wraps the row taller. */
@@ -116,9 +116,9 @@
 .stf-att tbody td > .stf-cell { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 32px; line-height: 1; }
 button.stf-cell:not(:disabled):hover { box-shadow: inset 0 0 0 2px rgba(0, 96, 115, 0.35); }
 button.stf-cell:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.stf-cell.is-present { background: #d9f2e3; color: #166534; }
-.stf-cell.is-half_day { background: linear-gradient(135deg, #d9f2e3 50%, #eef1f2 50%); color: #166534; }
-.stf-cell.is-absent { background: #fee2e2; color: #b91c1c; }
+.stf-cell.is-present { background: #d9f2e3; color: #0d3b2f; }
+.stf-cell.is-half_day { background: linear-gradient(135deg, #d9f2e3 50%, #eef1f2 50%); color: #0d3b2f; }
+.stf-cell.is-absent { background: #ffe3ea; color: #b0123f; }
 .stf-cell.is-on_leave { background: #e7e9fd; color: #4f46e5; }
 .stf-cell.is-holiday { background: #fff4d6; color: #7a4b00; }
 .stf-cell.is-week_off { background: #eef1f2; color: #4b5d62; }

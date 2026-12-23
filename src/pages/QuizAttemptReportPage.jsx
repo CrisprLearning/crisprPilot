@@ -531,12 +531,12 @@ export default function QuizAttemptReportPage() {
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(reportTitle)} — Rank List</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', Arial, sans-serif; color: #16353c; margin: 32px; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 32px; }
   h1 { font-size: 20px; margin: 0 0 4px; }
-  .meta { color: #59757b; font-size: 13px; margin-bottom: 18px; }
+  .meta { color: #64748b; font-size: 13px; margin-bottom: 18px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { border: 1px solid #d7e5e8; padding: 7px 10px; text-align: left; }
-  thead th { background: #006073; color: #fff; }
+  th, td { border: 1px solid #e2e8f0; padding: 7px 10px; text-align: left; }
+  thead th { background: #005f73; color: #fff; }
   tbody tr:nth-child(even) { background: #f4f9fa; }
   @media print { body { margin: 12mm; } }
 </style></head><body>
@@ -727,7 +727,7 @@ export default function QuizAttemptReportPage() {
       <div className="filter-bar">
         <div className="search-wrapper">
           <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} aria-hidden="true" />
-          <input
+          <input aria-label="Search by student name or email"
             type="text"
             className="search-input"
             value={searchQuery}
@@ -966,7 +966,7 @@ export default function QuizAttemptReportPage() {
                   </label>
                 </div>
                 {dateRangeNote.text ? (
-                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? '#b42318' : '#6c757d' }}>
+                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? '#b0123f' : '#64748b' }}>
                     {dateRangeNote.text}
                   </p>
                 ) : null}
@@ -1000,7 +1000,7 @@ export default function QuizAttemptReportPage() {
                     </div>
                   </div>
                   {batchesError && (
-                    <div className="field-cell full-span" style={{ fontSize: 12, color: '#b42318' }}>
+                    <div className="field-cell full-span" style={{ fontSize: 12, color: '#b0123f' }}>
                       Could not load courses and batches: {batchesError}{' '}
                       <button type="button" className="filter-clear-btn" onClick={loadBatches}>
                         <Icon className="ti ti-reload" /> Retry
@@ -1035,16 +1035,16 @@ export default function QuizAttemptReportPage() {
             <div className="crispr-modal-body">
               <div className="qar-modal-center">
                 <div className="qar-modal-icon warning">
-                  <Icon className="ti ti-alert" style={{ fontSize: 32, color: '#856404' }} />
+                  <Icon className="ti ti-alert" style={{ fontSize: 32, color: '#7a4a00' }} />
                 </div>
                 <h4 className="qar-modal-title">Re-evaluate all student attempts?</h4>
                 <p className="qar-modal-desc">
-                  This will re-evaluate <strong style={{ color: '#006073' }}>{reEvaluateIds.length}</strong> completed
+                  This will re-evaluate <strong style={{ color: '#005f73' }}>{reEvaluateIds.length}</strong> completed
                   attempt(s) based on the current answer keys.
                 </p>
                 <div className="qar-info-box">
                   <div className="qar-info-box-title">
-                    <Icon className="ti ti-info-circle" style={{ color: '#006073' }} />
+                    <Icon className="ti ti-info-circle" style={{ color: '#005f73' }} />
                     <strong>What this does:</strong>
                   </div>
                   <ul>
@@ -1054,7 +1054,7 @@ export default function QuizAttemptReportPage() {
                   </ul>
                 </div>
                 <div className="qar-warning-box">
-                  <Icon className="ti ti-alert-circle" style={{ color: '#856404', fontSize: 18, marginTop: 2 }} />
+                  <Icon className="ti ti-alert-circle" style={{ color: '#7a4a00', fontSize: 18, marginTop: 2 }} />
                   <div>
                     <strong>Note:</strong> This action cannot be undone. Attempts still in progress are not re-evaluated.
                   </div>
@@ -1080,7 +1080,7 @@ export default function QuizAttemptReportPage() {
       {showExportModal && (
         <div className="crispr-modal-backdrop active" onClick={() => setShowExportModal(false)}>
           <div className="crispr-modal-dialog" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
-            <div className="crispr-modal-header" style={{ background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)' }}>
+            <div className="crispr-modal-header" style={{ background: 'linear-gradient(135deg, #005f73 0%, #005a6b 100%)' }}>
               <h3><Icon className="ti ti-download" /> Export Rank List</h3>
               <button className="crispr-modal-close" onClick={() => setShowExportModal(false)}>
                 <Icon className="ti ti-close" />
@@ -1089,16 +1089,16 @@ export default function QuizAttemptReportPage() {
             <div className="crispr-modal-body">
               <div className="qar-modal-center">
                 <div className="qar-modal-icon teal">
-                  <Icon className="ti ti-file-pdf" style={{ fontSize: 32, color: '#006073' }} />
+                  <Icon className="ti ti-file-pdf" style={{ fontSize: 32, color: '#005f73' }} />
                 </div>
                 <h4 className="qar-modal-title">Confirm PDF Export</h4>
                 <p className="qar-modal-desc">
-                  You are about to export <strong style={{ color: '#006073' }}>{rankListRows.length}</strong> record(s) to PDF.
+                  You are about to export <strong style={{ color: '#005f73' }}>{rankListRows.length}</strong> record(s) to PDF.
                 </p>
                 <div className="qar-info-box">
                   <div className="qar-export-col-header">
                     <span>
-                      <Icon className="ti ti-layout-list" style={{ color: '#006073', marginRight: 5 }} />
+                      <Icon className="ti ti-layout-list" style={{ color: '#005f73', marginRight: 5 }} />
                       <strong>Select columns to include:</strong>
                     </span>
                     <button type="button" className="qar-select-all-btn" onClick={selectAllExportColumns}>Select All</button>
@@ -1130,7 +1130,7 @@ export default function QuizAttemptReportPage() {
                 </div>
                 {hasActiveFilters && (
                   <div className="qar-filter-notice">
-                    <Icon className="ti ti-filter" style={{ color: '#006073', fontSize: 18, marginTop: 2 }} />
+                    <Icon className="ti ti-filter" style={{ color: '#005f73', fontSize: 18, marginTop: 2 }} />
                     <div><strong>Note:</strong> Active filters are applied. Only filtered records will be exported.</div>
                   </div>
                 )}

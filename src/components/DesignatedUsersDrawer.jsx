@@ -146,7 +146,7 @@ function DesignatedList({ kind, onClose, showToast, onDirty }) {
             <>
               <div className="search-wrapper" style={{ maxWidth: 'none' }}>
                 <Icon className={`ti ${query ? 'ti-close' : 'ti-search'}`} onClick={() => setQuery('')} />
-                <input type="text" className="search-input" placeholder="Search users by name, email or role..." value={query} maxLength={80} onChange={(event) => setQuery(event.target.value)} />
+                <input aria-label="Search users by name, email or role" type="text" className="search-input" placeholder="Search users by name, email or role..." value={query} maxLength={80} onChange={(event) => setQuery(event.target.value)} />
               </div>
               <ul className="rf-users" data-testid="designated-users-list">
                 {users.map((user) => {

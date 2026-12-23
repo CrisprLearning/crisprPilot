@@ -78,9 +78,9 @@ const commOptions = [
 
 /* ── Interest Levels ── */
 const interestConfig = {
-  High:    { color: '#16a34a', bg: '#dcfce7', icon: '🔥', label: 'High' },
+  High:    { color: '#146a62', bg: '#e3f5ea', icon: '🔥', label: 'High' },
   Neutral: { color: '#ca8a04', bg: '#fef9c3', icon: '😐', label: 'Neutral' },
-  Low:     { color: '#dc2626', bg: '#fee2e2', icon: '❄️', label: 'Low' },
+  Low:     { color: '#d1174a', bg: '#ffe3ea', icon: '❄️', label: 'Low' },
 };
 
 /* ── Status Config ── */
@@ -89,8 +89,8 @@ const statusConfig = {
   'In Progress': { color: '#ca8a04', bg: '#fef9c3' },
   // Tried and could not get through: still open, still in the follow-up lists.
   'Not Reachable': { color: '#7c3aed', bg: '#ede9fe' },
-  Converted:     { color: '#16a34a', bg: '#dcfce7' },
-  Lost:          { color: '#dc2626', bg: '#fee2e2' },
+  Converted:     { color: '#146a62', bg: '#e3f5ea' },
+  Lost:          { color: '#d1174a', bg: '#ffe3ea' },
   // The same person as another lead or a student: closed, but not lost.
   Duplicate:     { color: '#475569', bg: '#e2e8f0' },
 };
@@ -879,12 +879,12 @@ export default function LeadsManagementPage() {
       )}
 
       {/* Page Header */}
-      <div className="leads-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', padding: '20px', background: 'linear-gradient(135deg, #006073 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
+      <div className="leads-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px', padding: '20px', background: 'linear-gradient(135deg, #005f73 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="fa fa-bullhorn" /></span>
           <div>
             <h2 style={{ margin: '0 0 8px 0', fontSize: '28px', fontWeight: 600, color: 'white' }}>
-              Leads Management
+              Leads
             </h2>
             <p style={{ margin: 0, opacity: 0.9, fontSize: '14px', color: 'rgba(255,255,255,0.9)' }}>Track incoming leads, assign associates, and manage follow-ups.</p>
           </div>
@@ -893,21 +893,21 @@ export default function LeadsManagementPage() {
           <button onClick={handleExport} disabled={isExporting} title="Download the leads the current filters match, as CSV (opens in Excel)" style={{ background: 'rgba(255,255,255,0.15)', color: 'white', border: '1px solid rgba(255,255,255,0.3)', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: isExporting ? 'wait' : 'pointer', opacity: isExporting ? 0.7 : 1, fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Icon className="ti ti-export" /> {isExporting ? 'Exporting…' : 'Export Leads'}
           </button>
-          <button onClick={openNewLead} style={{ background: '#ffb706', color: '#006073', border: 'none', padding: '10px 22px', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <button onClick={openNewLead} style={{ background: '#ffb703', color: '#005f73', border: 'none', padding: '10px 22px', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Icon className="ti ti-plus" /> Add New Lead
           </button>
         </div>
       </div>
 
       {/* Stats Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '15px', marginBottom: '25px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px', marginBottom: '24px' }}>
         {[
-          { label: 'Total Leads', value: stats.total, icon: 'ti-layers-alt', bg: '#e7f5f7', color: '#006073' },
+          { label: 'Total Leads', value: stats.total, icon: 'ti-layers-alt', bg: '#e7f5f7', color: '#005f73' },
           { label: 'Received', value: stats.received, icon: 'ti-import', bg: '#e0f2fe', color: '#075985' },
-          { label: 'In Progress', value: stats.inProgress, icon: 'ti-reload', bg: '#fff3cd', color: '#856404' },
+          { label: 'In Progress', value: stats.inProgress, icon: 'ti-reload', bg: '#fff1c9', color: '#7a4a00' },
           { label: 'Not Reachable', value: stats.notReachable, icon: 'ti-headphone-alt', bg: '#ede9fe', color: '#5b21b6' },
-          { label: 'Converted', value: stats.converted, icon: 'ti-check-box', bg: '#d4edda', color: '#155724' },
-          { label: 'Lost', value: stats.lost, icon: 'ti-na', bg: '#f8d7da', color: '#721c24' },
+          { label: 'Converted', value: stats.converted, icon: 'ti-check-box', bg: '#e3f5ea', color: '#0d3b2f' },
+          { label: 'Lost', value: stats.lost, icon: 'ti-na', bg: '#ffe3ea', color: '#b0123f' },
           // Duplicates are not counted in Total Leads: the same person entered twice.
           { label: 'Duplicate', value: stats.duplicate, icon: 'ti-files', bg: '#e2e8f0', color: '#334155' },
         ].map(s => (
@@ -916,7 +916,7 @@ export default function LeadsManagementPage() {
               <Icon className={`ti ${s.icon}`} />
             </div>
             <div>
-              <div style={{ fontSize: '12px', color: '#6b7280', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.5px' }}>{s.label}</div>
+              <div style={{ fontSize: '12px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.5px' }}>{s.label}</div>
               <div style={{ fontSize: '26px', fontWeight: 700, color: '#1e293b' }}>{s.value}</div>
             </div>
           </div>
@@ -926,8 +926,8 @@ export default function LeadsManagementPage() {
       {/* Filter Row 1: Search + dropdowns */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '10px' }}>
           <div style={{ position: 'relative' }}>
-            <input type="text" placeholder="Search by name, phone, email..." style={{ padding: '8px 12px 8px 35px', borderRadius: '6px', border: '1px solid #d1d5db', width: '300px', fontSize: '14px' }} value={searchQuery} onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }} />
-            <Icon className="ti ti-search" style={{ position: 'absolute', left: '12px', top: '10px', color: '#9ca3af' }} />
+            <input type="text" placeholder="Search by name, phone, email..." style={{ padding: '8px 12px 8px 35px', borderRadius: '6px', border: '1px solid #cbd5e1', width: '300px', fontSize: '14px' }} value={searchQuery} onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }} />
+            <Icon className="ti ti-search" style={{ position: 'absolute', left: '12px', top: '10px', color: '#94a3b8' }} />
           </div>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
             <Select style={selStyle} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
@@ -954,13 +954,13 @@ export default function LeadsManagementPage() {
               aria-haspopup="true"
               aria-expanded={followUpMenuOpen}
               onClick={() => setFollowUpMenuOpen(o => !o)}
-              style={{ ...selStyle, display: 'flex', alignItems: 'center', gap: '8px', minWidth: '190px', justifyContent: 'space-between', cursor: 'pointer', borderColor: dateFilter ? '#006073' : '#d1d5db' }}
+              style={{ ...selStyle, display: 'flex', alignItems: 'center', gap: '8px', minWidth: '190px', justifyContent: 'space-between', cursor: 'pointer', borderColor: dateFilter ? '#005f73' : '#cbd5e1' }}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Icon className="ti ti-calendar" style={{ fontSize: '13px', color: '#6b7280' }} />{followUpLabel}</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Icon className="ti ti-calendar" style={{ fontSize: '13px', color: '#64748b' }} />{followUpLabel}</span>
               <Icon className={`ti ti-angle-${followUpMenuOpen ? 'up' : 'down'}`} style={{ fontSize: '12px' }} />
             </button>
             {followUpMenuOpen && (
-              <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, zIndex: 30, minWidth: '230px', background: 'white', border: '1px solid #e5e7eb', borderRadius: '8px', boxShadow: '0 8px 20px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
+              <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, zIndex: 30, minWidth: '230px', background: 'white', border: '1px solid #e2e8f0', borderRadius: '8px', boxShadow: '0 8px 20px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
                 {[
                   { key: '', label: 'Any follow-up date' },
                   { key: 'today', label: 'Today' },
@@ -972,10 +972,10 @@ export default function LeadsManagementPage() {
                     key={f.key || 'all'}
                     type="button"
                     onClick={() => { setDateFilter(f.key); setCurrentPage(1); if (f.key !== 'range') setFollowUpMenuOpen(false); }}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '9px 14px', border: 'none', borderTop: f.key === 'range' ? '1px solid #f1f5f9' : 'none', background: dateFilter === f.key ? '#e0f2f1' : 'white', color: '#374151', fontSize: '13px', textAlign: 'left', cursor: 'pointer', fontWeight: dateFilter === f.key ? 600 : 400 }}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '9px 14px', border: 'none', borderTop: f.key === 'range' ? '1px solid #f1f5f9' : 'none', background: dateFilter === f.key ? '#e0f2f1' : 'white', color: '#334155', fontSize: '13px', textAlign: 'left', cursor: 'pointer', fontWeight: dateFilter === f.key ? 600 : 400 }}
                   >
                     {f.label}
-                    {dateFilter === f.key && <Icon className="ti ti-check" style={{ color: '#006073', fontSize: '12px' }} />}
+                    {dateFilter === f.key && <Icon className="ti ti-check" style={{ color: '#005f73', fontSize: '12px' }} />}
                   </button>
                 ))}
                 {dateFilter === 'range' && (
@@ -995,7 +995,7 @@ export default function LeadsManagementPage() {
             )}
           </div>
           {hasFilters && (
-            <button type="button" onClick={() => { clearFilters(); setCurrentPage(1); }} style={{ padding: '3px 10px', borderRadius: '20px', border: '1px solid #fecaca', background: '#fee2e2', color: '#dc2626', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}>
+            <button type="button" onClick={() => { clearFilters(); setCurrentPage(1); }} style={{ padding: '3px 10px', borderRadius: '20px', border: '1px solid #ffd6df', background: '#ffe3ea', color: '#d1174a', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}>
               <Icon className="ti ti-close" style={{ fontSize: '10px' }} /> Clear filters
             </button>
           )}
@@ -1075,7 +1075,7 @@ export default function LeadsManagementPage() {
                 const isOpen = isOpenStatus(lead.status);
                 const overdue = isOpen && lead.nextFollowUp && lead.nextFollowUp < today;
                 return (
-                  <tr key={lead.id} style={{ borderBottom: '1px solid #e9ecef', transition: 'background 0.15s' }} className="lm-tr-hover">
+                  <tr key={lead.id} style={{ borderBottom: '1px solid #e2e8f0', transition: 'background 0.15s' }} className="lm-tr-hover">
                     {canAdmit && (
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
                         <input type="checkbox" aria-label={`Select ${lead.name}`} checked={picked.has(lead.id)} onChange={() => togglePick(lead)} />
@@ -1152,16 +1152,16 @@ export default function LeadsManagementPage() {
                           <span className="lm-course">{lead.mappedCourses[0].title}</span>
                           {lead.mappedCourses.length > 1 && <span className="lm-more-count">+{lead.mappedCourses.length - 1} more</span>}
                         </span>
-                      ) : <em style={{ fontSize: '13px', color: '#9ca3af' }}>Not mapped</em>}
+                      ) : <em style={{ fontSize: '13px', color: '#94a3b8' }}>Not mapped</em>}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
-                      <span title={`Created ${age.long}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: 600, background: age.days > 14 ? '#fee2e2' : age.days > 7 ? '#fef9c3' : '#e0f2fe', color: age.days > 14 ? '#991b1b' : age.days > 7 ? '#854d0e' : '#0369a1' }}>
+                      <span title={`Created ${age.long}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: 600, background: age.days > 14 ? '#ffe3ea' : age.days > 7 ? '#fef9c3' : '#e0f2fe', color: age.days > 14 ? '#b0123f' : age.days > 7 ? '#854d0e' : '#0369a1' }}>
                         {age.short}
                       </span>
                     </td>
                     <td style={tdStyle}>
-                      <span style={{ fontSize: '13px', color: overdue ? '#b91c1c' : '#475569', fontWeight: overdue ? 600 : 400 }}>{lead.nextFollowUp ? formatDate(lead.nextFollowUp) : '-'}</span>
-                      {overdue && <span style={{ display: 'table', marginTop: '3px', padding: '1px 7px', borderRadius: '10px', background: '#fee2e2', color: '#b91c1c', fontSize: '11px', fontWeight: 700 }}>Overdue</span>}
+                      <span style={{ fontSize: '13px', color: overdue ? '#b0123f' : '#475569', fontWeight: overdue ? 600 : 400 }}>{lead.nextFollowUp ? formatDate(lead.nextFollowUp) : '-'}</span>
+                      {overdue && <span style={{ display: 'table', marginTop: '3px', padding: '1px 7px', borderRadius: '10px', background: '#ffe3ea', color: '#b0123f', fontSize: '11px', fontWeight: 700 }}>Overdue</span>}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
                       <div className="kebab-menu-container">
@@ -1187,7 +1187,7 @@ export default function LeadsManagementPage() {
                 );
               })}
               {paginated.length === 0 && (
-                <tr><td colSpan={canAdmit ? 11 : 10} style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>{loadError ? loadError : 'No leads found.'}</td></tr>
+                <tr><td colSpan={canAdmit ? 11 : 10} style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>{loadError ? loadError : 'No leads found.'}</td></tr>
               )}
             </tbody>
             )}
@@ -1607,7 +1607,7 @@ export default function LeadsManagementPage() {
                   <div className="form-row">
                     <div className="form-group">
                       <label>Name <span className="required">*</span></label>
-                      <input type="text" className="form-control" required value={editingLead.name} onChange={e => setEditingLead({ ...editingLead, name: e.target.value })} placeholder="Lead name" />
+                      <input type="text" className="form-control" required value={editingLead.name || ''} onChange={e => setEditingLead({ ...editingLead, name: e.target.value })} placeholder="Lead name" />
                     </div>
                     <div className="form-group">
                       <label id="lead-phone-label">Phone <span className="required">*</span></label>
@@ -1619,13 +1619,13 @@ export default function LeadsManagementPage() {
                         invalid={Boolean(leadPhoneError)}
                         onChange={({ countryCode, number }) => { setLeadPhoneError(''); setEditingLead({ ...editingLead, countryCode, phone: number }); }}
                       />
-                      {leadPhoneError ? <small className="field-error" role="alert" style={{ color: '#b91c1c' }}>{leadPhoneError}</small> : null}
+                      {leadPhoneError ? <small className="field-error" role="alert" style={{ color: '#b0123f' }}>{leadPhoneError}</small> : null}
                     </div>
                   </div>
                   <div className="form-row">
                     <div className="form-group">
                       <label>Email</label>
-                      <input type="email" className="form-control" value={editingLead.email} onChange={e => setEditingLead({ ...editingLead, email: e.target.value })} placeholder="Email (optional)" />
+                      <input type="email" className="form-control" value={editingLead.email || ''} onChange={e => setEditingLead({ ...editingLead, email: e.target.value })} placeholder="Email (optional)" />
                     </div>
                     <div className="form-group">
                       <label>Source</label>
@@ -1707,7 +1707,7 @@ export default function LeadsManagementPage() {
               </div>
               <div className="crispr-modal-footer">
                 <button type="button" className="btn btn-default" onClick={() => setEditingLead(null)}>Cancel</button>
-                <button type="submit" disabled={isSaving} style={{ background: '#006073', color: 'white', border: 'none', padding: '8px 20px', borderRadius: '6px', fontWeight: 600, cursor: isSaving ? 'default' : 'pointer', opacity: isSaving ? 0.6 : 1 }}>{isSaving ? 'Saving…' : 'Save Lead'}</button>
+                <button type="submit" disabled={isSaving} style={{ background: '#005f73', color: 'white', border: 'none', padding: '8px 20px', borderRadius: '6px', fontWeight: 600, cursor: isSaving ? 'default' : 'pointer', opacity: isSaving ? 0.6 : 1 }}>{isSaving ? 'Saving…' : 'Save Lead'}</button>
               </div>
             </form>
           </div>
@@ -1728,15 +1728,15 @@ export default function LeadsManagementPage() {
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {associates.map(a => (
-                  <div key={a.id} onClick={() => handleReassign(a.name)} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 15px', borderRadius: '8px', border: '1px solid', borderColor: reassignLead.associate === a.name ? '#006073' : '#e2e8f0', background: reassignLead.associate === a.name ? '#e0f2f1' : 'white', cursor: 'pointer', transition: 'all 0.15s' }} className="lm-dp-hover">
-                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: reassignLead.associate === a.name ? '#006073' : '#e0f2f1', color: reassignLead.associate === a.name ? 'white' : '#006073', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '14px' }}>
+                  <div key={a.id} onClick={() => handleReassign(a.name)} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 15px', borderRadius: '8px', border: '1px solid', borderColor: reassignLead.associate === a.name ? '#005f73' : '#e2e8f0', background: reassignLead.associate === a.name ? '#e0f2f1' : 'white', cursor: 'pointer', transition: 'all 0.15s' }} className="lm-dp-hover">
+                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: reassignLead.associate === a.name ? '#005f73' : '#e0f2f1', color: reassignLead.associate === a.name ? 'white' : '#005f73', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '14px' }}>
                       {a.name.charAt(0)}
                     </div>
                     <div style={{ flex: 1 }}>
                       <strong style={{ fontSize: '14px', color: '#1e293b' }}>{a.name}</strong>
-                      {reassignLead.associate === a.name && <span style={{ fontSize: '11px', color: '#006073', marginLeft: '8px' }}>(Current)</span>}
+                      {reassignLead.associate === a.name && <span style={{ fontSize: '11px', color: '#005f73', marginLeft: '8px' }}>(Current)</span>}
                     </div>
-                    {reassignLead.associate === a.name && <Icon className="ti ti-check" style={{ color: '#006073', fontSize: '18px' }} />}
+                    {reassignLead.associate === a.name && <Icon className="ti ti-check" style={{ color: '#005f73', fontSize: '18px' }} />}
                   </div>
                 ))}
               </div>
@@ -1843,8 +1843,8 @@ export default function LeadsManagementPage() {
       )}
 
       <style>{`
-        .lm-tr-hover:hover { background-color: #f8f9fa; }
-        .lm-dp-hover:hover { background-color: #f3f4f6; }
+        .lm-tr-hover:hover { background-color: #f8fafc; }
+        .lm-dp-hover:hover { background-color: #f1f5f9; }
       `}</style>
     </div>
   );
@@ -1873,7 +1873,7 @@ function describeEvent(evt) {
       return { icon: 'ti-pulse', title: 'Interest changed', body: <>{evt.from} → <strong>{cfg.icon} {evt.to}</strong></>, dot: cfg.color };
     }
     case 'whatsapp_bot':
-      return { icon: 'ti-comment-alt', title: 'Messaged the WhatsApp Bot', body: null, note: String(evt.text || '').replace(/^WhatsApp Bot Message: /, ''), dot: '#16a34a' };
+      return { icon: 'ti-comment-alt', title: 'Messaged the WhatsApp Bot', body: null, note: String(evt.text || '').replace(/^WhatsApp Bot Message: /, ''), dot: '#146a62' };
     case 'followup_date':
       return { icon: 'ti-calendar', title: evt.from ? 'Follow-up date changed' : 'Follow-up date set', body: evt.from ? <>{shortDate(evt.from)} → <strong>{shortDate(evt.to)}</strong></> : <strong>{shortDate(evt.to)}</strong>, dot: '#7c3aed' };
     case 'course':
@@ -1881,7 +1881,7 @@ function describeEvent(evt) {
         icon: 'ti-book',
         title: !evt.to ? 'Course mapping removed' : evt.from ? 'Mapped courses changed' : 'Course mapped',
         body: evt.to ? <>{evt.from ? <>{evt.fromTitle || evt.from} → </> : null}<strong>{evt.toTitle || evt.to}</strong></> : (evt.fromTitle || evt.from),
-        dot: '#006073',
+        dot: '#005f73',
       };
     case 'reassign':
       return { icon: 'ti-exchange-vertical', title: evt.from ? 'Associate changed' : 'Associate assigned', body: <>{evt.from ? `${evt.from} → ` : ''}<strong>{evt.to}</strong></>, tone: 'reassign' };
@@ -1901,6 +1901,6 @@ function describeEvent(evt) {
 
 /* ── Shared inline styles ── */
 const rangeLabelStyle = { display: 'grid', gap: '4px', margin: 0, fontSize: '12px', fontWeight: 600, color: '#475569' };
-const rangeInputStyle = { width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', color: '#4b5563', fontWeight: 400 };
-const tdStyle = { padding: '12px 8px', verticalAlign: 'middle', color: '#4b5563', fontSize: '14px' };
-const selStyle = { padding: '8px 15px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', fontWeight: 500, background: 'white', color: '#4b5563' };
+const rangeInputStyle = { width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', color: '#334155', fontWeight: 400 };
+const tdStyle = { padding: '12px 8px', verticalAlign: 'middle', color: '#334155', fontSize: '14px' };
+const selStyle = { padding: '8px 15px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', fontWeight: 500, background: 'white', color: '#334155' };

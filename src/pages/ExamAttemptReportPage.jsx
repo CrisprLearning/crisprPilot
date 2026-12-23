@@ -441,12 +441,12 @@ export default function ExamAttemptReportPage() {
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(examTitle)} — Rank List</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', Arial, sans-serif; color: #16353c; margin: 32px; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 32px; }
   h1 { font-size: 20px; margin: 0 0 4px; }
-  .meta { color: #59757b; font-size: 13px; margin-bottom: 18px; }
+  .meta { color: #64748b; font-size: 13px; margin-bottom: 18px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { border: 1px solid #d7e5e8; padding: 7px 10px; text-align: left; }
-  thead th { background: #006073; color: #fff; }
+  th, td { border: 1px solid #e2e8f0; padding: 7px 10px; text-align: left; }
+  thead th { background: #005f73; color: #fff; }
   tbody tr:nth-child(even) { background: #f4f9fa; }
   @media print { body { margin: 12mm; } }
 </style></head><body>
@@ -625,7 +625,7 @@ export default function ExamAttemptReportPage() {
             className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`}
             onClick={() => { if (searchQuery) { setSearchQuery(''); setCurrentPage(1); } }}
             aria-hidden="true" />
-          <input
+          <input aria-label="Search by student name or roll number"
             type="text"
             className="search-input"
             placeholder="Search by student name or roll number..."
@@ -855,7 +855,7 @@ export default function ExamAttemptReportPage() {
                   </label>
                 </div>
                 {dateRangeNote.text ? (
-                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? '#b42318' : '#6c757d' }}>
+                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? '#b0123f' : '#64748b' }}>
                     {dateRangeNote.text}
                   </p>
                 ) : null}
@@ -889,7 +889,7 @@ export default function ExamAttemptReportPage() {
                     </div>
                   </div>
                   {batchesError && (
-                    <div className="field-cell full-span" style={{ fontSize: 12, color: '#b42318' }}>
+                    <div className="field-cell full-span" style={{ fontSize: 12, color: '#b0123f' }}>
                       Could not load courses and batches: {batchesError}{' '}
                       <button type="button" className="filter-clear-btn" onClick={loadBatches}>
                         <Icon className="ti ti-reload" /> Retry
@@ -922,16 +922,16 @@ export default function ExamAttemptReportPage() {
             <div className="ear-modal-body">
               <div className="ear-modal-center">
                 <div className="ear-modal-icon-circle ear-icon-teal">
-                  <Icon className="ti ti-file-pdf" style={{ fontSize: 32, color: '#006073' }} />
+                  <Icon className="ti ti-file-pdf" style={{ fontSize: 32, color: '#005f73' }} />
                 </div>
                 <h4 className="ear-modal-heading">Confirm PDF Export</h4>
                 <p className="ear-modal-subtext">
-                  You are about to export <strong style={{ color: '#006073' }}>{filteredRankings.length}</strong> record(s) to PDF.
+                  You are about to export <strong style={{ color: '#005f73' }}>{filteredRankings.length}</strong> record(s) to PDF.
                 </p>
                 <div className="ear-modal-info-box">
                   <div className="ear-modal-info-title" style={{ justifyContent: 'space-between' }}>
                     <span>
-                      <Icon className="ti ti-layout-list" style={{ color: '#006073', marginRight: 5 }} />
+                      <Icon className="ti ti-layout-list" style={{ color: '#005f73', marginRight: 5 }} />
                       <strong>Select columns to include:</strong>
                     </span>
                     <button
@@ -957,7 +957,7 @@ export default function ExamAttemptReportPage() {
                             disabled={locked}
                           />
                           <span>{exportColumnLabels[col]}</span>
-                          {locked && <Icon className="ti ti-lock" style={{ fontSize: 10, color: '#6c757d', marginLeft: 'auto' }} />}
+                          {locked && <Icon className="ti ti-lock" style={{ fontSize: 10, color: '#64748b', marginLeft: 'auto' }} />}
                         </label>
                       );
                     })}
@@ -968,8 +968,8 @@ export default function ExamAttemptReportPage() {
                 </div>
                 {hasActiveFilters && (
                   <div className="ear-modal-filter-notice">
-                    <Icon className="ti ti-filter" style={{ color: '#006073', fontSize: 18 }} />
-                    <div style={{ fontSize: 12, color: '#006073', lineHeight: 1.5 }}>
+                    <Icon className="ti ti-filter" style={{ color: '#005f73', fontSize: 18 }} />
+                    <div style={{ fontSize: 12, color: '#005f73', lineHeight: 1.5 }}>
                       Active filters are applied. Only filtered records will be exported.
                     </div>
                   </div>

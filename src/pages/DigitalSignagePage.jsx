@@ -31,12 +31,12 @@ import { useToast } from '../lib/toast';
 // receives the resolved theme + preset id in the loop item payload so it
 // can render without re-deriving anything.
 const BRANDING_THEMES = [
-  { id: 'aurora',   name: 'Aurora',   from: '#7c3aed', to: '#ec4899', accent: '#fde68a' },
+  { id: 'aurora',   name: 'Aurora',   from: '#7c3aed', to: '#ec4899', accent: '#ffe9a8' },
   { id: 'midnight', name: 'Midnight', from: '#0f172a', to: '#1e40af', accent: '#60a5fa' },
-  { id: 'sunset',   name: 'Sunset',   from: '#f97316', to: '#dc2626', accent: '#fde047' },
-  { id: 'forest',   name: 'Forest',   from: '#059669', to: '#0d9488', accent: '#a7f3d0' },
+  { id: 'sunset',   name: 'Sunset',   from: '#f97316', to: '#d1174a', accent: '#fde047' },
+  { id: 'forest',   name: 'Forest',   from: '#146a62', to: '#0d9488', accent: '#a7f3d0' },
   { id: 'ocean',    name: 'Ocean',    from: '#0ea5e9', to: '#6366f1', accent: '#e0f2fe' },
-  { id: 'mono',     name: 'Mono',     from: '#1f2937', to: '#6b7280', accent: '#f8fafc' },
+  { id: 'mono',     name: 'Mono',     from: '#1e293b', to: '#64748b', accent: '#f8fafc' },
 ];
 
 const BRANDING_ANIMATIONS = [
@@ -158,7 +158,7 @@ export default function DigitalSignagePage() {
       <PageHeader />
 
       {loadErrors.length > 0 && (
-        <div role="alert" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
+        <div role="alert" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, background: '#fff0f3', border: '1px solid #ffd6df', color: '#b0123f', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
           <Icon className="ti ti-alert" />
           <span style={{ flex: 1 }}>Some of this page could not be loaded ({loadErrors.map((e) => e.slice === 'timelines' ? 'loops' : e.slice).join(', ')}): {loadErrors[0].message}. What you see may be incomplete.</span>
           <button type="button" style={btnGhost} onClick={() => retryFailedLoads()}><Icon className="ti ti-reload" /> Try again</button>
@@ -272,13 +272,13 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
     <div style={{ display: 'grid', gap: 14 }}>
       {/* Active alert banner */}
       {activeAlerts.length > 0 && (
-        <div style={{ background: 'linear-gradient(90deg,#fee2e2,#fecaca)', border: '1px solid #fca5a5', borderRadius: 12, padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 38, height: 38, borderRadius: 8, background: '#dc2626', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
+        <div style={{ background: 'linear-gradient(90deg,#ffe3ea,#ffd6df)', border: '1px solid #fca5a5', borderRadius: 12, padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ width: 38, height: 38, borderRadius: 8, background: '#d1174a', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
             <Icon className="ti ti-alert" />
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700, color: '#7f1d1d', fontSize: 14 }}>{activeAlerts.length} alert{activeAlerts.length === 1 ? '' : 's'} on screens now</div>
-            <div style={{ fontSize: 12, color: '#991b1b', marginTop: 2 }}>{activeAlerts.map((a) => a.title).join(' · ')}</div>
+            <div style={{ fontWeight: 700, color: '#b0123f', fontSize: 14 }}>{activeAlerts.length} alert{activeAlerts.length === 1 ? '' : 's'} on screens now</div>
+            <div style={{ fontSize: 12, color: '#b0123f', marginTop: 2 }}>{activeAlerts.map((a) => a.title).join(' · ')}</div>
           </div>
           <button type="button" style={btnGhost} onClick={() => onJump('alerts')}>
             <Icon className="ti ti-arrow-right" /> Manage
@@ -313,7 +313,7 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
                 const ss = screens.filter((s) => sameId(s.branch_id, b.id));
                 const on = ss.filter((s) => s.device_status === 'online').length;
                 const allOnline = ss.length > 0 && on === ss.length;
-                const dot = ss.length === 0 ? '#94a3b8' : allOnline ? '#10b981' : on > 0 ? '#f59e0b' : '#dc2626';
+                const dot = ss.length === 0 ? '#94a3b8' : allOnline ? '#10b981' : on > 0 ? '#f59e0b' : '#d1174a';
                 const selected = sameId(b.id, branchFilter);
                 // Clicking a branch filters Now playing to it (?branch=<id>);
                 // clicking the selected branch again clears the filter.
@@ -837,7 +837,7 @@ function PairingCodeModal({ screen, canManage, onClose, showToast }) {
 function StatusBadge({ status }) {
   const map = {
     online:  { bg: '#d1fae5', color: '#065f46', dot: '#10b981', label: 'Online' },
-    offline: { bg: '#fee2e2', color: '#7f1d1d', dot: '#dc2626', label: 'Offline' },
+    offline: { bg: '#ffe3ea', color: '#b0123f', dot: '#d1174a', label: 'Offline' },
   }[status] || { bg: '#e2e8f0', color: '#334155', dot: '#64748b', label: status || 'Unknown' };
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: map.bg, color: map.color, padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
@@ -967,7 +967,7 @@ function ScreenModal({ screen, onClose, onSave }) {
                 </div>
               </div>
               {willSignOut && (
-                <div style={{ marginTop: 10, fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
+                <div style={{ marginTop: 10, fontSize: 12, color: '#7a4a00', background: '#fff1c9', border: '1px solid #ffe9a8', borderRadius: 8, padding: '8px 10px' }}>
                   <Icon className="ti ti-alert" /> Saving a new code signs the paired TV out. It has to be paired again.
                 </div>
               )}
@@ -1194,9 +1194,9 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <button type="button" onClick={() => setEditingId(t.id)} style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: 15, fontWeight: 700, color: 'var(--ink)', textAlign: 'left' }}>{t.name}</button>
-                  {t.is_active ? <Pill color="#059669" bg="#d1fae5">Published</Pill> : <Pill color="#475569" bg="#e2e8f0">Draft</Pill>}
-                  {!t.emergency_override_enabled && <Pill color="#92400e" bg="#fef3c7">Alerts do not interrupt</Pill>}
-                  {t.is_active && count === 0 && <Pill color="#b91c1c" bg="#fee2e2">No slides</Pill>}
+                  {t.is_active ? <Pill color="#146a62" bg="#d1fae5">Published</Pill> : <Pill color="#475569" bg="#e2e8f0">Draft</Pill>}
+                  {!t.emergency_override_enabled && <Pill color="#7a4a00" bg="#fff1c9">Alerts do not interrupt</Pill>}
+                  {t.is_active && count === 0 && <Pill color="#b0123f" bg="#ffe3ea">No slides</Pill>}
                 </div>
                 <div style={{ marginTop: 6, fontSize: 12, color: 'var(--muted)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                   <span><Icon className="ti ti-map-pin" /> {loopTargetText(t, branches, screens)}</span>
@@ -1620,8 +1620,8 @@ function TimelineEditor({ timeline, onBack, showToast }) {
         <button type="button" style={btnGhost} onClick={handleBack}><Icon className="ti ti-arrow-left" /> Back</button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <strong style={{ fontSize: 16 }}>{timeline.name}</strong>
-          {timeline.is_active ? <Pill color="#059669" bg="#d1fae5">Published</Pill> : <Pill color="#475569" bg="#e2e8f0">Draft</Pill>}
-          {dirty && <Pill color="#b45309" bg="#fef3c7">Unsaved</Pill>}
+          {timeline.is_active ? <Pill color="#146a62" bg="#d1fae5">Published</Pill> : <Pill color="#475569" bg="#e2e8f0">Draft</Pill>}
+          {dirty && <Pill color="#b45309" bg="#fff1c9">Unsaved</Pill>}
         </div>
         <div style={{ color: 'var(--muted)', fontSize: 13 }}>{items.length} slide{items.length === 1 ? '' : 's'} · {fmtDuration(totalSecs)}</div>
         <div style={{ flexBasis: '100%', order: 5, fontSize: 12, color: 'var(--muted)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
@@ -2078,10 +2078,10 @@ function TimelineTrack({
               </div>
 
               {/* Playhead spanning ruler + lane */}
-              <div style={{ position: 'absolute', top: 0, left: playheadX, transition: playheadTransition, height: TL_RULER_H + TL_TRACK_H, width: 2, background: '#ef4444', pointerEvents: 'none', zIndex: 5 }}>
+              <div style={{ position: 'absolute', top: 0, left: playheadX, transition: playheadTransition, height: TL_RULER_H + TL_TRACK_H, width: 2, background: '#d1174a', pointerEvents: 'none', zIndex: 5 }}>
                 {/* Grabbable handle — drag to scrub */}
                 <div onMouseDown={beginScrub} title="Drag to seek"
-                  style={{ position: 'absolute', top: -1, left: -7, width: 16, height: 14, borderRadius: '3px 3px 6px 6px', background: '#ef4444', cursor: 'ew-resize', pointerEvents: 'auto', boxShadow: '0 1px 4px rgba(0,0,0,.4)' }} />
+                  style={{ position: 'absolute', top: -1, left: -7, width: 16, height: 14, borderRadius: '3px 3px 6px 6px', background: '#d1174a', cursor: 'ew-resize', pointerEvents: 'auto', boxShadow: '0 1px 4px rgba(0,0,0,.4)' }} />
               </div>
             </div>
           </div>
@@ -2227,11 +2227,11 @@ function MediaLibraryPicker({ kind, value, onChange }) {
   const current = files.find((m) => m.url === value);
 
   if (loading) return <div style={{ padding: 16, color: 'var(--muted)', fontSize: 13 }}><Icon className="ti ti-reload" /> Loading the media library…</div>;
-  if (error) return <div style={{ padding: 12, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: 13 }}>Could not load the media library: {error}</div>;
+  if (error) return <div style={{ padding: 12, color: '#b0123f', background: '#fff0f3', border: '1px solid #ffd6df', borderRadius: 8, fontSize: 13 }}>Could not load the media library: {error}</div>;
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       {value && !current && (
-        <div style={{ fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
+        <div style={{ fontSize: 12, color: '#7a4a00', background: '#fff1c9', border: '1px solid #ffe9a8', borderRadius: 8, padding: '8px 10px' }}>
           The file this slide uses is no longer in the library. Pick another one.
         </div>
       )}
@@ -2350,13 +2350,13 @@ function ItemModal({ item, initialType, onClose, onSave }) {
     });
   }
 
-  const err = (key) => errors[key] ? <span style={{ fontSize: 12, color: '#b91c1c' }}>{errors[key]}</span> : null;
+  const err = (key) => errors[key] ? <span style={{ fontSize: 12, color: '#b0123f' }}>{errors[key]}</span> : null;
 
   return (
     <Modal drawer title={item ? `Edit slide · ${ct.label}` : `Add slide · ${ct.label}`} onClose={onClose} maxWidth={640} icon={ct.icon || 'ti-plus'}>
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }} noValidate>
         {ct.legacy && (
-          <div style={{ fontSize: 12, color: '#92400e', background: '#fef3c7', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
+          <div style={{ fontSize: 12, color: '#7a4a00', background: '#fff1c9', border: '1px solid #ffe9a8', borderRadius: 8, padding: '8px 10px' }}>
             This block is no longer offered. {contentType === 'FACULTY_SCHEDULE' ? 'It plays as the Class Schedule.' : 'TVs skip it; remove it from the loop.'}
           </div>
         )}
@@ -2574,7 +2574,7 @@ function MediaTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast 
       </div>
 
       {error && (
-        <div style={{ background: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
+        <div style={{ background: '#fff0f3', border: '1px solid #fca5a5', color: '#b0123f', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
           <Icon className="ti ti-alert" style={{ marginRight: 6 }} />{error}
         </div>
       )}
@@ -2599,7 +2599,7 @@ function MediaTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast 
                 {m.url
                   ? <a href={m.url} target="_blank" rel="noreferrer" style={{ ...miniBtn, textDecoration: 'none' }}><Icon className="ti ti-external-link" /> Open</a>
                   : <span />}
-                <button type="button" style={miniBtn} onClick={() => setConfirmDelete(m)}><Icon className="ti ti-trash" style={{ color: '#dc2626' }} /></button>
+                <button type="button" style={miniBtn} onClick={() => setConfirmDelete(m)}><Icon className="ti ti-trash" style={{ color: '#d1174a' }} /></button>
               </div>
             </div>
           </div>
@@ -2679,7 +2679,7 @@ function UploadMediaModal({ onClose, onUploaded, onError }) {
           </div>
         </label>
         {fileError && (
-          <div style={{ background: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b', borderRadius: 8, padding: '8px 10px', fontSize: 12 }}>
+          <div style={{ background: '#fff0f3', border: '1px solid #fca5a5', color: '#b0123f', borderRadius: 8, padding: '8px 10px', fontSize: 12 }}>
             <Icon className="ti ti-alert" style={{ marginRight: 6 }} />{fileError}
           </div>
         )}
@@ -2742,7 +2742,7 @@ function BrandingKitsTab({ branchFilter, setBranchFilter, branchFilterLabel, sho
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <strong style={{ fontSize: 15, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k.display_name || 'Untitled kit'}</strong>
-                  {k.is_active ? <Pill color="#059669" bg="#d1fae5">On</Pill> : <Pill color="#475569" bg="#e2e8f0">Off</Pill>}
+                  {k.is_active ? <Pill color="#146a62" bg="#d1fae5">On</Pill> : <Pill color="#475569" bg="#e2e8f0">Off</Pill>}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
                   {k.branch_ids.length === 0 ? 'All branches' : `${k.branch_ids.length} branch${k.branch_ids.length === 1 ? '' : 'es'}`}
@@ -2904,7 +2904,7 @@ function BrandingKitModal({ kit, onClose, onSave }) {
               )}
             </div>
           </div>
-          {uploadError && <div style={{ marginTop: 8, fontSize: 12, color: '#991b1b' }}><Icon className="ti ti-alert" style={{ marginRight: 6 }} />{uploadError}</div>}
+          {uploadError && <div style={{ marginTop: 8, fontSize: 12, color: '#b0123f' }}><Icon className="ti ti-alert" style={{ marginRight: 6 }} />{uploadError}</div>}
         </div>
 
         <div>
@@ -3008,7 +3008,7 @@ function SchedulesTab({ branchFilter, setBranchFilter, branchFilterLabel, showTo
                 <tr key={s.id} style={{ borderTop: '1px solid var(--line)' }}>
                   <td style={tdStyle}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {s.is_active ? <Pill color="#059669" bg="#d1fae5">On</Pill> : <Pill color="#475569" bg="#e2e8f0">Off</Pill>}
+                      {s.is_active ? <Pill color="#146a62" bg="#d1fae5">On</Pill> : <Pill color="#475569" bg="#e2e8f0">Off</Pill>}
                       <strong>{s.name}</strong>
                     </div>
                   </td>
@@ -3205,7 +3205,7 @@ function AlertsTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast
           />
         </div>
         {canBroadcast && (
-          <button type="button" style={{ ...btnDanger, background: '#dc2626', color: '#fff', borderColor: '#dc2626', marginLeft: 'auto' }} onClick={() => setCreating(true)}>
+          <button type="button" style={{ ...btnDanger, background: '#d1174a', color: '#fff', borderColor: '#d1174a', marginLeft: 'auto' }} onClick={() => setCreating(true)}>
             <Icon className="ti ti-alert" /> New alert
           </button>
         )}
@@ -3282,7 +3282,7 @@ function fromLocalInputValue(value) {
 }
 
 const ALERT_STATE_PILLS = {
-  live:      { label: '● On screens', color: '#fff', bg: '#dc2626' },
+  live:      { label: '● On screens', color: '#fff', bg: '#d1174a' },
   scheduled: { label: 'Scheduled', color: '#1d4ed8', bg: '#dbeafe' },
   ended:     { label: 'Ended', color: '#475569', bg: '#e2e8f0' },
   stopped:   { label: 'Stopped', color: '#475569', bg: '#e2e8f0' },
@@ -3296,7 +3296,7 @@ function AlertCard({ alert: a, branches, canBroadcast, busy, onBroadcast, onDism
   // An alert for a branch that was removed is not an alert for every branch.
   const branchNames = a.branch_ids.length === 0 && !(a.removed_location_ids || []).length ? 'All branches' : branchTargetNames(a, branches).join(', ');
   return (
-    <div style={{ border: `1px solid ${state === 'live' ? '#fca5a5' : 'var(--line)'}`, borderRadius: 10, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, background: state === 'live' ? '#fef2f2' : '#fff' }}>
+    <div style={{ border: `1px solid ${state === 'live' ? '#fca5a5' : 'var(--line)'}`, borderRadius: 10, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, background: state === 'live' ? '#fff0f3' : '#fff' }}>
       <div style={{ width: 38, height: 38, borderRadius: 8, background: sev.bg, color: sev.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flex: '0 0 auto' }}>
         <Icon className="ti ti-alert" />
       </div>
@@ -3305,7 +3305,7 @@ function AlertCard({ alert: a, branches, canBroadcast, busy, onBroadcast, onDism
           <strong style={{ fontSize: 14, color: 'var(--ink)' }}>{a.title}</strong>
           <Pill color={sev.color} bg={sev.bg}>{sev.label}</Pill>
           <Pill color={pill.color} bg={pill.bg}>{pill.label}</Pill>
-          {a.audio_enabled && <Pill color="#7c2d12" bg="#fef3c7"><Icon className="ti ti-volume" /> Siren</Pill>}
+          {a.audio_enabled && <Pill color="#7c2d12" bg="#fff1c9"><Icon className="ti ti-volume" /> Siren</Pill>}
         </div>
         {a.message && <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--ink)', lineHeight: 1.5 }}>{a.message}</p>}
         <div style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
@@ -3321,7 +3321,7 @@ function AlertCard({ alert: a, branches, canBroadcast, busy, onBroadcast, onDism
         <div style={{ display: 'flex', gap: 6 }}>
           {state === 'live' || state === 'scheduled'
             ? <button type="button" style={btnGhost} disabled={busy} onClick={onDismiss}><Icon className="ti ti-control-stop" /> {state === 'live' ? 'Stop' : 'Cancel'}</button>
-            : <button type="button" style={{ ...btnPrimary, background: '#dc2626' }} disabled={busy} onClick={onBroadcast}><Icon className="ti ti-radio" /> Send now</button>}
+            : <button type="button" style={{ ...btnPrimary, background: '#d1174a' }} disabled={busy} onClick={onBroadcast}><Icon className="ti ti-radio" /> Send now</button>}
           <button type="button" style={btnGhost} onClick={onEdit} title="Edit" aria-label="Edit alert"><Icon className="ti ti-pencil" /></button>
           <button type="button" style={btnDanger} onClick={onDelete} title="Delete" aria-label="Delete alert"><Icon className="ti ti-trash" /></button>
         </div>
@@ -3589,8 +3589,8 @@ function KebabMenu({ items = [] }) {
           {items.map((it, i) => (
             <button key={i} type="button"
               onClick={() => { setOpen(false); it.onClick?.(); }}
-              style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', background: 'transparent', border: 'none', cursor: 'pointer', padding: '9px 10px', borderRadius: 7, fontSize: 13, fontWeight: 600, color: it.danger ? '#dc2626' : 'var(--ink)' }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = it.danger ? '#fef2f2' : '#f1f5f9'; }}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', background: 'transparent', border: 'none', cursor: 'pointer', padding: '9px 10px', borderRadius: 7, fontSize: 13, fontWeight: 600, color: it.danger ? '#d1174a' : 'var(--ink)' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = it.danger ? '#fff0f3' : '#f1f5f9'; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
               <Icon className={`ti ${it.icon}`} style={{ width: 16, textAlign: 'center' }} /> {it.label}
             </button>
