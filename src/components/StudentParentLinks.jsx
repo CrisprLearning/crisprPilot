@@ -47,7 +47,7 @@ function useEscape(onClose) {
 
 // Drawn at the page root: a card with a transform or clipped overflow would
 // otherwise hold the fixed backdrop inside itself.
-function Modal({ label, wide, onClose, children }) {
+export function Modal({ label, wide, onClose, children }) {
   useEscape(onClose);
   return createPortal(
     <div className="legacy-modal-backdrop active" onClick={onClose}>

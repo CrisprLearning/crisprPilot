@@ -142,7 +142,7 @@ export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSe
         )}
         {templateKey === 'invite' && course && (
           <p className="field-hint adm-hint-block">
-            Each student gets a personal <strong>Pay &amp; Join</strong> link to checkout with {course.title} in the cart. It works only with the account of their own mobile number and is valid for {course.inviteValidDays} day{course.inviteValidDays === 1 ? '' : 's'}. Sending again replaces a link sent earlier.
+            Each student gets a personal <strong>Pay &amp; Join</strong> link to checkout with {course.title} in the cart. It works only with the account of their own mobile number and is valid for {course.inviteValidDays} day{course.inviteValidDays === 1 ? '' : 's'}. Sending again replaces a link sent earlier. The preview shows a sample link.
           </p>
         )}
         <div className="asset-form-grid">
@@ -178,13 +178,6 @@ export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSe
           recipients={sendable.map((r) => ({ key: r.id, name: r.name, email: r.email }))}
           recipientNoun="student"
           loadPreview={(recipient) => client.previewEmail(recipient.key, templateKey, values())}
-          notice={(
-            <>
-              <p><strong>{template.label}</strong> will be emailed to <strong>{sendable.length === 1 ? `${sendable[0].name} (${sendable[0].email})` : `${sendable.length} students`}</strong>{course ? <> for <strong>{course.title}</strong></> : null}.{sendable.length > 1 ? ' Use the arrows to see each student\'s email.' : ''}</p>
-              {templateKey === 'invite' && <p>The Pay &amp; Join link reads as a sample here; each student's personal link is made when the email is sent.</p>}
-              {skipped.length > 0 && <p>{skipped.length === 1 ? `${skipped[0].name} is` : `${skipped.length} students are`} left out.</p>}
-            </>
-          )}
           sendLabel={`Confirm & Send to ${recipientCount}`}
           onSend={send}
           onClose={() => setConfirming(false)}

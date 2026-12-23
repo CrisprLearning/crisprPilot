@@ -11,6 +11,7 @@ import { canAccess, isSuperAdmin } from './lib/roles';
 import { hasView as permHas } from './lib/permissions';
 import { setFlash } from './lib/flash';
 import ErrorBoundary, { RouteLoading } from './components/ErrorBoundary';
+import useScrollToTop from './hooks/useScrollToTop';
 
 // Every page is its own chunk, fetched the first time it is opened. Only the
 // shell (sign-in, session check, layout) is in the entry bundle.
@@ -181,6 +182,8 @@ function SuperAdminRoute({ children }) {
 }
 
 export default function App() {
+  useScrollToTop();
+
   function renderProtectedScreen(screen) {
     if (screen.path === '/candidate-profile') {
       return <StudentManagementPage />;

@@ -676,8 +676,7 @@ export default function UsersTab({ roles, showToast }) {
           title="Review before resetting the password"
           recipients={[{ key: formatPhone(resetUser), name: resetUser.name, email: resetUser.email }]}
           loadPreview={() => previewUserPasswordReset(resetUser.mobile, resetUser.countryCode)}
-          notice={<p>This replaces <strong>{resetUser.name}</strong>'s password with a temporary one and emails it to them. The temporary password is made at that moment, so it is hidden here.</p>}
-          sendLabel="Reset & Send"
+          sendLabel="Reset Password & Send"
           sendIcon="ti-key"
           onSend={confirmResetPassword}
           onClose={() => setResetUser(null)}

@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Avatar from '../components/Avatar';
-import OrderPaymentsCard from '../components/OrderPaymentsCard';
 import { formatMoney } from '../lib/money';
 import { journeyOf } from '../lib/prepJourneys';
 import { formatPhone, phoneOf } from '../lib/phone';
 import { formatInstitute, instituteDay, instituteToday } from '../lib/instituteTime';
-import { orderStateMeta, statusMeta, summarizeOrder } from '../lib/paymentsModel';
+import { orderStateMeta, summarizeOrder } from '../lib/paymentsModel';
 import { apiError } from '../lib/api';
 import { usePermission } from '../lib/userStore';
 import {
@@ -23,6 +22,7 @@ import { confirmDialog } from '../components/DialogHost';
 import Icon from '../components/Icon';
 import SearchBar from '../components/SearchBar';
 import StateBlock from '../components/StateBlock';
+import StudentAccessTab from '../components/student/StudentAccessTab';
 import StudentProfileTab from '../components/student/StudentProfileTab';
 import { useToast } from '../lib/toast';
 import { themedInk } from '../lib/theme';
@@ -333,7 +333,10 @@ function SignedInDevices({ devices }) {
 // the student portal's profile. With `finance`, each course also names the
 // order that paid for it (opens that order on Orders) and how much of it is
 // paid (opens that order's payments on Payments).
-function EnrolledCoursesTable({ name, courses, orderByCatalog, payments, finance, candidateId }) {
+function EnrolledCoursesTable({ name, courses, orderByCatalog, payments, paymentsState, finance, candidateId }) {
+  // A course without an order shows "-"; while the orders load, or when they
+  // could not be loaded, the cell says that instead.
+  const noOrder = <span className="cd-td-muted">{paymentsState.loading ? 'Loading…' : paymentsState.error ? 'Could not load' : '-'}</span>;
   return (
     <section className="cd-enrolled">
       <div className="cd-enrolled-head">
@@ -341,17 +344,16 @@ function EnrolledCoursesTable({ name, courses, orderByCatalog, payments, finance
         <span className="cd-pill is-ghost">{courses.length} enrolled</span>
       </div>
       <div className="cd-enrolled-wrap">
-        <table className="cd-enrolled-table" style={{ minWidth: finance ? 860 : 620 }}>
+        <table className="cd-enrolled-table" style={{ minWidth: finance ? 760 : 520 }}>
           <thead>
             <tr>
-              <th>#</th><th>Course</th><th>Type</th><th>Progress</th><th>Access</th><th>Valid Till</th>
+              <th>#</th><th>Course</th><th>Type</th><th>Access</th><th>Valid Till</th>
               {finance ? <><th>Order</th><th>Payments</th></> : null}
             </tr>
           </thead>
           <tbody>
             {courses.map((en, i) => {
               const v = validityMeta(en.validFrom, en.validUntil);
-              const progress = Math.min(100, Math.max(0, Number(en.progress) || 0));
               const order = finance ? orderByCatalog[en.catalogId] : null;
               const os = order ? summarizeOrder(order, payments) : null;
               const osMeta = os ? orderStateMeta(os.state) : null;
@@ -365,10 +367,6 @@ function EnrolledCoursesTable({ name, courses, orderByCatalog, payments, finance
                     ) : null}
                   </td>
                   <td><span className="cd-pill is-ghost is-sm">{en.courseType}</span></td>
-                  <td>
-                    <strong>{progress}%</strong>
-                    <small className="cd-enrolled-sub">{dash(en.done)} / {dash(en.total)} {en.unitLabel.toLowerCase()}</small>
-                  </td>
                   <td><span className={`cd-status is-${v.tone}`}><span className="cd-status-dot" /> {v.status}</span></td>
                   <td className="cd-td-muted">
                     {en.validUntil ? `until ${fmtDate(en.validUntil)}` : 'Unlimited'}
@@ -384,7 +382,7 @@ function EnrolledCoursesTable({ name, courses, orderByCatalog, payments, finance
                               : <strong>#{order.orderNumber}</strong>}
                             <small className="cd-enrolled-sub">{fmtDate(order.orderDate)} · {order.paymentMode === 'INSTALLMENTS' ? 'Installments' : 'Full'}</small>
                           </>
-                        ) : <span className="cd-td-muted">-</span>}
+                        ) : noOrder}
                       </td>
                       <td>
                         {os ? (
@@ -400,7 +398,7 @@ function EnrolledCoursesTable({ name, courses, orderByCatalog, payments, finance
                               {osMeta.label}{os.nextDue ? ` · ${os.nextDue.status === 'overdue' ? 'was due' : 'next due'} ${fmtDate(os.nextDue.dueDate)}` : ''}
                             </small>
                           </>
-                        ) : <span className="cd-td-muted">-</span>}
+                        ) : noOrder}
                       </td>
                     </>
                   ) : null}
@@ -410,6 +408,9 @@ function EnrolledCoursesTable({ name, courses, orderByCatalog, payments, finance
           </tbody>
         </table>
       </div>
+      {finance && paymentsState.error && courses.length > 0 ? (
+        <SectionNotice icon="ti-alert" onRetry={paymentsState.reload}>{paymentsState.error}</SectionNotice>
+      ) : null}
       {courses.length === 0 ? <p className="cd-enrolled-empty">No active enrollments.</p> : null}
     </section>
   );
@@ -438,6 +439,7 @@ export default function CandidateDetailPage() {
   const canEditOffline = can('batches.students.edit');
   const [offlineOverride, setOfflineOverride] = useState(null);
   const [offlineSaving, setOfflineSaving] = useState(false);
+  const [photoRemovedFor, setPhotoRemovedFor] = useState(0); // the student whose photo was just taken down
   const [feedbackPage, setFeedbackPage] = useState(1);
   const [ticketPage, setTicketPage] = useState(1);
   const [mentorOverride, setMentorOverride] = useState(null);
@@ -537,6 +539,7 @@ export default function CandidateDetailPage() {
   const tabs = [
     { key: 'profile', icon: 'ti-user', label: 'Profile' },
     { key: 'courses', icon: 'ti-book', label: 'Enrolled Courses' },
+    { key: 'access', icon: 'ti-key', label: 'Access' },
     ...(canFeedback ? [{ key: 'feedbacks', icon: 'ti-comments', label: 'Feedbacks' }] : []),
     ...(canSupport ? [{ key: 'support', icon: 'ti-ticket', label: 'Support Tickets' }] : []),
     { key: 'activity', icon: 'ti-time', label: 'Activity' },
@@ -578,17 +581,6 @@ export default function CandidateDetailPage() {
     studentOrders.forEach((o) => { if (o.catalogId && !map[o.catalogId]) map[o.catalogId] = o; });
     return map;
   }, [studentOrders]);
-  const paymentTotals = useMemo(() => {
-    const sums = studentOrders.map((o) => summarizeOrder(o, payments));
-    const nextDue = sums.map((x) => x.nextDue).filter(Boolean).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0))[0] || null;
-    return {
-      billed: sums.reduce((t, x) => t + x.total, 0),
-      paid: sums.reduce((t, x) => t + x.paid, 0),
-      outstanding: sums.reduce((t, x) => t + x.outstanding, 0),
-      overdueCount: sums.reduce((t, x) => t + x.overdue.length, 0),
-      nextDue,
-    };
-  }, [studentOrders, payments]);
 
   const backButton = (
     <button onClick={() => navigate('/candidate-profile')} style={{ background: 'var(--panel)', color: 'var(--brand-ink)', border: 'none', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '14px' }}>
@@ -625,7 +617,8 @@ export default function CandidateDetailPage() {
     mobile: (phoneOf(profile, 'registeredMobile') || phoneOf(row, 'registeredMobile'))?.number || '',
     phone: formatPhone(profile, 'registeredMobile') || formatPhone(row, 'registeredMobile'),
     altPhone: formatPhone(profile, 'communicationMobile') || formatPhone(row, 'communicationMobile'),
-    photo: profile.photo || row.photo || null,
+    photo: photoRemovedFor === candidateId ? null : profile.photo || row.photo || null,
+    idPhoto: row.idPhoto || '', // the ID card photo, uploaded by offline students
   };
   const isOfflineStudent = offlineOverride ?? (Number(row.isOfflineStudent ?? profile.isOfflineStudent) === 1);
 
@@ -682,49 +675,14 @@ export default function CandidateDetailPage() {
 
       {/* ═══ Profile Tab ═══ */}
       {activeTab === 'profile' && (
-        <StudentProfileTab candidate={candidate} profile={profile} about={profile.about || row.about}
-          joinedOn={profile.joinedOn ? fmtDate(dateToSec(profile.joinedOn)) : ''} notify={showToast} />
+        <StudentProfileTab candidate={{ ...candidate, isOffline: isOfflineStudent }} profile={profile} about={profile.about || row.about}
+          joinedOn={profile.joinedOn ? fmtDate(dateToSec(profile.joinedOn)) : ''} notify={showToast}
+          onPhotoRemoved={() => setPhotoRemovedFor(candidateId)} />
       )}
 
       {/* ═══ Courses Tab ═══ */}
       {activeTab === 'courses' && (
         <div className="cd-courses">
-          {canFinance && (paymentsSection.loading || paymentsSection.error || studentOrders.length > 0) && (
-            <section className="cd-orders">
-              <div className="cd-orders-head">
-                <div>
-                  <h4><Icon className="ti ti-receipt" /> Orders &amp; payments</h4>
-                  <p>Order-wise record of what has been paid and what is still due.</p>
-                </div>
-              </div>
-              {paymentsSection.loading ? (
-                <SectionNotice icon="ti-reload">Loading payments…</SectionNotice>
-              ) : paymentsSection.error ? (
-                <SectionNotice icon="ti-alert" onRetry={paymentsSection.reload}>{paymentsSection.error}</SectionNotice>
-              ) : (
-                <>
-                  <div className="cd-orders-strip">
-                    <div className="cd-orders-tile"><small>Total billed</small><strong>{money(paymentTotals.billed)}</strong></div>
-                    <div className="cd-orders-tile is-good"><small>Paid so far</small><strong>{money(paymentTotals.paid)}</strong></div>
-                    <div className={`cd-orders-tile ${paymentTotals.overdueCount ? 'is-bad' : paymentTotals.outstanding > 0 ? 'is-warn' : 'is-good'}`}>
-                      <small>Outstanding{paymentTotals.overdueCount ? ` · ${paymentTotals.overdueCount} overdue` : ''}</small>
-                      <strong>{money(paymentTotals.outstanding)}</strong>
-                    </div>
-                    <div className={`cd-orders-tile ${paymentTotals.nextDue ? `is-${statusMeta(paymentTotals.nextDue.status).tone}` : ''}`}>
-                      <small>{paymentTotals.nextDue?.status === 'overdue' ? 'Overdue since' : 'Next due'}</small>
-                      <strong>{paymentTotals.nextDue ? `${fmtDate(paymentTotals.nextDue.dueDate)} · ${money(paymentTotals.nextDue.amount)}` : 'Nothing pending'}</strong>
-                    </div>
-                  </div>
-                  <div className="cd-orders-list">
-                    {studentOrders.map((o) => (
-                      <OrderPaymentsCard key={o.id} order={o} payments={payments} />
-                    ))}
-                  </div>
-                </>
-              )}
-            </section>
-          )}
-
           {coursesSection.loading ? (
             <div style={boxStyle}><SectionNotice icon="ti-reload">Loading courses…</SectionNotice></div>
           ) : coursesSection.error ? (
@@ -735,11 +693,17 @@ export default function CandidateDetailPage() {
               courses={enrolledCourses}
               orderByCatalog={orderByCatalog}
               payments={payments}
+              paymentsState={paymentsSection}
               finance={canFinance}
               candidateId={candidateId}
             />
           )}
         </div>
+      )}
+
+      {/* ═══ Access Tab ═══ */}
+      {activeTab === 'access' && (
+        <div className="cd-courses"><StudentAccessTab candidateId={candidateId} name={candidate.name} /></div>
       )}
 
       {/* ═══ Feedbacks Tab ═══ */}

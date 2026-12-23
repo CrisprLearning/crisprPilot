@@ -552,22 +552,18 @@ export default function Student360Page() {
                   <h3>
                     <Link className="s360-name-link" to={`/candidate-detail?id=${encodeURIComponent(profile.id || selectedId)}`} title="Open the candidate's details">{name}</Link>
                   </h3>
-                  <span className="s360-id-chip">{profile.candidateKey || profile.id}</span>
                   <ul className="s360-contact">
+                    <li title="Student ID"><Icon className="ti ti-id-badge" /> {profile.candidateKey || profile.id}</li>
                     <li><Icon className="fa fa-phone" /> {phone || '—'}</li>
+                    {tiles.aspiration ? <li title="Goal"><Icon className="ti ti-target" /> {tiles.aspiration}</li> : null}
                   </ul>
-                  <AddFollowUpTaskButton entity={{ type: 'student', id: Number(selectedId), label: name }} showToast={showToast} />
-                  <AtRiskLine candidateId={Number(selectedId)} />
                 </div>
-                {tiles.aspiration && (
-                  <div className="s360-goal-chip">
-                    <span>Goal</span>
-                    <strong>{tiles.aspiration}</strong>
-                  </div>
-                )}
+                <AddFollowUpTaskButton entity={{ type: 'student', id: Number(selectedId), label: name }} showToast={showToast} />
               </div>
 
-              <div className="s360-journey">
+              <AtRiskLine key={`risk-${selectedId}`} candidateId={Number(selectedId)} />
+
+              <div className="s360-journey s360-parents">
                 <div className="s360-journey-head s360-parents-head">
                   <h4><Icon className="fa fa-users" /> Parents</h4>
                   <StudentParentLinks key={profile.id} candidateId={profile.id} studentName={name} parents={parents} notify={showToast} />

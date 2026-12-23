@@ -1,8 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Avatar from '../Avatar';
 import Icon from '../Icon';
-import StudentParentLinks from '../StudentParentLinks';
+import StudentParentLinks, { Modal } from '../StudentParentLinks';
+import { confirmDialog } from '../DialogHost';
+import { apiErrorMessage } from '../../lib/api';
 import { instituteLocale } from '../../lib/localisation';
+import { forgetPhoto } from '../../lib/photoCache';
+import { PERMS } from '../../lib/permissions';
+import { removeStudentPhoto } from '../../lib/studentViewApi';
+import { usePermission } from '../../lib/userStore';
 import './StudentProfileTab.css';
 
 // The Profile tab of a student's page, laid out as the student sees it in the
@@ -33,13 +39,84 @@ function birthday(value) {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(instituteLocale(), { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function StudentProfileTab({ candidate, profile, about, joinedOn, notify }) {
+// Takes down a photo that should not be there. The student is not told, and can upload another.
+function RemovePhoto({ candidate, notify, onRemoved }) {
+  const { can } = usePermission();
+  const [removing, setRemoving] = useState(false);
+  if (!candidate.photo || !can(PERMS.STUDENTS_VIEW)) return null;
+
+  const remove = async () => {
+    const ok = await confirmDialog({
+      title: 'Remove Photo',
+      message: `Remove ${candidate.name}'s profile photo? It is taken down everywhere it appears and cannot be restored. ${candidate.name} can still upload another in the app.`,
+      confirmLabel: 'Remove photo',
+      danger: true,
+    });
+    if (!ok) return;
+    setRemoving(true);
+    try {
+      await removeStudentPhoto(candidate.id);
+      forgetPhoto(candidate.photo);
+      onRemoved?.();
+      notify?.('success', 'Photo Removed', `${candidate.name}'s profile photo has been removed.`);
+    } catch (err) {
+      notify?.('error', 'Photo Not Removed', apiErrorMessage(err, 'Could not remove the photo. Please try again.'));
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  return (
+    <button type="button" className="spt-photo-btn is-danger" onClick={remove} disabled={removing}>
+      <Icon className={removing ? 'fa fa-spinner fa-spin' : 'ti ti-trash'} /> {removing ? 'Removing…' : 'Remove photo'}
+    </button>
+  );
+}
+
+// The passport-style photo an offline student uploads for their ID card
+// (candidate portal, Profile > Student Photo). A new upload can keep the same
+// address, so it is always asked for afresh instead of from the photo cache.
+function IdPhoto({ url, name, expected }) {
+  const [src, setSrc] = useState(''); // set while the popup is open
+  const [failed, setFailed] = useState(false);
+  if (!url) return expected ? <p className="spt-id-none">No ID photo uploaded</p> : null;
+
+  const open = () => {
+    setFailed(false);
+    setSrc(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`);
+  };
+  const close = () => setSrc('');
+  return (
+    <>
+      <button type="button" className="spt-photo-btn" onClick={open} aria-haspopup="dialog">
+        <Icon className="ti ti-id-badge" /> View ID Photo
+      </button>
+      {src ? (
+        <Modal label={`ID photo of ${name}`} onClose={close}>
+          <div className="legacy-modal-header">
+            <h3><Icon className="ti ti-id-badge" /> ID Photo - {name}</h3>
+            <button type="button" className="legacy-modal-close" onClick={close} aria-label="Close" autoFocus><Icon className="ti ti-close" /></button>
+          </div>
+          <div className="legacy-modal-body spt-id-body">
+            {failed ? <p>The ID photo could not be loaded.</p> : <img src={src} alt={`ID card photo of ${name}`} onError={() => setFailed(true)} />}
+          </div>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+export default function StudentProfileTab({ candidate, profile, about, joinedOn, notify, onPhotoRemoved }) {
   const year = Number(profile.yearOfPassing) > 0 ? profile.yearOfPassing : '';
   const words = String(about || '').trim();
   return (
     <div className="spt">
       <aside className="spt-card spt-side">
         <Avatar src={candidate.photo} name={candidate.name} className="spt-photo" />
+        <div className="spt-photo-actions">
+          <IdPhoto key={candidate.id} url={candidate.idPhoto} name={candidate.name} expected={candidate.isOffline} />
+          <RemovePhoto candidate={candidate} notify={notify} onRemoved={onPhotoRemoved} />
+        </div>
         <div className="spt-name">{candidate.name}</div>
         {profile.aspiration ? <span className="spt-pill">{profile.aspiration}</span> : null}
         {joinedOn ? <p className="spt-joined">Joined on {joinedOn}</p> : null}

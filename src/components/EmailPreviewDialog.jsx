@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
+import { formatInstitute } from '../lib/instituteTime';
 import './EmailPreviewDialog.css';
+
+// The name every email arrives from (crispr-api config/mail_zepto.php, from_name).
+const SENDER = 'Crispr Learning';
 
 /**
  * The email as its reader sees it, in a frame that can run no script and
@@ -18,15 +22,15 @@ export function EmailFrame({ html, title }) {
 }
 
 /**
- * The last step before any email leaves the console: the email exactly as
- * each recipient gets it, then Send. With several recipients the arrows (or
- * the left / right keys) step through them.
+ * The last step before any email leaves the console: the email as it arrives
+ * in each recipient's Gmail inbox, and Send. Nothing else is explained here:
+ * what a caller has to say goes on its own screen or on the Send button. With
+ * several recipients the arrows (or the left / right keys) step through them.
  *
  *   recipients       [{ key, name, email, preview?: { subject, html } }]
  *   loadPreview      async (recipient, index) => { subject, html, to? } for a
  *                    recipient without `preview`; asked for once per recipient
  *   totalRecipients  how many get the email, when more than are listed here
- *   notice           extra lines under the heading (what else Send does)
  *   onSend           async () => void; the caller closes the dialog
  */
 export default function EmailPreviewDialog({
@@ -34,7 +38,6 @@ export default function EmailPreviewDialog({
   recipients,
   loadPreview,
   totalRecipients,
-  notice,
   sendLabel,
   sendIcon = 'ti-email',
   recipientNoun = 'recipient',
@@ -46,6 +49,7 @@ export default function EmailPreviewDialog({
   // key → { status: 'loading' | 'ready' | 'error', subject, html, error }
   const [loaded, setLoaded] = useState({});
   const [sending, setSending] = useState(false);
+  const [openedAt] = useState(() => Date.now());
   const asked = useRef(new Set());
   const dialogRef = useRef(null);
 
@@ -102,59 +106,46 @@ export default function EmailPreviewDialog({
   return (
     <div className="epd-backdrop" role="presentation" onClick={sending ? undefined : onClose}>
       <div className="epd-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={dialogRef} onClick={(event) => event.stopPropagation()}>
-        <div className="epd-header">
-          <h3><Icon className="ti ti-eye" /> {title}</h3>
-          <button type="button" className="epd-close" aria-label="Close" onClick={onClose} disabled={sending}><Icon className="ti ti-close" /></button>
+        <div className="epd-bar">
+          <button type="button" className="epd-icon-btn" aria-label="Close" onClick={onClose} disabled={sending}><Icon className="ti ti-arrow-left" /></button>
+          {count > 1 ? (
+            <div className="epd-pager">
+              <span aria-live="polite">{index + 1} of {count.toLocaleString()}</span>
+              <button type="button" className="epd-icon-btn" aria-label="Previous recipient" onClick={() => go(-1)} disabled={index === 0}><Icon className="ti ti-angle-left" /></button>
+              <button type="button" className="epd-icon-btn" aria-label="Next recipient" onClick={() => go(1)} disabled={index >= count - 1}><Icon className="ti ti-angle-right" /></button>
+            </div>
+          ) : null}
         </div>
 
-        <div className="epd-body">
-          {notice ? <div className="epd-notice">{notice}</div> : null}
-
-          {count === 0 ? (
-            <p className="epd-empty"><Icon className="ti ti-alert" /> {emptyText}</p>
-          ) : (
-            <>
-              <div className="epd-seek">
-                {count > 1 ? (
-                  <button type="button" className="epd-seek-btn" aria-label="Previous recipient" onClick={() => go(-1)} disabled={index === 0}>
-                    <Icon className="ti ti-angle-left" />
-                  </button>
-                ) : null}
-                <div className="epd-recipient" aria-live="polite">
-                  <div className="epd-to">To <strong>{current.name || current.email}</strong>{current.name && current.email ? <span> &lt;{current.email}&gt;</span> : null}</div>
-                  <div className="epd-count">
-                    {total === 1 ? '1 recipient' : total > count
-                      ? `Showing ${index + 1} of the first ${count} · all ${total} ${plural} get this email with their own details`
-                      : `Recipient ${index + 1} of ${count}`}
-                  </div>
-                </div>
-                {count > 1 ? (
-                  <button type="button" className="epd-seek-btn" aria-label="Next recipient" onClick={() => go(1)} disabled={index >= count - 1}>
-                    <Icon className="ti ti-angle-right" />
-                  </button>
-                ) : null}
+        {count === 0 ? (
+          <div className="epd-state"><p>{emptyText}</p></div>
+        ) : shown?.status === 'ready' ? (
+          <>
+            <div className="epd-subject">
+              <h2>{shown.subject || '(no subject)'}</h2>
+              <span className="epd-label">Inbox</span>
+            </div>
+            <div className="epd-sender">
+              <span className="epd-avatar" aria-hidden="true">{SENDER.charAt(0)}</span>
+              <div className="epd-who">
+                <strong>{SENDER}</strong>
+                <span>to {current.email || current.name}</span>
               </div>
-
-              {shown?.status === 'ready' ? (
-                <>
-                  <p className="epd-subject">Subject: <strong>{shown.subject || '(no subject)'}</strong></p>
-                  <EmailFrame html={shown.html} title={`Email to ${current.name || current.email}`} />
-                </>
-              ) : shown?.status === 'error' ? (
-                <div className="epd-state" role="alert">
-                  <Icon className="ti ti-alert" />
-                  <p>{shown.error}</p>
-                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load(current, index)}><Icon className="ti ti-reload" /> Retry</button>
-                </div>
-              ) : (
-                <div className="epd-state"><Icon className="ti ti-reload" /><p>Building the email…</p></div>
-              )}
-            </>
-          )}
-        </div>
+              <span className="epd-time">{formatInstitute(openedAt, { hour: 'numeric', minute: '2-digit' })}</span>
+              <span className="epd-marks" aria-hidden="true"><Icon className="ti ti-star" /><Icon className="ti ti-back-left" /><Icon className="ti ti-more-alt" /></span>
+            </div>
+            <EmailFrame html={shown.html} title={`Email to ${current.name || current.email}`} />
+          </>
+        ) : shown?.status === 'error' ? (
+          <div className="epd-state" role="alert">
+            <p>{shown.error}</p>
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load(current, index)}><Icon className="ti ti-reload" /> Retry</button>
+          </div>
+        ) : (
+          <div className="epd-state" role="status"><p>Loading…</p></div>
+        )}
 
         <div className="epd-footer">
-          <span className="epd-footer-note">An email cannot be recalled once it is sent.</span>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose} disabled={sending}>Back</button>
           <button type="button" className="legacy-btn legacy-btn-primary" onClick={send} disabled={!canSend}>
             <Icon className={`ti ${sendIcon}`} /> {sending ? 'Sending…' : (sendLabel || (total === 1 ? 'Send Email' : `Send to ${total} ${plural}`))}

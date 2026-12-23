@@ -15929,7 +15929,7 @@ img.sb-avatar-photo {
 .s360-card-head h3 i { color: var(--brand-ink); font-size: 15px; }
 .s360-card-body { padding: 20px; flex: 1; }
 .s360-muted { color: var(--muted); font-size: 13px; }
-.s360-count-chip, .s360-id-chip {
+.s360-count-chip {
   background: var(--panel-soft); color: var(--brand-ink);
   padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
 }
@@ -15989,18 +15989,18 @@ img.sb-avatar-photo {
 .s360-hero-id h3 { margin: 0 0 6px; font-size: 20px; font-weight: 700; color: var(--ink); }
 .s360-name-link { color: inherit; text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .s360-name-link:hover, .s360-name-link:focus-visible { color: var(--brand-ink); text-decoration-style: solid; }
-.s360-contact { list-style: none; margin: 10px 0 0; padding: 0; display: flex; gap: 18px; flex-wrap: wrap; }
+.s360-contact { list-style: none; margin: 8px 0 0; padding: 0; display: flex; gap: 6px 18px; flex-wrap: wrap; }
 .s360-contact li { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 .s360-contact li i { color: var(--brand-ink); }
-.s360-goal-chip {
-  text-align: center; padding: 12px 18px; border-radius: 14px; flex-shrink: 0;
-  background: linear-gradient(135deg, #005f73, #004a5a); color: #fff;
+@media (max-width: 640px) {
+  .s360-hero-top { flex-wrap: wrap; }
+  .s360-hero-id { flex-basis: calc(100% - 100px); }
 }
-.s360-goal-chip span { display: block; font-size: 11px; opacity: .8; text-transform: uppercase; letter-spacing: .5px; }
-.s360-goal-chip strong { font-size: 18px; }
 
 /* Prep journey */
 .s360-journey { margin-top: 22px; padding-top: 20px; border-top: 1px dashed var(--line); }
+.s360-parents { margin-top: 18px; padding-top: 16px; }
+.s360-parents .s360-journey-head { margin-bottom: 0; }
 .s360-journey-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
 .s360-journey-head h4 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); display: inline-flex; align-items: center; gap: 8px; }
 .s360-journey-head h4 i { color: var(--accent); }
@@ -16216,6 +16216,7 @@ img.sb-avatar-photo {
   /* Drop the on-screen-only controls and overlays. */
   .s360-pagehead-actions,
   .s360-avatar-zoom,
+  .s360-hero-top .tk-followup-btn,
   .s360-lightbox,
   .s360-seg { display: none !important; }
 
@@ -16251,11 +16252,6 @@ img.sb-avatar-photo {
   .student360-page .s360-card { background: var(--panel) !important; }
 
   .student360-page .s360-pagehead-icon { background: linear-gradient(135deg, #005f73, #2e9da1) !important; color: #fff !important; }
-  .student360-page .s360-goal-chip { background: linear-gradient(135deg, #005f73, #004a5a) !important; }
-  .student360-page .s360-goal-chip,
-  .student360-page .s360-goal-chip * { color: #fff !important; }
-
-  .student360-page .s360-id-chip,
   .student360-page .s360-count-chip { background: var(--panel-soft) !important; color: var(--brand-ink) !important; }
 
   .student360-page .s360-mode-badge.offline { background: var(--warning-bg) !important; color: #ff9f43 !important; }
@@ -17083,12 +17079,10 @@ img.sb-avatar-photo {
   .opc-figure { text-align: left; }
 }
 
-/* ── Student Details › Enrolled Courses: orders section ── */
-.cd-orders { display: flex; flex-direction: column; gap: 14px; padding-bottom: 6px; border-bottom: 1px dashed var(--line); margin-bottom: 6px; }
-.cd-orders-head, .cd-courses-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.cd-orders-head h4, .cd-courses-head h4 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 8px; }
-.cd-orders-head h4 i, .cd-courses-head h4 i { color: var(--brand-ink); }
-.cd-orders-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+/* ── Student Details › Enrolled Courses ── */
+.cd-courses-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cd-courses-head h4 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.cd-courses-head h4 i { color: var(--brand-ink); }
 .cd-courses-head span { font-size: 12px; font-weight: 600; color: #8a97a3; }
 
 /* ── Student Details › Enrolled Courses: the courses table, after "Courses Enrolled by…" on the student portal ── */
@@ -17112,15 +17106,6 @@ img.sb-avatar-photo {
 .cd-enrolled-link { color: inherit; white-space: nowrap; text-decoration: underline dotted; text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-color: #2e9da1; }
 .cd-enrolled-link:hover { color: var(--brand-ink); text-decoration-style: solid; }
 .cd-enrolled-empty { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
-.cd-orders-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
-.cd-orders-tile { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid #94a3b8; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
-.cd-orders-tile small { font-size: 10.5px; font-weight: 600; color: #8a97a3; text-transform: uppercase; letter-spacing: 0.5px; }
-.cd-orders-tile strong { font-size: 17px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
-.cd-orders-tile.is-good { border-left-color: var(--success); } .cd-orders-tile.is-good strong { color: var(--success); }
-.cd-orders-tile.is-info { border-left-color: var(--sky-59); }
-.cd-orders-tile.is-warn { border-left-color: #f59e0b; } .cd-orders-tile.is-warn strong { color: var(--orange-56); }
-.cd-orders-tile.is-bad  { border-left-color: var(--rose-55); } .cd-orders-tile.is-bad strong  { color: var(--danger); }
-.cd-orders-list { display: flex; flex-direction: column; gap: 12px; }
 
 .cd-pay-state { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 4px; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; }
 .cd-pay-track { height: 7px; background: var(--line); border-radius: 999px; overflow: hidden; }

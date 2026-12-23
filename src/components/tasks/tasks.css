@@ -158,5 +158,5 @@ button.tk-myday-text:focus-visible { outline: none; }
   .tk-status-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* In the Student 360 header the button sits under the contact line. */
-.s360-hero-id .tk-followup-btn { margin-top: 8px; }
+/* In the Student 360 header the button sits at the right of the name. */
+.s360-hero-top .tk-followup-btn { flex-shrink: 0; }

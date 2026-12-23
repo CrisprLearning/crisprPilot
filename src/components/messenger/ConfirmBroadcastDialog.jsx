@@ -3,6 +3,7 @@ import Icon from '../Icon';
 import { EmailFrame } from '../EmailPreviewDialog';
 import { formatInstituteDateTime } from './messengerTime';
 import { instituteLocale } from '../../lib/localisation';
+import { formatBroadcastCost } from '../../lib/broadcastCost';
 
 function students(n) {
   const count = Number(n) || 0;
@@ -15,7 +16,7 @@ const ROW_VALUE = { fontSize: '14px', color: 'var(--ink)' };
 /**
  * The last step before a broadcast is sent or scheduled: who gets it (the
  * audience and the number of students, each counted once), on which channels,
- * when, and the message as one recipient gets it. Nothing is sent until
+ * when, about what it costs, and the message as one recipient gets it. Nothing is sent until
  * "Send now" / "Schedule" here is pressed.
  *
  *   summary  { audienceLabel, audienceDetail, count, channels: [label],
@@ -63,6 +64,10 @@ export default function ConfirmBroadcastDialog({ summary, busy, onConfirm, onClo
             <div>
               <div style={ROW_LABEL}>When</div>
               <div style={ROW_VALUE}>{scheduledIso ? formatInstituteDateTime(scheduledIso) : 'Now, as soon as you confirm'}</div>
+            </div>
+            <div>
+              <div style={ROW_LABEL}>Approx. cost</div>
+              <div style={{ ...ROW_VALUE, fontWeight: 700 }}>{formatBroadcastCost(count, channels, notifyParents)}</div>
             </div>
           </div>
 

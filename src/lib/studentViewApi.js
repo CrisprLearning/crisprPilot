@@ -30,6 +30,10 @@ export async function setCandidateOfflineStudent(id, isOfflineStudent) {
   return data?.data;
 }
 
+// DELETE /admin/people/candidate/{id}/photo (students.view): takes the profile
+// photo down everywhere it is shown. The student can upload another.
+export const removeStudentPhoto = (id) => api.delete(`/admin/people/candidate/${id}/photo`).then(() => undefined);
+
 // → { id, candidateKey, name, photo, email, registeredMobile, communicationMobile,
 //     dob, gender, place, address, fatherName, motherName, aspiration, classOfStudy,
 //     board, yearOfPassing, lastInstitution, joinedOn, status, parents: [...] }
@@ -139,6 +143,12 @@ export async function getStudentEngagement(candidateId, journey = '', config = {
 //      progress, lessonsDone, lessonsTotal, testsDone, testsTotal,
 //      source: 'Purchase' | 'Batch' | 'Granted', viaBatch, order: { source, id, number } | null }]
 export const getStudentCourses = (candidateId, config) => read('courses', candidateId, config);
+
+// Everything the student can open right now (expired and suspended access is left out) →
+// [{ key, type: 'course' | 'test-series' | 'ebook', itemId, title, code, accessLevel: 'Free' | 'Premium',
+//    journeyType, journeyYear, givenOn, expiresOn ('YYYY-MM-DD'; null = never ends),
+//    source: 'Purchase' | 'Batch' | 'Granted', batch: { id, name } | null, order: { source, id, number } | null }]
+export const getStudentAccess = (candidateId, config) => read('access', candidateId, config).then((items) => (Array.isArray(items) ? items : []));
 
 export const getStudentCourseProgress = (candidateId, config) => read('course-progress', candidateId, config);
 

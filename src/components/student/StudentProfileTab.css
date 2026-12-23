@@ -8,6 +8,19 @@
   border-radius: 50%; object-fit: cover; background: var(--panel-soft); box-shadow: 0 0 0 4px #d9eef1;
   color: var(--brand-ink); font-size: 32px; font-weight: 700;
 }
+.spt-photo-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 12px; }
+.spt-photo-actions:empty { display: none; }
+.spt-photo-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--brand-ink); font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.spt-photo-btn:hover:not(:disabled) { border-color: currentColor; background: var(--panel-soft); }
+.spt-photo-btn.is-danger { color: var(--danger); }
+.spt-photo-btn.is-danger:hover:not(:disabled) { background: var(--danger-bg); }
+.spt-photo-btn:disabled { opacity: 0.6; cursor: wait; }
+.spt .spt-id-none { margin: 0; color: var(--muted); font-size: 12.5px; }
+.spt-id-body { text-align: center; }
+.spt-id-body img { display: block; max-width: 100%; max-height: min(65vh, 560px); margin: 0 auto; border-radius: 10px; border: 1px solid var(--line); }
 .spt-name { color: var(--ink); font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
 .spt-pill { display: inline-block; margin-top: 8px; padding: 4px 12px; border-radius: 999px; background: var(--accent); color: #4a3000; font-size: 13px; font-weight: 700; }
 .spt-joined { margin: 10px 0 0; color: var(--muted); font-size: 13px; }

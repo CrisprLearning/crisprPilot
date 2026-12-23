@@ -17,6 +17,7 @@ import { listPersonalizationFields, listAllCampaignRecipients, listBatchMemberId
 import { listAudienceBatches } from '../lib/audienceApi';
 import { listAllCatalog } from '../lib/catalogApi';
 import useSubmitOnce from '../lib/useSubmitOnce';
+import { formatBroadcastCost } from '../lib/broadcastCost';
 import ConfirmBroadcastDialog from '../components/messenger/ConfirmBroadcastDialog';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute, timeZoneLabel } from '../lib/instituteTime';
@@ -571,6 +572,33 @@ export default function MessengerPage() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [batchKey]);
 
+  // How many students every other audience holds, for the approximate cost:
+  // the count the confirmation shows, from the same call (it stores and sends
+  // nothing). null while counting.
+  const [filterCount, setFilterCount] = useState(0);
+  const [filterCountError, setFilterCountError] = useState(false);
+  const courseId = cmpAudience === 'Multi Selected Courses' ? cmpSelectedCourses[0] : undefined;
+
+  useEffect(() => {
+    const filter = cmpAudience === 'All Registered Students' ? {}
+      : cmpAudience === 'All Enrolled Students' ? { status: 1 }
+      : courseId ? { catalog_id: courseId }
+      : null;
+    setFilterCountError(false);
+    if (!filter) { setFilterCount(0); return undefined; }
+    let cancelled = false;
+    setFilterCount(null);
+    previewCampaign({ title: 'Audience count', message: 'Audience count', type: 'broadcast', channels: [UI_CHANNEL_TO_API.Email], audience_filter: filter })
+      .then((preview) => { if (!cancelled) setFilterCount(Number(preview?.audience) || 0); })
+      .catch(() => { if (!cancelled) setFilterCountError(true); });
+    return () => { cancelled = true; };
+  }, [cmpAudience, courseId]);
+
+  const byBatch = cmpAudience === 'Multi Selected Batches';
+  const costCount = byBatch ? selectedBatchMembers : filterCount;
+  const costCountFailed = byBatch ? Boolean(batchCountError) : filterCountError;
+  const costChannels = [chEmail && 'Email', chPush && 'App Push', chSms && 'SMS', chWhatsapp && 'WhatsApp'].filter(Boolean);
+
   // Campaign list (GET /admin/messenger/campaigns, 25 per page)
   const [listError, setListError] = useState('');
   const [listPage, setListPage] = useState(1);
@@ -972,38 +1000,11 @@ export default function MessengerPage() {
             >
               <Icon className="ti ti-pencil-alt" />
             </button>
-            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-              <Select
-                value={messageType}
-                onChange={e => setMessageType(e.target.value)}
-                style={{
-                  appearance: 'none',
-                  WebkitAppearance: 'none',
-                  MozAppearance: 'none',
-                  background: 'var(--panel)',
-                  color: 'var(--ink)',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  border: '1px solid var(--line)',
-                  borderRadius: '20px',
-                  padding: '8px 30px 8px 14px',
-                  textAlign: 'right',
-                  textAlignLast: 'right',
-                  cursor: 'pointer',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
-                  transition: 'border-color 0.2s, box-shadow 0.2s',
-                }}
-                onFocus={e => { e.target.style.borderColor = '#005f73'; e.target.style.boxShadow = '0 0 0 3px rgba(0,96,115,0.12)'; }}
-                onBlur={e => { e.target.style.borderColor = '#e2e8f0'; e.target.style.boxShadow = '0 1px 2px rgba(0,0,0,0.04)'; }}
-              >
-                <option value="">All Messages</option>
-                <option value="2">Transactional</option>
-                <option value="1">Broadcast</option>
-              </Select>
-              <Icon
-                className="ti ti-angle-down"
-                style={{ position: 'absolute', right: '12px', fontSize: '12px', color: 'var(--muted)', pointerEvents: 'none' }} />
-            </div>
+            <Select value={messageType} onChange={e => setMessageType(e.target.value)} aria-label="Message type">
+              <option value="">All Messages</option>
+              <option value="2">Transactional</option>
+              <option value="1">Broadcast</option>
+            </Select>
           </div>
         </div>
 
@@ -1252,6 +1253,17 @@ export default function MessengerPage() {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '20px' }}>
+              <div aria-live="polite" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.3 }}>
+                <span style={{ fontSize: '12px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Approx. Cost</span>
+                <span style={{ fontSize: '18px', fontWeight: 'bold', color: 'var(--ink)' }}>
+                  {costCountFailed || costCount === null ? '—' : formatBroadcastCost(costCount, costChannels, notifyParents)}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                  {costCountFailed ? 'Could not count the students'
+                    : costCount === null ? 'Counting students…'
+                    : `${costCount.toLocaleString(instituteLocale())} student${costCount === 1 ? '' : 's'}`}
+                </span>
+              </div>
               <button
                 onClick={handleSendMessage}
                 disabled={sending || unmappedPlaceholders.length > 0}
