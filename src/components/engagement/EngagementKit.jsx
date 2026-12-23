@@ -1,6 +1,15 @@
 import React from 'react';
 import Icon from '../Icon';
 import { instituteLocale } from '../../lib/localisation';
+import artTopper from '../../assets/badges/topper.webp';
+import artHero from '../../assets/badges/hero.webp';
+import artBiology from '../../assets/badges/biology.webp';
+import artChemistry from '../../assets/badges/chemistry.webp';
+import artPhysics from '../../assets/badges/physics.webp';
+import artMaths from '../../assets/badges/maths.webp';
+import artHardWorker from '../../assets/badges/hard-worker.webp';
+import artWeeklyMaster from '../../assets/badges/weekly-master.webp';
+import CachedPhoto from '../CachedPhoto';
 import './engagement.css';
 
 /**
@@ -10,16 +19,17 @@ import './engagement.css';
  * in the app; both run 0 to 100 against the batch's daily targets.
  */
 
-// The app's badge catalogue, in its order (community.dart).
+// The app's badge catalogue, in its order (community.dart). `art` is the app's own
+// medal illustration (CrisprMobileApp assets/images/badges), scaled down.
 export const BADGES = [
-  { type: 'TOPPER', name: 'Topper', icon: 'ti ti-trophy', how: 'Scored in the top 3 in a mock test.' },
-  { type: 'HERO', name: 'Hero', icon: 'ti ti-crown', how: 'Most consistent: top 95th percentile overall.' },
-  { type: 'BIOLOGY', name: 'Biology Champ', icon: 'ti ti-heart', how: '90%+ accuracy in Biology questions.' },
-  { type: 'CHEMISTRY', name: 'Chemistry Champ', icon: 'ti ti-star', how: '90%+ accuracy in Chemistry questions.' },
-  { type: 'PHYSICS', name: 'Physics Champ', icon: 'ti ti-bolt', how: '90%+ accuracy in Physics questions.' },
-  { type: 'MATHS', name: 'Maths Champ', icon: 'ti ti-target', how: '90%+ accuracy in Maths questions.' },
-  { type: 'HARD_WORKER', name: 'Hard Worker', icon: 'ti ti-rocket', how: 'Completed all Previous Year Questions.' },
-  { type: 'WEEKLY_MASTER', name: 'Weekly Master', icon: 'ti ti-medal', how: 'Completed weekly streaks consistently.' },
+  { type: 'TOPPER', art: artTopper, name: 'Topper', icon: 'ti ti-trophy', how: 'Scored in the top 3 in a mock test.' },
+  { type: 'HERO', art: artHero, name: 'Hero', icon: 'ti ti-crown', how: 'Most consistent: top 95th percentile overall.' },
+  { type: 'BIOLOGY', art: artBiology, name: 'Biology Champ', icon: 'ti ti-heart', how: '90%+ accuracy in Biology questions.' },
+  { type: 'CHEMISTRY', art: artChemistry, name: 'Chemistry Champ', icon: 'ti ti-star', how: '90%+ accuracy in Chemistry questions.' },
+  { type: 'PHYSICS', art: artPhysics, name: 'Physics Champ', icon: 'ti ti-bolt', how: '90%+ accuracy in Physics questions.' },
+  { type: 'MATHS', art: artMaths, name: 'Maths Champ', icon: 'ti ti-target', how: '90%+ accuracy in Maths questions.' },
+  { type: 'HARD_WORKER', art: artHardWorker, name: 'Hard Worker', icon: 'ti ti-rocket', how: 'Completed all Previous Year Questions.' },
+  { type: 'WEEKLY_MASTER', art: artWeeklyMaster, name: 'Weekly Master', icon: 'ti ti-medal', how: 'Completed weekly streaks consistently.' },
 ];
 const BADGE_BY_TYPE = Object.fromEntries(BADGES.map((b) => [b.type, b]));
 export const badgeInfo = (type) => BADGE_BY_TYPE[String(type || '').toUpperCase()]
@@ -97,9 +107,14 @@ export function RingLegend({ learn, practice, learnNote, practiceNote }) {
 }
 
 export function Avatar({ name, photo, size = 34 }) {
-  return photo
-    ? <img className="eg-avatar" src={photo} alt="" style={{ width: size, height: size }} />
-    : <span className="eg-avatar is-initials" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>{initials(name)}</span>;
+  return (
+    <CachedPhoto
+      className="eg-avatar"
+      src={photo}
+      style={{ width: size, height: size }}
+      fallback={<span className="eg-avatar is-initials" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>{initials(name)}</span>}
+    />
+  );
 }
 
 /** A flame with the streak beside it; greyed out at zero. */
@@ -116,8 +131,8 @@ export function Streak({ days, suffix = true }) {
 export function BadgeDot({ type, count, title }) {
   const info = badgeInfo(type);
   return (
-    <span className={`eg-badge-dot is-${String(info.type).toLowerCase()}`} title={title || `${info.name}${count > 1 ? ` ×${count}` : ''}`}>
-      <Icon className={info.icon} />
+    <span className={`eg-badge-dot is-${String(info.type).toLowerCase()}${info.art ? ' has-art' : ''}`} title={title || `${info.name}${count > 1 ? ` ×${count}` : ''}`}>
+      {info.art ? <img src={info.art} alt="" draggable="false" /> : <Icon className={info.icon} />}
       {count > 1 && <b>{count}</b>}
     </span>
   );

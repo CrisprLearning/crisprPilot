@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiError } from '../lib/api';
 import { batchesApi } from '../lib/batchesApi';
@@ -9,7 +10,10 @@ import { usePermission } from '../lib/userStore';
 import { downloadCsv, fileSlug, printReport } from '../lib/reportExport';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Avatar from '../components/Avatar';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import AddStudentsModal from '../components/batch/AddStudentsModal';
@@ -194,10 +198,7 @@ function EmptyState({ icon, title, children, action }) {
 
 function SearchBox({ value, onChange, placeholder }) {
   return (
-    <div className="search-wrapper">
-      <Icon className={`ti ${value ? 'ti-close' : 'ti-search'}`} onClick={() => onChange('')} aria-hidden="true" />
-      <input aria-label={placeholder || 'Search'} type="text" className="search-input" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
-    </div>
+    <SearchBar value={value} onChange={onChange} aria-label={placeholder || 'Search'} placeholder={placeholder} />
   );
 }
 
@@ -360,7 +361,7 @@ function StudentsTab({ batch, refreshKey, canEdit, onAdd, onManage, onGranted, s
         {data && data.members.length === 0 ? (
           <EmptyState
             icon="ti-users"
-            title={search || access ? 'No Matching Students' : 'No Students Yet'}
+            title={search || access ? 'No matching students' : 'No students yet'}
             action={!search && !access && canEdit && !blocked ? <button type="button" className="legacy-btn legacy-btn-success" style={{ marginTop: 12 }} onClick={onAdd}><Icon className="ti ti-plus" /> Add Student</button> : null}
           >
             {search || access ? 'No student of this batch matches the search and filter.' : 'Add registered students to start this batch.'}
@@ -374,7 +375,7 @@ function StudentsTab({ batch, refreshKey, canEdit, onAdd, onManage, onGranted, s
                   <th>Contact</th>
                   <SortTh label="Added on" sortKey="addedOn" sorting={sorting} firstDir="desc" />
                   {courses.length > 0 ? <SortTh label="Course access" sortKey="access" sorting={sorting} firstDir="desc" /> : null}
-                  {canEdit && courses.length > 0 ? <th className="center-align">Action</th> : null}
+                  {canEdit && courses.length > 0 ? <th className="center-align" aria-label="Actions" /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -401,11 +402,7 @@ function StudentsTab({ batch, refreshKey, canEdit, onAdd, onManage, onGranted, s
                       ) : null}
                       {canEdit && courses.length > 0 ? (
                         <td className="center-align">
-                          {missing.length > 0 ? (
-                            <button type="button" className="legacy-btn legacy-btn-default bd-row-btn" disabled={Boolean(locked) || grantingId !== null} title={locked || `Grant access to ${plural(missing.length, 'course')}`} onClick={() => grantAll(member)}>
-                              <Icon className="ti ti-key" /> {grantingId === member.id ? 'Granting…' : 'Grant Access'}
-                            </button>
-                          ) : <span className="tone-muted" title="Has access to everything">—</span>}
+                          <ActionMenu label={`Actions for ${member.name}`} busy={grantingId === member.id} disabled={grantingId !== null} empty={<span className="tone-muted" title="Has access to everything">—</span>} items={[missing.length > 0 && { icon: 'ti-key', label: 'Grant Access', title: locked || `Grant access to ${plural(missing.length, 'course')}`, disabled: Boolean(locked), onClick: () => grantAll(member) }]} />
                         </td>
                       ) : null}
                     </tr>
@@ -610,7 +607,7 @@ function CoursesTab({ batch, access, canGrant, canEditCourses, onManage, onGrant
         <div className="bd-toolbar-actions">{manageButton}</div>
       </div>
       {access.courses.length === 0 ? (
-        <EmptyState icon="ti-book" title="Nothing Assigned" action={manageButton ? <div style={{ marginTop: 12 }}>{manageButton}</div> : null}>
+        <EmptyState icon="ti-book" title="Nothing assigned" action={manageButton ? <div style={{ marginTop: 12 }}>{manageButton}</div> : null}>
           No course or test series is assigned to this batch.
         </EmptyState>
       ) : access.courses.map((course) => (
@@ -670,7 +667,7 @@ function AssessmentsTab({ batch }) {
           ) : (
             <div className="students-table-container">
               <table className="students-table">
-                <thead><tr><th>Quiz</th><th>Window</th><th>Taken by</th><th className="center-align">Average</th><th className="center-align">Top</th><th /></tr></thead>
+                <thead><tr><th>Quiz</th><th>Window</th><th>Taken by</th><th className="center-align">Average</th><th className="center-align">Top</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {data.quizzes.map((quiz) => {
                     const [label, tone] = quizWindow(quiz);
@@ -684,7 +681,9 @@ function AssessmentsTab({ batch }) {
                         <td><Meter percent={share(quiz.attempted, data.members)} label={`${quiz.attempted} / ${data.members}`} /></td>
                         <td className="center-align">{dash(quiz.averageScore)}</td>
                         <td className="center-align">{dash(quiz.topScore)}</td>
-                        <td className="center-align"><button type="button" className="legacy-btn legacy-btn-default bd-row-btn" onClick={() => openReport('quiz', quiz.id)}>Report <Icon className="ti ti-angle-right" /></button></td>
+                        <td className="center-align">
+                          <ActionMenu label="Quiz actions" items={[{ icon: 'ti-bar-chart', label: 'View Report', onClick: () => openReport('quiz', quiz.id) }]} />
+                        </td>
                       </tr>
                     );
                   })}
@@ -699,7 +698,7 @@ function AssessmentsTab({ batch }) {
           ) : (
             <div className="students-table-container">
               <table className="students-table">
-                <thead><tr><th>Paper</th><th>Date</th><th>Sat by</th><th>Batch average</th><th className="center-align">Top</th><th className="center-align">Lowest</th><th /></tr></thead>
+                <thead><tr><th>Paper</th><th>Date</th><th>Sat by</th><th>Batch average</th><th className="center-align">Top</th><th className="center-align">Lowest</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {data.tests.map((test) => (
                     <tr key={`${test.type}:${test.id}`}>
@@ -712,7 +711,9 @@ function AssessmentsTab({ batch }) {
                       <td>{test.averagePercent === null ? dash(test.average) : <Meter percent={test.averagePercent} label={`${test.average} (${test.averagePercent}%)`} />}</td>
                       <td className="center-align">{dash(test.top)}</td>
                       <td className="center-align">{dash(test.lowest)}</td>
-                      <td className="center-align"><button type="button" className="legacy-btn legacy-btn-default bd-row-btn" onClick={() => openReport(test.type, test.id)}>Students <Icon className="ti ti-angle-right" /></button></td>
+                      <td className="center-align">
+                        <ActionMenu label="Test actions" items={[{ icon: 'ti-user', label: 'View Students', onClick: () => openReport(test.type, test.id) }]} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -813,8 +814,8 @@ function AttendanceTab({ batch, onPopupBlocked }) {
             <button key={preset.id} type="button" className={from === preset.from && to === preset.to ? 'active' : ''} onClick={() => { setFrom(preset.from); setTo(preset.to); }}>{preset.label}</button>
           ))}
         </div>
-        <label className="bd-date-field">From<input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
-        <label className="bd-date-field">To<input type="date" value={to} min={from || undefined} max={inputDate(today)} onChange={(event) => setTo(event.target.value)} /></label>
+        <label className="bd-date-field">From<DateInput type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label className="bd-date-field">To<DateInput type="date" value={to} min={from || undefined} max={inputDate(today)} onChange={(event) => setTo(event.target.value)} /></label>
         <div className="bd-toolbar-actions">
           <button type="button" className="legacy-btn legacy-btn-default" title="Open the biometric day register for this batch" onClick={() => navigate(`/offline-attendance?batch=${encodeURIComponent(batch.id)}&from=${to}&to=${to}`)}>
             <Icon className="ti ti-calendar" /> Day Register
@@ -834,7 +835,7 @@ function AttendanceTab({ batch, onPopupBlocked }) {
         </div>
       </div>
 
-      <TabState isLoading={isLoading} error={error} onRetry={reload}>
+      <TabState isLoading={isLoading} error={error} onRetry={reload} skeleton={<><TileSkeletons count={5} /><TableSkeleton /></>}>
         {data ? (
           <div className={isRefreshing ? 'is-refreshing' : ''}>
             <div className="bd-tiles">
@@ -849,7 +850,7 @@ function AttendanceTab({ batch, onPopupBlocked }) {
             <DailyChart days={data.days} />
 
             {data.students.length === 0 ? (
-              <EmptyState icon="ti-users" title="No Students Yet">This batch has no students to take attendance for.</EmptyState>
+              <EmptyState icon="ti-users" title="No students yet">This batch has no students to take attendance for.</EmptyState>
             ) : (
               <>
                 <div className="bd-toolbar is-sub">
@@ -954,7 +955,7 @@ function PerformanceTab({ batch, onPopupBlocked }) {
   }
 
   return (
-    <TabState isLoading={isLoading} error={error} onRetry={reload}>
+    <TabState isLoading={isLoading} error={error} onRetry={reload} skeleton={<><TileSkeletons count={5} /><TableSkeleton /></>}>
       {data ? (
         <>
           <div className="bd-toolbar">
@@ -988,7 +989,7 @@ function PerformanceTab({ batch, onPopupBlocked }) {
           </div>
 
           {all.length === 0 ? (
-            <EmptyState icon="ti-users" title="No Students Yet">This batch has no students to report on.</EmptyState>
+            <EmptyState icon="ti-users" title="No students yet">This batch has no students to report on.</EmptyState>
           ) : (
             <>
               <div className="bd-card bd-bands">
@@ -1078,7 +1079,7 @@ function TimingsTab({ batch, canEdit, onManage }) {
       {batch.timings.set ? (
         <div className="bd-card" style={{ padding: 0, overflow: 'hidden' }}><BatchTimingsView timings={batch.timings} /></div>
       ) : (
-        <EmptyState icon="ti-alarm-clock" title="Timings Not Set" action={manageButton ? <div style={{ marginTop: 12 }}>{manageButton}</div> : null}>
+        <EmptyState icon="ti-alarm-clock" title="Timings not set" action={manageButton ? <div style={{ marginTop: 12 }}>{manageButton}</div> : null}>
           This batch has no timings. {batch.type === 'OFFLINE'
             ? 'Until they are set, a class day is any day on which at least one student of the batch punched in, and everyone else is absent that day; there is no punch-in cutoff.'
             : 'Set the weekly timetable to show when it has class.'}
@@ -1102,7 +1103,7 @@ function TeachersTab({ batch, canEdit, onManage }) {
         <div className="bd-toolbar-actions">{manageButton}</div>
       </div>
       {batch.classTeachers.length === 0 ? (
-        <EmptyState icon="ti-id-badge" title="No Class Teacher" action={manageButton ? <div style={{ marginTop: 12 }}>{manageButton}</div> : null}>
+        <EmptyState icon="ti-id-badge" title="No class teacher" action={manageButton ? <div style={{ marginTop: 12 }}>{manageButton}</div> : null}>
           No class teacher is assigned to this batch.
         </EmptyState>
       ) : (
@@ -1196,7 +1197,7 @@ function ActivityTab({ batch, refreshKey }) {
       </div>
       <TabState isLoading={isLoading} error={error} onRetry={reload}>
         {data && data.rows.length === 0 ? (
-          <EmptyState icon="ti-time" title="No Activity">Nothing has been recorded for this batch{group ? ' under this filter' : ''} yet.</EmptyState>
+          <EmptyState icon="ti-time" title="No activity">Nothing has been recorded for this batch{group ? ' under this filter' : ''} yet.</EmptyState>
         ) : (
           <div className={`bd-card bd-timeline ${isRefreshing ? 'is-refreshing' : ''}`}>
             {days.map((day) => (
@@ -1530,7 +1531,7 @@ export default function BatchDetailPage() {
         </div>
       </div>
 
-      <div className="bd-tabs" role="tablist" aria-label="Batch sections" onKeyDown={onTabKeyDown}>
+      <div className="section-tabs bd-tabs" role="tablist" aria-label="Batch sections" onKeyDown={onTabKeyDown}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -1541,13 +1542,12 @@ export default function BatchDetailPage() {
             aria-selected={activeTab === tab.id}
             aria-controls="bd-tab-panel"
             tabIndex={activeTab === tab.id ? 0 : -1}
-            className={`bd-tab ${activeTab === tab.id ? 'active' : ''}`}
             onClick={() => selectTab(tab.id)}
           >
             <Icon className={`ti ${tab.icon}`} /> {tab.label}
-            {tab.id === 'students' ? <span className="bd-tab-count">{batch.mappedCandidates}</span> : null}
-            {tab.id === 'courses' ? <span className={`bd-tab-count ${accessWaiting > 0 ? 'warn' : ''}`} title={accessWaiting > 0 ? `${plural(accessWaiting, 'student')} waiting for access` : 'Courses assigned'}>{accessWaiting > 0 ? `${accessWaiting} waiting` : access.courses.length}</span> : null}
-            {tab.id === 'teachers' ? <span className="bd-tab-count">{batch.classTeachers.length}</span> : null}
+            {tab.id === 'students' ? <span>{batch.mappedCandidates}</span> : null}
+            {tab.id === 'courses' ? <span className={accessWaiting > 0 ? 'is-warn' : undefined} title={accessWaiting > 0 ? `${plural(accessWaiting, 'student')} waiting for access` : 'Courses assigned'}>{accessWaiting > 0 ? `${accessWaiting} waiting` : access.courses.length}</span> : null}
+            {tab.id === 'teachers' ? <span>{batch.classTeachers.length}</span> : null}
           </button>
         ))}
       </div>

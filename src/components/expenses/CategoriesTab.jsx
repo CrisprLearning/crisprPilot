@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
 import { confirmDialog } from '../DialogHost';
 import { CategoryDrawer } from '../ExpensePanels';
@@ -48,7 +49,7 @@ export default function CategoriesTab({ options, canManage, showToast, onOptions
               <th>Category</th>
               <th className="crp-num">Expenses</th>
               <th>Status</th>
-              <th className="actions-column">Actions</th>
+              <th className="actions-column" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -61,11 +62,10 @@ export default function CategoriesTab({ options, canManage, showToast, onOptions
                 <td className="crp-num">{category.expenses}</td>
                 <td><span className={`rf-pill ${category.active ? 'is-refunded' : 'is-revoked'}`}>{category.active ? 'Active' : 'Switched off'}</span></td>
                 <td className="actions-column">
-                  <div className="rf-row-actions">
-                    {canManage && !category.isSystem ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busyId === category.id} onClick={() => setEditor({ category })}><Icon className="ti ti-pencil" /> Edit</button> : null}
-                    {canManage && !category.isSystem && category.expenses === 0 ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busyId === category.id} onClick={() => remove(category)} aria-label={`Delete ${category.name}`}><Icon className="ti ti-trash" /></button> : null}
-                    {category.isSystem ? <span className="rf-readonly">Cannot be changed</span> : (!canManage ? <span className="rf-readonly">View only</span> : null)}
-                  </div>
+                  <ActionMenu label={`Actions for ${category.name}`} busy={busyId === category.id} empty={<span className="rf-readonly">{category.isSystem ? 'Cannot be changed' : 'View only'}</span>} items={[
+                    canManage && !category.isSystem && { icon: 'ti-pencil', label: 'Edit', onClick: () => setEditor({ category }) },
+                    canManage && !category.isSystem && category.expenses === 0 && { icon: 'ti-trash', label: 'Delete', danger: true, onClick: () => remove(category) },
+                  ]} />
                 </td>
               </tr>
             ))}

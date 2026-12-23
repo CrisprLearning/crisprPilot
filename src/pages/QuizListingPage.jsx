@@ -7,6 +7,7 @@ import { alertDialog, confirmDialog } from '../components/DialogHost';
 import { AddToBatchDrawer, QuizInstancesDrawer, formatWindow } from '../components/QuizInstancePanels';
 import QuizLiveMonitor from '../components/QuizLiveMonitor';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import { formatInstitute } from '../lib/instituteTime';
 import { useToast } from '../lib/toast';
@@ -243,16 +244,7 @@ export default function QuizListingPage() {
 
       {!loadError ? (
         <div className="filter-bar">
-          <div className="search-wrapper">
-            <Icon className={`ti ${quizSearchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setQuizSearchQuery('')} />
-            <input aria-label="Search quizzes by title, description or unique ID"
-              className="search-input"
-              type="text"
-              placeholder="Search quizzes by title, description or unique ID..."
-              value={quizSearchQuery}
-              onChange={(event) => setQuizSearchQuery(event.target.value)}
-            />
-          </div>
+          <SearchBar value={quizSearchQuery} onChange={setQuizSearchQuery} placeholder="Search quizzes by title, description or unique ID..." />
           <Select className="filter-select" aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
             <option value="">All statuses</option>
             <option value="published">Published</option>
@@ -262,7 +254,7 @@ export default function QuizListingPage() {
       ) : null}
 
       {loadError ? (
-        <div className="empty-state">
+        <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
           <h4>Could not load quizzes</h4>
           <p>{loadError}</p>
@@ -293,7 +285,7 @@ export default function QuizListingPage() {
                 <th className={`sortable ${sortColumn === 'createdAt' ? 'active' : ''}`} onClick={() => handleSort('createdAt')}>
                   Created <Icon className={`sort-icon ti ${sortIcon('createdAt', sortColumn, sortReverse)}`} />
                 </th>
-                <th className="center-align actions-column">Actions</th>
+                <th className="center-align actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -476,7 +468,7 @@ export default function QuizListingPage() {
       ) : (
         <div className="empty-state">
           <Icon className="ti ti-clipboard" />
-          <h4>No Quizzes Found</h4>
+          <h4>No quizzes found</h4>
           <p>{hasSearch ? 'No quizzes match your search and filter.' : "You haven't created any quizzes yet."}</p>
         </div>
       )}

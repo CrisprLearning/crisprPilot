@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
+import NoMatches from '../NoMatches';
+import SearchBar from '../SearchBar';
+import MoreFilters, { FilterDateRange } from '../MoreFilters';
 import { confirmDialog } from '../DialogHost';
 import Select from '../Select';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
@@ -116,7 +120,7 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
           Biometric ID <strong>{punch.key}</strong> was punched today at <strong>{formatTime(punch.firstIn)}</strong>
           {punch.locationName ? <> at {punch.locationName}</> : null}, before it was mapped. It is now mapped to{' '}
           <strong>{name || 'the selected person'}</strong>. Count this punch as their attendance for today?
-          <span style={{ display: 'block', margin: '10px 0 0', fontSize: 13, lineHeight: 1.6, color: '#667085' }}>
+          <span style={{ display: 'block', margin: '10px 0 0', fontSize: 13, lineHeight: 1.6, color: 'var(--muted)' }}>
             The batch&apos;s attendance notifying time still applies: a punch after it stays an absence, with the punch time shown. This cannot be undone here.
           </span>
         </>
@@ -144,19 +148,20 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
     });
   }
 
-  const filtered = status !== 'open' || locationId || dateFrom || dateTo || search;
+  const filtered = status !== 'open' || !!locationId || !!dateFrom || !!dateTo;
+  const clearFilters = () => { setStatus('open'); setLocationId(''); setDateFrom(''); setDateTo(''); };
 
   return (
     <div className="unmapped-panel">
       <style>{`
-        .unmapped-panel .up-note{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:10px 14px;border:1px solid #b9dbe3;border-radius:10px;background:#f0f8fa;color:#0b4a57;font-size:13px;line-height:1.5;}
+        .unmapped-panel .up-note{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:10px 14px;border:1px solid var(--teal-87);border-radius:10px;background:var(--brand-50);color:var(--brand-ink-deep);font-size:13px;line-height:1.5;}
         .unmapped-panel .up-note > i,.unmapped-panel .up-note > svg{flex-shrink:0;margin-top:2px;}
-        .unmapped-panel .up-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:#f3f6f7;border-radius:5px;padding:2px 7px;}
-        .unmapped-panel .up-sub{display:block;font-size:11.5px;color:#667085;margin-top:2px;}
-        .unmapped-panel .up-date{border:1px solid var(--line,#e2e8f0);border-radius:8px;padding:0 10px;min-height:40px;font-size:13px;background:#fff;color:var(--ink,#1e293b);}
-        .unmapped-panel .up-filter-label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#667085;}
+        .unmapped-panel .up-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:var(--bg);border-radius:5px;padding:2px 7px;}
+        .unmapped-panel .up-sub{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;}
+        .unmapped-panel .up-date{border:1px solid var(--line,#e2e8f0);border-radius:8px;padding:0 10px;min-height:40px;font-size:13px;background:var(--panel);color:var(--ink,#1e293b);}
+        .unmapped-panel .up-filter-label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);}
         .unmapped-panel .up-actions{display:flex;flex-direction:column;gap:4px;align-items:flex-start;}
-        .unmapped-panel .up-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 4px;font-size:13px;color:#667085;}
+        .unmapped-panel .up-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 4px;font-size:13px;color:var(--muted);}
         .unmapped-panel .up-foot div{display:flex;gap:8px;}
       `}</style>
 
@@ -170,7 +175,7 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
       </div>
 
       <div className="filter-bar">
-        <input type="search" className="up-date" style={{ minWidth: 200 }} placeholder="Search biometric ID…" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search biometric ID" />
+        <SearchBar value={search} onChange={setSearch} placeholder="Search biometric ID…" />
         <Select className="fb-select" value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Status">
           <option value="open">Open</option>
           <option value="applied">Counted after mapping</option>
@@ -180,17 +185,18 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
           <option value="">All locations</option>
           {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
         </Select>
-        <label className="up-filter-label">From <input type="date" className="up-date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} /></label>
-        <label className="up-filter-label">To <input type="date" className="up-date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label>
+        <MoreFilters active={[dateFrom || dateTo]} onClear={clearFilters}>
+          <FilterDateRange label="Punch date" from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
+        </MoreFilters>
         {filtered ? (
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={() => { setStatus('open'); setLocationId(''); setDateFrom(''); setDateTo(''); setSearch(''); }}>Clear</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={clearFilters}>Clear</button>
         ) : null}
       </div>
 
       {error ? (
         <div className="qar-empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Unable to load the unmapped punches</h4>
+          <h4>Could not load the unmapped punches</h4>
           <p>{error}</p>
           <button type="button" className="qar-btn-export" style={{ marginTop: 12 }} onClick={() => setReloadKey((value) => value + 1)}>
             <Icon className="ti ti-reload" /> Retry
@@ -199,8 +205,10 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
       ) : !isLoading && rows.length === 0 ? (
         <div className="qar-empty-state">
           <Icon className="ti ti-check" />
-          <h4>{filtered ? 'No unmapped punch matches' : 'No unmapped punches'}</h4>
-          <p>{filtered ? 'Change or clear the filters.' : 'Every punch the devices sent maps to someone.'}</p>
+          <h4>{filtered || search ? 'No unmapped punch matches' : 'No unmapped punches'}</h4>
+          {filtered || search
+            ? <NoMatches what="unmapped punches" search={search} filtered={filtered} onClearSearch={() => setSearch('')} onClearFilters={clearFilters} />
+            : <p>Every punch the devices sent maps to someone.</p>}
         </div>
       ) : (
         <div className="students-table-container">
@@ -216,7 +224,7 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
                   <th className="center-align">Punches</th>
                   <th>Reason</th>
                   <th>Received</th>
-                  <th>Action</th>
+                  <th aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -252,17 +260,13 @@ export default function UnmappedPunchesPanel({ locations, canEdit, onMapKey, jus
                             <>
                               <span className="up-sub">Now mapped to <strong>{holder.name || `user #${holder.userId}`}</strong></span>
                               {row.canApply && canEdit ? (
-                                <button type="button" className="legacy-btn legacy-btn-success" onClick={() => askApply(row)}>
-                                  <Icon className="ti ti-check" /> Count as today&apos;s attendance
-                                </button>
+                                <ActionMenu label="Punch actions" items={[{ icon: 'ti-check', label: 'Count as today\'s attendance', onClick: () => askApply(row) }]} />
                               ) : <span className="up-sub">{row.canApply ? '' : 'An earlier day: attendance is left as it was.'}</span>}
                             </>
                           ) : row.mappedNow?.length > 1 ? (
                             <span className="up-sub">Mapped to {row.mappedNow.length} people here. Revoke all but one under Mappings.</span>
                           ) : canEdit ? (
-                            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => onMapKey(row)}>
-                              <Icon className="ti ti-plus" /> Map this ID
-                            </button>
+                            <ActionMenu label="Punch actions" items={[{ icon: 'ti-plus', label: 'Map this ID', onClick: () => onMapKey(row) }]} />
                           ) : <span className="up-sub">Not mapped</span>}
                         </div>
                       </td>

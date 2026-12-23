@@ -38,7 +38,7 @@
   max-height: none;
   margin: 0;
   border-radius: 0;
-  background: #ffffff;
+  background: var(--panel);
   box-shadow: -12px 0 40px rgba(0, 0, 0, 0.22);
   animation: drawerSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -130,11 +130,6 @@
     height: auto;
     box-shadow: none;
   }
-}
-
-/* The floating search button would sit on top of a drawer's footer actions. */
-body:has(.is-drawer.active) .spotlight-fab {
-  display: none;
 }
 
 /* ── Class Notes: the upload sheet ──

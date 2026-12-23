@@ -173,6 +173,15 @@
         "VITE_API_BASE=http://127.0.0.1:3004 npx vite --host --port 5285 --strictPort"
       ],
       "port": 5285
+    },
+    {
+      "name": "pyq-app-local-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd ../CrisprPYQApp && ~/personal/flutter/bin/flutter run --release -d web-server --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1 --dart-define=DEMO_DATA=false --web-port 8102 --web-hostname 127.0.0.1"
+      ],
+      "port": 8102
     }
   ]
 }

@@ -7,6 +7,8 @@
 
      1. Keyboard focus ring
      2. Money figure in the Orders summary tiles
+     3. Summary tiles (components/SummaryTile.jsx)
+     4. Row actions menu (components/ActionMenu.jsx)
 
    The portal is designed for desktop (1280px and wider); nothing here
    targets tablet or phone widths.
@@ -51,3 +53,395 @@ main.content .orders-stats-row .stat-info h3 {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ── 3. Summary tiles (components/SummaryTile.jsx) ────────────────────
+   The row of figures under a page header: tinted icon, number, label. Same
+   measurements as .stat-card on Orders. A tile that filters the list is a
+   button; the selected one is outlined. */
+.summary-tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--tiles, 4), minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.summary-tile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font: inherit;
+  text-align: left;
+}
+
+button.summary-tile { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+button.summary-tile:hover { border-color: var(--brand-ink); }
+.summary-tile.is-active { border-color: var(--brand-ink); box-shadow: 0 0 0 2px rgba(0, 95, 115, 0.15); }
+
+.summary-tile-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  font-size: 20px;
+}
+.summary-tile-icon.is-teal { background: var(--brand-50); color: var(--brand-ink); }
+.summary-tile-icon.is-green { background: var(--success-bg); color: var(--teal-32); }
+.summary-tile-icon.is-orange { background: var(--warning-bg); color: var(--warning); }
+.summary-tile-icon.is-red { background: var(--danger-bg); color: var(--danger); }
+.summary-tile-icon.is-indigo { background: var(--line); color: var(--indigo-51); }
+.summary-tile-icon.is-gray { background: var(--panel-soft); color: var(--muted); }
+
+.summary-tile-text { flex: 1; min-width: 0; }
+.summary-tile-value { display: block; color: var(--ink); font-size: 24px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.summary-tile-value small { color: var(--muted); font-size: 16px; font-weight: 600; }
+.summary-tile-label { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.summary-tile-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+
+/* Laptop widths: five or more tiles, or long rupee figures, need the room. */
+@media (max-width: 1360px) {
+  .summary-tile { gap: 12px; padding: 16px; }
+  .summary-tile-value { font-size: 22px; }
+}
+@media (max-width: 900px) {
+  .summary-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+
+/* ── 3b. Tiles while they load ────────────────────────────────────────
+   One shimmer for every row of figures, whatever its tiles are called: the
+   icon, the number and the label turn into bars and keep their place, so
+   nothing moves when the figures arrive. The row carries data-tiles-loading
+   (tilesLoading() in components/SummaryTile.jsx). Same sweep as the tables. */
+[data-tiles-loading]:not(#_) { cursor: progress; }
+[data-tiles-loading]:not(#_) > * { min-width: 0; pointer-events: none; }
+[data-tiles-loading]:not(#_) > * > :not(:first-child) { flex: 1; min-width: 0; }
+
+[data-tiles-loading]:not(#_) :is(
+  .summary-tile-icon, .stat-icon, .qb-stat-icon, .ba-stat-icon, .ear-stat-icon, .qar-stat-icon, .loc-stat-icon,
+  .summary-tile-value, .stat-info > h3, .arr-stat-value, .dlv-tab-count, .qb-stat-value, .ba-stat-info > h3, .ear-stat-info > h3, .qar-stat-info > h3, .loc-stat-value,
+  .summary-tile-label, .stat-info > p, .arr-stat-label, .dlv-tab-label, .qb-stat-label, .ba-stat-info > p, .ear-stat-info > p, .qar-stat-info > p, .loc-stat-label
+) {
+  border-color: transparent;
+  background-color: var(--line);
+  background-image: linear-gradient(90deg, transparent, rgba(var(--panel-rgb), 0.8), transparent);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  background-position: -150% 0;
+  color: transparent;
+  animation: thead-shimmer 1.2s infinite;
+}
+[data-tiles-loading]:not(#_) :is(.summary-tile-icon, .stat-icon, .qb-stat-icon, .ba-stat-icon, .ear-stat-icon, .qar-stat-icon, .loc-stat-icon) > * { visibility: hidden; }
+
+[data-tiles-loading]:not(#_) :is(.summary-tile-value, .stat-info > h3, .arr-stat-value, .dlv-tab-count, .qb-stat-value, .ba-stat-info > h3, .ear-stat-info > h3, .qar-stat-info > h3, .loc-stat-value) {
+  display: block;
+  overflow: hidden;
+  width: 72px;
+  max-width: 100%;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+[data-tiles-loading]:not(#_) :is(.summary-tile-label, .stat-info > p, .arr-stat-label, .dlv-tab-label, .qb-stat-label, .ba-stat-info > p, .ear-stat-info > p, .qar-stat-info > p, .loc-stat-label) {
+  display: block;
+  overflow: hidden;
+  width: 112px;
+  max-width: 100%;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+[data-tiles-loading]:not(#_) :is(.summary-tile-value, .summary-tile-label, .stat-info, .ba-stat-info, .ear-stat-info, .qar-stat-info, .loc-stat) small,
+[data-tiles-loading]:not(#_) :is(.summary-tile-sub, .arr-stat-sub) { color: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tiles-loading]:not(#_) * { animation: none !important; }
+}
+
+/* ── 4. Empty, failed-to-load and offline states ────────────────────────
+   One look for every "nothing here" and "could not load" block, whatever
+   class name the page uses (components/StateBlock.jsx for new code).
+   Page CSS is loaded later and has its own copies of these rules, so the
+   selectors carry :not(#_), which outranks them without !important.
+   role="alert" marks a failure and gets the red icon. */
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_) {
+  box-sizing: border-box;
+  max-width: none;
+  padding: 48px 24px;
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+  white-space: normal;
+}
+/* Standing alone on the page: a white panel. Inside a card, table, drawer or
+   dialog the surrounding panel is already white. */
+:is(.empty-state, .ear-empty-state, .qar-empty-state, .ba-empty-state, .cat-empty-state, .eb-state, .sp-state):not(#_) {
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+:is(td, li, .students-table-container, .mentors-table-container, .table-container, .legacy-modal-body, .legacy-modal-dialog, .drawer-body, .loc-card, .panel-body,
+  .is-plain) :is(.empty-state, .ear-empty-state, .qar-empty-state, .ba-empty-state, .cat-empty-state, .eb-state, .sp-state):not(#_) {
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_) > i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  background: var(--brand-50);
+  color: var(--brand-ink);
+  font-size: 26px;
+  opacity: 1;
+}
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_):is([role="alert"], .is-error) > i,
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_) > i.ti-alert {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_) > :is(h2, h3, h4) {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_) > p {
+  max-width: 460px;
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_) > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: auto;
+  height: 36px;
+  margin: 16px 4px 0;
+  padding: 0 16px;
+  border: 1px solid var(--info-line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: none;
+  color: var(--brand-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_) > button:hover {
+  border-color: var(--brand-ink);
+  background: var(--brand-50);
+}
+/* Every icon in a button follows the button's text, never the big tile. */
+:is(.empty-state, .courses-empty-state, .courses-students-empty, .exam-empty-state, .ear-empty-state,
+  .qar-empty-state, .ba-empty-state, .cat-empty-state, .support-empty-state, .attempts-empty-state,
+  .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cm-empty, .cv-empty, .qlm-empty,
+  .loc-list-empty, .loc-detail-empty, .loc-venues-empty, .eb-state, .sp-state):not(#_) :is(button, a) i {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  margin: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  opacity: 1;
+}
+
+/* Panels, drawers, dialogs and side lists. */
+:is(.empty-state.compact, .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cv-empty, .qlm-empty,
+  .courses-students-empty, .attempts-empty-state, .loc-list-empty, .loc-venues-empty):not(#_) { padding: 28px 18px; font-size: 13px; }
+:is(.empty-state.compact, .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cv-empty, .qlm-empty,
+  .courses-students-empty, .attempts-empty-state, .loc-list-empty, .loc-venues-empty):not(#_) > i { width: 44px; height: 44px; margin-bottom: 10px; border-radius: 12px; font-size: 20px; }
+:is(.empty-state.compact, .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cv-empty, .qlm-empty,
+  .courses-students-empty, .attempts-empty-state, .loc-list-empty, .loc-venues-empty):not(#_) > :is(h2, h3, h4) { font-size: 15px; }
+:is(.empty-state.compact, .modal-empty-state, .legacy-empty-modal, .batch-empty-panel, .cv-empty, .qlm-empty,
+  .courses-students-empty, .attempts-empty-state, .loc-list-empty, .loc-venues-empty):not(#_) > p { font-size: 13px; }
+
+/* One line above every page while the browser has no connection. */
+.offline-banner-slot { position: relative; z-index: 1; }
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 16px;
+  border: 1px solid #f5d98a;
+  border-radius: 10px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.offline-banner > i { flex: none; font-size: 17px; }
+.offline-banner.is-back { border-color: var(--success-line); background: var(--success-bg); color: var(--teal-32); }
+
+/* ── 4. Row actions menu (components/ActionMenu.jsx) ──────────────────
+   The three-dot button in the last column of every table. The list is drawn
+   on the body, above drawers and dialogs, so these rules are not scoped to a
+   page. Same measurements as the data tables' .kebab-button. */
+.action-menu { display: inline-block; vertical-align: middle; }
+/* At the row's right edge, unless the table aligns its actions column itself. */
+td:where(:last-child:has(> .action-menu)) { text-align: right; }
+
+/* The actions column has no heading (give its <th> an aria-label) and stays at
+   the right edge while a wide table scrolls sideways under it. Its cells are
+   opaque: white, then the row's own colour (hover, selected) over it. */
+table:has(> tbody > tr > td:last-child:not([colspan]) :is(.action-menu-button, .kebab-button)) > :is(thead, tbody) > tr > :is(th, td):last-child:not([colspan]) {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+}
+table:has(> tbody > tr > td:last-child:not([colspan]) :is(.action-menu-button, .kebab-button)) > :is(thead, tbody) > tr > :is(th, td):last-child:not([colspan])::before,
+table:has(> tbody > tr > td:last-child:not([colspan]) :is(.action-menu-button, .kebab-button)) > :is(thead, tbody) > tr > :is(th, td):last-child:not([colspan])::after {
+  content: "";
+  position: absolute;
+  inset: 1px 0; /* leaves the row's line visible on collapsed-border tables */
+  z-index: -1;
+  background-color: inherit;
+}
+table:has(> tbody > tr > td:last-child:not([colspan]) :is(.action-menu-button, .kebab-button)) > :is(thead, tbody) > tr > :is(th, td):last-child:not([colspan])::before { z-index: -2; background: var(--panel); }
+:where(table > thead > tr, table > :is(thead, tbody) > tr > :is(th, td):last-child) { background-color: inherit; }
+/* A row with its menu open is above the pinned cells of the rows after it. */
+table:has(> tbody > tr > td:last-child:not([colspan]) :is(.action-menu-button, .kebab-button)) > tbody > tr > td:last-child:has(.kebab-dropdown.active) { z-index: 5; }
+/* A soft edge while there is more of the table under the pinned column; it is
+   gone at the end of the scroll, and on a table that fits. */
+@supports (animation-timeline: scroll(nearest inline)) {
+  table:has(> tbody > tr > td:last-child:not([colspan]) :is(.action-menu-button, .kebab-button)) > tbody > tr > td:last-child:not([colspan]) {
+    animation: pinned-column-edge linear;
+    animation-timeline: scroll(nearest inline);
+  }
+}
+@keyframes pinned-column-edge {
+  0%, 98% { box-shadow: -10px 0 10px -10px rgba(15, 23, 42, 0.28); }
+  100% { box-shadow: none; }
+}
+/* Under a dark heading painted as a gradient on the <thead>, its end colour. */
+:is(.data-table-page .students-table, .crispr-table, .wcm-custom-table):not(.thead-loading) > thead > tr > th[aria-label="Actions"]:last-child { background-color: #004a5a; }
+:is(.data-table-page .students-table, .crispr-table, .wcm-custom-table):not(.thead-loading) > thead > tr > th[aria-label="Actions"]:last-child:is(*, #_)::before { background: none; }
+
+.action-menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--blue-45);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.action-menu-button:hover:not(:disabled),
+.action-menu-button.is-open { border-color: var(--brand-200); background: var(--surface-sunken); }
+.action-menu-button:disabled { opacity: 0.5; cursor: default; }
+.action-menu-spin svg { animation: action-menu-spin 0.9s linear infinite; }
+@keyframes action-menu-spin { to { transform: rotate(360deg); } }
+
+.action-menu-list {
+  position: fixed;
+  z-index: 12200; /* above drawers and dialogs, as the select menus are */
+  min-width: 190px;
+  max-width: 320px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+}
+.action-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.action-menu-item > i, .action-menu-item > svg { flex: none; }
+.action-menu-item:hover:not(:disabled),
+.action-menu-item:focus-visible { background: var(--bg); color: var(--ink-2); }
+.action-menu-item.is-danger, .action-menu-item.is-danger:hover:not(:disabled) { color: var(--danger); }
+.action-menu-item:disabled { opacity: 0.45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .action-menu-spin svg { animation: none; } }
+
+/* ── Legacy Bootstrap theme in the dark theme ──────────────────────────
+   app.html still links the old Bootstrap 3 theme, which paints a few bare
+   elements and classes in fixed light-theme colours. These put them on the
+   tokens in the dark theme only (the light theme is untouched). :where()
+   keeps each rule at the legacy rule's own specificity, so anything a page
+   styles itself still wins. Content inside a data-theme="light" island
+   (an email preview, an ID card) is left alone. */
+:where(:root[data-theme="dark"]) :is(h1, h2, h3, h4, h5, h6, legend, pre):not(:where([data-theme="light"] *)) { color: var(--ink); }
+:where(:root[data-theme="dark"]) hr:not(:where([data-theme="light"] *)) { border-color: var(--line); }
+:where(:root[data-theme="dark"]) code:not(:where([data-theme="light"] *)) { background: var(--panel-soft); color: var(--danger); }
+:where(:root[data-theme="dark"]) pre:not(:where([data-theme="light"] *)) { border-color: var(--line); background: var(--surface-sunken); }
+:where(:root[data-theme="dark"]) :is(input, select, textarea):not(:where([data-theme="light"] *)) { border-color: var(--line); background-color: var(--panel); color: var(--ink); }
+:where(:root[data-theme="dark"]) :is(.panel, .panel-default, .list-group-item, .dropdown-menu, .modal-content):not(:where([data-theme="light"] *)) { border-color: var(--line); background-color: var(--panel); }
+:where(:root[data-theme="dark"]) .panel .panel-body:not(:where([data-theme="light"] *)) { background-color: var(--panel); }
+:where(:root[data-theme="dark"]) :is(.well, .progress):not(:where([data-theme="light"] *)) { background-color: var(--panel-soft); }
+:where(:root[data-theme="dark"]) .form-control:not(:where([data-theme="light"] *)) { border-color: var(--line); color: var(--ink); }
+:where(:root[data-theme="dark"]) textarea.form-control:not(:where([data-theme="light"] *)) { border-color: var(--line); }
+:where(:root[data-theme="dark"]) .btn-default:not(:where([data-theme="light"] *)) { border-color: var(--line) !important; background-color: var(--panel-soft) !important; color: var(--ink-2); } /* the legacy rule is !important */
+:where(:root[data-theme="dark"]) :is(.text-muted, .help-block, caption):not(:where([data-theme="light"] *)) { color: var(--muted); }
+:where(:root[data-theme="dark"]) .alert-info:not(:where([data-theme="light"] *)) { border-color: var(--info-line); background-color: var(--info-bg); color: var(--info); }
+:where(:root[data-theme="dark"]) .alert-warning:not(:where([data-theme="light"] *)) { border-color: var(--warning-line); background-color: var(--warning-bg); color: var(--warning); }
+:where(:root[data-theme="dark"]) .table > :is(thead, tbody, tfoot) > tr > :is(th, td):not(:where([data-theme="light"] *)) { border-color: var(--line); }
+:where(:root[data-theme="dark"]) .table :is(td, th):not(:where([data-theme="light"] *)) { background-color: var(--panel); }
+:where(:root[data-theme="dark"]) .table-striped > tbody > tr:nth-child(odd) > :is(td, th):not(:where([data-theme="light"] *)),
+:where(:root[data-theme="dark"]) .table-hover > tbody > tr:hover > :is(td, th):not(:where([data-theme="light"] *)) { background-color: var(--surface-sunken); }
+
+/* A light island in the dark theme: stored content shown as it was written. */
+:root[data-theme="dark"] [data-theme="light"] { background-color: #fff; color: var(--ink); color-scheme: light; }

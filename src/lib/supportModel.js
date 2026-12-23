@@ -24,6 +24,9 @@ export const SOURCES = {
 };
 export const sourceMeta = (source) => SOURCES[String(source || '').toUpperCase()] || SOURCES.WHATSAPP;
 
+// The Support screen with one ticket's drawer open.
+export const ticketPath = (ticket) => `/support?tab=tickets&ticket=${encodeURIComponent(ticket.ticketCode)}`;
+
 export function toDate(value) {
   if (!value) return null;
   if (value instanceof Date) return value;

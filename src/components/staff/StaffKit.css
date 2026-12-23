@@ -16,14 +16,14 @@
 .stf-drawer .stf-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: start; }
 .stf-drawer .stf-row > .legacy-btn { height: 44px; padding: 0 12px; }
 .stf-drawer .stf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.stf-drawer .stf-link { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.stf-drawer .stf-link:hover:not(:disabled) { color: var(--brand-deep); text-decoration: underline; }
+.stf-drawer .stf-link { border: 0; background: none; padding: 0; color: var(--brand-ink); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.stf-drawer .stf-link:hover:not(:disabled) { color: var(--brand-ink-deep); text-decoration: underline; }
 .stf-drawer .stf-link:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
 .stf-drawer .rf-toggle { align-items: flex-start; white-space: normal; line-height: 1.4; }
 .stf-drawer .rf-toggle input { margin: 2px 0 0; accent-color: var(--brand); }
 .stf-drawer .stf-checks { display: flex; flex-wrap: wrap; gap: 6px; }
 .stf-drawer .stf-checks label { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font-size: 12.5px; cursor: pointer; }
-.stf-drawer .stf-checks label.is-on { border-color: var(--brand); background: #f2fafb; color: var(--brand-deep); font-weight: 600; }
+.stf-drawer .stf-checks label.is-on { border-color: var(--brand-ink); background: var(--bg); color: var(--brand-ink-deep); font-weight: 600; }
 .stf-drawer .stf-checks input { margin: 0; accent-color: var(--brand); }
 .stf-drawer .stf-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .stf-drawer .stf-list li { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 13px; }
@@ -33,9 +33,9 @@
 
 /* The pay breakdown of a payroll line: a two-column statement. */
 .stf-drawer .stf-pay { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 13px; }
-.stf-drawer .stf-pay td { padding: 8px 14px; border-bottom: 1px solid #eef3f5; }
+.stf-drawer .stf-pay td { padding: 8px 14px; border-bottom: 1px solid var(--panel-soft); }
 .stf-drawer .stf-pay td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stf-drawer .stf-pay tr.is-total td { border-bottom: 0; background: #f8fafc; font-weight: 700; font-size: 15px; }
+.stf-drawer .stf-pay tr.is-total td { border-bottom: 0; background: var(--surface-sunken); font-weight: 700; font-size: 15px; }
 .stf-drawer .stf-pay tr.is-minus td:last-child { color: var(--danger); }
 .stf-drawer .stf-pay small { color: var(--muted); }
 
@@ -47,9 +47,9 @@
 /* ── Pages ───────────────────────────────────────────────────────────────── */
 .stf-page .stf-num, .stf-drawer .stf-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stf-page .students-table th.stf-num, .stf-drawer .students-table th.stf-num { text-align: right; }
-.stf-page .stf-warn, .stf-drawer .stf-warn { color: #7a4a00; }
+.stf-page .stf-warn, .stf-drawer .stf-warn { color: var(--warning); }
 .stf-page .stf-bad, .stf-drawer .stf-bad { color: var(--danger); }
-.stf-page .stf-good, .stf-drawer .stf-good { color: #0d3b2f; }
+.stf-page .stf-good, .stf-drawer .stf-good { color: var(--teal-32); }
 /* The stat row holds as many cards a row as it has (four at least), like Inventory's five. */
 .stf-page.orders-page .orders-stats-row { grid-template-columns: repeat(var(--stf-stats, 4), minmax(0, 1fr)); }
 @media (max-width: 1500px) { .stf-page.orders-page .orders-stats-row.is-many { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -71,18 +71,12 @@
 .stf-page .stf-title-pill { margin-left: 10px; vertical-align: middle; }
 .stf-page .rf-note { margin: 0 0 14px; }
 
-/* Page-level sections: the underlined tabs of Library. Status filters use rf-tabs. */
-.stf-page .stf-tabs { display: flex; gap: 4px; margin: 4px 0 18px; border-bottom: 1px solid #e2e8f0; overflow-x: auto; }
-.stf-page .stf-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: #64748b; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.stf-page .stf-tabs button:hover { color: #0f172a; }
-.stf-page .stf-tabs button.active { color: var(--brand); border-bottom-color: var(--brand); }
-.stf-page .stf-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 6px 6px 0 0; }
 .stf-page .stf-filter-end { display: flex; gap: 8px; margin-left: auto; }
 
 /* The month in a toolbar: the shared date field between two step buttons. */
 .stf-month { display: inline-flex; align-items: center; gap: 6px; }
 .stf-month .pagination-btn { height: 40px; padding: 0 11px; border-color: var(--line); border-radius: 8px; color: var(--ink); }
-.stf-page .co-date-filter input[type="month"] { border: none; outline: none; background: transparent; font: inherit; color: var(--ink); min-width: 128px; }
+.stf-page .co-date-filter input.dp-input { border: none; outline: none; background: transparent; font: inherit; color: var(--ink); min-width: 128px; }
 
 /* A wide table scrolls sideways inside its container, never the page. Row menus
    are placed against the viewport (RowMenu), so the scroll box does not cut them. */
@@ -98,32 +92,32 @@
    a holiday its amber; the other tones are those of the shared pills. */
 .stf-grid-wrap { overflow: auto; max-height: calc(100vh - 300px); border-radius: 6px; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
 .stf-att { border-collapse: separate; border-spacing: 0; font-size: 12px; width: max-content; min-width: 100%; color: var(--ink); }
-.stf-att th, .stf-att td { padding: 0; border-bottom: 1px solid #eef3f5; border-right: 1px solid #eef3f5; text-align: center; white-space: nowrap; }
+.stf-att th, .stf-att td { padding: 0; border-bottom: 1px solid var(--panel-soft); border-right: 1px solid var(--panel-soft); text-align: center; white-space: nowrap; }
 .stf-att thead th { position: sticky; top: 0; z-index: 2; padding: 8px 4px; border-color: rgba(255, 255, 255, 0.12); background: var(--brand); color: #fff; font-size: 12px; font-weight: 600; }
 .stf-att thead th small { display: block; font-size: 10px; font-weight: 400; letter-spacing: 0.4px; text-transform: uppercase; opacity: 0.75; }
 .stf-att thead th.is-off { background: var(--brand-deep); }
 .stf-att thead th.is-today { box-shadow: inset 0 -3px 0 var(--accent); }
 .stf-att .stf-att-name { position: sticky; left: 0; z-index: 1; min-width: 210px; max-width: 240px; padding: 8px 14px; background: var(--panel); text-align: left; white-space: normal; box-shadow: 1px 0 0 var(--line); }
 .stf-att thead .stf-att-name { z-index: 3; background: var(--brand); font-size: 13px; letter-spacing: 0.5px; text-transform: uppercase; box-shadow: none; }
-.stf-att .stf-att-name small { display: block; margin-top: 2px; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
-.stf-att td.stf-att-sum { padding: 4px 10px; background: #eef5f6; color: var(--brand); font-weight: 700; font-variant-numeric: tabular-nums; }
+.stf-att .stf-att-name small { display: block; margin-top: 2px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.stf-att td.stf-att-sum { padding: 4px 10px; background: var(--brand-50); color: var(--brand-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 .stf-att td.stf-att-sum.stf-bad { color: var(--danger); }
-.stf-att tbody tr:hover .stf-att-name { background: #f8fafc; }
-.stf-cell { display: block; width: 34px; height: 32px; line-height: 32px; border: 0; background: none; font: inherit; font-style: normal; font-weight: 700; font-size: 11.5px; text-align: center; cursor: pointer; position: relative; color: #4b5d62; }
+.stf-att tbody tr:hover .stf-att-name { background: var(--surface-sunken); }
+.stf-cell { display: block; width: 34px; height: 32px; line-height: 32px; border: 0; background: none; font: inherit; font-style: normal; font-weight: 700; font-size: 11.5px; text-align: center; cursor: pointer; position: relative; color: var(--blue-45); }
 .stf-cell:disabled { cursor: default; }
 /* A day cell fills its row, also when a long name wraps the row taller. */
 .stf-att tbody td { height: 1px; }
 .stf-att tbody td > .stf-cell { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 32px; line-height: 1; }
 button.stf-cell:not(:disabled):hover { box-shadow: inset 0 0 0 2px rgba(0, 96, 115, 0.35); }
-button.stf-cell:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.stf-cell.is-present { background: #d9f2e3; color: #0d3b2f; }
-.stf-cell.is-half_day { background: linear-gradient(135deg, #d9f2e3 50%, #eef1f2 50%); color: #0d3b2f; }
-.stf-cell.is-absent { background: #ffe3ea; color: #b0123f; }
-.stf-cell.is-on_leave { background: #e7e9fd; color: #4f46e5; }
-.stf-cell.is-holiday { background: #fff4d6; color: #7a4b00; }
-.stf-cell.is-week_off { background: #eef1f2; color: #4b5d62; }
-.stf-cell.is-not_employed { background: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 4px, #eef1f2 4px, #eef1f2 8px); }
-.stf-cell.is-late::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
+button.stf-cell:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
+.stf-cell.is-present { background: var(--success-bg); color: var(--teal-32); }
+.stf-cell.is-half_day { background: linear-gradient(135deg, var(--success-bg) 50%, var(--line-soft) 50%); color: var(--teal-32); }
+.stf-cell.is-absent { background: var(--danger-bg); color: var(--danger); }
+.stf-cell.is-on_leave { background: var(--line); color: var(--indigo-51); }
+.stf-cell.is-holiday { background: var(--warning-bg); color: var(--warning); }
+.stf-cell.is-week_off { background: var(--line-soft); color: var(--blue-45); }
+.stf-cell.is-not_employed { background: repeating-linear-gradient(45deg, var(--surface-sunken), var(--surface-sunken) 4px, var(--line-soft) 4px, var(--line-soft) 8px); }
+.stf-cell.is-late::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--danger-fill); }
 .stf-cell.is-manual { box-shadow: inset 0 0 0 2px var(--brand); }
 .stf-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 12px 0 0; font-size: 12px; color: var(--muted); }
 .stf-legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -132,6 +126,34 @@ button.stf-cell:focus-visible { outline: 2px solid var(--brand); outline-offset:
 /* The same tones as a status pill (day view, one person's month). */
 .stf-cell.is-chip { display: inline-block; width: auto; height: auto; padding: 2px 10px; line-height: 1.5; border-radius: 999px; white-space: nowrap; cursor: default; }
 
+/* ── One staff member's month as a calendar (StaffCalendarDrawer) ──────────── */
+.stf-cal-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.stf-cal-body { display: flex; flex-direction: column; gap: 14px; transition: opacity 0.15s; }
+.stf-cal-body.is-loading { opacity: 0.45; pointer-events: none; }
+.stf-cal-leave { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 13px; }
+.stf-cal-key { width: 16px; height: 16px; border: 2px dashed var(--brand-ink); border-radius: 4px; }
+.stf-cal-totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; border: 1px solid var(--line); border-radius: 8px; }
+.stf-cal-totals div { padding: 8px 12px; }
+.stf-cal-totals div + div { border-left: 1px solid var(--line); }
+.stf-cal-totals dt { margin: 0; color: var(--muted); font-size: 12px; font-weight: 400; }
+.stf-cal-totals dd { margin: 0; color: var(--ink); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stf-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.stf-cal-head { color: var(--muted); font-size: 12px; font-weight: 600; text-align: center; }
+.stf-cal .stf-cal-day { display: flex; flex-direction: column; justify-content: space-between; width: 100%; height: 58px; padding: 6px 8px; border-radius: 8px; line-height: 1.2; text-align: left; }
+.stf-cal .stf-cal-day:not(.is-present, .is-half_day, .is-absent, .is-on_leave, .is-holiday, .is-week_off, .is-not_employed) { background: var(--surface-sunken); }
+.stf-cal .stf-cal-num { font-size: 13px; font-variant-numeric: tabular-nums; }
+.stf-cal .stf-cal-text { overflow: hidden; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.stf-cal .stf-cal-short { display: none; font-size: 11px; }
+.stf-cal .stf-cal-day.is-late::after { top: 8px; right: 8px; }
+.stf-cal .stf-cal-day.is-today .stf-cal-num { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.stf-cal .stf-cal-day.is-asked { outline: 2px dashed var(--brand-ink); outline-offset: -2px; }
+.stf-cal .stf-cal-day.is-picked { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--brand); }
+.stf-cal .stf-cal-day:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.stf-cal-body .stf-legend { margin: 0; }
+.stf-cal-detail { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 13px; }
+.stf-cal-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stf-cal-detail p { margin: 6px 0 0; }
+
 @media (max-width: 720px) {
   .stf-drawer .stf-grid { grid-template-columns: 1fr; }
   .stf-drawer .stf-row { grid-template-columns: 1fr 1fr auto; }
@@ -139,4 +161,11 @@ button.stf-cell:focus-visible { outline: 2px solid var(--brand); outline-offset:
   .stf-grid-wrap { max-height: none; }
   .stf-month { width: 100%; }
   .stf-month .co-date-filter { flex: 1 1 auto; }
+  .stf-cal { gap: 4px; }
+  .stf-cal .stf-cal-day { align-items: center; height: 48px; padding: 5px 2px; }
+  .stf-cal .stf-cal-day.is-late::after { top: 4px; right: 4px; }
+  .stf-cal .stf-cal-text { display: none; }
+  .stf-cal .stf-cal-short { display: block; min-height: 13px; }
+  .stf-cal-totals div { padding: 8px 6px; text-align: center; }
+  .stf-cal-totals dt { font-size: 11px; }
 }

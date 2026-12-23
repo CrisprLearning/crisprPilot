@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isConnectionMessage } from './apiError.js';
 
 /**
  * The console's one toast queue. <ToastHost /> (mounted once at the app root,
@@ -36,12 +37,18 @@ export function showToast(typeOrToast, title, message, duration) {
     : { type: typeOrToast, title, message, duration };
   nextId += 1;
   const id = nextId;
-  toasts = [...toasts, {
+  const next = {
     id,
     type: toast.type || 'info',
     title: toast.title || '',
     message: toast.message || '',
-  }];
+  };
+  // A page with several requests fails them all at once when the connection
+  // drops: keep one toast (the newest) instead of a stack over the page header.
+  const kept = next.type === 'error' && isConnectionMessage(next.message)
+    ? toasts.filter((other) => !isConnectionMessage(other.message))
+    : toasts;
+  toasts = [...kept, next];
   emit();
   const ms = Number(toast.duration) > 0 ? Number(toast.duration) : DEFAULT_TOAST_MS;
   window.setTimeout(() => dismissToast(id), ms);

@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { Link } from 'react-router-dom';
 import HeaderActions from '../components/HeaderActions';
 import FilterDropdown from '../components/FilterDropdown';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import { confirmDialog } from '../components/DialogHost';
 import { usePermission } from '../lib/userStore';
@@ -190,7 +195,7 @@ function IssueModal({ open, onClose, initialQuery, libraryId, libraries, onDone,
           {books && !picked && (
             <div className="lib-mini-wrap" style={{ marginTop: 10 }}>
               <table className="lib-mini-table">
-                <thead><tr><th>Title</th><th>Library</th><th>Available</th><th>Rack / shelf</th><th></th></tr></thead>
+                <thead><tr><th>Title</th><th>Library</th><th>Available</th><th>Rack / shelf</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
                   {books.map((b) => (
                     <tr key={b.id}>
@@ -198,7 +203,9 @@ function IssueModal({ open, onClose, initialQuery, libraryId, libraries, onDone,
                       <td>{b.libraryName}</td>
                       <td className={b.copiesAvailable > 0 ? '' : 'lib-red'}>{b.copiesAvailable} of {b.copiesTotal}</td>
                       <td className="muted">{shelfLabel(b)}</td>
-                      <td><button type="button" className="lib-inline-btn primary" onClick={() => pick(b)}>Select</button></td>
+                      <td>
+                        <ActionMenu label={`Actions for ${b.title}`} items={[{ icon: 'ti-check', label: 'Select', onClick: () => pick(b) }]} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -218,8 +225,8 @@ function IssueModal({ open, onClose, initialQuery, libraryId, libraries, onDone,
                   <span>Rack / shelf <strong>{shelfLabel(picked.book)}</strong></span>
                   {copy && <span>Copy <span className="lib-code">{copy.code}</span> <CopyStatusPill status={copy.status} /></span>}
                 </div>
-                {!copy && <div className="lib-sub" style={{ marginTop: 8, color: '#b0123f' }}>Every copy of this title is issued or unavailable.</div>}
-                {libraryInactive && <div className="lib-sub" style={{ marginTop: 8, color: '#b0123f' }}>{library.name} is inactive. Books cannot be issued from it.</div>}
+                {!copy && <div className="lib-sub" style={{ marginTop: 8, color: 'var(--danger)' }}>Every copy of this title is issued or unavailable.</div>}
+                {libraryInactive && <div className="lib-sub" style={{ marginTop: 8, color: 'var(--danger)' }}>{library.name} is inactive. Books cannot be issued from it.</div>}
                 {copy?.status === 'issued' && copy.currentLoan && (
                   <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 12.5 }}>
@@ -231,7 +238,7 @@ function IssueModal({ open, onClose, initialQuery, libraryId, libraries, onDone,
                   </div>
                 )}
                 {copy && ['damaged', 'missed', 'retired'].includes(copy.status) && (
-                  <div className="lib-sub" style={{ marginTop: 8, color: '#b0123f' }}>This copy is marked {copy.status} and cannot be issued.</div>
+                  <div className="lib-sub" style={{ marginTop: 8, color: 'var(--danger)' }}>This copy is marked {copy.status} and cannot be issued.</div>
                 )}
               </div>
             </div>
@@ -262,7 +269,7 @@ function IssueModal({ open, onClose, initialQuery, libraryId, libraries, onDone,
                   <input className="float-control" value={formatDate(new Date())} readOnly tabIndex={-1} />
                 </Field>
                 <Field label="Due date" required hint={`${library.name} lends for at most ${plural(library.maxDays, 'day')}: no later than ${formatDate(maxDue)}.`}>
-                  <input type="date" className="float-control" value={due} min={toInputDate(new Date())} max={maxDue} onChange={(e) => setDue(e.target.value)} />
+                  <DateInput type="date" className="float-control" value={due} min={toInputDate(new Date())} max={maxDue} onChange={(e) => setDue(e.target.value)} />
                 </Field>
                 <Field label="Note" full>
                   <input className="float-control" placeholder=" " value={note} onChange={(e) => setNote(e.target.value)} maxLength={240} />
@@ -741,7 +748,7 @@ function BookDrawer({ bookId, onClose, onOpenStudent, onIssueCode, onMark, onEdi
       {loading && !book ? (
         <p className="lib-sub">Loading…</p>
       ) : error ? (
-        <EmptyState icon="ti-alert" title="Could Not Load This Title" role="alert"><p>{error}</p></EmptyState>
+        <EmptyState icon="ti-alert" title="Could not load this title" role="alert"><p>{error}</p></EmptyState>
       ) : book && (
         <>
           <div className="lib-drawer-head">
@@ -771,8 +778,8 @@ function BookDrawer({ bookId, onClose, onOpenStudent, onIssueCode, onMark, onEdi
 
           <div className="lib-kpis">
             <div className="lib-kpi"><div className="lib-kpi-value">{book.copiesTotal}</div><div className="lib-kpi-label">Total copies</div></div>
-            <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: '#0d3b2f' }}>{book.copiesAvailable}</div><div className="lib-kpi-label">Available</div></div>
-            <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: '#075985' }}>{book.copiesIssued}</div><div className="lib-kpi-label">Issued</div></div>
+            <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: 'var(--teal-32)' }}>{book.copiesAvailable}</div><div className="lib-kpi-label">Available</div></div>
+            <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: 'var(--sky-44)' }}>{book.copiesIssued}</div><div className="lib-kpi-label">Issued</div></div>
             <div className={`lib-kpi${overdue ? ' danger' : ''}`}><div className="lib-kpi-value">{overdue}</div><div className="lib-kpi-label">Overdue</div></div>
             <div className="lib-kpi"><div className="lib-kpi-value">{book.copiesDamaged + book.copiesMissed}</div><div className="lib-kpi-label">Damaged / missed</div></div>
           </div>
@@ -780,7 +787,7 @@ function BookDrawer({ bookId, onClose, onOpenStudent, onIssueCode, onMark, onEdi
           <div className="lib-section-title"><Icon className="ti ti-layers" /> Copies <span className="lib-tab-count">{book.copies.length}</span></div>
           <div className="lib-mini-wrap">
             <table className="lib-mini-table">
-              <thead><tr><th>Copy ID</th><th>Status</th><th>With</th><th>Notes</th><th style={{ width: 240 }}></th></tr></thead>
+              <thead><tr><th>Copy ID</th><th>Status</th><th>With</th><th>Notes</th><th style={{ width: 64 }} aria-label="Actions" /></tr></thead>
               <tbody>
                 {book.copies.map((c) => (
                   <tr key={c.id}>
@@ -796,21 +803,11 @@ function BookDrawer({ bookId, onClose, onOpenStudent, onIssueCode, onMark, onEdi
                     </td>
                     <td className="muted">{c.notes || '—'}</td>
                     <td>
-                      <div className="lib-actions">
-                        <button type="button" className="lib-inline-btn" title="Show history for this copy" onClick={() => setCopyFilter(copyFilter === c.id ? 0 : c.id)}>
-                          <Icon className="ti ti-time" /> {c.timesIssued}
-                        </button>
-                        {canIssue && c.status === 'available' && (
-                          <button type="button" className="lib-inline-btn primary" onClick={() => onIssueCode(c.code)}><Icon className="ti ti-export" /> Issue</button>
-                        )}
-                        {canIssue && (
-                          <button type="button" className="lib-inline-btn" title={c.status === 'available' || c.status === 'issued' ? 'Mark missed / damaged' : 'Change status'}
-                            onClick={() => onMark({ copyId: c.id, copyCode: c.code, copyStatus: c.status, bookTitle: book.title, approxValue: book.approxValue, loan: c.currentLoan })}
-                          >
-                            <Icon className="ti ti-alert-triangle" /> {c.status === 'available' || c.status === 'issued' ? 'Mark' : 'Status'}
-                          </button>
-                        )}
-                      </div>
+                      <ActionMenu label={`Actions for copy ${c.code}`} items={[
+                        { icon: 'ti-time', label: copyFilter === c.id ? 'Show All History' : `History (${c.timesIssued})`, onClick: () => setCopyFilter(copyFilter === c.id ? 0 : c.id) },
+                        canIssue && c.status === 'available' && { icon: 'ti-export', label: 'Issue', onClick: () => onIssueCode(c.code) },
+                        canIssue && { icon: 'ti-alert-triangle', label: c.status === 'available' || c.status === 'issued' ? 'Mark Missed / Damaged' : 'Change Status', onClick: () => onMark({ copyId: c.id, copyCode: c.code, copyStatus: c.status, bookTitle: book.title, approxValue: book.approxValue, loan: c.currentLoan }) },
+                      ]} />
                     </td>
                   </tr>
                 ))}
@@ -880,7 +877,7 @@ function StudentDrawer({ studentId, onClose, onOpenBook, onReturn, onExtend, onM
       {loading && !data ? (
         <p className="lib-sub">Loading…</p>
       ) : error ? (
-        <EmptyState icon="ti-alert" title="Could Not Load This Student" role="alert"><p>{error}</p></EmptyState>
+        <EmptyState icon="ti-alert" title="Could not load this student" role="alert"><p>{error}</p></EmptyState>
       ) : data && (
         <>
           <div className="lib-drawer-head">
@@ -904,7 +901,7 @@ function StudentDrawer({ studentId, onClose, onOpenBook, onReturn, onExtend, onM
 
           <div className="lib-kpis">
             <div className="lib-kpi"><div className="lib-kpi-value">{data.stats.total}</div><div className="lib-kpi-label">Books taken</div></div>
-            <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: '#075985' }}>{data.stats.holding}</div><div className="lib-kpi-label">Holding now</div></div>
+            <div className="lib-kpi"><div className="lib-kpi-value" style={{ color: 'var(--sky-44)' }}>{data.stats.holding}</div><div className="lib-kpi-label">Holding now</div></div>
             <div className={`lib-kpi${data.stats.overdue > 0 ? ' danger' : ''}`}><div className="lib-kpi-value">{data.stats.overdue}</div><div className="lib-kpi-label">Overdue</div></div>
             <div className="lib-kpi"><div className="lib-kpi-value">{data.stats.returnedLate}</div><div className="lib-kpi-label">Returned late</div></div>
             <div className={`lib-kpi${data.stats.charged > 0 ? ' danger' : ''}`}><div className="lib-kpi-value">{formatRupees(data.stats.charged, data.stats.currency)}</div><div className="lib-kpi-label">Deducted from deposit</div></div>
@@ -929,7 +926,7 @@ function StudentDrawer({ studentId, onClose, onOpenBook, onReturn, onExtend, onM
           {holding.length === 0 ? <p className="lib-sub" style={{ margin: 0 }}>Not holding any book right now.</p> : (
             <div className="lib-mini-wrap">
               <table className="lib-mini-table">
-                <thead><tr><th>Book</th><th>Taken from</th><th>Due date</th><th>Status</th><th style={{ width: 230 }}></th></tr></thead>
+                <thead><tr><th>Book</th><th>Taken from</th><th>Due date</th><th>Status</th><th style={{ width: 64 }} aria-label="Actions" /></tr></thead>
                 <tbody>
                   {holding.map((l) => (
                     <tr key={l.id}>
@@ -941,13 +938,11 @@ function StudentDrawer({ studentId, onClose, onOpenBook, onReturn, onExtend, onM
                       <td className="muted">{formatDate(l.dueAt)}</td>
                       <td><DuePill loan={l} /></td>
                       <td>
-                        {canIssue && (
-                          <div className="lib-actions">
-                            <button type="button" className="lib-inline-btn" onClick={() => onExtend(l)}><Icon className="ti ti-time" /> Extend</button>
-                            <button type="button" className="lib-inline-btn primary" onClick={() => onReturn(l)}><Icon className="ti ti-import" /> Return</button>
-                            <button type="button" className="lib-inline-btn" title="Mark missed / damaged" aria-label="Mark missed or damaged" onClick={() => onMark(l)}><Icon className="ti ti-alert-triangle" /></button>
-                          </div>
-                        )}
+                        <ActionMenu label="Loan actions" items={[
+                          canIssue && { icon: 'ti-import', label: 'Return', onClick: () => onReturn(l) },
+                          canIssue && { icon: 'ti-time', label: 'Extend', onClick: () => onExtend(l) },
+                          canIssue && { icon: 'ti-alert-triangle', label: 'Mark Missed / Damaged', danger: true, onClick: () => onMark(l) },
+                        ]} />
                       </td>
                     </tr>
                   ))}
@@ -1027,7 +1022,7 @@ function LoansTable({ rows, loading, empty, onOpenBook, onOpenStudent, onReturn,
             <Th sorter={sorter} sortKey="due">Due Date</Th>
             {showReturned && <Th>Returned Date</Th>}
             <Th>Status</Th>
-            <th className="actions-column">Actions</th>
+            <th className="actions-column" aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
@@ -1261,7 +1256,7 @@ export default function LibraryPage() {
   const catalogSorter = useSort(catalogRows, CATALOG_SORT);
 
   const overdueCount = stats?.overdue ?? 0;
-  const stat = (value) => (stats ? value : '…');
+  const stat = (value) => (stats ? value : '—');
 
   // ── Actions ──
   function openIssue(query = '') { setIssueQuery(query); setIssueOpen(true); }
@@ -1338,9 +1333,8 @@ export default function LibraryPage() {
     canIssue,
   };
 
-  const hasFilters = Boolean(search || categoryFilter || availFilter || historyStatus);
-  function clearFilters() { setSearch(''); setCategoryFilter(''); setAvailFilter(''); setHistoryStatus(''); }
-  const clearLink = <button type="button" onClick={clearFilters}>Clear all filters</button>;
+  const hasFilters = Boolean(categoryFilter || availFilter || historyStatus);
+  function clearFilters() { setCategoryFilter(''); setAvailFilter(''); setHistoryStatus(''); }
 
   const noLibraries = !openLoading && !loadError && libraries.length === 0;
   const catalogCols = scopedLibrary ? 7 : 8;
@@ -1366,20 +1360,20 @@ export default function LibraryPage() {
         />
       </div>
 
-      <div className="orders-stats-row">
+      <div className="orders-stats-row" {...tilesLoading(openLoading && !stats)}>
         <StatCard icon="ti-book" tone="indigo" value={stat(stats?.copies)} label={`Books · ${stat(stats?.titles)} Titles`} />
         <StatCard icon="ti-check" tone="green" value={stat(stats?.available)} label="Available" />
         <StatCard icon="ti-export" tone="teal" value={stat(stats?.issued)} label={`Issued · ${stats?.dueThisWeek ?? 0} Due This Week`} />
         <StatCard icon="ti-alarm-clock" tone="orange" value={stat(stats?.overdue)} label="Overdue" />
       </div>
 
-      <div className="lib-tabs" role="tablist" aria-label="Library sections">
+      <div className="section-tabs" role="tablist" aria-label="Library sections">
         {TABS.map((t) => {
           const count = t.id === 'issued' ? openLoans.length : t.id === 'due' ? overdueCount : t.id === 'catalog' ? books.length : t.id === 'libraries' ? libraries.length : null;
           return (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
               <Icon className={`ti ${t.icon}`} /> {t.label}
-              {count != null && <span className={`lib-tab-count${t.id === 'due' && count > 0 ? ' danger' : ''}`}>{count}</span>}
+              {count != null && <span className={t.id === 'due' && count > 0 ? 'is-danger' : undefined}>{count}</span>}
             </button>
           );
         })}
@@ -1387,18 +1381,7 @@ export default function LibraryPage() {
 
       {tab !== 'libraries' && (
         <div className="filter-bar payments-filter-bar">
-          <div className="search-wrapper">
-            <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-            <input
-              type="text"
-              className="search-input"
-              placeholder={tab === 'catalog' ? 'Search by title, author, Library Code or ISBN...' : 'Search by book, copy ID, student or mobile...'}
-              value={search}
-              maxLength={80}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="Search the library"
-            />
-          </div>
+          <SearchBar value={search} onChange={setSearch} placeholder={tab === 'catalog' ? 'Search by title, author, Library Code or ISBN...' : 'Search by book, copy ID, student or mobile...'} maxLength={80} aria-label="Search the library" />
           <FilterDropdown
             label="All Libraries"
             ariaLabel="Library"
@@ -1432,7 +1415,7 @@ export default function LibraryPage() {
       )}
 
       {loadError ? (
-        <EmptyState icon="ti-alert" title="Could Not Load The Library" role="alert">
+        <EmptyState icon="ti-alert" title="Could not load the library" role="alert">
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={refresh}><Icon className="ti ti-reload" /> Retry</button>
         </EmptyState>
@@ -1445,8 +1428,8 @@ export default function LibraryPage() {
               loading={openLoading}
               sortable
               empty={(
-                <EmptyState icon="ti-export" title={q ? 'No Issued Books Found' : 'No Books Issued'}>
-                  {q ? <p>No issued book matches your search. {clearLink}</p>
+                <EmptyState icon="ti-export" title={q ? 'No issued books found' : 'No books issued'}>
+                  {q ? <NoMatches what="issued books" search={search} onClearSearch={() => setSearch('')} />
                     : <p>{noLibraries ? 'Create a library in the Libraries tab to begin.' : 'Use Issue Book to lend one. Every book that is out is listed here.'}</p>}
                 </EmptyState>
               )}
@@ -1467,10 +1450,10 @@ export default function LibraryPage() {
 
           {/* ── Catalog ── */}
           {tab === 'catalog' && (!booksLoading && catalogRows.length === 0 ? (
-            <EmptyState icon="ti-book" title={books.length === 0 ? 'No Books In The Catalog' : 'No Titles Found'}>
+            <EmptyState icon="ti-book" title={books.length === 0 ? 'No books in the catalog' : 'No titles found'}>
               {books.length === 0
                 ? <p>{canEdit ? 'Add a title to this catalog, then issue its copies to students.' : 'An admin adds titles to the catalog.'}</p>
-                : <p>No title matches your search or filters. {clearLink}</p>}
+                : <NoMatches what="titles" search={search} filtered={hasFilters} onClearSearch={() => setSearch('')} onClearFilters={clearFilters} />}
             </EmptyState>
           ) : (
             <div className="students-table-container" ref={catalogKebab.ref}>
@@ -1484,7 +1467,7 @@ export default function LibraryPage() {
                     <Th>Rack &amp; Shelf</Th>
                     <Th sorter={catalogSorter} sortKey="copies">Copies</Th>
                     <Th sorter={catalogSorter} sortKey="value">Value</Th>
-                    <th className="actions-column">Actions</th>
+                    <th className="actions-column" aria-label="Actions" />
                   </tr>
                 </thead>
                 <tbody>
@@ -1531,8 +1514,8 @@ export default function LibraryPage() {
                 loading={historyLoading}
                 showReturned
                 empty={(
-                  <EmptyState icon="ti-time" title={hasFilters ? 'No Loans Found' : 'No Loans Yet'}>
-                    {hasFilters ? <p>No loan matches your search or filters. {clearLink}</p> : <p>Every issue and return will be listed here.</p>}
+                  <EmptyState icon="ti-time" title={hasFilters || search ? 'No loans found' : 'No loans yet'}>
+                    {hasFilters || search ? <NoMatches what="loans" search={search} filtered={hasFilters} onClearSearch={() => setSearch('')} onClearFilters={clearFilters} /> : <p>Every issue and return will be listed here.</p>}
                   </EmptyState>
                 )}
                 {...loanTableProps}

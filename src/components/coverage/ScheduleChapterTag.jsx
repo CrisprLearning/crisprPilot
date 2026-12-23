@@ -7,7 +7,7 @@ import Select from '../Select';
 // list, each with its modules and their chapters.
 
 const labelStyle = { fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 600 };
-const selectStyle = { width: '100%', padding: '9px 12px', border: '1px solid var(--line)', borderRadius: 8, fontSize: 14, color: 'var(--ink)', background: '#fff', outline: 'none', appearance: 'auto' };
+const selectStyle = { width: '100%', padding: '9px 12px', border: '1px solid var(--line)', borderRadius: 8, fontSize: 14, color: 'var(--ink)', background: 'var(--panel)', outline: 'none', appearance: 'auto' };
 
 export default function ScheduleChapterTag({ courses, courseId, moduleId, chapterId, setCourseId, setModuleId, setChapterId }) {
   const course = (courses || []).find((c) => String(c.id) === String(courseId));
@@ -32,7 +32,7 @@ export default function ScheduleChapterTag({ courses, courseId, moduleId, chapte
           {chapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
       </div>
-      <span style={{ fontSize: 12, color: partial ? '#b45309' : 'var(--muted)', lineHeight: 1.45 }}>
+      <span style={{ fontSize: 12, color: partial ? 'var(--orange-56)' : 'var(--muted)', lineHeight: 1.45 }}>
         {partial
           ? 'Pick the chapter as well, or the class is not counted in Syllabus Coverage.'
           : 'A tagged class counts towards the batch\'s Syllabus Coverage once it has been held.'}

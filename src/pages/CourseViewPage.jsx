@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import { apiErrorMessage } from '../lib/api';
 import { getBundleContent, getChapterParts, listAllBundles } from '../lib/courseApi';
 import Select from '../components/Select';
@@ -320,7 +322,7 @@ export default function CourseViewPage() {
     <div style={{ padding: '0 15px' }}>
 
       {/* Page Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', padding: '20px', background: 'linear-gradient(135deg, #005f73 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
+      <div data-page-header="" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', padding: '20px', background: 'linear-gradient(135deg, #005f73 0%, #005a6b 100%)', borderRadius: '8px', color: 'white' }}>
          <div className="cv-header-main" style={{ flex: 1 }}>
             <h2 style={{ margin: '0 0 8px 0', fontSize: '28px', fontWeight: 600, color: 'white' }}>
                <Icon className="ti ti-book" /> {courseTitle ? (courseCode ? `${courseCode}: ${courseTitle}` : courseTitle) : courseLoading ? 'Loading course…' : 'Course View'}
@@ -332,19 +334,19 @@ export default function CourseViewPage() {
             <div className="cv-header-selects" style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <label style={{ fontSize: '12px', opacity: 0.9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Segment</label>
-                  <Select value={selectedSegmentId} onChange={handleSegmentChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#1e293b', fontWeight: 600, fontSize: '14px', minWidth: '150px', cursor: 'pointer' }}>
+                  <Select value={selectedSegmentId} onChange={handleSegmentChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'var(--panel)', color: 'var(--ink)', fontWeight: 600, fontSize: '14px', minWidth: '150px', cursor: 'pointer' }}>
                      {availableSegments.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
                   </Select>
                </div>
                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <label style={{ fontSize: '12px', opacity: 0.9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Module</label>
-                  <Select value={selectedModuleId} onChange={handleModuleChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#1e293b', fontWeight: 600, fontSize: '14px', minWidth: '200px', cursor: 'pointer' }}>
+                  <Select value={selectedModuleId} onChange={handleModuleChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'var(--panel)', color: 'var(--ink)', fontWeight: 600, fontSize: '14px', minWidth: '200px', cursor: 'pointer' }}>
                      {availableModules.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </Select>
                </div>
                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <label style={{ fontSize: '12px', opacity: 0.9, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Chapter</label>
-                  <Select value={selectedChapterId} onChange={handleChapterChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'white', color: '#1e293b', fontWeight: 600, fontSize: '14px', minWidth: '250px', cursor: 'pointer' }}>
+                  <Select value={selectedChapterId} onChange={handleChapterChange} style={{ padding: '8px 12px', borderRadius: '6px', border: 'none', background: 'var(--panel)', color: 'var(--ink)', fontWeight: 600, fontSize: '14px', minWidth: '250px', cursor: 'pointer' }}>
                      {availableChapters.map(c => <option key={c.id} value={c.id}>{c.name}{c.enabled ? '' : ' (inactive)'}</option>)}
                   </Select>
                </div>
@@ -359,51 +361,40 @@ export default function CourseViewPage() {
       <div className="cv-course-container">
          {/* No course chosen yet */}
          {!activeBundleId && !courseLoading && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
-                <Icon className="ti ti-layers" style={{ fontSize: '80px', color: '#e2e8f0', marginBottom: '24px' }} />
-                <h3 style={{ color: '#334155', marginBottom: '12px', fontWeight: 500 }}>No Course Selected</h3>
-                <p style={{ color: '#64748b', fontSize: '15px', maxWidth: '400px' }}>
+            <div className="is-plain" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '480px' }}>
+                <StateBlock icon="ti-layers" title="No course selected">
                    {courseCodeParam ? `No course is sold under the code "${courseCodeParam}".` : 'Use Select Course to choose the course to view.'}
-                </p>
+                </StateBlock>
             </div>
          )}
 
          {/* Loading */}
          {(courseLoading || (courseReady && partsState === 'loading')) && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
-                <p style={{ color: '#64748b', fontSize: '15px' }}>{courseLoading ? 'Loading course…' : 'Loading chapter…'}</p>
+                <p style={{ color: 'var(--muted)', fontSize: '15px' }}>{courseLoading ? 'Loading course…' : 'Loading chapter…'}</p>
             </div>
          )}
 
          {/* Could not load the course or the chapter */}
          {((!courseLoading && courseState === 'error') || (courseReady && partsState === 'error')) && (
-            <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
-                <Icon className="ti ti-alert" style={{ fontSize: '80px', color: '#e2e8f0', marginBottom: '24px' }} />
-                <h3 style={{ color: '#334155', marginBottom: '12px', fontWeight: 500 }}>{courseState === 'error' ? 'Could not load this course' : 'Could not load this chapter'}</h3>
-                <p style={{ color: '#64748b', fontSize: '15px', maxWidth: '400px' }}>{courseState === 'error' ? courseError : partsError}</p>
-                <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={() => (courseState === 'error' ? setCourseReload(n => n + 1) : setPartsReload(n => n + 1))}>
-                    <Icon className="ti ti-reload" /> Retry
-                </button>
+            <div className="is-plain" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '480px' }}>
+                <StateBlock error title={courseState === 'error' ? 'Could not load this course' : 'Could not load this chapter'} onRetry={() => (courseState === 'error' ? setCourseReload(n => n + 1) : setPartsReload(n => n + 1))}>
+                    {courseState === 'error' ? courseError : partsError}
+                </StateBlock>
             </div>
          )}
 
          {/* Course has no chapters */}
          {courseReady && !chapterData && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
-                <Icon className="ti ti-folder-open" style={{ fontSize: '80px', color: '#e2e8f0', marginBottom: '24px' }} />
-                <h3 style={{ color: '#334155', marginBottom: '12px', fontWeight: 500 }}>No Chapters</h3>
-                <p style={{ color: '#64748b', fontSize: '15px', maxWidth: '400px' }}>This course's syllabus has no chapters here yet.</p>
+            <div className="is-plain" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '480px' }}>
+                <StateBlock icon="ti-folder-open" title="No chapters">This course's syllabus has no chapters here yet.</StateBlock>
             </div>
          )}
 
          {/* Empty State: No Content Added */}
          {chapterData && partsState === 'ready' && parts.length === 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '600px', textAlign: 'center', padding: '40px' }}>
-                <Icon className="ti ti-folder-open" style={{ fontSize: '80px', color: '#e2e8f0', marginBottom: '24px' }} />
-                <h3 style={{ color: '#334155', marginBottom: '12px', fontWeight: 500 }}>No Content Added</h3>
-                <p style={{ color: '#64748b', fontSize: '15px', maxWidth: '400px' }}>
-                   No content has been added for "{chapterData.name}" yet.
-                </p>
+            <div className="is-plain" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '480px' }}>
+                <StateBlock icon="ti-folder-open" title="No content added">No content has been added for "{chapterData.name}" yet.</StateBlock>
             </div>
          )}
 
@@ -439,7 +430,7 @@ export default function CourseViewPage() {
                           <div className="cv-content-header">
                              <div style={{ flex: 1 }}>
                                 <h3>{selectedPart.title}</h3>
-                                <div style={{ display: 'flex', gap: '20px', marginTop: '12px', fontSize: '13px', color: '#64748b' }}>
+                                <div style={{ display: 'flex', gap: '20px', marginTop: '12px', fontSize: '13px', color: 'var(--muted)' }}>
                                    <span><Icon className="ti ti-time" style={{ marginRight: '5px' }} />{formatDuration(selectedPart.duration)}</span>
                                    <span><Icon className="ti ti-files" style={{ marginRight: '5px' }} />{selectedPart.type}</span>
                                 </div>
@@ -447,11 +438,11 @@ export default function CourseViewPage() {
                              {/* Navigation Controls */}
                              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                                 <button className="cv-btn" onClick={previousPart} disabled={!hasPreviousPart}
-                                        style={{ padding: '8px 14px', borderRadius: '6px', fontSize: '13px', border: '1px solid #e5e8ef', background: 'white', color: '#64748b', cursor: hasPreviousPart ? 'pointer' : 'not-allowed', opacity: hasPreviousPart ? 1 : 0.5 }}>
+                                        style={{ padding: '8px 14px', borderRadius: '6px', fontSize: '13px', border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--muted)', cursor: hasPreviousPart ? 'pointer' : 'not-allowed', opacity: hasPreviousPart ? 1 : 0.5 }}>
                                    <Icon className="ti ti-angle-left" /> Previous
                                 </button>
                                 <button className="cv-btn" onClick={nextPart} disabled={!hasNextPart}
-                                        style={{ padding: '8px 14px', borderRadius: '6px', fontSize: '13px', border: '1px solid #e5e8ef', background: 'white', color: '#64748b', cursor: hasNextPart ? 'pointer' : 'not-allowed', opacity: hasNextPart ? 1 : 0.5 }}>
+                                        style={{ padding: '8px 14px', borderRadius: '6px', fontSize: '13px', border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--muted)', cursor: hasNextPart ? 'pointer' : 'not-allowed', opacity: hasNextPart ? 1 : 0.5 }}>
                                    Next <Icon className="ti ti-angle-right" />
                                 </button>
                              </div>
@@ -477,7 +468,7 @@ export default function CourseViewPage() {
                                                     <Icon className="ti ti-new-window" /> Open file
                                                 </a>
                                             ) : (
-                                                <p style={{ marginTop: 16, color: '#64748b', fontSize: 13 }}>This material's file is no longer stored.</p>
+                                                <p style={{ marginTop: 16, color: 'var(--muted)', fontSize: 13 }}>This material's file is no longer stored.</p>
                                             )
                                         )}
                                     </div>
@@ -505,16 +496,7 @@ export default function CourseViewPage() {
               <div className="asset-form-section">
                 <div className="asset-form-section-title"><Icon className="ti ti-layers" /> Available Courses</div>
                 <div className="data-table-page" style={{ padding: 0 }}>
-                  <div className="search-wrapper" style={{ marginBottom: 16 }}>
-                    <Icon className="ti ti-search" />
-                    <input aria-label="Search courses by title or code"
-                      type="text"
-                      className="search-input"
-                      placeholder="Search courses by title or code..."
-                      value={courseSearchQuery}
-                      onChange={e => setCourseSearchQuery(e.target.value)}
-                    />
-                  </div>
+                  <SearchBar style={{ marginBottom: 16 }} value={courseSearchQuery} onChange={setCourseSearchQuery} placeholder="Search courses by title or code..." />
 
                   <div className="students-table-container">
                     <table className="students-table">
@@ -630,12 +612,12 @@ export default function CourseViewPage() {
           background: linear-gradient(135deg, #005f73 0%, #008ba3 100%);
           color: #fff; font-size: 16px;
         }
-        .cv-course-name { font-size: 14px; font-weight: 600; color: #1e293b; }
-        .cv-course-code { font-size: 12px; color: #64748b; margin-top: 2px; }
+        .cv-course-name { font-size: 14px; font-weight: 600; color: var(--ink); }
+        .cv-course-code { font-size: 12px; color: var(--muted); margin-top: 2px; }
         .cv-pill { display: inline-block; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; }
-        .cv-pill-blue { background: #e3f2fd; color: #1976d2; }
-        .cv-pill-amber { background: #fff3e0; color: #f57c00; }
-        .cv-pill-teal { background: #e0f7fa; color: #006064; border-radius: 6px; }
+        .cv-pill-blue { background: var(--info-bg); color: var(--blue-56); }
+        .cv-pill-amber { background: var(--amber-98); color: #f57c00; }
+        .cv-pill-teal { background: var(--sky-95); color: var(--teal-44b); border-radius: 6px; }
         .cv-empty { text-align: center; padding: 48px 20px; color: #94a3b8; }
         .cv-empty i { font-size: 48px; display: block; margin-bottom: 12px; opacity: 0.5; }
       `}

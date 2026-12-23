@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import DateInput from '../DatePicker';
 import Icon from '../Icon';
 import Select from '../Select';
 import { LoadError, StatCards, TabHeaderActions, actionLabel, exportStamp, monthLabel } from './shared';
@@ -158,12 +159,12 @@ export default function ProfitTab({ options, showToast, headerSlot }) {
         <div className="crp-range-group">
           <label className="crp-range-field">
             <span>From month <b className="req">*</b></span>
-            <input type="month" value={range.from} max={range.to || undefined} onChange={(e) => setRange((prev) => ({ ...prev, from: e.target.value }))} aria-label="From month" />
+            <DateInput type="month" value={range.from} max={range.to || undefined} onChange={(e) => setRange((prev) => ({ ...prev, from: e.target.value }))} aria-label="From month" />
           </label>
           <span className="crp-range-arrow"><Icon className="ti ti-arrow-right" /></span>
           <label className="crp-range-field">
             <span>To month <b className="req">*</b></span>
-            <input type="month" value={range.to} min={range.from || undefined} onChange={(e) => setRange((prev) => ({ ...prev, to: e.target.value }))} aria-label="To month" />
+            <DateInput type="month" value={range.to} min={range.from || undefined} onChange={(e) => setRange((prev) => ({ ...prev, to: e.target.value }))} aria-label="To month" />
           </label>
         </div>
         <Select value={basis} onChange={(e) => setBasis(e.target.value)} aria-label="When an expense is counted" style={{ minWidth: 260 }}>
@@ -174,8 +175,8 @@ export default function ProfitTab({ options, showToast, headerSlot }) {
         </div>
       </div>
 
-      {rangeError ? <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check The Months</h4><p>{rangeError}</p></div> : null}
-      {!rangeError && loadError ? <LoadError title="Could Not Load The Profit View" message={loadError} onRetry={() => setReloadKey((key) => key + 1)} /> : null}
+      {rangeError ? <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check the months</h4><p>{rangeError}</p></div> : null}
+      {!rangeError && loadError ? <LoadError title="Could not load the profit view" message={loadError} onRetry={() => setReloadKey((key) => key + 1)} /> : null}
 
       {!rangeError && !loadError ? (
         <div className={isLoading && report ? 'co-table-refreshing' : ''}>
@@ -244,7 +245,7 @@ export default function ProfitTab({ options, showToast, headerSlot }) {
               </div>
 
               {rows.length === 0 ? (
-                <div className="empty-state"><Icon className="ti ti-bar-chart" /><h4>Nothing In This Period</h4><p>No money was received and no cost was recorded in these months.</p></div>
+                <div className="empty-state"><Icon className="ti ti-bar-chart" /><h4>Nothing in this period</h4><p>No money was received and no cost was recorded in these months.</p></div>
               ) : (
                 <>
                   <ProfitChart rows={rows} />

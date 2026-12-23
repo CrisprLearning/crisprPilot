@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import LatexText, { hasLatex } from '../components/LatexText';
 import { confirmDialog } from '../components/DialogHost';
@@ -163,17 +164,7 @@ export default function RecapTestsPage() {
 
       {!loadError ? (
         <div className="filter-bar">
-          <div className="search-wrapper">
-            <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-            <input
-              className="search-input"
-              type="text"
-              aria-label="Search recap tests"
-              placeholder="Search by title, brief or code..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+          <SearchBar value={search} onChange={setSearch} aria-label="Search recap tests" placeholder="Search by title, brief or code..." />
         </div>
       ) : null}
 
@@ -198,7 +189,7 @@ export default function RecapTestsPage() {
                 <th>Scoring</th>
                 <th>Max Marks</th>
                 <th>Updated</th>
-                <th className="center-align actions-column">Actions</th>
+                <th className="center-align actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -297,7 +288,7 @@ export default function RecapTestsPage() {
       ) : (
         <div className="empty-state">
           <Icon className="ti ti-timer" />
-          <h4>No Recap Tests Found</h4>
+          <h4>No recap tests found</h4>
           <p>{search.trim() ? 'No recap tests match your search.' : 'No recap tests have been created yet.'}</p>
         </div>
       )}

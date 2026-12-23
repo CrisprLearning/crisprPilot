@@ -948,7 +948,7 @@
           <button class="btn btn-danger btn-sm" ng-click="deleteInstructor(selectedInstructor)">Delete</button>
           <div style="display: flex; gap: 8px;">
             <button class="btn btn-vega" ng-click="openEditMode()" style="background: #006073; color: white; border: none; font-weight: 700;" ng-if="selectedInstructor.balanceAmount > 0"><i class="fa fa-pencil"></i> Edit</button>
-            <button class="btn btn-vega btn-save" ng-click="openPaymentModal(selectedInstructor)" ng-if="selectedInstructor.balanceAmount > 0" style="background: #16a34a; color: white; border: none; font-weight: 700;"><i class="fa fa-dollar"></i> Pay Full</button>
+            <button class="btn btn-vega btn-save" ng-click="openPaymentModal(selectedInstructor)" ng-if="selectedInstructor.balanceAmount > 0" style="background: #16a34a; color: white; border: none; font-weight: 700;"><i class="ti ti-wallet"></i> Pay Full</button>
             <button class="btn btn-vega" ng-click="openPartialPaymentModal(selectedInstructor)" ng-if="selectedInstructor.balanceAmount > 0" style="background: #f59e0b; color: white; border: none; font-weight: 700;"><i class="fa fa-credit-card"></i> Partial</button>
           </div>
         </div>

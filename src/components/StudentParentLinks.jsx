@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from './Avatar';
 import Icon from './Icon';
+import SearchBar from './SearchBar';
 import ParentProfileForm from './ParentProfileForm';
 import { confirmDialog } from './DialogHost';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -402,24 +403,21 @@ function LinkParentModal({ candidateId, studentName, onClose, onLinked }) {
               Find the parent and link them to <strong>{student}</strong>. A linked parent sees the student's attendance,
               results, fees and hostel records in the parent app.
             </p>
-            <div className="sp-search">
-              <Icon className="ti ti-search" aria-hidden="true" />
-              <input
-                ref={inputRef}
-                type="search"
-                role="combobox"
-                aria-expanded={showResults}
-                aria-controls="sp-results-list"
-                aria-activedescendant={activeId}
-                aria-autocomplete="list"
-                autoComplete="off"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={onKeyDown}
-                placeholder="Start typing the parent's name or mobile number..."
-                aria-label="Search parent accounts"
-              />
-            </div>
+            <SearchBar
+              style={{ width: '100%', marginBottom: 16 }}
+              inputRef={inputRef}
+              role="combobox"
+              aria-expanded={showResults}
+              aria-controls="sp-results-list"
+              aria-activedescendant={activeId}
+              aria-autocomplete="list"
+              autoComplete="off"
+              value={query}
+              onChange={setQuery}
+              onKeyDown={onKeyDown}
+              placeholder="Start typing the parent's name or mobile number..."
+              aria-label="Search parent accounts"
+            />
 
             {linkError && <div className="sp-note sp-note-error" role="alert"><Icon className="ti ti-alert" /> {linkError}</div>}
 

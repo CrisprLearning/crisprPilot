@@ -1,14 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import { confirmDialog } from '../components/DialogHost';
-import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, StatCard, StatRow, fmtDate, fmtMoment, todayInstitute } from '../components/staff/StaffKit';
+import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, fmtDate, fmtMoment, todayInstitute } from '../components/staff/StaffKit';
+import StaffCalendarDrawer from '../components/staff/StaffCalendarDrawer';
 import { apiError, apiFieldErrors } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import { currencySymbol, exportMoneyNote, formatMoney, paiseToRupeesInput, paiseToRupeesNumber, rupeesInputError, rupeesToPaise } from '../lib/money';
 import { formatPhone, mobileProblem, phoneOf, phonePayload } from '../lib/phone';
+import { usePermission } from '../lib/userStore';
 import PhoneField from '../components/PhoneField';
 import { downloadXlsx } from '../lib/xlsxExport';
 import {
@@ -24,7 +29,7 @@ import { useToast } from '../lib/toast';
 // only with payroll.manage. The payout account is verified by a penny drop at
 // the payout gateway, like an instructor's.
 
-const TABS = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }];
+const STATUSES = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All Staff' }];
 
 export default function StaffPage() {
   const showToast = useToast();
@@ -43,6 +48,8 @@ export default function StaffPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState(null); // { id } or { id: null }
   const [bankOf, setBankOf] = useState(null);
+  const [calendarOf, setCalendarOf] = useState(null);
+  const canSeeAttendance = usePermission().can('staffAttendance.view');
   const [busyId, setBusyId] = useState(null);
   const [exporting, setExporting] = useState(false);
 
@@ -80,7 +87,8 @@ export default function StaffPage() {
   const rows = result?.rows || [];
   const firstLoad = loading && !result;
   const counts = result?.counts || {};
-  const hasFilters = Boolean(search || locationId || department || employmentType);
+  const hasFilters = Boolean(locationId || department || employmentType);
+  const clearFilters = () => { setLocationId(''); setDepartment(''); setEmploymentType(''); setPage(1); };
   const centreOptions = useMemo(() => [{ value: '', label: 'All Centres' }, ...(options?.centres || []).map((centre) => ({ value: String(centre.id), label: centre.name }))], [options]);
   const departmentOptions = useMemo(() => [{ value: '', label: 'All Departments' }, ...(options?.departments || []).map((name) => ({ value: name, label: name }))], [options]);
   const typeOptions = [{ value: '', label: 'All Types' }, ...EMPLOYMENT_TYPES];
@@ -152,6 +160,12 @@ export default function StaffPage() {
     }
   }
 
+  // The status filter, each choice with how many profiles it holds.
+  const statusOptions = STATUSES.map((item) => {
+    const count = item.value === 'all' ? (counts.active || 0) + (counts.inactive || 0) : counts[item.value] || 0;
+    return { value: item.value, label: result ? `${item.label} (${count})` : item.label };
+  });
+
   return (
     <section className="orders-page refunds-page stf-page data-table-page">
 
@@ -171,32 +185,16 @@ export default function StaffPage() {
         />
       </div>
 
-      <StatRow data-testid="staff-stats">
-        <StatCard icon="ti-users" tone="indigo" value={result ? (counts.active || 0) + (counts.inactive || 0) : '…'} label="Staff Profiles" />
-        <StatCard icon="ti-user-check" tone="green" value={result ? counts.active || 0 : '…'} label="Active" />
-        <StatCard icon="ti-na" tone="orange" value={result ? counts.inactive || 0 : '…'} label="Inactive" />
-      </StatRow>
-
-      <div className="rf-tabs" role="tablist" aria-label="Profile status">
-        {TABS.map((tab) => (
-          <button key={tab.value} type="button" role="tab" aria-selected={status === tab.value} className={`rf-tab ${status === tab.value ? 'is-on' : ''}`} onClick={() => { setStatus(tab.value); setPage(1); }}>
-            {tab.label} <span>{result ? (tab.value === 'all' ? (counts.active || 0) + (counts.inactive || 0) : counts[tab.value] || 0) : '…'}</span>
-          </button>
-        ))}
-      </div>
-
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by name, staff code or mobile" type="text" className="search-input" placeholder="Search by name, staff code or mobile..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by name, staff code or mobile..." maxLength={80} />
+        <FilterDropdown label="Active" value={status} options={statusOptions} ariaLabel="Profile status" onChange={(value) => { setStatus(value); setPage(1); }} />
         <FilterDropdown label="All Centres" value={locationId} options={centreOptions} maxHeight="280px" onChange={(value) => { setLocationId(value); setPage(1); }} />
         <FilterDropdown label="All Departments" value={department} options={departmentOptions} maxHeight="280px" onChange={(value) => { setDepartment(value); setPage(1); }} />
         <FilterDropdown label="All Types" value={employmentType} options={typeOptions} onChange={(value) => { setEmploymentType(value); setPage(1); }} />
-        {hasFilters ? <button type="button" className="payments-clear-btn" onClick={() => { setSearchInput(''); setSearch(''); setLocationId(''); setDepartment(''); setEmploymentType(''); setPage(1); }}><Icon className="ti ti-close" /> Clear</button> : null}
+        {hasFilters ? <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
 
-      {!loading && loadError ? <LoadError title="Could Not Load Staff" message={loadError} onRetry={reload} /> : null}
+      {!loading && loadError ? <LoadError title="Could not load staff" message={loadError} onRetry={reload} /> : null}
 
       {!loadError && (firstLoad || rows.length > 0) ? (
         <div className="students-table-container">
@@ -210,7 +208,7 @@ export default function StaffPage() {
                 {viewer.canSeeSalary ? <th className="stf-num">Monthly Salary</th> : null}
                 <th>Payout Account</th>
                 <th>Status</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {firstLoad ? <SkeletonRows columns={columns} /> : (
@@ -250,6 +248,7 @@ export default function StaffPage() {
                       <td className="actions-column">
                         <RowMenu label={`Actions for ${staff.name}`}>
                           <button type="button" role="menuitem" className={`kebab-dropdown-item ${viewer.canManage ? 'edit-action' : 'view-profile'}`} disabled={busy} onClick={() => setEditing({ id: staff.id })}><Icon className={`ti ${viewer.canManage ? 'ti-pencil' : 'ti-eye'}`} /> {viewer.canManage ? 'Edit Profile' : 'View Profile'}</button>
+                          {canSeeAttendance ? <button type="button" role="menuitem" className="kebab-dropdown-item view-profile" onClick={() => setCalendarOf(staff)}><Icon className="ti ti-calendar-stats" /> Attendance Calendar</button> : null}
                           <button type="button" role="menuitem" className="kebab-dropdown-item view-profile" disabled={busy} onClick={() => setBankOf(staff)}><Icon className="ti ti-wallet" /> Payout Account</button>
                           {viewer.canManage ? <button type="button" role="menuitem" className={`kebab-dropdown-item ${staff.active ? 'danger-action' : ''}`} disabled={busy} onClick={() => toggleActive(staff)}><Icon className={`ti ${staff.active ? 'ti-na' : 'ti-check'}`} /> {staff.active ? 'Switch Off' : 'Switch On'}</button> : null}
                           {viewer.canManage ? <button type="button" role="menuitem" className="kebab-dropdown-item danger-action" disabled={busy} onClick={() => remove(staff)} aria-label={`Delete ${staff.name}`}><Icon className="ti ti-trash" /> Delete Profile</button> : null}
@@ -268,9 +267,9 @@ export default function StaffPage() {
       {!loading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-users" />
-          <h4>No Staff</h4>
-          {hasFilters
-            ? <p>No profile matches these filters. <button type="button" className="name-link" onClick={() => { setSearchInput(''); setSearch(''); setLocationId(''); setDepartment(''); setEmploymentType(''); }}>Clear the filters</button> to see them all.</p>
+          <h4>No staff</h4>
+          {hasFilters || search
+            ? <NoMatches what="profiles" search={search} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
             : <p>{status === 'inactive' ? 'No profile is switched off.' : 'No staff profile has been added yet.'}{viewer.canManage ? ' Choose Add Staff to add the first one.' : ''}</p>}
         </div>
       ) : null}
@@ -279,6 +278,7 @@ export default function StaffPage() {
         <StaffDrawer key={editing.id || 'new'} staffId={editing.id} options={options} viewer={viewer} onClose={() => setEditing(null)} showToast={showToast}
           onSaved={(staff, created) => { showToast('success', created ? 'Staff Added' : 'Profile Saved', staff.name); if (created) setEditing({ id: staff.id }); reload(); }} onChanged={reload} />
       ) : null}
+      {calendarOf ? <StaffCalendarDrawer staff={calendarOf} onClose={() => setCalendarOf(null)} /> : null}
       {bankOf ? <StaffBankDrawer staff={bankOf} canManage={Boolean(viewer.canManage)} onClose={() => setBankOf(null)} onChanged={reload} showToast={showToast} /> : null}
     </section>
   );
@@ -452,8 +452,8 @@ function StaffDrawer({ staffId, options, viewer, onClose, onSaved, onChanged, sh
                 />
               </Field>
               <Field label="Email" error={errors.email}><input type="email" className="float-control" maxLength={190} value={form.email} disabled={readOnly} onChange={(event) => set('email', event.target.value)} /></Field>
-              <Field label="Date of Joining" required error={errors.dateOfJoining}><input type="date" className="float-control" value={form.dateOfJoining} disabled={readOnly} onChange={(event) => set('dateOfJoining', event.target.value)} /></Field>
-              <Field label="Date of Exit" error={errors.dateOfExit} hint="Pay stops after this day."><input type="date" className="float-control" value={form.dateOfExit} min={form.dateOfJoining || undefined} disabled={readOnly} onChange={(event) => set('dateOfExit', event.target.value)} /></Field>
+              <Field label="Date of Joining" required error={errors.dateOfJoining}><DateInput type="date" className="float-control" value={form.dateOfJoining} disabled={readOnly} onChange={(event) => set('dateOfJoining', event.target.value)} /></Field>
+              <Field label="Date of Exit" error={errors.dateOfExit} hint="Pay stops after this day."><DateInput type="date" className="float-control" value={form.dateOfExit} min={form.dateOfJoining || undefined} disabled={readOnly} onChange={(event) => set('dateOfExit', event.target.value)} /></Field>
               <Field label="Console Login" error={errors.userId} hint="Lets this person apply for leave from their own login.">
                 <Select className="float-control" value={form.userId} disabled={readOnly} onChange={(event) => set('userId', event.target.value)} aria-label="Console login">
                   <option value="">No login</option>
@@ -474,7 +474,7 @@ function StaffDrawer({ staffId, options, viewer, onClose, onSaved, onChanged, sh
 
           <Section icon="ti-clock" title="Shift and weekly off">
             <div className="stf-grid">
-              <Field label="Shift Start" error={errors.shiftStart} hint="Left empty, the shift start of Staff Attendance, Rules applies."><input type="time" className="float-control" value={form.shiftStart} disabled={readOnly} onChange={(event) => set('shiftStart', event.target.value)} /></Field>
+              <Field label="Shift Start" error={errors.shiftStart} hint="Left empty, the shift start of Staff Attendance, Rules applies."><DateInput type="time" className="float-control" value={form.shiftStart} disabled={readOnly} onChange={(event) => set('shiftStart', event.target.value)} /></Field>
               <div className="field-cell">
                 <label className="rf-toggle"><input type="checkbox" checked={form.ownWeekOff} disabled={readOnly} onChange={(event) => set('ownWeekOff', event.target.checked)} /> This person has their own weekly off days</label>
                 {form.ownWeekOff ? (

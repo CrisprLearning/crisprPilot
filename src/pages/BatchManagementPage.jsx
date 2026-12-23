@@ -1,12 +1,15 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
+import DateInput from '../components/DatePicker';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiError } from '../lib/api';
 import HeaderActions from '../components/HeaderActions';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { batchesApi } from '../lib/batchesApi';
-import { BATCH_PHASE_LABELS, PREP_JOURNEY_TYPES, batchPhase, isBatchRunning, lockedReason, plural, timingsDraft, timingsPayload, timingsSummary, validateTimings } from '../lib/batchModel';
-import { PreparationJourneys } from '../lib/preparationJourneysApi';
+import { BATCH_PHASE_LABELS, batchPhase, isBatchRunning, lockedReason, plural, timingsDraft, timingsPayload, timingsSummary, validateTimings } from '../lib/batchModel';
+import { journeyTypes, journeyYears as journeyYearChoices, parseJourneyKey } from '../lib/prepJourneys';
+import { usePrepJourneys } from '../lib/usePrepJourneys';
+import PrepJourneyFilter from '../components/PrepJourneyFilter';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Avatar from '../components/Avatar';
 import ClassTeachersModal from '../components/ClassTeachersModal';
@@ -18,6 +21,8 @@ import BatchTeachersModal from '../components/batch/BatchTeachersModal';
 import BatchTimingsEditor from '../components/batch/BatchTimingsEditor';
 import BatchTimingsModal from '../components/batch/BatchTimingsModal';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import { confirmDialog } from '../components/DialogHost';
 import './BatchManagementPage.css';
 import Select from '../components/Select';
@@ -59,16 +64,6 @@ function todayForInput() {
   return instituteToday();
 }
 
-// The years a batch's prep journey can be set to: last year to three years
-// ahead, plus any year the configured preparation journeys or the batch
-// being edited already use.
-function journeyYearOptions(extraYears) {
-  const thisYear = new Date().getFullYear();
-  const years = new Set([thisYear - 1, thisYear, thisYear + 1, thisYear + 2, thisYear + 3]);
-  extraYears.forEach((year) => { if (Number(year) > 0) years.add(Number(year)); });
-  return [...years].sort((a, b) => a - b);
-}
-
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
   const maxVisible = 5;
@@ -102,6 +97,7 @@ export default function BatchManagementPage() {
   const [loadError, setLoadError] = useState('');
   const [activeKebabId, setActiveKebabId] = useState(null);
   const [activeCourseMoreId, setActiveCourseMoreId] = useState(null);
+  const [activeTeachersId, setActiveTeachersId] = useState(null); // batch whose teacher list is open
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [editingBatch, setEditingBatch] = useState(false);
   const [batchDraft, setBatchDraft] = useState(null);
@@ -114,7 +110,9 @@ export default function BatchManagementPage() {
   const [concludeWarning, setConcludeWarning] = useState(null);
   const [availableLocations, setAvailableLocations] = useState([]);
   const [locationsError, setLocationsError] = useState('');
-  const [configuredJourneyYears, setConfiguredJourneyYears] = useState([]);
+  // The configured prep journeys: the list filter and the form's type and year options.
+  const prepJourneys = usePrepJourneys();
+  const [journeyFilter, setJourneyFilter] = useState('');
   // The batch a students / add-students / courses / class-teachers modal is about.
   const [focusBatch, setFocusBatch] = useState(null);
   const [openModal, setOpenModal] = useState(null); // 'students' | 'addStudents' | 'courses' | 'teachers'
@@ -138,6 +136,8 @@ export default function BatchManagementPage() {
         searchKey: debouncedSearchQuery.trim(),
         status: statusFilter,
         type: typeFilter,
+        prepJourneyType: parseJourneyKey(journeyFilter)?.type,
+        prepJourneyYear: parseJourneyKey(journeyFilter)?.year,
       });
 
       if (!isCancelled.current) {
@@ -160,7 +160,7 @@ export default function BatchManagementPage() {
         setHasLoaded(true);
       }
     }
-  }, [currentPage, pageSize, sortColumn, sortReverse, debouncedSearchQuery, statusFilter, typeFilter, showToast]);
+  }, [currentPage, pageSize, sortColumn, sortReverse, debouncedSearchQuery, statusFilter, typeFilter, journeyFilter, showToast]);
 
   // useLayoutEffect so isLoading flips to true before the browser paints the
   // frame triggered by a search/sort/page change. Otherwise React would paint
@@ -180,9 +180,19 @@ export default function BatchManagementPage() {
       if (!event.target.closest?.('.batch-course-more-wrap')) {
         setActiveCourseMoreId(null);
       }
+      if (!event.target.closest?.('.batch-teachers-wrap')) {
+        setActiveTeachersId(null);
+      }
+    };
+    const handleKey = (event) => {
+      if (event.key === 'Escape') setActiveTeachersId(null);
     };
     document.addEventListener('click', handleClick);
-    return () => document.removeEventListener('click', handleClick);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('click', handleClick);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
   useEffect(() => {
@@ -236,7 +246,7 @@ export default function BatchManagementPage() {
   const showingStart = totalBatches === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1;
   const showingEnd = Math.min(safeCurrentPage * pageSize, totalBatches);
   const paginationPages = useMemo(() => getPageNumbers(safeCurrentPage, totalPages), [safeCurrentPage, totalPages]);
-  const hasFilters = Boolean(searchQuery.trim() || statusFilter || typeFilter);
+  const hasFilters = Boolean(statusFilter || typeFilter || journeyFilter);
   // The batch's own location stays selectable when the list could not be
   // loaded or no longer has it (a closed location).
   const locationOptions = useMemo(() => {
@@ -245,13 +255,20 @@ export default function BatchManagementPage() {
       : [];
     return [...own, ...availableLocations];
   }, [availableLocations, batchDraft?.locationId, batchDraft?.locationName]);
+  // The years and exams a batch can be put on: the configured prep journeys,
+  // plus what the batch being edited already has.
   const journeyYears = useMemo(
-    () => journeyYearOptions([...configuredJourneyYears, batchDraft?.prepJourneyYear]),
-    [configuredJourneyYears, batchDraft?.prepJourneyYear],
+    () => journeyYearChoices(prepJourneys, [batchDraft?.prepJourneyYear]),
+    [prepJourneys, batchDraft?.prepJourneyYear],
+  );
+  const journeyTypeOptions = useMemo(
+    () => [...new Set([...journeyTypes(prepJourneys), batchDraft?.prepJourneyType].filter(Boolean))],
+    [prepJourneys, batchDraft?.prepJourneyType],
   );
 
   function toggleKebab(batchId, event) {
     event.stopPropagation();
+    setActiveTeachersId(null);
     setActiveKebabId((current) => (current === batchId ? null : batchId));
   }
 
@@ -316,16 +333,13 @@ export default function BatchManagementPage() {
     return errors;
   }
 
-  // Locations for offline batches and the years of the configured prep journeys.
+  // Locations for offline batches.
   function loadBatchFormOptions() {
     setLocationsError('');
     batchesApi.listLocations().then(setAvailableLocations).catch((error) => {
       setAvailableLocations([]);
       setLocationsError(apiError(error, 'Could not load locations.').message);
     });
-    PreparationJourneys.list('all', { size: 100 })
-      .then(({ data }) => setConfiguredJourneyYears((data || []).map((journey) => journey.year)))
-      .catch(() => {});
   }
 
   function openCreateBatchModal() {
@@ -593,19 +607,10 @@ export default function BatchManagementPage() {
       </div>
 
       <div className="filter-bar batch-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchQuery('')} aria-hidden="true" />
-          <input aria-label="Search batches by name or description"
-            type="text"
-            className="search-input"
-            value={searchQuery}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
+        <SearchBar value={searchQuery} onChange={(text) => {
+              setSearchQuery(text);
               setCurrentPage(1);
-            }}
-            placeholder="Search batches by name or description..."
-          />
-        </div>
+            }} placeholder="Search batches by name or description..." />
         <Select className="batch-filter-select" aria-label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setCurrentPage(1); }}>
           <option value="">All statuses</option>
           <option value="active">Not frozen</option>
@@ -617,6 +622,7 @@ export default function BatchManagementPage() {
           <option value="OFFLINE">Offline</option>
           <option value="ONLINE">Online</option>
         </Select>
+        <PrepJourneyFilter value={journeyFilter} onChange={(value) => { setJourneyFilter(value); setCurrentPage(1); }} />
       </div>
 
       {(!isLoading && loadError) ? (
@@ -633,9 +639,9 @@ export default function BatchManagementPage() {
       {(hasLoaded && !isLoading && !loadError && totalBatches === 0) ? (
         <div className="empty-state">
           <Icon className="ti ti-layout-grid2" />
-          <h3>No Batches Found</h3>
-          {hasFilters ? (
-            <p>No batches match your search and filters</p>
+          <h3>No batches found</h3>
+          {hasFilters || searchQuery.trim() ? (
+            <NoMatches what="batches" search={searchQuery} filtered={hasFilters} onClearSearch={() => { setSearchQuery(''); setCurrentPage(1); }} onClearFilters={() => { setStatusFilter(''); setTypeFilter(''); setJourneyFilter(''); setCurrentPage(1); }} />
           ) : (
             <p>Create your first batch to start organizing students</p>
           )}
@@ -651,7 +657,7 @@ export default function BatchManagementPage() {
                   Batch Name
                   <Icon className={`sort-icon ti ${sortIcon('batchName')}`} />
                 </th>
-                <th className={`sortable center-align ${sortColumn === 'studentCount' ? 'active' : ''}`} onClick={() => handleSort('studentCount')}>
+                <th className={`sortable ${sortColumn === 'studentCount' ? 'active' : ''}`} onClick={() => handleSort('studentCount')}>
                   Students
                   <Icon className={`sort-icon ti ${sortIcon('studentCount')}`} />
                 </th>
@@ -666,7 +672,7 @@ export default function BatchManagementPage() {
                   <Icon className={`sort-icon ti ${sortIcon('endDate')}`} />
                 </th>
                 <th className="center-align">Status</th>
-                <th className="center-align actions-column">Actions</th>
+                <th className="center-align actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -677,7 +683,7 @@ export default function BatchManagementPage() {
                       <div className="batch-skeleton long" />
                       <div className="batch-skeleton medium small-gap" />
                     </td>
-                    <td><div className="batch-skeleton short centered" /></td>
+                    <td><div className="batch-skeleton short" /></td>
                     <td><div className="batch-skeleton medium" /></td>
                     <td><div className="batch-skeleton medium" /></td>
                     <td><div className="batch-skeleton short" /></td>
@@ -719,37 +725,35 @@ export default function BatchManagementPage() {
                           <div className="batch-description" title="Batch timings"><Icon className="ti ti-alarm-clock" /> {timingsSummary(batch.timings)}</div>
                         ) : null}
                       </td>
-                      <td className="center-align">
-                        <button type="button" className="student-count batch-plain-button" title="View students" onClick={() => openBatchModal('students', batch)}>
-                          {batch.mappedCandidates} / {batch.numberOfStudents || '∞'}
-                        </button>
-                        {isFull ? (
-                          <div className="course-info">
-                            <span className="badge badge-full">Full</span>
-                          </div>
-                        ) : null}
-                        {batch.waitingAccess > 0 ? (
-                          <div className="course-info">
-                            <button
-                              type="button"
-                              className="badge badge-warning batch-plain-button"
-                              title="Students in this batch who have not been given all of its courses yet"
-                              onClick={() => openBatchModal('students', batch, 'waiting')}
-                            >
-                              <Icon className="ti ti-alert" /> {batch.waitingAccess} waiting for access
-                            </button>
-                          </div>
-                        ) : null}
-                        {batch.revokedAccess > 0 ? (
-                          <div className="course-info">
-                            <button
-                              type="button"
-                              className="badge badge-revoked batch-plain-button"
-                              title="Students in this batch whose access to a course was taken away on purpose"
-                              onClick={() => openBatchModal('students', batch, 'revoked')}
-                            >
-                              <Icon className="ti ti-na" /> {batch.revokedAccess} access revoked
-                            </button>
+                      <td>
+                        <div className="batch-seats">
+                          <button type="button" className="student-count batch-plain-button" title="View students" onClick={() => openBatchModal('students', batch)}>
+                            {batch.mappedCandidates} / {batch.numberOfStudents || '∞'}
+                          </button>
+                          {isFull ? <span className="badge badge-full">Full</span> : null}
+                        </div>
+                        {batch.waitingAccess > 0 || batch.revokedAccess > 0 ? (
+                          <div className="batch-seat-notes">
+                            {batch.waitingAccess > 0 ? (
+                              <button
+                                type="button"
+                                className="batch-seat-note is-waiting"
+                                title={`${batch.waitingAccess} waiting for access: students who have not been given all of this batch's courses yet`}
+                                onClick={() => openBatchModal('students', batch, 'waiting')}
+                              >
+                                {batch.waitingAccess} waiting
+                              </button>
+                            ) : null}
+                            {batch.revokedAccess > 0 ? (
+                              <button
+                                type="button"
+                                className="batch-seat-note"
+                                title={`${batch.revokedAccess} access revoked: students whose access to a course was taken away on purpose`}
+                                onClick={() => openBatchModal('students', batch, 'revoked')}
+                              >
+                                {batch.revokedAccess} revoked
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
                       </td>
@@ -768,13 +772,14 @@ export default function BatchManagementPage() {
                                   className="batch-course-badge batch-course-more"
                                   onClick={(event) => {
                                     event.stopPropagation();
+                                    setActiveTeachersId(null);
                                     setActiveCourseMoreId((current) => (current === batch.id ? null : batch.id));
                                   }}
                                 >
                                   +{batch.enrolledCourses.length - 2}
                                 </button>
                                 {activeCourseMoreId === batch.id && (
-                                  <div className="batch-course-popover" onClick={(event) => event.stopPropagation()}>
+                                  <div className="batch-course-popover" data-row-popover onClick={(event) => event.stopPropagation()}>
                                     <div className="batch-course-popover-head">
                                       {batch.enrolledCourses.length - 2} more
                                     </div>
@@ -795,14 +800,47 @@ export default function BatchManagementPage() {
                         )}
                       </td>
                       <td>
-                        {batch.classTeachers.length > 0 ? (
-                          <div className="batch-teachers">
-                            {batch.classTeachers.map((teacher) => (
-                              <div key={`${teacher.type}:${teacher.id}`} className="batch-teacher" title={teacher.type === 'mentor' ? 'Mentor' : 'Instructor'}>
-                                <Avatar src={teacher.photo} name={teacher.name} className="batch-teacher-avatar" />
-                                {teacher.name}
+                        {batch.classTeachers.length > 1 ? (
+                          <div className="batch-teachers-wrap">
+                            <button
+                              type="button"
+                              className="batch-teachers-button"
+                              title={batch.classTeachers.map((teacher) => teacher.name).join(', ')}
+                              aria-expanded={activeTeachersId === batch.id}
+                              onClick={() => {
+                                setActiveCourseMoreId(null);
+                                setActiveTeachersId((current) => (current === batch.id ? null : batch.id));
+                              }}
+                            >
+                              <span className="batch-teacher-stack" aria-hidden="true">
+                                {batch.classTeachers.slice(0, 3).map((teacher) => (
+                                  <Avatar key={`${teacher.type}:${teacher.id}`} src={teacher.photo} name={teacher.name} alt="" className="batch-teacher-avatar" />
+                                ))}
+                              </span>
+                              <span className="batch-teachers-text">
+                                <span className="batch-teachers-name">{batch.classTeachers[0].name}</span>
+                                <span className="batch-teachers-more">+{batch.classTeachers.length - 1} more</span>
+                              </span>
+                            </button>
+                            {activeTeachersId === batch.id && (
+                              <div className="batch-course-popover batch-teachers-popover" data-row-popover>
+                                <div className="batch-course-popover-head">{batch.classTeachers.length} class teachers</div>
+                                {batch.classTeachers.map((teacher) => (
+                                  <div key={`${teacher.type}:${teacher.id}`} className="batch-course-popover-item">
+                                    <Avatar src={teacher.photo} name={teacher.name} alt="" className="batch-teacher-avatar" />
+                                    <span>
+                                      {teacher.name}
+                                      <span className="batch-teacher-role">{teacher.type === 'mentor' ? 'Mentor' : 'Instructor'}</span>
+                                    </span>
+                                  </div>
+                                ))}
                               </div>
-                            ))}
+                            )}
+                          </div>
+                        ) : batch.classTeachers.length === 1 ? (
+                          <div className="batch-teacher" title={batch.classTeachers[0].type === 'mentor' ? 'Mentor' : 'Instructor'}>
+                            <Avatar src={batch.classTeachers[0].photo} name={batch.classTeachers[0].name} className="batch-teacher-avatar" />
+                            {batch.classTeachers[0].name}
                           </div>
                         ) : can(PERMS.BATCHES_EDIT) && !batch.isLocked ? (
                           <button type="button" className="batch-teacher-tag" onClick={() => openBatchModal('teachers', batch)}>
@@ -1016,7 +1054,7 @@ export default function BatchManagementPage() {
               <div className="asset-form-grid">
                 <label className="field-cell">
                   <div className="float-field float-always date-custom">
-                    <input
+                    <DateInput
                       type="date"
                       className="float-control"
                       value={batchDraft?.startDate || ''}
@@ -1032,7 +1070,7 @@ export default function BatchManagementPage() {
                 </label>
                 <label className="field-cell">
                   <div className={`float-field float-always date-custom ${batchErrors.endDate ? 'has-error' : ''}`}>
-                    <input
+                    <DateInput
                       type="date"
                       className="float-control"
                       min={batchDraft?.startDate || undefined}
@@ -1062,7 +1100,7 @@ export default function BatchManagementPage() {
                       onChange={(event) => updateBatchField('prepJourneyType', event.target.value)}
                     >
                       <option value="">Select Type</option>
-                      {PREP_JOURNEY_TYPES.map((journey) => (
+                      {journeyTypeOptions.map((journey) => (
                         <option key={journey} value={journey}>{journey}</option>
                       ))}
                     </Select>
@@ -1253,7 +1291,7 @@ export default function BatchManagementPage() {
                   <div className="asset-form-grid">
                     <label className="field-cell">
                       <div className="float-field float-always date-custom">
-                        <input
+                        <DateInput
                           type="date"
                           className="float-control"
                           value={attendanceDate}
@@ -1291,32 +1329,32 @@ export default function BatchManagementPage() {
           gap: 8px;
           font-size: 13px;
           font-weight: 600;
-          color: #334155;
+          color: var(--ink-2);
         }
         .batch-status-dot .batch-status-dot-mark {
           width: 9px;
           height: 9px;
           border-radius: 50%;
-          background: #cbd5e1;
+          background: var(--blue-87);
           flex-shrink: 0;
         }
         .batch-status-dot.is-running .batch-status-dot-mark {
           background: #146a62;
         }
         .batch-status-dot.is-running {
-          color: #146a62;
+          color: var(--success);
         }
         .batch-status-dot.is-upcoming .batch-status-dot-mark {
           background: #0284c7;
         }
         .batch-status-dot.is-upcoming {
-          color: #0369a1;
+          color: var(--info);
         }
         .batch-status-dot.is-frozen .batch-status-dot-mark {
           background: #64748b;
         }
         .batch-status-dot.is-archived {
-          color: #64748b;
+          color: var(--muted);
         }
         .batch-status-dot.is-archived .batch-status-dot-mark {
           background: #94a3b8;
@@ -1325,7 +1363,7 @@ export default function BatchManagementPage() {
           text-decoration: none;
         }
         .batch-name-link:hover {
-          color: #005f73;
+          color: var(--brand-ink);
           text-decoration: underline;
         }
         .batch-name-container {
@@ -1336,7 +1374,7 @@ export default function BatchManagementPage() {
         }
         .batch-name {
           font-weight: 600;
-          color: #1e293b;
+          color: var(--ink);
         }
         .batch-meta-line {
           display: flex;
@@ -1347,7 +1385,7 @@ export default function BatchManagementPage() {
         .batch-journey-tag {
           font-size: 12px;
           font-weight: 400;
-          color: #64748b;
+          color: var(--muted);
           display: inline-flex;
           align-items: center;
           gap: 7px;
@@ -1362,7 +1400,7 @@ export default function BatchManagementPage() {
         .batch-location-tag {
           font-size: 12px;
           font-weight: 400;
-          color: #64748b;
+          color: var(--muted);
           display: inline-flex;
           align-items: center;
           gap: 4px;
@@ -1371,7 +1409,7 @@ export default function BatchManagementPage() {
           color: #94a3b8;
         }
         .batch-location-tag.online {
-          color: #146a62;
+          color: var(--success);
         }
         .batch-location-tag.online .batch-center-dot {
           background: #146a62;

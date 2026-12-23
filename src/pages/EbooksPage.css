@@ -6,12 +6,15 @@
 
 .eb-cell-book { display: flex; align-items: center; gap: 12px; min-width: 220px; }
 .eb-cell-book-text { min-width: 0; }
-.eb-book-title { color: #1e293b; font-weight: 600; overflow-wrap: anywhere; }
+.eb-book-title { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 
-.eb-subtext { margin-top: 2px; color: #64748b; font-size: 12px; }
+.eb-subtext { margin-top: 2px; color: var(--muted); font-size: 12px; }
 .eb-subtext .lucide-i,
 .eb-subtext > i { font-size: 11px; }
-.eb-muted { color: #64748b; font-size: 13px; }
+/* The clear buttons of NoMatches read as links in its sentence. */
+.eb-state p button { padding: 0; border: 0; background: none; color: var(--brand-ink); cursor: pointer; font: inherit; font-weight: 600; text-decoration: underline; }
+.eb-nowrap { white-space: nowrap; }
+.eb-muted { color: var(--muted); font-size: 13px; }
 
 /* Covers are A4 portrait, 21 : 29.7. */
 .eb-cover {
@@ -22,9 +25,9 @@
   width: 42px;
   aspect-ratio: 21 / 29.7;
   overflow: hidden;
-  border: 1px solid #e5e9f0;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #f1f4f8;
+  background: var(--panel-soft);
   color: #94a3b8;
   font-size: 16px;
 }
@@ -34,26 +37,25 @@
 .eb-count {
   min-width: 34px;
   padding: 3px 10px;
-  border: 1px solid #dbe1ea;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: #fff;
-  color: var(--brand-deep);
+  background: var(--panel);
+  color: var(--brand-ink-deep);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
 }
 
-.eb-count:hover { border-color: var(--brand); background: #eef8fa; }
+.eb-count:hover { border-color: var(--brand-ink); background: var(--brand-50); }
 
 .eb-page .eb-action-column { width: 1%; text-align: right; white-space: nowrap; }
-.eb-row-actions { display: inline-flex; align-items: center; gap: 8px; }
 
 .eb-skeleton {
   width: 70%;
   height: 14px;
   border-radius: 6px;
-  background: #eef1f6;
+  background: var(--info-bg);
   animation: eb-pulse 1.4s ease-in-out infinite;
 }
 
@@ -70,17 +72,17 @@
 .eb-state {
   width: 100%;
   padding: 40px 20px;
-  border: 1px dashed #d5dbe4;
+  border: 1px dashed var(--brand-200);
   border-radius: 14px;
-  background: #fff;
-  color: #64748b;
+  background: var(--panel);
+  color: var(--muted);
   font-size: 14px;
   text-align: center;
 }
 
 .eb-state .lucide-i,
 .eb-state > i { display: block; margin: 0 auto 8px; color: #94a3b8; font-size: 30px; }
-.eb-state h3 { margin: 0 0 4px; color: #1e293b; font-size: 16px; }
+.eb-state h3 { margin: 0 0 4px; color: var(--ink); font-size: 16px; }
 .eb-state p { margin: 0 0 12px; }
 .eb-state p:last-child { margin-bottom: 0; }
 
@@ -111,20 +113,20 @@
   aspect-ratio: 21 / 29.7;
   overflow: hidden;
   padding: 0 10px;
-  border: 2px dashed #cfd6e1;
+  border: 2px dashed var(--info-line);
   border-radius: 10px;
-  background: #f8fafc;
-  color: #64748b;
+  background: var(--surface-sunken);
+  color: var(--muted);
   cursor: pointer;
   font-size: 13px;
   text-align: center;
 }
 
 .eb-dropzone:hover,
-.eb-dropzone.dragging { border-color: var(--brand); background: #eef8fa; }
-.eb-dropzone:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.eb-dropzone.dragging { border-color: var(--brand-ink); background: var(--brand-50); }
+.eb-dropzone:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .eb-dropzone.has-image { padding: 0; border-style: solid; }
-.eb-dropzone.invalid { border-color: #d1174a; }
+.eb-dropzone.invalid { border-color: var(--rose-55); }
 .eb-dropzone .lucide-i,
 .eb-dropzone > i { margin-bottom: 8px; font-size: 28px; }
 .eb-dropzone small { margin-top: 4px; color: #94a3b8; }
@@ -150,7 +152,7 @@
 .eb-field-label {
   display: block;
   margin-bottom: 5px;
-  color: #334155;
+  color: var(--ink-2);
   font-size: 13px;
   font-weight: 600;
 }
@@ -159,27 +161,27 @@
 .eb-chapter-row input {
   width: 100%;
   padding: 9px 11px;
-  border: 1px solid #dbe1ea;
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: #fff;
-  color: #1e293b;
+  background: var(--panel);
+  color: var(--ink);
   font: inherit;
   font-size: 14px;
 }
 
 .eb-field input:focus,
 .eb-chapter-row input:focus {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--brand-ink);
   outline-offset: -1px;
-  border-color: var(--brand);
+  border-color: var(--brand-ink);
 }
 
-.eb-field input:disabled { background: #f1f5f9; color: #94a3b8; }
+.eb-field input:disabled { background: var(--panel-soft); color: #94a3b8; }
 
 .eb-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-.eb-field-error { display: block; margin-top: 4px; color: #d1174a; font-size: 12px; }
-.eb-field-hint { display: block; margin-top: 4px; color: #64748b; font-size: 12px; }
+.eb-field-error { display: block; margin-top: 4px; color: var(--rose-55); font-size: 12px; }
+.eb-field-hint { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .eb-fields > .eb-field-hint { margin-top: -8px; }
 
 .eb-pdf-row { display: flex; align-items: center; gap: 10px; }
@@ -191,13 +193,13 @@
   align-items: center;
   gap: 10px;
   padding: 9px 11px;
-  border: 1px solid #dbe1ea;
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: #f8fafc;
+  background: var(--surface-sunken);
   font-size: 14px;
 }
 
-.eb-picked-name { flex: 1; min-width: 0; overflow: hidden; color: #1e293b; text-overflow: ellipsis; white-space: nowrap; }
+.eb-picked-name { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 
 .eb-link {
   display: inline-flex;
@@ -207,7 +209,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--brand-deep);
+  color: var(--brand-ink-deep);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
@@ -221,7 +223,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #334155;
+  color: var(--ink-2);
   cursor: pointer;
   font-size: 13px;
 }
@@ -230,7 +232,7 @@
 
 /* ── Chapters ──────────────────────────────────────────────────────── */
 
-.eb-chapters { margin-top: 20px; padding-top: 16px; border-top: 1px solid #eef1f6; }
+.eb-chapters { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--info-bg); }
 
 .eb-chapters-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .eb-chapters-head .eb-field-label { margin-bottom: 0; }
@@ -247,8 +249,8 @@
   gap: 8px;
 }
 
-.eb-chapter-labels { color: #64748b; font-size: 12px; font-weight: 600; }
-.eb-chapter-row.invalid input { border-color: #d1174a; }
+.eb-chapter-labels { color: var(--muted); font-size: 12px; font-weight: 600; }
+.eb-chapter-row.invalid input { border-color: var(--rose-55); }
 .eb-chapter-error { margin-top: -4px; }
 
 .eb-icon-btn {
@@ -257,20 +259,20 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border: 1px solid #dfe5eb;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
-  color: #475569;
+  background: var(--panel);
+  color: var(--blue-45);
   cursor: pointer;
 }
 
-.eb-icon-btn:hover { background: #fdecec; border-color: #f5c2c2; color: #b0123f; }
+.eb-icon-btn:hover { background: var(--danger-bg); border-color: #f5c2c2; color: var(--danger); }
 .eb-icon-btn:disabled { cursor: not-allowed; opacity: 0.5; }
 
 /* ── Who has a book ────────────────────────────────────────────────── */
 
-/* Tall enough for the batch picker to open inside the scrolling body. */
-.eb-access-body { min-height: 440px; }
+/* One height for both tabs, so the dialog does not jump when they are switched. */
+.legacy-modal-body.eb-access-body { flex: 0 1 min(640px, 72vh); }
 .eb-access-body .students-table-container { overflow-x: auto; }
 .eb-access-body .filter-bar { margin-bottom: 16px; }
 
@@ -281,19 +283,19 @@
   margin: 0 0 12px;
   padding: 9px 12px;
   border-radius: 9px;
-  background: #fef3e2;
-  color: #7a4a00;
+  background: var(--danger-bg);
+  color: var(--warning);
   font-size: 13px;
 }
 
 /* A book whose PDF anyone can open by link, or no private storage to upload to. */
-.eb-unprotected-note { align-items: flex-start; background: #fff0f3; color: #b0123f; line-height: 1.45; }
+.eb-unprotected-note { align-items: flex-start; background: var(--danger-bg); color: var(--danger); line-height: 1.45; }
 .eb-unprotected-note > svg, .eb-unprotected-note > i { flex: none; margin-top: 2px; }
 .eb-page > .eb-unprotected-note { margin-bottom: 16px; }
-.eb-unprotected { color: #b0123f; }
-.eb-field input[readonly] { background: #f1f5f9; color: #334155; cursor: default; }
+.eb-unprotected { color: var(--danger); }
+.eb-field input[readonly] { background: var(--panel-soft); color: var(--ink-2); cursor: default; }
 
-.eb-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid #e2e8f0; }
+.eb-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
 
 .eb-tab {
   display: inline-flex;
@@ -304,26 +306,26 @@
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
-  color: #64748b;
+  color: var(--muted);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
 }
 
-.eb-tab:hover { color: #0f172a; }
-.eb-tab.active { border-bottom-color: var(--brand); color: var(--brand); }
+.eb-tab:hover { color: var(--blue-21); }
+.eb-tab.active { border-bottom-color: var(--brand-ink); color: var(--brand-ink); }
 
 .eb-tab-count {
   padding: 1px 8px;
   border-radius: 999px;
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--panel-soft);
+  color: var(--blue-45);
   font-size: 11px;
   font-weight: 700;
 }
 
-.eb-tab.active .eb-tab-count { background: #e0f2f4; color: var(--brand); }
+.eb-tab.active .eb-tab-count { background: var(--brand-100); color: var(--brand-ink); }
 
 .eb-grant {
   display: grid;
@@ -332,16 +334,12 @@
   gap: 12px;
   margin-bottom: 16px;
   padding: 14px;
-  border: 1px solid #e5e9f0;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--surface-sunken);
 }
 
-/* The shared dropdown fills its column here, not a fixed filter width. */
-.eb-grant .filter-dropdown { display: block; }
-.eb-grant .filter-dropdown-btn { width: 100%; min-width: 0; max-width: none; }
-.eb-grant .filter-dropdown-menu { min-width: 100%; }
-.eb-grant .legacy-btn { height: 40px; white-space: nowrap; }
+.eb-grant .legacy-btn { justify-content: center; height: 44px; white-space: nowrap; }
 .eb-grant-note { grid-column: 1 / -1; margin-top: -4px; }
 
 @media (max-width: 640px) {

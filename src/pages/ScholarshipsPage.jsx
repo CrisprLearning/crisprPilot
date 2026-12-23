@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Select from '../components/Select';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField, FilterDateRange } from '../components/MoreFilters';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import HeaderActions from '../components/HeaderActions';
 import { confirmDialog } from '../components/DialogHost';
@@ -85,6 +90,7 @@ export default function ScholarshipsPage() {
 
   const [result, setResult] = useState(null);
   const [summary, setSummary] = useState(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
   const [schemes, setSchemes] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -133,7 +139,8 @@ export default function ScholarshipsPage() {
   useEffect(() => {
     if (!datesValid) return undefined;
     const controller = new AbortController();
-    scholarshipSummary(filters, { signal: controller.signal }).then(setSummary).catch(() => { if (!controller.signal.aborted) setSummary(null); });
+    setSummaryFailed(false);
+    scholarshipSummary(filters, { signal: controller.signal }).then(setSummary).catch(() => { if (!controller.signal.aborted) { setSummary(null); setSummaryFailed(true); } });
     return () => controller.abort();
   }, [filters, reloadKey, datesValid]);
 
@@ -229,7 +236,7 @@ export default function ScholarshipsPage() {
   }
 
   function clearFilters() {
-    setSearchInput(''); setSearchQuery(''); setMine(false); setSchemeIds([]); setBatchIds([]); setCatalogIds([]); setFrom(''); setTo(''); setCurrentPage(1);
+    setMine(false); setSchemeIds([]); setBatchIds([]); setCatalogIds([]); setFrom(''); setTo(''); setCurrentPage(1);
   }
 
   const rows = result?.rows || [];
@@ -241,7 +248,7 @@ export default function ScholarshipsPage() {
   const start = total === 0 ? 0 : (currentPage - 1) * pageSize;
   const firstLoad = isLoading && !result;
   const allCount = SCHOLARSHIP_STATUSES.reduce((sum, key) => sum + (Number(counts[key]) || 0), 0);
-  const hasFilters = Boolean(searchQuery || mine || schemeIds.length || batchIds.length || catalogIds.length || from || to);
+  const hasFilters = Boolean(mine || schemeIds.length || batchIds.length || catalogIds.length || from || to);
   const schemeName = (id) => schemes.find((scheme) => scheme.id === id)?.name || `Scheme #${id}`;
   const batchName = (id) => options.batches.find((batch) => batch.id === id)?.name || `Batch #${id}`;
   const courseName = (id) => options.courses.find((course) => course.id === id)?.title || `Course #${id}`;
@@ -277,11 +284,11 @@ export default function ScholarshipsPage() {
       ) : null}
 
       <div data-testid="scholarship-totals">
-        <div className="orders-stats-row" aria-live="polite">
-          <StatCard icon="ti-medall" tone="teal" value={summary ? formatMoney(summary.amount, { currency: summary.currency }) : '…'} label={`Scholarships Given${hasFilters ? ' (under these filters)' : ''}`} />
-          <StatCard icon="ti-check" tone="green" value={summary ? summary.count : '…'} label={`Concession${summary?.count === 1 ? '' : 's'} Applied`} />
-          <StatCard icon="ti-time" tone="orange" value={result ? (Number(counts.pending) || 0) : '…'} label="Awaiting Approval" />
-          <StatCard icon="ti-user" tone="indigo" value={result ? (Number(counts.approved) || 0) : '…'} label="Awaiting Second Approver" />
+        <div className="orders-stats-row" aria-live="polite" {...tilesLoading(datesValid && ((!summary && !summaryFailed) || (isLoading && !result)))}>
+          <StatCard icon="ti-medall" tone="teal" value={summary ? formatMoney(summary.amount, { currency: summary.currency }) : '—'} label={`Scholarships Given${hasFilters ? ' (under these filters)' : searchQuery ? ' (for this search)' : ''}`} />
+          <StatCard icon="ti-check" tone="green" value={summary ? summary.count : '—'} label={`Concession${summary?.count === 1 ? '' : 's'} Applied`} />
+          <StatCard icon="ti-time" tone="orange" value={result ? (Number(counts.pending) || 0) : '—'} label="Awaiting Approval" />
+          <StatCard icon="ti-user" tone="indigo" value={result ? (Number(counts.approved) || 0) : '—'} label="Awaiting Second Approver" />
         </div>
         <div className="crp-breakdowns">
           <TotalList title="By Scheme" rows={summary?.byScheme || []} testId="scholarship-totals-scheme" />
@@ -290,36 +297,34 @@ export default function ScholarshipsPage() {
         </div>
       </div>
 
-      <div className="rf-tabs" role="tablist" aria-label="Scholarship status">
+      <div className="section-tabs" role="tablist" aria-label="Scholarship status">
         {TABS.map((tab) => (
-          <button key={tab.value || 'all'} type="button" role="tab" aria-selected={status === tab.value} className={`rf-tab ${status === tab.value ? 'is-on' : ''}`} onClick={() => { setStatus(tab.value); setCurrentPage(1); }} data-testid={`scholarship-tab-${tab.value || 'all'}`}>
+          <button key={tab.value || 'all'} type="button" role="tab" aria-selected={status === tab.value} onClick={() => { setStatus(tab.value); setCurrentPage(1); }} data-testid={`scholarship-tab-${tab.value || 'all'}`}>
             {tab.label} <span>{result ? (tab.value ? (Number(counts[tab.value]) || 0) : allCount) : '…'}</span>
           </button>
         ))}
       </div>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by student, order #, reason, or request #" type="text" className="search-input" placeholder="Search by student, order #, reason, or request #..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by student, order #, reason, or request #..." maxLength={80} />
         <MultiSelectDropdown value={schemeIds} onChange={page(setSchemeIds)} options={schemes.map((scheme) => scheme.id)} getLabel={schemeName} allLabel="All Schemes" plural="schemes" searchPlaceholder="Search schemes…" buttonClassName="filter-dropdown-btn" panelMinWidth={240} />
         <MultiSelectDropdown value={batchIds} onChange={page(setBatchIds)} options={options.batches.map((batch) => batch.id)} getLabel={batchName} allLabel="All Batches" plural="batches" searchPlaceholder="Search batches…" buttonClassName="filter-dropdown-btn" panelMinWidth={240} />
-        <MultiSelectDropdown value={catalogIds} onChange={page(setCatalogIds)} options={options.courses.map((course) => course.id)} getLabel={courseName} allLabel="All Courses" plural="courses" searchPlaceholder="Search courses…" buttonClassName="filter-dropdown-btn" panelMinWidth={240} />
-        <label className="co-date-filter">From
-          <input type="date" value={from} max={to || undefined} onChange={(event) => page(setFrom)(event.target.value)} aria-label="Requested from" />
-        </label>
-        <label className="co-date-filter">To
-          <input type="date" value={to} min={from || undefined} onChange={(event) => page(setTo)(event.target.value)} aria-label="Requested until" />
-        </label>
-        <label className="rf-toggle"><input type="checkbox" checked={mine} onChange={(e) => page(setMine)(e.target.checked)} /> Raised by me</label>
+        <MoreFilters active={[catalogIds.length, from || to, mine]} onClear={clearFilters} note={datesValid ? '' : 'The “From” date is after the “To” date.'}>
+          <FilterField label="Course">
+            <MultiSelectDropdown value={catalogIds} onChange={page(setCatalogIds)} options={options.courses.map((course) => course.id)} getLabel={courseName} allLabel="All Courses" plural="courses" searchPlaceholder="Search courses…" buttonClassName="filter-dropdown-btn" panelMinWidth={240} />
+          </FilterField>
+          <FilterField label="Raised by">
+            <label className="more-filters-check"><input type="checkbox" checked={mine} onChange={(e) => page(setMine)(e.target.checked)} /> Only requests raised by me</label>
+          </FilterField>
+          <FilterDateRange label="Requested" from={from} to={to} onFrom={page(setFrom)} onTo={page(setTo)} />
+        </MoreFilters>
         {hasFilters ? <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
 
       {!datesValid ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-calendar" />
-          <h4>Check The Dates</h4>
+          <h4>Check the dates</h4>
           <p>The From date is after the To date.</p>
         </div>
       ) : null}
@@ -327,7 +332,7 @@ export default function ScholarshipsPage() {
       {datesValid && !isLoading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Scholarships</h4>
+          <h4>Could not load scholarships</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -345,7 +350,7 @@ export default function ScholarshipsPage() {
                 <th>Reason</th>
                 <th>Requested</th>
                 <th>Status</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {firstLoad ? (
@@ -362,7 +367,6 @@ export default function ScholarshipsPage() {
                 {rows.map((request) => {
                   const busy = busyId === request.id;
                   const can = request.can || {};
-                  const anyAction = can.approve || can.reject || can.revoke || can.revert;
                   const open_ = request.status === 'pending' || request.status === 'approved';
                   return (
                     <tr key={request.id} data-testid={`scholarship-row-${request.id}`}>
@@ -397,13 +401,12 @@ export default function ScholarshipsPage() {
                         {request.decisionNote ? <div className="profile-subtext" title={request.decisionNote}>“{request.decisionNote}”</div> : null}
                       </td>
                       <td className="actions-column">
-                        <div className="rf-row-actions">
-                          {can.approve ? <button type="button" className="legacy-btn legacy-btn-success" disabled={busy} onClick={() => setOpen({ request, action: 'approve' })}><Icon className="ti ti-check" /> {request.status === 'approved' ? 'Second Approval' : 'Approve'}</button> : null}
-                          {can.reject ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busy} onClick={() => setOpen({ request, action: 'reject' })}><Icon className="ti ti-close" /> Reject</button> : null}
-                          {can.revert ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busy} onClick={() => setOpen({ request, action: 'revert' })}><Icon className="ti ti-reload" /> Revert</button> : null}
-                          {can.revoke ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busy} onClick={() => revoke(request)}><Icon className="ti ti-back-left" /> Revoke Request</button> : null}
-                          {!anyAction ? <span className="rf-readonly">{open_ ? (viewer.canApprove ? 'Needs another approver' : 'Awaiting an approver') : '—'}</span> : null}
-                        </div>
+                        <ActionMenu label="Request actions" busy={busy} empty={<span className="rf-readonly">{open_ ? (viewer.canApprove ? 'Needs another approver' : 'Awaiting an approver') : '—'}</span>} items={[
+                          can.approve && { icon: 'ti-check', label: request.status === 'approved' ? 'Second Approval' : 'Approve', onClick: () => setOpen({ request, action: 'approve' }) },
+                          can.reject && { icon: 'ti-close', label: 'Reject', danger: true, onClick: () => setOpen({ request, action: 'reject' }) },
+                          can.revert && { icon: 'ti-reload', label: 'Revert', onClick: () => setOpen({ request, action: 'revert' }) },
+                          can.revoke && { icon: 'ti-back-left', label: 'Revoke Request', danger: true, onClick: () => revoke(request) },
+                        ]} />
                       </td>
                     </tr>
                   );
@@ -433,9 +436,9 @@ export default function ScholarshipsPage() {
       {datesValid && !isLoading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-medall" />
-          <h4>No Scholarship Requests</h4>
-          {hasFilters
-            ? <p>No requests match these filters. <button type="button" onClick={clearFilters}>Clear the filters</button> to see them all.</p>
+          <h4>No scholarship requests</h4>
+          {hasFilters || searchQuery
+            ? <NoMatches what="requests" search={searchQuery} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
             : <p>{status ? `There are no requests that are ${scholarshipStatusMeta(status).label.toLowerCase()}.` : 'No scholarship has been asked for yet.'}{viewer.canRequest ? ' Use Request Scholarship to ask for one on a student\'s fee order.' : ''}</p>}
         </div>
       ) : null}

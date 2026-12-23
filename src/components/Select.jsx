@@ -24,6 +24,8 @@ import './Select.css';
  *   `page-size-select`). Only layout properties of `style` are applied.
  * - `tone` is written to `data-tone` on the trigger, for variants that
  *   colour themselves by the current value (the leads table pills).
+ * - `renderOption(option, inTrigger)` draws an option with more than its text,
+ *   e.g. a flag; the option's text still names and searches it.
  * - In a row (filter bar, toolbar, pagination) the trigger sizes to content;
  *   anywhere else (a form field) it fills its container.
  */
@@ -72,6 +74,7 @@ export default function Select({
   title,
   placeholder,
   tone,
+  renderOption,
   'aria-label': ariaLabel,
 }) {
   const controlled = value !== undefined;
@@ -260,7 +263,7 @@ export default function Select({
                   onMouseEnter={() => setActive(index)}
                   onClick={() => choose(option)}
                 >
-                  {option.label || ' '}
+                  {renderOption ? renderOption(option, false) : option.label || ' '}
                 </button>
               </React.Fragment>
             );
@@ -288,7 +291,7 @@ export default function Select({
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <span className="filter-dropdown-label">{current ? current.label : placeholder || ' '}</span>
+        <span className="filter-dropdown-label">{current ? (renderOption ? renderOption(current, true) : current.label) : placeholder || ' '}</span>
         <Icon className={`ti ti-angle-${open ? 'up' : 'down'}`} />
       </button>
       {panel}

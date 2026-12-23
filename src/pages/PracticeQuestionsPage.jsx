@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import { PageSkeletonBlocks } from '../components/FilterBarSkeleton';
+import StateBlock from '../components/StateBlock';
 import LatexText from '../components/LatexText';
 import { confirmDialog } from '../components/DialogHost';
 import { openPdf, loadTesseract } from '../lib/pdfOcr';
@@ -398,51 +401,38 @@ export default function PracticeQuestionsPage() {
       </div>
 
       {/* ═══ Bundle Management Section ═══ */}
-      <div style={{ background: 'white', padding: '20px', borderRadius: '8px', marginBottom: '30px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
+      <div style={{ background: 'var(--panel)', padding: '20px', borderRadius: '8px', marginBottom: '30px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
 
         {/* Bundle Search */}
-        {!bundlesError && (bundlesTotal > 0 || hasBundleFilter || bundleSearch) && (
+        {!bundlesError && (bundlesLoading || bundlesTotal > 0 || hasBundleFilter || bundleSearch) && (
           <div style={{ marginBottom: '15px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ position: 'relative', flex: 1, maxWidth: '300px' }}>
-              <Icon className="ti ti-search" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
-              <input type="text" value={bundleSearch} onChange={e => setBundleSearch(e.target.value)} className="form-control" placeholder="Search Bundles..." style={{ fontSize: '13px', padding: '8px 12px 8px 35px' }} />
-            </div>
-            {hasBundleFilter && !bundlesLoading && <span style={{ fontSize: '12px', color: '#64748b' }}>Found {bundlesTotal} bundle{bundlesTotal !== 1 ? 's' : ''}</span>}
+            <SearchBar style={{ flex: 1, maxWidth: '340px' }} value={bundleSearch} onChange={setBundleSearch} placeholder="Search bundles..." />
+            {hasBundleFilter && !bundlesLoading && <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Found {bundlesTotal} bundle{bundlesTotal !== 1 ? 's' : ''}</span>}
           </div>
         )}
 
         {/* Bundles Grid */}
         {bundlesError ? (
-          <div className="empty-state">
-            <Icon className="ti ti-alert" />
-            <h4>Could not load bundles</h4>
-            <p>{bundlesError}</p>
-            <button type="button" className="page-action-button" style={{ marginTop: 16 }} onClick={loadBundles}>
-              <Icon className="ti ti-reload" /> Retry
-            </button>
-          </div>
+          <div className="is-plain"><StateBlock error title="Could not load bundles" onRetry={() => loadBundles()}>{bundlesError}</StateBlock></div>
         ) : bundlesLoading ? (
-          <div style={{ textAlign: 'center', padding: '30px 20px', color: '#64748b' }}>
-            <Icon className="ti ti-reload" style={{ fontSize: '28px', opacity: 0.5, display: 'block', marginBottom: '10px', animation: 'spin 1s linear infinite' }} />
-            <div style={{ fontSize: '14px' }}>Loading bundles…</div>
-          </div>
+          <PageSkeletonBlocks label="Loading bundles" heights={[76, 76]} />
         ) : bundles.length > 0 ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '15px' }}>
             {bundles.map(bundle => {
               const sel = !!selectedBundles[bundle.id];
               const loaded = bundleQuestions[bundle.id];
               return (
-                <div key={bundle.id} onClick={() => toggleBundle(bundle)} style={{ border: `2px solid ${sel ? '#005f73' : '#e2e8f0'}`, borderRadius: '6px', padding: '15px', background: sel ? '#f0f8fa' : 'white', cursor: 'pointer', transition: 'all 0.2s' }}>
+                <div key={bundle.id} onClick={() => toggleBundle(bundle)} style={{ border: `2px solid ${sel ? '#005f73' : '#e2e8f0'}`, borderRadius: '6px', padding: '15px', background: sel ? 'var(--brand-50)' : 'var(--panel)', cursor: 'pointer', transition: 'all 0.2s' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <input type="checkbox" checked={sel} onChange={() => toggleBundle(bundle)} onClick={e => e.stopPropagation()} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />
-                      <strong style={{ fontSize: '15px', color: '#1e293b' }}>{bundle.title || `Bundle ${bundle.id}`}</strong>
+                      <strong style={{ fontSize: '15px', color: 'var(--ink)' }}>{bundle.title || `Bundle ${bundle.id}`}</strong>
                     </div>
                     <button onClick={e => { e.stopPropagation(); deleteBundle(bundle); }} style={{ padding: '4px 8px', fontSize: '11px', background: '#d1174a', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
                       <Icon className="ti ti-trash" /> Delete
                     </button>
                   </div>
-                  <div style={{ fontSize: '13px', color: '#64748b' }}>
+                  <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
                     {loaded?.status === 'ready' && <div><Icon className="ti ti-files" /> {plural(loaded.rows.length, 'question')}</div>}
                     {sel && loaded?.status === 'loading' && <div><Icon className="ti ti-reload" /> Loading questions…</div>}
                     <div style={{ marginTop: '5px' }}><Icon className="ti ti-calendar" /> {fmtDate(bundle.createdAt)}</div>
@@ -452,19 +442,18 @@ export default function PracticeQuestionsPage() {
             })}
           </div>
         ) : (
-          <div style={{ textAlign: 'center', padding: '30px 20px', color: '#64748b' }}>
-            <Icon className="ti ti-package" style={{ fontSize: '40px', opacity: 0.5, display: 'block', marginBottom: '10px' }} />
-            <div style={{ fontSize: '14px' }}>{hasBundleFilter ? 'No bundles match your search.' : 'No bundles yet. Upload a PDF to create your first bundle.'}</div>
+          <div className="is-plain">
+            <StateBlock icon="ti-package" title={hasBundleFilter ? 'No bundles match' : 'No bundles yet'}>{hasBundleFilter ? 'Try another search.' : 'Upload a PDF to create your first bundle.'}</StateBlock>
           </div>
         )}
 
         {/* Bottom: Pagination + Create Quiz */}
         {!bundlesError && (bundlesTotal > 0 || selectedBundleCount > 0) && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px', paddingTop: '15px', borderTop: '1px solid #e2e8f0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px', paddingTop: '15px', borderTop: '1px solid var(--line)' }}>
             {bundleTotalPages > 1 ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <button onClick={() => setBundlePage(p => Math.max(1, p - 1))} disabled={bundlePage === 1} className="btn btn-sm" style={{ padding: '6px 12px', fontSize: '12px' }}><Icon className="ti ti-angle-left" /> Prev</button>
-                <span style={{ fontSize: '13px', color: '#334155' }}>Page {bundlePage} of {bundleTotalPages}</span>
+                <span style={{ fontSize: '13px', color: 'var(--ink-2)' }}>Page {bundlePage} of {bundleTotalPages}</span>
                 <button onClick={() => setBundlePage(p => Math.min(bundleTotalPages, p + 1))} disabled={bundlePage >= bundleTotalPages} className="btn btn-sm" style={{ padding: '6px 12px', fontSize: '12px' }}>Next <Icon className="ti ti-angle-right" /></button>
               </div>
             ) : <div />}
@@ -474,13 +463,13 @@ export default function PracticeQuestionsPage() {
                 {selectedBundleCount > 0 && <span style={{ background: 'rgba(255,255,255,0.2)', padding: '2px 8px', borderRadius: '10px', fontSize: '12px' }}>{selectedBundleCount}</span>}
               </button>
               {selectedBundleCount > 0 && selectedBundlesReady && unverifiedCount > 0 && (
-                <span style={{ fontSize: '11px', color: '#7a4a00', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                <span style={{ fontSize: '11px', color: 'var(--warning)', display: 'flex', alignItems: 'center', gap: '5px' }}>
                   <Icon className="ti ti-alert-triangle" />
                   {unverifiedCount} of {selectedQuestions.length} questions not verified. Verify them to continue.
                 </span>
               )}
               {selectedBundleCount > 0 && allVerified && (
-                <span style={{ fontSize: '11px', color: '#0d3b2f', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                <span style={{ fontSize: '11px', color: 'var(--teal-32)', display: 'flex', alignItems: 'center', gap: '5px' }}>
                   <Icon className="ti ti-check" /> All {selectedQuestions.length} questions verified
                 </span>
               )}
@@ -491,14 +480,14 @@ export default function PracticeQuestionsPage() {
 
       {/* ═══ Questions Preview Section ═══ */}
       {selectedBundleCount > 0 && (
-        <div style={{ background: 'white', padding: '30px', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
+        <div style={{ background: 'var(--panel)', padding: '30px', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
           {/* Header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '15px', marginBottom: '20px', paddingBottom: '15px', borderBottom: '2px solid #e2e8f0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '15px', marginBottom: '20px', paddingBottom: '15px', borderBottom: '2px solid var(--line)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-              <h3 style={{ margin: 0, color: '#1e293b' }}>Questions Preview</h3>
-              <div style={{ fontSize: '14px', color: '#64748b' }}>
+              <h3 style={{ margin: 0, color: 'var(--ink)' }}>Questions Preview</h3>
+              <div style={{ fontSize: '14px', color: 'var(--muted)' }}>
                 Total: <strong>{filteredQuestions.length}</strong> {filteredQuestions.length === 1 ? 'question' : 'questions'}
-                <span style={{ color: '#005f73', marginLeft: '10px' }}>({selectedBundleCount} bundle{selectedBundleCount > 1 ? 's' : ''} selected)</span>
+                <span style={{ color: 'var(--brand-ink)', marginLeft: '10px' }}>({selectedBundleCount} bundle{selectedBundleCount > 1 ? 's' : ''} selected)</span>
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
@@ -510,7 +499,7 @@ export default function PracticeQuestionsPage() {
               {filteredQuestions.length > 1 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <button onClick={() => setCurrentQIdx(i => Math.max(0, i - 1))} disabled={currentQIdx === 0} className="btn btn-sm" style={{ padding: '6px 12px', fontSize: '12px' }}><Icon className="ti ti-angle-left" /> Prev</button>
-                  <span style={{ fontSize: '13px', color: '#334155', fontWeight: 600 }}>{currentQIdx + 1} / {filteredQuestions.length}</span>
+                  <span style={{ fontSize: '13px', color: 'var(--ink-2)', fontWeight: 600 }}>{currentQIdx + 1} / {filteredQuestions.length}</span>
                   <button onClick={() => setCurrentQIdx(i => Math.min(filteredQuestions.length - 1, i + 1))} disabled={currentQIdx >= filteredQuestions.length - 1} className="btn btn-sm" style={{ padding: '6px 12px', fontSize: '12px' }}>Next <Icon className="ti ti-angle-right" /></button>
                 </div>
               )}
@@ -518,7 +507,7 @@ export default function PracticeQuestionsPage() {
           </div>
 
           {failedBundleIds.length > 0 && (
-            <div style={{ marginBottom: '20px', padding: '12px 15px', background: '#fdecea', borderLeft: '4px solid #d1174a', borderRadius: '4px', fontSize: '13px', color: '#b0123f', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+            <div style={{ marginBottom: '20px', padding: '12px 15px', background: 'var(--danger-bg)', borderLeft: '4px solid var(--rose-55)', borderRadius: '4px', fontSize: '13px', color: 'var(--danger)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
               <Icon className="ti ti-alert" />
               <span>Could not load the questions of {failedBundleIds.map(id => `"${selectedBundles[id]?.title || `Bundle ${id}`}"`).join(', ')}.</span>
               <button type="button" className="btn btn-sm" style={{ padding: '4px 10px', fontSize: '12px' }} onClick={() => failedBundleIds.forEach(id => loadBundleQuestions(id))}>
@@ -529,16 +518,16 @@ export default function PracticeQuestionsPage() {
 
           {/* Single Question Card */}
           {currentQ ? (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden', transition: 'all 0.3s' }}>
+            <div style={{ border: '1px solid var(--line)', borderRadius: '8px', overflow: 'hidden', transition: 'all 0.3s' }}>
               {/* Question Header */}
-              <div style={{ background: '#f8fafc', padding: '15px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap', gap: '10px' }}>
-                <div style={{ fontWeight: 600, color: '#005f73', fontSize: '14px' }}>
+              <div style={{ background: 'var(--surface-sunken)', padding: '15px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--line)', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ fontWeight: 600, color: 'var(--brand-ink)', fontSize: '14px' }}>
                   Question #{currentQIdx + 1} • ID: {currentQ.id}
-                  <span style={{ fontSize: '12px', color: '#005f73', fontWeight: 600, marginLeft: '8px', background: '#e3f2f5', padding: '2px 8px', borderRadius: '4px' }}><Icon className="ti ti-package" /> {selectedBundles[currentQ.bundleId]?.title || `Bundle ${currentQ.bundleId}`}</span>
+                  <span style={{ fontSize: '12px', color: 'var(--brand-ink)', fontWeight: 600, marginLeft: '8px', background: 'var(--info-bg)', padding: '2px 8px', borderRadius: '4px' }}><Icon className="ti ti-package" /> {selectedBundles[currentQ.bundleId]?.title || `Bundle ${currentQ.bundleId}`}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  {currentQ.challenged && <span style={{ padding: '4px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: 600, background: '#fdecea', color: '#b0123f' }}>Challenged</span>}
-                  <span onClick={toggleVerified} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: savingField ? 'wait' : 'pointer', padding: '4px 12px', borderRadius: '12px', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', marginLeft: '10px', background: currentQ.verified ? '#e3f5ea' : '#fff1c9', color: currentQ.verified ? '#0d3b2f' : '#7a4a00' }} title="Click to toggle verification status">
+                  {currentQ.challenged && <span style={{ padding: '4px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: 600, background: 'var(--danger-bg)', color: 'var(--danger)' }}>Challenged</span>}
+                  <span onClick={toggleVerified} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: savingField ? 'wait' : 'pointer', padding: '4px 12px', borderRadius: '12px', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', marginLeft: '10px', background: currentQ.verified ? 'var(--success-bg)' : 'var(--warning-bg)', color: currentQ.verified ? 'var(--teal-32)' : 'var(--warning)' }} title="Click to toggle verification status">
                     <span style={{ width: '8px', height: '8px', borderRadius: '50%', display: 'inline-block', background: currentQ.verified ? '#146a62' : '#ffc107' }}></span>
                     {currentQ.verified ? 'Verified' : 'Unverified'}
                   </span>
@@ -549,14 +538,14 @@ export default function PracticeQuestionsPage() {
               <div style={{ padding: '20px' }}>
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '15px' }}>
                   {currentImage ? (
-                    <img src={currentImage} alt={`Question ${currentQIdx + 1}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '800px', border: '1px solid #e2e8f0', borderRadius: '6px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }} />
+                    <img src={currentImage} alt={`Question ${currentQIdx + 1}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '800px', border: '1px solid var(--line)', borderRadius: '6px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }} />
                   ) : currentQ.text ? (
                     // A question stored as text (maths between $…$) instead of an image.
-                    <div data-testid="practice-question-text" style={{ width: '100%', padding: '20px', fontSize: '15px', color: '#1e293b', whiteSpace: 'pre-wrap', lineHeight: 1.6, background: '#fff', border: '1px solid #e2e8f0', borderRadius: '6px' }}>
+                    <div data-testid="practice-question-text" style={{ width: '100%', padding: '20px', fontSize: '15px', color: 'var(--ink)', whiteSpace: 'pre-wrap', lineHeight: 1.6, background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: '6px' }}>
                       <LatexText text={currentQ.text} />
                     </div>
                   ) : (
-                    <div style={{ width: '100%', padding: '40px 20px', textAlign: 'center', color: '#64748b', background: '#f8fafc', border: '1px dashed #e2e8f0', borderRadius: '6px' }}>
+                    <div style={{ width: '100%', padding: '40px 20px', textAlign: 'center', color: 'var(--muted)', background: 'var(--surface-sunken)', border: '1px dashed var(--line)', borderRadius: '6px' }}>
                       <Icon className="ti ti-image" style={{ fontSize: '40px', opacity: 0.5, display: 'block', marginBottom: '10px' }} />
                       <div style={{ fontSize: '14px' }}>This question has no image or text stored.</div>
                     </div>
@@ -565,47 +554,47 @@ export default function PracticeQuestionsPage() {
                 {/* The stored solution, when the question has one. */}
                 {currentQ.solutionUrl ? (
                   <details key={currentQ.id} style={{ marginBottom: '15px' }}>
-                    <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: '#005f73' }}><Icon className="ti ti-light-bulb" /> Show solution</summary>
+                    <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 600, color: 'var(--brand-ink)' }}><Icon className="ti ti-light-bulb" /> Show solution</summary>
                     <div style={{ display: 'flex', justifyContent: 'center', marginTop: '10px' }}>
-                      <img src={currentQ.solutionUrl} alt={`Solution to question ${currentQIdx + 1}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '800px', border: '1px solid #e2e8f0', borderRadius: '6px' }} />
+                      <img src={currentQ.solutionUrl} alt={`Solution to question ${currentQIdx + 1}`} style={{ maxWidth: '100%', height: 'auto', maxHeight: '800px', border: '1px solid var(--line)', borderRadius: '6px' }} />
                     </div>
                   </details>
                 ) : null}
               </div>
 
               {/* Question Metadata (inline editing) */}
-              <div style={{ padding: '15px 20px', background: '#f8fafc', borderTop: '1px solid #e2e8f0' }}>
+              <div style={{ padding: '15px 20px', background: 'var(--surface-sunken)', borderTop: '1px solid var(--line)' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 2fr', gap: '15px' }}>
                   {/* Average Time */}
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <label style={{ fontSize: '11px', color: '#64748b', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>Avg Time</label>
+                    <label style={{ fontSize: '11px', color: 'var(--muted)', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>Avg Time</label>
                     <input type="text" value={avgTimeDraft} onChange={e => setAvgTimeDraft(e.target.value.replace(/\D/g, ''))} onBlur={e => saveAvgTime(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} className="form-control" placeholder="seconds" maxLength="4" style={{ fontSize: '13px', padding: '6px 10px' }} />
                     <div style={{ marginTop: '5px', display: 'flex', flexWrap: 'wrap', gap: '3px' }}>
                       {[30, 60, 120, 180].map(v => (
-                        <span key={v} onClick={() => saveAvgTime(v)} style={{ padding: '2px 6px', background: '#e2e8f0', borderRadius: '4px', fontSize: '10px', cursor: 'pointer', userSelect: 'none' }}>{v >= 60 ? `${v / 60}m` : `${v}s`}</span>
+                        <span key={v} onClick={() => saveAvgTime(v)} style={{ padding: '2px 6px', background: 'var(--line)', borderRadius: '4px', fontSize: '10px', cursor: 'pointer', userSelect: 'none' }}>{v >= 60 ? `${v / 60}m` : `${v}s`}</span>
                       ))}
                     </div>
                   </div>
 
                   {/* Difficulty Level */}
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <label style={{ fontSize: '11px', color: '#64748b', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>Level</label>
+                    <label style={{ fontSize: '11px', color: 'var(--muted)', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>Level</label>
                     <div style={{ display: 'flex', gap: '5px' }}>
                       {['Easy', 'Medium', 'Hard'].map(lvl => (
-                        <button key={lvl} onClick={() => saveLevel(lvl)} disabled={Boolean(savingField)} style={{ flex: 1, padding: '6px', fontSize: '11px', border: '1px solid #e2e8f0', borderRadius: '4px', cursor: 'pointer', background: currentQ.level === lvl ? (lvl === 'Easy' ? '#146a62' : lvl === 'Medium' ? '#ffc107' : '#d1174a') : 'white', color: currentQ.level === lvl ? 'white' : '#1e293b', fontWeight: currentQ.level === lvl ? 600 : 400 }}>{lvl}</button>
+                        <button key={lvl} onClick={() => saveLevel(lvl)} disabled={Boolean(savingField)} style={{ flex: 1, padding: '6px', fontSize: '11px', border: '1px solid var(--line)', borderRadius: '4px', cursor: 'pointer', background: currentQ.level === lvl ? (lvl === 'Easy' ? '#146a62' : lvl === 'Medium' ? '#ffc107' : '#d1174a') : 'var(--panel)', color: currentQ.level === lvl ? 'white' : 'var(--ink)', fontWeight: currentQ.level === lvl ? 600 : 400 }}>{lvl}</button>
                       ))}
                     </div>
                   </div>
 
                   {/* Correct Answer */}
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <label style={{ fontSize: '11px', color: '#64748b', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>Correct Answer</label>
+                    <label style={{ fontSize: '11px', color: 'var(--muted)', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>Correct Answer</label>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '5px' }}>
                       {['A', 'B', 'C', 'D'].map(ans => (
-                        <button key={ans} onClick={() => saveAnswer(ans)} disabled={Boolean(savingField)} style={{ padding: '6px', fontSize: '12px', fontWeight: 600, border: '1px solid #e2e8f0', borderRadius: '4px', cursor: 'pointer', background: currentAnswer === ans ? '#146a62' : 'white', color: currentAnswer === ans ? 'white' : '#1e293b' }}>{ans}</button>
+                        <button key={ans} onClick={() => saveAnswer(ans)} disabled={Boolean(savingField)} style={{ padding: '6px', fontSize: '12px', fontWeight: 600, border: '1px solid var(--line)', borderRadius: '4px', cursor: 'pointer', background: currentAnswer === ans ? '#146a62' : 'var(--panel)', color: currentAnswer === ans ? 'white' : 'var(--ink)' }}>{ans}</button>
                       ))}
                     </div>
-                    <div style={{ marginTop: '5px', fontSize: '10px', color: '#64748b' }}>
+                    <div style={{ marginTop: '5px', fontSize: '10px', color: 'var(--muted)' }}>
                       {currentAnswer ? `Saved as ${currentAnswer}.` : 'No answer is stored yet; pick one to set it.'}
                     </div>
                   </div>
@@ -613,7 +602,7 @@ export default function PracticeQuestionsPage() {
                   {/* Module + Chapter */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '10px' }}>
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      <label style={{ fontSize: '11px', color: '#64748b', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>Module</label>
+                      <label style={{ fontSize: '11px', color: 'var(--muted)', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>Module</label>
                       <Select value={currentQ.subject || ''} disabled={Boolean(savingField)} onChange={e => saveSubject(e.target.value)} className="form-control" style={{ fontSize: '13px', padding: '6px 10px' }}>
                         <option value="">None</option>
                         <option value="Physics">Physics</option>
@@ -623,7 +612,7 @@ export default function PracticeQuestionsPage() {
                       </Select>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      <label style={{ fontSize: '11px', color: '#64748b', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>
+                      <label style={{ fontSize: '11px', color: 'var(--muted)', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 600 }}>
                         Chapter {currentQ.subject ? `from ${currentQ.subject}` : ''}
                       </label>
                       <Select value={currentChapterCode} disabled={Boolean(savingField) || !currentQ.subject} onChange={e => saveChapter(e.target.value)} className="form-control" style={{ fontSize: '13px', padding: '6px 10px' }}>
@@ -635,7 +624,7 @@ export default function PracticeQuestionsPage() {
                         ))}
                       </Select>
                       {currentQ.chapter && !currentChapterCode && (
-                        <div style={{ marginTop: '5px', fontSize: '10px', color: '#64748b' }}>Current: {currentQ.chapter}</div>
+                        <div style={{ marginTop: '5px', fontSize: '10px', color: 'var(--muted)' }}>Current: {currentQ.chapter}</div>
                       )}
                     </div>
                   </div>
@@ -643,15 +632,13 @@ export default function PracticeQuestionsPage() {
               </div>
             </div>
           ) : !selectedBundlesReady && failedBundleIds.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
+            <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--muted)' }}>
               <Icon className="ti ti-reload" style={{ fontSize: '40px', opacity: 0.5, marginBottom: '15px', display: 'block', animation: 'spin 1s linear infinite' }} />
               <p>Loading questions…</p>
             </div>
           ) : (
-            <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-              <Icon className="ti ti-clipboard" style={{ fontSize: '64px', color: '#e2e8f0', marginBottom: '20px', display: 'block' }} />
-              <h4 style={{ color: '#334155', marginBottom: '8px' }}>No Questions</h4>
-              <p style={{ color: '#64748b' }}>{verificationFilter === 'all' ? 'The selected bundles have no questions.' : 'No questions match this filter.'}</p>
+            <div className="is-plain">
+              <StateBlock icon="ti-clipboard" title="No questions">{verificationFilter === 'all' ? 'The selected bundles have no questions.' : 'No questions match this filter.'}</StateBlock>
             </div>
           )}
         </div>
@@ -671,25 +658,25 @@ export default function PracticeQuestionsPage() {
                 <div style={{ textAlign: 'center', padding: '20px 10px' }}>
                   {uploadModalResult.error || uploadModalResult.failures.length > 0 ? (
                     <>
-                      <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#fdecea', color: '#d1174a', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: '28px' }}>
+                      <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'var(--danger-bg)', color: 'var(--rose-55)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: '28px' }}>
                         <Icon className="ti ti-alert" />
                       </div>
                       {uploadModalResult.error ? (
-                        <div style={{ fontSize: '15px', fontWeight: 600, color: '#1e293b' }}>The upload failed: {uploadModalResult.error}</div>
+                        <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--ink)' }}>The upload failed: {uploadModalResult.error}</div>
                       ) : (
                         <>
-                          <div style={{ fontSize: '15px', fontWeight: 600, color: '#1e293b' }}>
+                          <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--ink)' }}>
                             {uploadModalResult.uploaded === 0
                               ? 'No question was created.'
                               : `${uploadModalResult.uploaded} of ${plural(uploadModalResult.totalPages, 'question')} ${uploadModalResult.totalPages === 1 ? 'was' : 'were'} uploaded.`}
                           </div>
                           {groupFailures(uploadModalResult.failures).map(group => (
-                            <div key={group.message} style={{ fontSize: '13px', color: '#64748b', marginTop: '8px' }}>
+                            <div key={group.message} style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '8px' }}>
                               {group.pages.length === 1 ? 'Page' : 'Pages'} {group.pages.join(', ')}: {group.message}
                             </div>
                           ))}
                           {uploadModalResult.uploaded === 0 && (
-                            <div style={{ fontSize: '13px', color: '#64748b', marginTop: '8px' }}>
+                            <div style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '8px' }}>
                               {uploadModalResult.bundleRemoved
                                 ? `The bundle "${uploadModalResult.title}" was not kept.`
                                 : `The empty bundle "${uploadModalResult.title}" could not be removed; delete it from the list.`}
@@ -700,20 +687,20 @@ export default function PracticeQuestionsPage() {
                     </>
                   ) : (
                     <>
-                      <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#e3f5ea', color: '#146a62', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: '28px' }}>
+                      <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'var(--success-bg)', color: 'var(--success)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: '28px' }}>
                         <Icon className="ti ti-check" />
                       </div>
-                      <div style={{ fontSize: '16px', fontWeight: 600, color: '#1e293b' }}>{plural(uploadModalResult.uploaded, 'question')} uploaded. You can close this window.</div>
+                      <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--ink)' }}>{plural(uploadModalResult.uploaded, 'question')} uploaded. You can close this window.</div>
                     </>
                   )}
                 </div>
               ) : uploadModalProcessing ? (
                 <div style={{ padding: '10px 0' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', color: '#005f73' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', color: 'var(--brand-ink)' }}>
                     <Icon className="ti ti-reload" style={{ fontSize: '18px', animation: 'spin 1s linear infinite' }} />
                     <strong>{processingMessage || 'Processing...'}</strong>
                   </div>
-                  <div style={{ width: '100%', height: '24px', background: '#e2e8f0', borderRadius: '12px', overflow: 'hidden' }}>
+                  <div style={{ width: '100%', height: '24px', background: 'var(--line)', borderRadius: '12px', overflow: 'hidden' }}>
                     <div style={{ height: '100%', width: `${processingProgress}%`, background: 'linear-gradient(135deg, #005f73 0%, #008a9e 100%)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 600, transition: 'width 0.3s ease' }}>
                       {processingProgress}%
                     </div>
@@ -722,21 +709,21 @@ export default function PracticeQuestionsPage() {
               ) : (
                 <>
                   <div className="form-group" style={{ marginBottom: '20px' }}>
-                    <label style={{ display: 'block', fontWeight: 600, color: '#1e293b', marginBottom: '8px', fontSize: '14px' }}>Bundle Name</label>
+                    <label style={{ display: 'block', fontWeight: 600, color: 'var(--ink)', marginBottom: '8px', fontSize: '14px' }}>Bundle Name</label>
                     <input type="text" value={uploadModalName} onChange={e => setUploadModalName(e.target.value)} className="form-control" placeholder="Enter bundle name..." autoFocus />
                   </div>
                   <div className="form-group" style={{ marginBottom: '4px' }}>
-                    <label style={{ display: 'block', fontWeight: 600, color: '#1e293b', marginBottom: '8px', fontSize: '14px' }}>PDF File</label>
+                    <label style={{ display: 'block', fontWeight: 600, color: 'var(--ink)', marginBottom: '8px', fontSize: '14px' }}>PDF File</label>
                     <input ref={modalFileInputRef} type="file" accept="application/pdf" style={{ display: 'none' }} onChange={handleModalFileSelect} />
-                    <button type="button" onClick={() => modalFileInputRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', fontSize: '14px', fontWeight: 500, background: '#f1f5f9', color: '#005f73', border: '1px solid #cbd5e1', borderRadius: '6px', cursor: 'pointer' }}>
+                    <button type="button" onClick={() => modalFileInputRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', fontSize: '14px', fontWeight: 500, background: 'var(--panel-soft)', color: 'var(--brand-ink)', border: '1px solid var(--blue-87)', borderRadius: '6px', cursor: 'pointer' }}>
                       <Icon className="ti ti-file" /> Choose File
                     </button>
                     {uploadModalFile && (
-                      <span style={{ marginLeft: '12px', fontSize: '13px', color: '#1e293b' }}>
-                        <Icon className="ti ti-check" style={{ color: '#146a62', marginRight: '4px' }} />{uploadModalFile.name}
+                      <span style={{ marginLeft: '12px', fontSize: '13px', color: 'var(--ink)' }}>
+                        <Icon className="ti ti-check" style={{ color: 'var(--success)', marginRight: '4px' }} />{uploadModalFile.name}
                       </span>
                     )}
-                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '8px' }}>Each page in the PDF becomes a question.</div>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '8px' }}>Each page in the PDF becomes a question.</div>
                   </div>
                 </>
               )}

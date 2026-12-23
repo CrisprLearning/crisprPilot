@@ -21,6 +21,8 @@ import {
   extractApiError,
 } from '../lib/locationsApi';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import { confirmDialog } from '../components/DialogHost';
@@ -31,7 +33,7 @@ import { instituteCountryCode, instituteLocale } from '../lib/localisation';
 import './LocationsPage.css';
 import { useToast } from '../lib/toast';
 import { STATION_TYPES, CREDIT_CAP_MAX, NAME_MAX as STATION_NAME_MAX, listStations, saveStation, setStationActive, stationTypeLabel } from '../lib/walletApi';
-import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 import { usePermission } from '../lib/userStore';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import StationMenuEditor from '../components/StationMenuEditor';
@@ -673,7 +675,7 @@ function StationDrawer({ station, location, onClose, onSaved, onMenuChanged }) {
         </div>
         {form.creditAllowed ? (
           <div className="asset-form-grid" style={{ marginTop: 12 }}>
-            <TextField label="Credit cap (₹)" required error={errors.creditCap} hint="The most one sale can be short by.">
+            <TextField label={`Credit cap (${currencySymbol()})`} required error={errors.creditCap} hint="The most one sale can be short by.">
               <input type="text" inputMode="decimal" className="float-control" placeholder=" " maxLength={8} value={form.creditCap} onChange={(e) => set('creditCap', e.target.value)} />
             </TextField>
           </div>
@@ -688,7 +690,7 @@ function StationDrawer({ station, location, onClose, onSaved, onMenuChanged }) {
             <StationMenuEditor stationId={station.id} stationType={form.type} onChanged={onMenuChanged} />
           </>
         ) : (
-          <p className="loc-form-lead" style={{ marginTop: 0 }}>Create the station first; its menu (Tea ₹10, Pen ₹5, …) is added right after.</p>
+          <p className="loc-form-lead" style={{ marginTop: 0 }}>Create the station first; its menu (Tea {currencySymbol()}10, Pen {currencySymbol()}5, …) is added right after.</p>
         )}
       </div>
     </Drawer>
@@ -708,6 +710,7 @@ export default function LocationsPage() {
 
   const [venues, setVenues] = useState([]);
   const [loadingVenues, setLoadingVenues] = useState(true);
+  const [venuesFailed, setVenuesFailed] = useState(false);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -748,9 +751,11 @@ export default function LocationsPage() {
   const loadVenues = useCallback(async () => {
     try {
       setVenues(await fetchAll(listVenues));
+      setVenuesFailed(false);
     } catch (err) {
       const info = extractApiError(err);
       if (info.status === 401) { navigate('/login', { replace: true }); return; }
+      setVenuesFailed(true);
       showToast('error', 'Could not load venues', info.message);
     } finally {
       setLoadingVenues(false);
@@ -972,7 +977,8 @@ export default function LocationsPage() {
   }
 
   const firstLoad = loadingLocations && locations.length === 0;
-  const stat = (value) => (firstLoad || loadingVenues ? '—' : value);
+  const noFigures = firstLoad || Boolean(loadError);
+  const stat = (value) => (noFigures || loadingVenues || venuesFailed ? '—' : value);
 
   return (
     <section className="locations-page mentor-profiles-page data-table-page">
@@ -990,11 +996,11 @@ export default function LocationsPage() {
         </button>
       </div>
 
-      <div className="loc-stats" aria-live="polite">
+      <div className="loc-stats" aria-live="polite" {...tilesLoading(firstLoad || loadingVenues)}>
         <div className="loc-stat">
           <div className="loc-stat-icon"><Icon className="ti ti-location-pin" /></div>
           <div>
-            <p className="loc-stat-value">{firstLoad ? '—' : counts.open} {!firstLoad && counts.closed ? <small>of {counts.all}</small> : null}</p>
+            <p className="loc-stat-value">{noFigures ? '—' : counts.open} {!noFigures && counts.closed ? <small>of {counts.all}</small> : null}</p>
             <p className="loc-stat-label">Open locations</p>
           </div>
         </div>
@@ -1015,7 +1021,7 @@ export default function LocationsPage() {
         <div className="loc-stat">
           <div className="loc-stat-icon indigo"><Icon className="ti ti-layers" /></div>
           <div>
-            <p className="loc-stat-value">{firstLoad ? '—' : totals.batches}</p>
+            <p className="loc-stat-value">{noFigures ? '—' : totals.batches}</p>
             <p className="loc-stat-label">Batches mapped to a location</p>
           </div>
         </div>
@@ -1025,17 +1031,7 @@ export default function LocationsPage() {
         {/* ── Master: locations list ───────────────────────── */}
         <aside className="loc-master" aria-label="Locations">
           <div className="loc-master-head">
-            <div className="loc-search">
-              <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-              <input
-                type="text"
-                placeholder="Search name, address, centre or device…"
-                value={search}
-                maxLength={80}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Search locations"
-              />
-            </div>
+            <SearchBar value={search} onChange={setSearch} placeholder="Search name, address, centre or device…" maxLength={80} aria-label="Search locations" />
             <div className="loc-seg" role="tablist" aria-label="Filter by status">
               {STATUS_FILTERS.map((f) => (
                 <button
@@ -1058,20 +1054,22 @@ export default function LocationsPage() {
             ) : loadError ? (
               <div className="loc-list-empty" role="alert">
                 <Icon className="ti ti-alert" />
-                <p>Could not load locations. {loadError}</p>
+                <h3>Could not load locations</h3>
+                <p>{loadError}</p>
                 <button type="button" className="loc-btn" onClick={loadLocations}><Icon className="ti ti-reload" /> Retry</button>
               </div>
             ) : locations.length === 0 ? (
               <div className="loc-list-empty">
                 <Icon className="ti ti-map-2" />
-                <p>No locations yet.</p>
+                <h3>No locations yet</h3>
                 <button type="button" className="loc-btn primary" onClick={() => setLocDrawer('new')}><Icon className="ti ti-plus" /> New Location</button>
               </div>
             ) : visible.length === 0 ? (
               <div className="loc-list-empty">
                 <Icon className="ti ti-search" />
-                <p>No locations match.</p>
-                <button type="button" className="loc-btn" onClick={() => { setSearch(''); setStatusFilter('all'); }}>Clear filters</button>
+                <h3>No locations match</h3>
+                {search.trim() ? <button type="button" className="loc-btn" onClick={() => setSearch('')}>Clear search</button> : null}
+                {statusFilter !== 'all' ? <button type="button" className="loc-btn" onClick={() => setStatusFilter('all')}>Show all locations</button> : null}
               </div>
             ) : (
               visible.map((loc) => {
@@ -1112,6 +1110,12 @@ export default function LocationsPage() {
         <div className="loc-detail">
           {firstLoad ? (
             <div className="loc-card"><div className="loc-skel" style={{ height: 180 }} /></div>
+          ) : loadError ? (
+            <div className="loc-card loc-detail-empty">
+              <Icon className="ti ti-map-2" />
+              <h3>No location to show</h3>
+              <p>The details appear here once the list has loaded.</p>
+            </div>
           ) : !selected ? (
             <div className="loc-card loc-detail-empty">
               <Icon className="ti ti-map-2" />
@@ -1289,7 +1293,8 @@ export default function LocationsPage() {
                 {stationsError ? (
                   <div className="loc-venues-empty" role="alert">
                     <Icon className="ti ti-alert" />
-                    <p>Could not load the vending stations. {stationsError}</p>
+                    <h3>Could not load the vending stations</h3>
+                    <p>{stationsError}</p>
                     <button type="button" className="loc-btn" onClick={loadStations}><Icon className="ti ti-reload" /> Retry</button>
                   </div>
                 ) : selectedStations.length === 0 ? (

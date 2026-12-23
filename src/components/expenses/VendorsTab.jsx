@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
 import FilterDropdown from '../FilterDropdown';
 import { confirmDialog } from '../DialogHost';
@@ -99,7 +100,7 @@ export default function VendorsTab({ options, canManage, showToast, onOptionsCha
     showToast('success', 'Excel File Ready', `${data.rows.length} vendors and ${bills.rows.length} bills exported.`);
   }
 
-  if (loadError) return <LoadError title="Could Not Load Vendors" message={loadError} onRetry={reload} />;
+  if (loadError) return <LoadError title="Could not load vendors" message={loadError} onRetry={reload} />;
 
   const totals = data?.totals || {};
   const vendors = data?.rows || [];
@@ -134,7 +135,7 @@ export default function VendorsTab({ options, canManage, showToast, onOptionsCha
                 <th className="crp-num">Paid</th>
                 <th className="crp-num">Outstanding</th>
                 <th>Next Due</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {!data ? <SkeletonRows columns={7} /> : (
@@ -179,7 +180,7 @@ export default function VendorsTab({ options, canManage, showToast, onOptionsCha
       ) : (
         <div className="empty-state">
           <Icon className="ti ti-truck" />
-          <h4>No Vendors</h4>
+          <h4>No vendors</h4>
           <p>No vendor has been added yet.{canManage ? ' Use Add Vendor to add the first one.' : ''}</p>
         </div>
       )}
@@ -201,7 +202,7 @@ export default function VendorsTab({ options, canManage, showToast, onOptionsCha
       {bills && openBills.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-check" />
-          <h4>Nothing To Pay</h4>
+          <h4>Nothing to pay</h4>
           <p>{filtered ? `Every bill of ${filtered.name} is paid.` : 'Every bill is paid.'}</p>
         </div>
       ) : (
@@ -216,7 +217,7 @@ export default function VendorsTab({ options, canManage, showToast, onOptionsCha
                 <th className="crp-num">Paid</th>
                 <th className="crp-num">Balance</th>
                 <th>Status</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {!bills ? <SkeletonRows columns={8} rows={4} /> : (
@@ -234,9 +235,7 @@ export default function VendorsTab({ options, canManage, showToast, onOptionsCha
                     <td className="crp-num"><b className={bill.overdue ? 'exp-overdue' : ''}>{formatMoney(bill.balance, { currency: bill.currency })}</b></td>
                     <td><ExpenseStatusPill expense={bill} /></td>
                     <td className="actions-column">
-                      <div className="rf-row-actions">
-                        {canManage ? <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setPaying(bill)}><Icon className="ti ti-wallet" /> Mark Paid</button> : <span className="rf-readonly">View only</span>}
-                      </div>
+                      <ActionMenu label="Bill actions" empty={<span className="rf-readonly">View only</span>} items={[canManage && { icon: 'ti-wallet', label: 'Mark Paid', onClick: () => setPaying(bill) }]} />
                     </td>
                   </tr>
                 ))}

@@ -21,7 +21,7 @@ const DEFAULTS = { currency: 'INR', locale: 'en-IN', timezone: 'Asia/Kolkata', c
 
 /**
  * The currencies the API knows, as config/localisation.php lists them:
- * symbol printed before the amount, exponent = digits after the decimal point
+ * symbol printed before the amount (its receipt icon is in lib/iconMap.js), exponent = digits after the decimal point
  * (amounts travel as whole minor units: 10^exponent of them make one major
  * unit), grouping 'indian' (1,25,000.00) or 'western' (125,000.00).
  */

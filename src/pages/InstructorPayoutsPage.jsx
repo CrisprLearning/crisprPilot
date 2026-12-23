@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { Link } from 'react-router-dom';
 import { apiError, apiFieldErrors } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
@@ -18,7 +19,10 @@ import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import { confirmDialog } from '../components/DialogHost';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import { SummaryTile, SummaryTiles } from '../components/SummaryTile';
 import Select from '../components/Select';
 import { BankStatusPill, PayoutInitiateDrawer, PayoutStatusPill, payoutBlocker } from '../components/PayoutPanels';
 import './InstructorPayoutsPage.css';
@@ -254,7 +258,7 @@ function EntryFormModal({ mode, instructor, entry, onClose, onSaved, onStale }) 
                 </label>
                 <label className="field-cell ip-span-2">
                   <div className={`float-field float-always ${errors.entryDate ? 'has-error' : ''}`}>
-                    <input type="date" className="float-control" max={today} value={form.entryDate} disabled={saving} onChange={(event) => setField('entryDate', event.target.value)} />
+                    <DateInput type="date" className="float-control" max={today} value={form.entryDate} disabled={saving} onChange={(event) => setField('entryDate', event.target.value)} />
                     <span className="float-label">Worked on <span className="ip-req">*</span></span>
                   </div>
                   <FieldError>{errors.entryDate}</FieldError>
@@ -274,7 +278,7 @@ function EntryFormModal({ mode, instructor, entry, onClose, onSaved, onStale }) 
                 </label>
                 <label className="field-cell">
                   <div className={`float-field float-always ${errors.entryDate ? 'has-error' : ''}`}>
-                    <input type="date" className="float-control" max={today} value={form.entryDate} disabled={saving} onChange={(event) => setField('entryDate', event.target.value)} />
+                    <DateInput type="date" className="float-control" max={today} value={form.entryDate} disabled={saving} onChange={(event) => setField('entryDate', event.target.value)} />
                     <span className="float-label">Paid on <span className="ip-req">*</span></span>
                   </div>
                   <FieldError>{errors.entryDate}</FieldError>
@@ -483,16 +487,10 @@ function LedgerDrawer({ instructorId, fallbackName, refreshKey, canManage, canPa
                               <td className="ip-right ip-num">{money(entry.balanceAfter, entry.currency)}</td>
                               {showActions && (
                                 <td className="ip-right">
-                                  {canChange(entry) && (
-                                    <span className="ip-row-actions">
-                                      <button type="button" className="ip-icon-btn" title="Edit" aria-label={`Edit ${entry.description}`} disabled={deletingId !== null} onClick={() => onOpenForm(isPayment ? 'payment' : 'work', instructor, entry)}>
-                                        <Icon className="ti ti-pencil" />
-                                      </button>
-                                      <button type="button" className="ip-icon-btn danger" title="Delete" aria-label={`Delete ${entry.description}`} disabled={deletingId !== null} onClick={() => removeEntry(entry)}>
-                                        <Icon className={`ti ${deletingId === entry.id ? 'ti-reload' : 'ti-trash'}`} />
-                                      </button>
-                                    </span>
-                                  )}
+                                  <ActionMenu label={`Actions for ${entry.description}`} busy={deletingId === entry.id} disabled={deletingId !== null} items={[
+                                    canChange(entry) && { icon: 'ti-pencil', label: 'Edit', onClick: () => onOpenForm(isPayment ? 'payment' : 'work', instructor, entry) },
+                                    canChange(entry) && { icon: 'ti-trash', label: 'Delete', danger: true, onClick: () => removeEntry(entry) },
+                                  ]} />
                                 </td>
                               )}
                             </tr>
@@ -659,33 +657,20 @@ export default function InstructorPayoutsPage() {
       </div>
 
       {!loadError && (
-        <div className="ip-summary">
+        <SummaryTiles loading={isLoading && !summary}>
           {[
-            { key: 'due', label: 'Balance due', value: summary && money(summary.balanceDue, summary.currency), sub: summary && `${summary.instructorsWithDue} of ${summary.instructors} ${summary.instructors === 1 ? 'instructor' : 'instructors'} owed`, tone: summary && summary.balanceDue > 0 ? 'is-due' : '' },
-            { key: 'earned', label: 'Total earnings', value: summary && money(summary.totalEarned, summary.currency), sub: 'Hours recorded, all instructors', tone: '' },
-            { key: 'paid', label: 'Total paid out', value: summary && money(summary.totalPaid, summary.currency), sub: 'Payments recorded', tone: 'is-paid' },
-            { key: 'count', label: 'Instructors', value: summary && String(summary.instructors), sub: 'Active and inactive', tone: '' },
-          ].map((card) => (
-            <div key={card.key} className={`ip-card ${card.tone}`}>
-              <span className="ip-card-label">{card.label}</span>
-              {summary ? <span className="ip-card-value ip-num">{card.value}</span> : <span className="ip-card-skeleton" />}
-              <span className="ip-card-sub">{summary ? card.sub : ' '}</span>
-            </div>
+            { key: 'due', label: 'Balance due', value: summary && money(summary.balanceDue, summary.currency), sub: summary && `${summary.instructorsWithDue} of ${summary.instructors} ${summary.instructors === 1 ? 'instructor' : 'instructors'} owed`, icon: 'ti-time', tone: 'orange' },
+            { key: 'earned', label: 'Total earnings', value: summary && money(summary.totalEarned, summary.currency), sub: 'Hours recorded, all instructors', icon: 'ti-stats-up', tone: 'teal' },
+            { key: 'paid', label: 'Total paid out', value: summary && money(summary.totalPaid, summary.currency), sub: 'Payments recorded', icon: 'ti-check', tone: 'green' },
+            { key: 'count', label: 'Instructors', value: summary && String(summary.instructors), sub: 'Active and inactive', icon: 'ti-user', tone: 'indigo' },
+          ].map(({ key, value, sub, ...tile }) => (
+            <SummaryTile key={key} {...tile} value={summary ? value : '—'} sub={summary ? sub : ' '} />
           ))}
-        </div>
+        </SummaryTiles>
       )}
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'} search-icon`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} aria-hidden="true" />
-          <input aria-label="Search by instructor or subject"
-            type="text"
-            className="search-input"
-            placeholder="Search by instructor or subject..."
-            value={searchQuery}
-            onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }}
-          />
-        </div>
+        <SearchBar value={searchQuery} onChange={(text) => { setSearchQuery(text); setCurrentPage(1); }} placeholder="Search by instructor or subject..." />
       </div>
 
       {(isLoading || instructors.length > 0) && !loadError && (
@@ -698,7 +683,7 @@ export default function InstructorPayoutsPage() {
                 <th>Total Paid</th>
                 <th>Balance Due</th>
                 <th>Bank &amp; Payout</th>
-                <th style={{ textAlign: 'center', width: '100px' }}>Actions</th>
+                <th style={{ textAlign: 'center', width: '100px' }} aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -803,7 +788,7 @@ export default function InstructorPayoutsPage() {
         <div className="students-table-container">
           <div className="empty-state" role="alert">
             <Icon className="ti ti-alert" />
-            <h4>Unable to load instructor payouts</h4>
+            <h4>Could not load instructor payouts</h4>
             <p>{loadError}</p>
             <button type="button" className="legacy-btn legacy-btn-default" style={{ marginTop: 12 }} onClick={loadInstructors}>
               <Icon className="ti ti-reload" /> Retry
@@ -816,7 +801,7 @@ export default function InstructorPayoutsPage() {
         <div className="students-table-container">
           <div className="empty-state">
             <Icon className="ti ti-money" />
-            <h4>No Instructors Found</h4>
+            <h4>No instructors found</h4>
             <p>{debouncedSearch ? 'No instructors match your search.' : 'No instructors have been added yet. Add them under Instructor Management to track their payouts.'}</p>
           </div>
         </div>

@@ -3,6 +3,10 @@ import { linkedDateRange } from '../lib/linkedFilters';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField, FilterDateRange } from '../components/MoreFilters';
 import { confirmDialog } from '../components/DialogHost';
 import { ExpenseDrawer, ExpenseStatusPill, PayExpenseDrawer, fmtExpenseDay } from '../components/ExpensePanels';
 import VendorsTab from '../components/expenses/VendorsTab';
@@ -19,7 +23,6 @@ import { PERMS } from '../lib/permissions';
 import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import './ExpensesPage.css';
-import '../components/sectionTabs.css';
 import { useToast } from '../lib/toast';
 
 // Commerce → Expenses (crispr-api /api/admin/expenses, src/lib/expensesApi.js).
@@ -107,7 +110,7 @@ export default function ExpensesPage() {
 
       <div className="section-tabs" role="tablist" aria-label="Expenses sections">
         {tabs.map((item) => (
-          <button key={item.value} type="button" role="tab" aria-selected={tab === item.value} className={tab === item.value ? 'is-on' : ''} onClick={() => { setPreset(null); setTab(item.value); }} data-testid={`expenses-tab-${item.value}`}>
+          <button key={item.value} type="button" role="tab" aria-selected={tab === item.value} onClick={() => { setPreset(null); setTab(item.value); }} data-testid={`expenses-tab-${item.value}`}>
             <Icon className={`ti ${item.icon}`} /> {item.label}
           </button>
         ))}
@@ -116,12 +119,13 @@ export default function ExpensesPage() {
       {optionsError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Expenses</h4>
+          <h4>Could not load expenses</h4>
           <p>{optionsError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={reloadOptions}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : null}
 
+      {!options && !optionsError && tab !== 'categories' ? <><p className="exp-lede">&nbsp;</p><TileSkeletons count={{ expenses: 5, profit: 3 }[tab] || 4} /></> : null}
       {options && tab === 'expenses' ? <ExpensesTab key={preset ? JSON.stringify(preset) : 'all'} options={options} preset={preset} canManage={canManage} showToast={showToast} headerSlot={headerSlot} /> : null}
       {options && tab === 'vendors' ? <VendorsTab options={options} canManage={canManage} showToast={showToast} onOptionsChanged={reloadOptions} onShowBills={showVendorBills} headerSlot={headerSlot} /> : null}
       {options && tab === 'pettyCash' ? <PettyCashTab options={options} canManage={canPettyCash} showToast={showToast} headerSlot={headerSlot} /> : null}
@@ -195,8 +199,7 @@ function ExpensesTab({ options, preset, canManage, showToast, headerSlot }) {
   }
 
   function clearFilters() {
-    setSearchInput('');
-    setFilters(NO_FILTERS);
+    setFilters((current) => ({ ...NO_FILTERS, q: current.q }));
     setCurrentPage(1);
   }
 
@@ -284,7 +287,7 @@ function ExpensesTab({ options, preset, canManage, showToast, headerSlot }) {
   const totalPages = Math.max(1, result?.lastPage || 1);
   const start = total === 0 ? 0 : (currentPage - 1) * pageSize;
   const firstLoad = isLoading && !result;
-  const hasFilters = Object.keys(NO_FILTERS).some((key) => filters[key] !== '') || searchInput !== '';
+  const hasFilters = Object.keys(NO_FILTERS).some((key) => key !== 'q' && filters[key] !== '');
 
   return (
     <>
@@ -305,28 +308,28 @@ function ExpensesTab({ options, preset, canManage, showToast, headerSlot }) {
       ]} loading={firstLoad} />
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by description, bill number, or reference" type="text" className="search-input" placeholder="Search by description, bill number, or reference..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by description, bill number, or reference..." maxLength={80} />
         <FilterDropdown label="All Categories" value={filters.categoryIds} options={categoryOptions} maxHeight="280px" onChange={(value) => setFilter('categoryIds', value)} />
         <FilterDropdown label="All Centres" value={filters.locationIds} options={centerOptions} maxHeight="280px" onChange={(value) => { setFilters((current) => ({ ...current, locationIds: value, batchIds: '' })); setCurrentPage(1); }} />
-        <FilterDropdown label="All Vendors" value={filters.vendorIds} options={vendorOptions} maxHeight="280px" onChange={(value) => setFilter('vendorIds', value)} />
-        <FilterDropdown label="All Batches" value={filters.batchIds} options={batchOptions} maxHeight="280px" onChange={(value) => setFilter('batchIds', value)} />
-        <FilterDropdown label="All Payment States" value={filters.status} options={STATUS_OPTIONS} onChange={(value) => setFilter('status', value)} />
-        <label className="co-date-filter">From
-          <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter('from', e.target.value)} aria-label="Expenses from" />
-        </label>
-        <label className="co-date-filter">To
-          <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter('to', e.target.value)} aria-label="Expenses until" />
-        </label>
+        <MoreFilters active={[filters.vendorIds, filters.batchIds, filters.status, filters.from || filters.to]} onClear={clearFilters} note={datesValid ? '' : 'The “From” date is after the “To” date.'}>
+          <FilterField label="Vendor">
+            <FilterDropdown label="All Vendors" value={filters.vendorIds} options={vendorOptions} maxHeight="280px" onChange={(value) => setFilter('vendorIds', value)} />
+          </FilterField>
+          <FilterField label="Batch">
+            <FilterDropdown label="All Batches" value={filters.batchIds} options={batchOptions} maxHeight="280px" onChange={(value) => setFilter('batchIds', value)} />
+          </FilterField>
+          <FilterField label="Payment state">
+            <FilterDropdown label="All Payment States" value={filters.status} options={STATUS_OPTIONS} onChange={(value) => setFilter('status', value)} />
+          </FilterField>
+          <FilterDateRange label="Expense date" from={filters.from} to={filters.to} onFrom={(value) => setFilter('from', value)} onTo={(value) => setFilter('to', value)} />
+        </MoreFilters>
         {hasFilters ? <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
 
       {!datesValid ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-calendar" />
-          <h4>Check The Dates</h4>
+          <h4>Check the dates</h4>
           <p>The From date is after the To date.</p>
         </div>
       ) : null}
@@ -334,7 +337,7 @@ function ExpensesTab({ options, preset, canManage, showToast, headerSlot }) {
       {datesValid && !isLoading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Expenses</h4>
+          <h4>Could not load expenses</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -353,7 +356,7 @@ function ExpensesTab({ options, preset, canManage, showToast, headerSlot }) {
                 <th className="crp-num">Paid</th>
                 <th className="crp-num">Balance</th>
                 <th>Status</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {firstLoad ? (
@@ -439,9 +442,9 @@ function ExpensesTab({ options, preset, canManage, showToast, headerSlot }) {
       {datesValid && !isLoading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-receipt" />
-          <h4>No Expenses</h4>
-          {hasFilters
-            ? <p>No expense matches the filters. <button type="button" onClick={clearFilters}>Clear the filters</button> to see them all.</p>
+          <h4>No expenses</h4>
+          {hasFilters || filters.q
+            ? <NoMatches what="expenses" search={filters.q} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
             : <p>No expense has been recorded yet.{canManage ? ' Use Add Expense to record the first one.' : ''}</p>}
         </div>
       ) : null}

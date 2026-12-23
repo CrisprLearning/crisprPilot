@@ -1,4 +1,5 @@
 import { api, apiError, apiFieldErrors } from './api';
+import { journeyOf } from './prepJourneys';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mentor Sessions (Audio Rooms) API client.
@@ -136,5 +137,6 @@ export async function listSessionBatches() {
   const { data } = await api.get('/admin/enrollment/list-batches', {
     params: { page: 1, size: 200, sortBy: 'name', sortOrder: 'ASC' },
   });
-  return (data?.data || []).map((b) => ({ id: String(b.id), name: b.name || `Batch ${b.id}`, detail: '' }));
+  // `detail` is the batch's prep journey ("IAT 2027"), shown beside the name.
+  return (data?.data || []).map((b) => ({ id: String(b.id), name: b.name || `Batch ${b.id}`, detail: journeyOf(b).label }));
 }

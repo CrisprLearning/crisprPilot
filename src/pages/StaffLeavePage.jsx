@@ -1,9 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../components/DatePicker';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import { Drawer, Field, FormError, LoadError, Pager, Pill, RowMenu, Section, SkeletonRows, StatCard, StatRow, fmtDate, fmtDays, fmtMoment, todayInstitute } from '../components/staff/StaffKit';
+import StaffCalendarDrawer from '../components/staff/StaffCalendarDrawer';
 import { apiError, apiFieldErrors } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import { usePermission } from '../lib/userStore';
@@ -37,16 +42,19 @@ export default function StaffLeavePage() {
   const canRequest = can('staffLeave.request');
   const canManage = can('staffLeave.manage');
   const canApprove = can('staffLeave.approve');
+  const canSeeAttendance = can('staffAttendance.view');
   const canSeeAll = can('staffLeave.view') || canManage || canApprove;
   const tabs = useMemo(() => [
     ...(canRequest ? [{ value: 'my', label: 'My Leave', icon: 'ti-user' }] : []),
-    ...(canSeeAll ? [{ value: 'requests', label: 'Requests', icon: 'ti-receipt' }, { value: 'balances', label: 'Balances', icon: 'ti-wallet' }] : []),
+    ...(canSeeAll ? [{ value: 'requests', label: 'Requests', icon: 'ti-clipboard' }, { value: 'balances', label: 'Balances', icon: 'ti-wallet' }] : []),
     { value: 'types', label: 'Leave Types', icon: 'ti-settings' },
   ], [canRequest, canSeeAll]);
   const [tab, setTab] = useState(() => (canSeeAll ? 'requests' : tabs[0].value));
   const [applying, setApplying] = useState(null); // { own } | { own: false, staff? }
   const [deciding, setDeciding] = useState(null); // { row, action }
   const [ledgerOf, setLedgerOf] = useState(null);
+  const [calendarOf, setCalendarOf] = useState(null); // a leave request
+  const onCalendar = canSeeAttendance ? setCalendarOf : undefined;
   const [version, setVersion] = useState(0);
   const changed = () => setVersion((v) => v + 1);
 
@@ -69,14 +77,14 @@ export default function StaffLeavePage() {
         />
       </div>
 
-      <div className="stf-tabs" role="tablist" aria-label="View">
+      <div className="section-tabs" role="tablist" aria-label="View">
         {tabs.map((entry) => (
-          <button key={entry.value} type="button" role="tab" aria-selected={tab === entry.value} className={tab === entry.value ? 'active' : ''} onClick={() => setTab(entry.value)}><Icon className={`ti ${entry.icon}`} /> {entry.label}</button>
+          <button key={entry.value} type="button" role="tab" aria-selected={tab === entry.value} onClick={() => setTab(entry.value)}><Icon className={`ti ${entry.icon}`} /> {entry.label}</button>
         ))}
       </div>
 
       {tab === 'my' ? <MyLeave version={version} onDecide={setDeciding} onApply={() => setApplying({ own: true })} /> : null}
-      {tab === 'requests' ? <Requests version={version} onDecide={setDeciding} /> : null}
+      {tab === 'requests' ? <Requests version={version} onDecide={setDeciding} onCalendar={onCalendar} /> : null}
       {tab === 'balances' ? <Balances version={version} canManage={canManage} onLedger={setLedgerOf} /> : null}
       {tab === 'types' ? <LeaveTypes canManage={canManage} showToast={showToast} /> : null}
 
@@ -88,21 +96,23 @@ export default function StaffLeavePage() {
         }} />
       ) : null}
       {deciding ? (
-        <DecideDrawer row={deciding.row} action={deciding.action} onClose={() => setDeciding(null)} onSaved={(row) => {
+        <DecideDrawer row={deciding.row} action={deciding.action} onCalendar={onCalendar} onClose={() => setDeciding(null)} onSaved={(row) => {
           setDeciding(null);
           showToast('success', `Leave ${LEAVE_STATUS[row.status].label}`, `${row.staff.name}: ${row.type.name}, ${dayCount(row.days)}.`);
           changed();
         }} />
       ) : null}
+      {calendarOf ? <StaffCalendarDrawer staff={calendarOf.staff} leave={calendarOf} onClose={() => setCalendarOf(null)} /> : null}
       {ledgerOf ? <LedgerDrawer staff={ledgerOf.staff} year={ledgerOf.year} canManage={canManage} onClose={() => setLedgerOf(null)} onChanged={changed} showToast={showToast} /> : null}
     </section>
   );
 }
 
-function RowActions({ row, onDecide }) {
-  if (!row.can.approve && !row.can.reject && !row.can.cancel) return null;
+function RowActions({ row, onDecide, onCalendar }) {
+  if (!onCalendar && !row.can.approve && !row.can.reject && !row.can.cancel) return null;
   return (
     <RowMenu label={`Actions for the leave of ${row.staff.name}`}>
+      {onCalendar ? <button type="button" role="menuitem" className="kebab-dropdown-item view-profile" onClick={() => onCalendar(row)}><Icon className="ti ti-calendar-stats" /> Attendance Calendar</button> : null}
       {row.can.approve ? <button type="button" role="menuitem" className="kebab-dropdown-item enable-action" onClick={() => onDecide({ row, action: 'approve' })}><Icon className="ti ti-check" /> Approve</button> : null}
       {row.can.reject ? <button type="button" role="menuitem" className="kebab-dropdown-item danger-action" onClick={() => onDecide({ row, action: 'reject' })}><Icon className="ti ti-close" /> Reject</button> : null}
       {row.can.cancel ? <button type="button" role="menuitem" className="kebab-dropdown-item danger-action" onClick={() => onDecide({ row, action: 'cancel' })}><Icon className="ti ti-back-left" /> Cancel</button> : null}
@@ -143,13 +153,13 @@ function MyLeave({ version, onDecide, onApply }) {
     return () => controller.abort();
   }, [version, reloadKey]);
 
-  if (error) return <LoadError title="Could Not Load Your Leave" message={error} onRetry={() => setReloadKey((k) => k + 1)} />;
-  if (!data) return <div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Loading your leave…</div>;
+  if (error) return <LoadError title="Could not load your leave" message={error} onRetry={() => setReloadKey((k) => k + 1)} />;
+  if (!data) return <><TileSkeletons /><div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Loading your leave…</div></>;
   if (!data.staff) {
     return (
       <div className="empty-state" data-testid="leave-no-profile">
         <Icon className="ti ti-user" />
-        <h4>No Staff Profile Linked</h4>
+        <h4>No staff profile linked</h4>
         <p>Your login is not linked to a staff profile yet, so there is no leave to show. Ask HR to link it under People, Staff.</p>
       </div>
     );
@@ -161,7 +171,7 @@ function MyLeave({ version, onDecide, onApply }) {
       {data.requests.length ? (
         <div className="students-table-container">
           <table className="students-table" data-testid="leave-my-table">
-            <thead><tr><th>Leave</th><th>Dates</th><th className="stf-num">Days</th><th>Reason</th><th>Status</th><th className="actions-column">Actions</th></tr></thead>
+            <thead><tr><th>Leave</th><th>Dates</th><th className="stf-num">Days</th><th>Reason</th><th>Status</th><th className="actions-column" aria-label="Actions" /></tr></thead>
             <tbody>
               {data.requests.map((row) => (
                 <tr key={row.id} data-testid={`leave-my-row-${row.id}`}>
@@ -179,7 +189,7 @@ function MyLeave({ version, onDecide, onApply }) {
       ) : (
         <div className="empty-state">
           <Icon className="ti ti-calendar-time" />
-          <h4>No Leave Yet</h4>
+          <h4>No leave yet</h4>
           <p>You have not applied for leave in {data.year}.</p>
           <button type="button" className="legacy-btn legacy-btn-success" onClick={onApply}><Icon className="ti ti-plus" /> Apply for Leave</button>
         </div>
@@ -190,7 +200,7 @@ function MyLeave({ version, onDecide, onApply }) {
 
 // ── Everyone's requests ───────────────────────────────────────────────────────
 
-function Requests({ version, onDecide }) {
+function Requests({ version, onDecide, onCalendar }) {
   const [status, setStatus] = useState('pending');
   const [locationId, setLocationId] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -226,7 +236,7 @@ function Requests({ version, onDecide }) {
   const centreOptions = useMemo(() => [{ value: '', label: 'All Centres' }, ...(options?.centres || []).map((c) => ({ value: String(c.id), label: c.name }))], [options]);
   const rows = data?.rows || [];
   const firstLoad = loading && !data;
-  const filtered = Boolean(q || locationId);
+  const filtered = Boolean(locationId);
 
   function exportExcel() {
     const head = ['Staff Code', 'Name', 'Centre', 'Leave Type', 'Paid', 'From', 'To', 'Half Day', 'Days', 'Reason', 'Status', 'Requested By', 'Decided By', 'Decision Note'];
@@ -237,9 +247,9 @@ function Requests({ version, onDecide }) {
 
   return (
     <>
-      <StatRow data-testid="leave-request-counts">
+      <StatRow data-testid="leave-request-counts" loading={firstLoad}>
         {LEAVE_STATUSES.map((value) => (
-          <StatCard key={value} icon={LEAVE_STATUS[value].icon || 'ti-receipt'} tone={STATUS_TONE[value] || 'teal'} value={data?.counts ? data.counts[value] ?? 0 : '…'} label={LEAVE_STATUS[value].label} />
+          <StatCard key={value} icon={LEAVE_STATUS[value].icon || 'ti-clipboard'} tone={STATUS_TONE[value] || 'teal'} value={data?.counts ? data.counts[value] ?? 0 : '—'} label={LEAVE_STATUS[value].label} />
         ))}
       </StatRow>
       <div className="rf-tabs" role="tablist" aria-label="Status">
@@ -250,20 +260,17 @@ function Requests({ version, onDecide }) {
         ))}
       </div>
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by name or staff code" type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by name or staff code..." maxLength={80} />
         <FilterDropdown label="All Centres" value={locationId} options={centreOptions} maxHeight="280px" onChange={(value) => { setLocationId(value); setPage(1); }} />
-        {filtered ? <button type="button" className="payments-clear-btn" onClick={() => { setSearchInput(''); setQ(''); setLocationId(''); setPage(1); }}><Icon className="ti ti-close" /> Clear</button> : null}
+        {filtered ? <button type="button" className="payments-clear-btn" onClick={() => { setLocationId(''); setPage(1); }}><Icon className="ti ti-close" /> Clear</button> : null}
         <div className="stf-filter-end"><button type="button" className="filter-toggle-btn" onClick={exportExcel} disabled={!rows.length}><Icon className="ti ti-download" /> Export Excel</button></div>
       </div>
 
-      {!loading && error ? <LoadError title="Could Not Load Requests" message={error} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
+      {!loading && error ? <LoadError title="Could not load requests" message={error} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
       {!error && (firstLoad || rows.length > 0) ? (
         <div className="students-table-container">
           <table className={`students-table ${firstLoad ? 'thead-loading' : ''} ${loading && data ? 'co-table-refreshing' : ''}`} data-testid="leave-requests-table">
-            <thead><tr><th>Staff</th><th>Leave</th><th>Dates</th><th className="stf-num">Days</th><th>Reason</th><th>Status</th><th className="actions-column">Actions</th></tr></thead>
+            <thead><tr><th>Staff</th><th>Leave</th><th>Dates</th><th className="stf-num">Days</th><th>Reason</th><th>Status</th><th className="actions-column" aria-label="Actions" /></tr></thead>
             {firstLoad ? <SkeletonRows columns={7} /> : (
               <tbody>
                 {rows.map((row) => (
@@ -274,7 +281,7 @@ function Requests({ version, onDecide }) {
                     <td className="stf-num">{row.days}</td>
                     <td><span className="stf-clip" title={row.reason || undefined}>{row.reason}</span></td>
                     <td><Pill meta={LEAVE_STATUS[row.status]} />{decisionText(row) ? <div className="profile-subtext stf-wrap">{decisionText(row)}</div> : null}{row.status === 'pending' && row.mine ? <div className="profile-subtext stf-wrap">Your own request: someone else decides it.</div> : null}</td>
-                    <td className="actions-column"><RowActions row={row} onDecide={onDecide} /></td>
+                    <td className="actions-column"><RowActions row={row} onDecide={onDecide} onCalendar={onCalendar} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -285,8 +292,8 @@ function Requests({ version, onDecide }) {
       {!loading && !error && data && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-calendar-time" />
-          <h4>No Leave Requests</h4>
-          <p>{filtered ? 'No request matches these filters.' : `There is no ${status ? LEAVE_STATUS[status].label.toLowerCase() : ''} leave request.`}</p>
+          <h4>No leave requests</h4>
+          <p>{filtered || q ? 'No request matches the search and filters.' : `There is no ${status ? LEAVE_STATUS[status].label.toLowerCase() : ''} leave request.`}</p>
         </div>
       ) : null}
       {data && !error ? <Pager page={page} lastPage={data.lastPage || 1} total={data.total} shown={rows.length} pageSize={pageSize} onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1); }} /> : null}
@@ -335,18 +342,15 @@ function Balances({ version, canManage, onLedger }) {
   return (
     <>
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by name or staff code" type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by name or staff code..." maxLength={80} />
         <FilterDropdown label="Year" value={String(year)} options={yearOptions} onChange={(value) => setYear(Number(value) || thisYear)} />
         <div className="stf-filter-end"><button type="button" className="filter-toggle-btn" onClick={exportExcel} disabled={!rows.length}><Icon className="ti ti-download" /> Export Excel</button></div>
       </div>
-      {!loading && error ? <LoadError title="Could Not Load Balances" message={error} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
+      {!loading && error ? <LoadError title="Could not load balances" message={error} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
       {!error && (firstLoad || rows.length > 0) ? (
         <div className="students-table-container">
           <table className={`students-table ${firstLoad ? 'thead-loading' : ''} ${loading && data ? 'co-table-refreshing' : ''}`} data-testid="leave-balances-table">
-            <thead><tr><th>Staff</th>{types.map((t) => <th key={t.id} className="stf-num">{t.name}</th>)}<th className="actions-column">Actions</th></tr></thead>
+            <thead><tr><th>Staff</th>{types.map((t) => <th key={t.id} className="stf-num">{t.name}</th>)}<th className="actions-column" aria-label="Actions" /></tr></thead>
             {firstLoad ? <SkeletonRows columns={4} /> : (
               <tbody>
                 {rows.map(({ staff, balances }) => (
@@ -362,7 +366,9 @@ function Balances({ version, canManage, onLedger }) {
                         </td>
                       );
                     })}
-                    <td className="actions-column"><div className="rf-row-actions"><button type="button" className="legacy-btn legacy-btn-default" onClick={() => onLedger({ staff, year })}><Icon className="ti ti-receipt" /> {canManage ? 'Ledger / Adjust' : 'Ledger'}</button></div></td>
+                    <td className="actions-column">
+                      <ActionMenu label={`Actions for ${staff.name}`} items={[{ icon: 'ti-notepad', label: canManage ? 'Ledger / Adjust' : 'Ledger', onClick: () => onLedger({ staff, year }) }]} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -371,7 +377,7 @@ function Balances({ version, canManage, onLedger }) {
         </div>
       ) : null}
       {!loading && !error && data && rows.length === 0 ? (
-        <div className="empty-state"><Icon className="ti ti-wallet" /><h4>No Staff</h4><p>{search ? 'No staff member matches this search.' : 'There is no active staff member. Staff are added under People, Staff.'}</p></div>
+        <div className="empty-state"><Icon className="ti ti-wallet" /><h4>No staff</h4><p>{search ? 'No staff member matches this search.' : 'There is no active staff member. Staff are added under People, Staff.'}</p></div>
       ) : null}
     </>
   );
@@ -393,7 +399,7 @@ function LeaveTypes({ canManage, showToast }) {
     return () => controller.abort();
   }, [reloadKey]);
 
-  if (error) return <LoadError title="Could Not Load Leave Types" message={error} onRetry={() => setReloadKey((k) => k + 1)} />;
+  if (error) return <LoadError title="Could not load leave types" message={error} onRetry={() => setReloadKey((k) => k + 1)} />;
   return (
     <>
       <div className="filter-bar payments-filter-bar">
@@ -402,7 +408,7 @@ function LeaveTypes({ canManage, showToast }) {
       </div>
       <div className="students-table-container">
         <table className={`students-table ${types ? '' : 'thead-loading'}`} data-testid="leave-types-table">
-          <thead><tr><th>Code</th><th>Name</th><th>Paid</th><th className="stf-num">Days a Year</th><th>Status</th>{canManage ? <th className="actions-column">Actions</th> : null}</tr></thead>
+          <thead><tr><th>Code</th><th>Name</th><th>Paid</th><th className="stf-num">Days a Year</th><th>Status</th>{canManage ? <th className="actions-column" aria-label="Actions" /> : null}</tr></thead>
           {!types ? <SkeletonRows columns={canManage ? 6 : 5} rows={3} /> : (
             <tbody>
               {types.map((type) => (
@@ -412,7 +418,9 @@ function LeaveTypes({ canManage, showToast }) {
                   <td>{type.paid ? 'Paid' : <span className="stf-warn">Unpaid (loss of pay)</span>}</td>
                   <td className="stf-num">{type.yearlyQuota === null ? 'No limit' : type.yearlyQuota}</td>
                   <td><Pill meta={type.active ? { label: 'Active', tone: 'refunded' } : { label: 'Inactive', tone: 'revoked' }} /></td>
-                  {canManage ? <td className="actions-column"><div className="rf-row-actions"><button type="button" className="legacy-btn legacy-btn-default" onClick={() => setEditing(type)}><Icon className="ti ti-pencil" /> Edit</button></div></td> : null}
+                  {canManage ? <td className="actions-column">
+                    <ActionMenu label={`Actions for ${type.name}`} items={[{ icon: 'ti-pencil', label: 'Edit', onClick: () => setEditing(type) }]} />
+                  </td> : null}
                 </tr>
               ))}
             </tbody>
@@ -597,8 +605,8 @@ function ApplyDrawer({ own, onClose, onSaved }) {
         </Select>
       </Field>
       <div className="stf-grid">
-        <Field label="First Day" required error={errors.fromDate}><input type="date" className="float-control" value={form.fromDate} disabled={saving} onChange={(event) => setForm((current) => ({ ...current, fromDate: event.target.value, toDate: current.toDate < event.target.value ? event.target.value : current.toDate }))} /></Field>
-        <Field label="Last Day" required error={errors.toDate}><input type="date" className="float-control" value={form.toDate} min={form.fromDate} disabled={saving} onChange={(event) => set('toDate', event.target.value)} /></Field>
+        <Field label="First Day" required error={errors.fromDate}><DateInput type="date" className="float-control" value={form.fromDate} disabled={saving} onChange={(event) => setForm((current) => ({ ...current, fromDate: event.target.value, toDate: current.toDate < event.target.value ? event.target.value : current.toDate }))} /></Field>
+        <Field label="Last Day" required error={errors.toDate}><DateInput type="date" className="float-control" value={form.toDate} min={form.fromDate} disabled={saving} onChange={(event) => set('toDate', event.target.value)} /></Field>
       </div>
       {single ? (
         <Field label="Part of the Day" required error={errors.halfDay}>
@@ -632,7 +640,7 @@ const DECIDE = {
   cancel: { title: 'Cancel Leave', icon: 'ti-back-left', button: 'Cancel Leave', noteLabel: 'Note (optional)', required: false, text: 'A cancelled leave no longer shows in attendance. Days already taken from the balance are given back.' },
 };
 
-function DecideDrawer({ row, action, onClose, onSaved }) {
+function DecideDrawer({ row, action, onCalendar, onClose, onSaved }) {
   const meta = DECIDE[action];
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState({});
@@ -666,7 +674,7 @@ function DecideDrawer({ row, action, onClose, onSaved }) {
         </>
       )}>
       <dl className="rf-summary">
-        <div><dt>Staff member</dt><dd>{row.staff.name}</dd></div>
+        <div><dt>Staff member</dt><dd>{row.staff.name}{onCalendar ? <button type="button" className="stf-link" style={{ display: 'block', marginTop: 4 }} onClick={() => onCalendar(row)}>Attendance calendar</button> : null}</dd></div>
         <div><dt>Leave</dt><dd>{row.type.name}{row.type.paid ? '' : ' (unpaid)'}</dd></div>
         <div><dt>Dates</dt><dd>{leaveDates(row)}</dd></div>
         <div><dt>Days</dt><dd className="rf-amount">{row.days}</dd></div>
@@ -727,7 +735,7 @@ function LedgerDrawer({ staff, year, canManage, onClose, onChanged, showToast })
   }
 
   return (
-    <Drawer icon="ti-receipt" title={`${staff.name}: leave of ${year}`} label="Leave ledger" wide busy={saving} onClose={onClose} onSubmit={submit}
+    <Drawer icon="ti-notepad" title={`${staff.name}: leave of ${year}`} label="Leave ledger" wide busy={saving} onClose={onClose} onSubmit={submit}
       footer={<button type="button" className="legacy-btn legacy-btn-default" onClick={onClose} disabled={saving}>Close</button>}>
       {!data && !error ? <div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Loading the ledger…</div> : null}
       <FormError message={error} />

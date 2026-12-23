@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
 import Select from '../components/Select';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
@@ -106,22 +109,22 @@ function RunList({ version, showToast, onOpen }) {
         />
       </div>
 
-      <div className="rf-tabs" role="tablist" aria-label="Status">
+      <div className="section-tabs" role="tablist" aria-label="Status">
         {['', ...RUN_STATUSES].map((value) => (
-          <button key={value || 'all'} type="button" role="tab" aria-selected={status === value} className={`rf-tab ${status === value ? 'is-on' : ''}`} onClick={() => { setStatus(value); setPage(1); }}>{value ? RUN_STATUS[value].label : 'All'}</button>
+          <button key={value || 'all'} type="button" role="tab" aria-selected={status === value} onClick={() => { setStatus(value); setPage(1); }}>{value ? RUN_STATUS[value].label : 'All'}</button>
         ))}
       </div>
       <div className="filter-bar payments-filter-bar">
-        <label className="co-date-filter">Month <input type="month" value={month} max={todayInstitute().slice(0, 7)} onChange={(event) => { setMonth(event.target.value); setPage(1); }} aria-label="Month" /></label>
+        <label className="co-date-filter">Month <DateInput type="month" value={month} max={todayInstitute().slice(0, 7)} onChange={(event) => { setMonth(event.target.value); setPage(1); }} aria-label="Month" /></label>
         <FilterDropdown label="All Centres" value={locationId} options={centreOptions} maxHeight="280px" onChange={(value) => { setLocationId(value); setPage(1); }} />
         {month ? <button type="button" className="payments-clear-btn" onClick={() => { setMonth(''); setPage(1); }}><Icon className="ti ti-close" /> All Months</button> : null}
       </div>
 
-      {!loading && error ? <LoadError title="Could Not Load Payroll" message={error} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
+      {!loading && error ? <LoadError title="Could not load payroll" message={error} onRetry={() => setReloadKey((k) => k + 1)} /> : null}
       {!error && (firstLoad || rows.length > 0) ? (
         <div className="students-table-container">
           <table className={`students-table ${firstLoad ? 'thead-loading' : ''} ${loading && data ? 'co-table-refreshing' : ''}`} data-testid="payroll-runs-table">
-            <thead><tr><th>Month</th><th>Centre</th><th className="stf-num">Staff</th><th className="stf-num">Earnings</th><th className="stf-num">Deductions</th><th className="stf-num">Net Pay</th><th>Paid</th><th>Status</th><th className="actions-column">Actions</th></tr></thead>
+            <thead><tr><th>Month</th><th>Centre</th><th className="stf-num">Staff</th><th className="stf-num">Earnings</th><th className="stf-num">Deductions</th><th className="stf-num">Net Pay</th><th>Paid</th><th>Status</th><th className="actions-column" aria-label="Actions" /></tr></thead>
             {firstLoad ? <SkeletonRows columns={9} /> : (
               <tbody>
                 {rows.map((run) => (
@@ -134,7 +137,9 @@ function RunList({ version, showToast, onOpen }) {
                     <td className="stf-num"><span className="order-amount">{formatMoney(run.netTotal, { currency: run.currency })}</span></td>
                     <td><PaidProgress run={run} /></td>
                     <td><Pill meta={RUN_STATUS[run.status]} />{run.status === 'draft' && run.decisionNote ? <div className="profile-subtext stf-bad stf-wrap">Sent back: {run.decisionNote}</div> : null}</td>
-                    <td className="actions-column"><div className="rf-row-actions"><button type="button" className="legacy-btn legacy-btn-default" onClick={() => onOpen(run.id)}><Icon className="ti ti-eye" /> Open</button></div></td>
+                    <td className="actions-column">
+                      <ActionMenu label="Payroll actions" items={[{ icon: 'ti-eye', label: 'Open', onClick: () => onOpen(run.id) }]} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -145,7 +150,7 @@ function RunList({ version, showToast, onOpen }) {
       {!loading && !error && data && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-wallet" />
-          <h4>No Payroll Runs</h4>
+          <h4>No payroll runs</h4>
           <p>{status || month || locationId ? 'No run matches these filters.' : 'No salary run has been prepared yet.'}</p>
           {viewer?.canManage && !status && !month && !locationId ? <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setCreating(true)}><Icon className="ti ti-plus" /> New Payroll Run</button> : null}
         </div>
@@ -213,7 +218,7 @@ function NewRunDrawer({ centres, onClose, onSaved }) {
           <button type="submit" className="legacy-btn legacy-btn-success" disabled={saving} data-testid="payroll-new-save"><Icon className="ti ti-check" /> {saving ? 'Preparing…' : 'Prepare Draft'}</button>
         </>
       )}>
-      <Field label="Month" required error={errors.month}><input type="month" className="float-control" value={form.month} max={thisMonth} disabled={saving} onChange={(event) => set('month', event.target.value)} /></Field>
+      <Field label="Month" required error={errors.month}><DateInput type="month" className="float-control" value={form.month} max={thisMonth} disabled={saving} onChange={(event) => set('month', event.target.value)} /></Field>
       <Field label="Centre" required error={errors.locationId} hint="A staff member is paid in one run a month: someone already on a run of this month is left out.">
         <Select className="float-control" value={form.locationId} disabled={saving} onChange={(event) => set('locationId', event.target.value)} aria-label="Centre">
           <option value="">All centres</option>
@@ -355,8 +360,8 @@ function RunDetail({ runId, leftOut, onBack, showToast }) {
     }
   }
 
-  if (error && !run) return <><div className="stf-back-row"><button type="button" className="payments-clear-btn" onClick={onBack}><Icon className="ti ti-arrow-left" /> All payroll runs</button></div><LoadError title="Could Not Load the Run" message={error} onRetry={load} /></>;
-  if (!run) return <div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Loading the run…</div>;
+  if (error && !run) return <><div className="stf-back-row"><button type="button" className="payments-clear-btn" onClick={onBack}><Icon className="ti ti-arrow-left" /> All payroll runs</button></div><LoadError title="Could not load the run" message={error} onRetry={load} /></>;
+  if (!run) return <><TileSkeletons /><div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Loading the run…</div></>;
 
   const lines = run.lines || [];
   const title = `${monthLabel(run.month)}, ${run.centre?.name || 'all centres'}`;
@@ -547,7 +552,7 @@ function RunDetail({ runId, leftOut, onBack, showToast }) {
       {lines.length ? (
         <div className="students-table-container">
           <table className={`students-table ${busy ? 'co-table-refreshing' : ''}`} data-testid="payroll-lines-table">
-            <thead><tr><th>Staff</th><th className="stf-num">Payable Days</th><th className="stf-num">LOP Days</th><th className="stf-num">Gross</th><th className="stf-num">Loss of Pay</th><th className="stf-num">Additions</th><th className="stf-num">Deductions</th><th className="stf-num">Net Pay</th><th>Pay To</th><th>Payment</th><th className="actions-column">Actions</th></tr></thead>
+            <thead><tr><th>Staff</th><th className="stf-num">Payable Days</th><th className="stf-num">LOP Days</th><th className="stf-num">Gross</th><th className="stf-num">Loss of Pay</th><th className="stf-num">Additions</th><th className="stf-num">Deductions</th><th className="stf-num">Net Pay</th><th>Pay To</th><th>Payment</th><th className="actions-column" aria-label="Actions" /></tr></thead>
             <tbody>
               {lines.map((line) => (
                 <tr key={line.id} data-testid={`payroll-line-row-${line.id}`}>
@@ -580,7 +585,7 @@ function RunDetail({ runId, leftOut, onBack, showToast }) {
           </table>
         </div>
       ) : (
-        <div className="empty-state"><Icon className="ti ti-wallet" /><h4>No Staff on This Run</h4><p>{run.status === 'cancelled' ? 'This run was cancelled.' : 'Add a staff member, or cancel the run.'}</p></div>
+        <div className="empty-state"><Icon className="ti ti-wallet" /><h4>No staff on this run</h4><p>{run.status === 'cancelled' ? 'This run was cancelled.' : 'Add a staff member, or cancel the run.'}</p></div>
       )}
 
       {open ? <LineDrawer run={run} line={open} onClose={() => setLineOpen(null)} onChanged={load} onRemove={() => removeLine(open)} showToast={showToast} /> : null}

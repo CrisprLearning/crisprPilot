@@ -1,0 +1,72 @@
+/* The first load of a page (hooks/useFirstLoadShimmer.js): every control and
+   piece of text under the teal header, drawn as a shimmering block of its own
+   size. !important throughout: it has to win over every page's own colours,
+   and only while the attributes are there. */
+main.content [data-shimmer],
+main.content .shimmer-block,
+main.content[data-first-load] thead th::after {
+  background-color: var(--line-soft) !important;
+  background-image: linear-gradient(90deg, transparent, rgba(var(--panel-rgb), 0.75), transparent) !important;
+  background-size: 200% 100% !important;
+  background-repeat: no-repeat !important;
+  background-position: -150% 0;
+  animation: first-load-shimmer 1.2s infinite !important;
+}
+
+main.content [data-shimmer] {
+  border-color: transparent !important;
+  border-radius: 6px;
+  box-shadow: none !important;
+  color: transparent !important;
+  text-shadow: none !important;
+  pointer-events: none !important;
+  user-select: none;
+  transition: none !important;
+}
+main.content [data-shimmer] * { visibility: hidden !important; }
+main.content [data-shimmer]::before,
+main.content [data-shimmer]::after { visibility: hidden !important; }
+main.content [data-shimmer]::placeholder { color: transparent !important; }
+
+/* Blocks a page draws itself for what is not there yet (components/FilterBarSkeleton.jsx). */
+.shimmer-block { border-radius: 8px; }
+.shimmer-block.is-search { flex: 1 1 320px; max-width: 480px; height: 44px; }
+.shimmer-block.is-filter { flex: 0 0 150px; height: 44px; }
+
+/* Course Management's plain grey blocks. */
+main.content .skeleton { position: relative; overflow: hidden; }
+main.content .skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(var(--panel-rgb), 0.6), transparent);
+  animation: shimmer 1.2s infinite;
+}
+main.content .page-header-section .skeleton::after { animation: none; }
+
+/* Table heads lose the teal until the rows are in. */
+main.content[data-first-load] :is(thead, thead tr, thead th) { background: var(--panel-soft) !important; }
+main.content[data-first-load] thead th { position: relative; color: transparent !important; pointer-events: none; }
+main.content[data-first-load] thead th > * { visibility: hidden !important; }
+main.content[data-first-load] thead th::after {
+  content: "" !important;
+  position: absolute;
+  top: 50%;
+  left: 15px;
+  right: 15px;
+  height: 12px;
+  border-radius: 5px;
+  transform: translateY(-50%);
+}
+
+@keyframes first-load-shimmer {
+  100% { background-position: 250% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main.content [data-shimmer],
+  main.content .shimmer-block,
+  main.content .skeleton::after,
+  main.content[data-first-load] thead th::after { animation: none !important; }
+}

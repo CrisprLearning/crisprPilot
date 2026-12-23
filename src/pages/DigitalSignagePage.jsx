@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { useSearchParams } from 'react-router-dom';
 import {
   CONTENT_TYPES, CONTENT_TYPE_MAP, ORIENTATIONS, RESOLUTIONS, timezones,
   TRANSITIONS, SEVERITIES, WEEKDAYS, SCOPE_STYLES,
   useAlerts, useBranches, useSchedules, useScreens, useTimelines, useDashboard, useBrandingKits,
-  useLoadErrors, retryFailedLoads, refresh,
+  useLoadErrors, useSliceLoading, retryFailedLoads, refresh,
   unpairScreen, restartScreen, resetScreenPairingCode, reorderTimelines,
   createAlert, createSchedule, createScreen, createTimeline, createBrandingKit,
   updateAlert, updateScreen, updateTimeline, updateSchedule, updateBrandingKit,
@@ -16,7 +17,11 @@ import {
 import { listLocations } from '../lib/locationsApi';
 import { SIGNAGE_FOLDER, listBunnyMedia, uploadBunnyMedia, deleteBunnyMedia, validateUpload, bunnyErrorMessage, buildBunnyFileName } from '../lib/bunnyMediaApi';
 import { BrandingScreen } from '../features/branding';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
+import { SummaryTile, SummaryTiles } from '../components/SummaryTile';
 import { alertDialog, confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { instituteTimeZone } from '../lib/localisation';
@@ -25,6 +30,7 @@ import { instituteInputToDate } from '../lib/instituteTime';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { useToast } from '../lib/toast';
+import { themedInk, themedPaper } from '../lib/theme';
 
 // ─── Animated Branding catalog ────────────────────────────────────────
 // Six brand colour themes and six named animation presets. The player
@@ -158,25 +164,23 @@ export default function DigitalSignagePage() {
       <PageHeader />
 
       {loadErrors.length > 0 && (
-        <div role="alert" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, background: '#fff0f3', border: '1px solid #ffd6df', color: '#b0123f', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
+        <div role="alert" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, background: 'var(--danger-bg)', border: '1px solid var(--danger-line)', color: 'var(--danger)', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
           <Icon className="ti ti-alert" />
           <span style={{ flex: 1 }}>Some of this page could not be loaded ({loadErrors.map((e) => e.slice === 'timelines' ? 'loops' : e.slice).join(', ')}): {loadErrors[0].message}. What you see may be incomplete.</span>
-          <button type="button" style={btnGhost} onClick={() => retryFailedLoads()}><Icon className="ti ti-reload" /> Try again</button>
+          <button type="button" style={btnGhost} onClick={() => retryFailedLoads()}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 16, marginTop: 16, alignItems: 'flex-start' }}>
-        <TabBar tabs={tabs} tab={tab} setTab={setTab} />
+      <TabBar tabs={tabs} tab={tab} setTab={setTab} />
 
-        <div style={{ flex: 1, minWidth: 0 }}>
-          {tab === 'overview'  && <OverviewTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} onJump={setTab} />}
-          {tab === 'screens'   && <ScreensTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
-          {tab === 'timelines' && <TimelinesTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} editingId={editingTimelineId} setEditingId={setEditingTimelineId} showToast={showToast} />}
-          {tab === 'media'     && <MediaTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
-          {tab === 'branding'  && <BrandingKitsTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
-          {tab === 'schedules' && <SchedulesTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
-          {tab === 'alerts'    && <AlertsTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
-        </div>
+      <div className="signage-body">
+        {tab === 'overview'  && <OverviewTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} onJump={setTab} />}
+        {tab === 'screens'   && <ScreensTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
+        {tab === 'timelines' && <TimelinesTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} editingId={editingTimelineId} setEditingId={setEditingTimelineId} showToast={showToast} />}
+        {tab === 'media'     && <MediaTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
+        {tab === 'branding'  && <BrandingKitsTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
+        {tab === 'schedules' && <SchedulesTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
+        {tab === 'alerts'    && <AlertsTab branchFilter={branchFilter} setBranchFilter={setBranchFilter} branchFilterLabel={branchFilterLabel} showToast={showToast} />}
       </div>
     </section>
   );
@@ -199,32 +203,28 @@ function PageHeader() {
 
 function TabBar({ tabs, tab, setTab }) {
   return (
-    <div
-      className="signage-tabbar"
-      style={{
-        background: '#fff', border: '1px solid var(--line)', borderRadius: 12, padding: 6,
-        display: 'flex', flexDirection: 'column', gap: 4,
-        width: 196, flexShrink: 0, position: 'sticky', top: 16,
-      }}
-    >
-      {tabs.map((t) => {
-        const sel = t.id === tab;
-        return (
-          <button key={t.id} type="button" onClick={() => setTab(t.id)}
-            style={{
-              border: 'none', background: sel ? 'var(--brand)' : 'transparent', color: sel ? '#fff' : 'var(--ink)',
-              padding: '10px 14px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 13,
-              display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left',
-            }}>
-            <Icon className={`ti ${t.icon}`} style={{ fontSize: 16, width: 18, textAlign: 'center', flexShrink: 0 }} /> {t.label}
-          </button>
-        );
-      })}
+    <div className="section-tabs" role="tablist" aria-label="Digital Signage sections">
+      {tabs.map((t) => (
+        <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} onClick={() => setTab(t.id)}>
+          <Icon className={`ti ${t.icon}`} /> {t.label}
+        </button>
+      ))}
     </div>
   );
 }
 
 // ───────────────────────── Overview ───────────────────────────────────
+// True when a list could not be loaded, so "none yet" would be wrong.
+function useSliceFailed(slice) {
+  return useLoadErrors().some((e) => e.slice === slice);
+}
+
+// The empty block of one list, or the failure when that list did not load.
+function SliceState({ slice, name, children }) {
+  const error = useLoadErrors().find((e) => e.slice === slice);
+  return error ? <StateBlock error title={`Could not load ${name}`} onRetry={retryFailedLoads}>{error.message}</StateBlock> : children;
+}
+
 function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
   const screens   = useScreens();
   const timelines = useTimelines();
@@ -268,17 +268,22 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
       });
   }, [dash, branchFilter, filteredScreens, timelines]);
 
+  const screensFailed = useSliceFailed('screens');
+  const loopsFailed = useSliceFailed('timelines');
+  const screensLoading = useSliceLoading('screens');
+  const loopsLoading = useSliceLoading('timelines');
+
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       {/* Active alert banner */}
       {activeAlerts.length > 0 && (
-        <div style={{ background: 'linear-gradient(90deg,#ffe3ea,#ffd6df)', border: '1px solid #fca5a5', borderRadius: 12, padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ background: 'linear-gradient(90deg,var(--rose-94),var(--danger-line))', border: '1px solid #fca5a5', borderRadius: 12, padding: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{ width: 38, height: 38, borderRadius: 8, background: '#d1174a', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
             <Icon className="ti ti-alert" />
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700, color: '#b0123f', fontSize: 14 }}>{activeAlerts.length} alert{activeAlerts.length === 1 ? '' : 's'} on screens now</div>
-            <div style={{ fontSize: 12, color: '#b0123f', marginTop: 2 }}>{activeAlerts.map((a) => a.title).join(' · ')}</div>
+            <div style={{ fontWeight: 700, color: 'var(--danger)', fontSize: 14 }}>{activeAlerts.length} alert{activeAlerts.length === 1 ? '' : 's'} on screens now</div>
+            <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 2 }}>{activeAlerts.map((a) => a.title).join(' · ')}</div>
           </div>
           <button type="button" style={btnGhost} onClick={() => onJump('alerts')}>
             <Icon className="ti ti-arrow-right" /> Manage
@@ -287,23 +292,23 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
       )}
 
       {/* Summary stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-        <StatTile icon="ti-desktop"        label="Screens"     value={filteredScreens.length} accent="#0ea5e9" onClick={() => onJump('screens')} />
-        <StatTile icon="ti-signal"         label="Online"      value={onlineCount} accent="#10b981" onClick={() => onJump('screens')} />
-        <StatTile icon="ti-control-play"   label="Now playing" value={nowPlaying.length} accent="#8b5cf6" onClick={() => onJump('screens')} />
-        <StatTile icon="ti-layers"         label="Published loops" value={publishedLoops} sub={`${timelines.length - publishedLoops} draft`} accent="#ec4899" onClick={() => onJump('timelines')} />
-      </div>
+      <SummaryTiles loading={screensLoading || loopsLoading}>
+        <SummaryTile icon="ti-desktop"        label="Screens"     value={screensFailed ? '—' : filteredScreens.length} tone="teal" onClick={() => onJump('screens')} />
+        <SummaryTile icon="ti-signal"         label="Online"      value={screensFailed ? '—' : onlineCount} tone="green" onClick={() => onJump('screens')} />
+        <SummaryTile icon="ti-control-play"   label="Now playing" value={screensFailed ? '—' : nowPlaying.length} tone="indigo" onClick={() => onJump('screens')} />
+        <SummaryTile icon="ti-layers"         label="Published loops" value={loopsFailed ? '—' : publishedLoops} sub={loopsFailed ? undefined : `${timelines.length - publishedLoops} draft`} tone="orange" onClick={() => onJump('timelines')} />
+      </SummaryTiles>
 
       {/* Branches (left) + Now playing (right) */}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) 1fr', gap: 20, alignItems: 'start' }}>
           {/* Left: branches */}
-          <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14, background: '#fbfcfd' }}>
+          <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 14, background: 'var(--surface-sunken)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <Icon className="ti ti-building" style={{ color: 'var(--brand)' }} />
+              <Icon className="ti ti-building" style={{ color: 'var(--brand-ink)' }} />
               <strong style={{ fontSize: 13, color: 'var(--ink)' }}>Branches</strong>
               {branchFilter && (
                 <button type="button" onClick={() => setBranchFilter('')}
-                  style={{ marginLeft: 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 11, color: 'var(--brand)', textDecoration: 'underline', fontWeight: 600 }}>
+                  style={{ marginLeft: 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 11, color: 'var(--brand-ink)', textDecoration: 'underline', fontWeight: 600 }}>
                   Clear
                 </button>
               )}
@@ -323,10 +328,10 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
                     style={{
                       display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, padding: '7px 8px', borderRadius: 8,
                       border: '1px solid transparent', background: selected ? 'var(--brand)15' : 'transparent',
-                      borderColor: selected ? 'var(--brand)' : 'transparent', cursor: 'pointer', textAlign: 'left', width: '100%',
+                      borderColor: selected ? 'var(--brand-ink)' : 'transparent', cursor: 'pointer', textAlign: 'left', width: '100%',
                     }}>
                     <span style={{ width: 8, height: 8, borderRadius: 999, background: dot, flex: '0 0 auto', boxShadow: `0 0 0 3px ${dot}22` }} />
-                    <strong style={{ color: selected ? 'var(--brand)' : 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name}</strong>
+                    <strong style={{ color: selected ? 'var(--brand-ink)' : 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name}</strong>
                     <span style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 12, flex: '0 0 auto' }}>{on}/{ss.length}</span>
                   </button>
                 );
@@ -340,7 +345,7 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
           {/* Right: now playing */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <Icon className="ti ti-control-play" style={{ color: 'var(--brand)' }} />
+              <Icon className="ti ti-control-play" style={{ color: 'var(--brand-ink)' }} />
               <strong style={{ fontSize: 13, color: 'var(--ink)' }}>Now playing</strong>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
@@ -348,14 +353,12 @@ function OverviewTab({ branchFilter, setBranchFilter, onJump }) {
                 <NowPlayingTile key={np.screen_id} np={np} timelines={timelines} />
               ))}
               {nowPlaying.length === 0 && (
-                <div style={{ gridColumn: '1 / -1', border: '1px dashed var(--line)', borderRadius: 10, padding: 28, textAlign: 'center', color: 'var(--muted)', background: '#fbfcfd' }}>
-                  <Icon className="ti ti-device-desktop" style={{ fontSize: 26, display: 'block', marginBottom: 8, color: 'var(--muted)' }} />
-                  <div style={{ fontWeight: 600, color: 'var(--ink)' }}>No screens currently playing</div>
-                  {filteredScreens.length > 0 && (
-                    <div style={{ fontSize: 12, marginTop: 6, lineHeight: 1.6, maxWidth: 460, marginLeft: 'auto', marginRight: 'auto' }}>
-                      You have {filteredScreens.length} screen{filteredScreens.length === 1 ? '' : 's'}, but none are reporting active playback yet. Open a screen's player URL and pair it to start streaming.
-                    </div>
-                  )}
+                <div className="is-plain" style={{ gridColumn: '1 / -1' }}>
+                  <SliceState slice="screens" name="screens"><StateBlock compact icon="ti-device-desktop" title="No screens currently playing">
+                    {filteredScreens.length > 0
+                      ? `You have ${filteredScreens.length} screen${filteredScreens.length === 1 ? '' : 's'}, but none are reporting active playback yet. Open a screen's player URL and pair it to start streaming.`
+                      : null}
+                  </StateBlock></SliceState>
                 </div>
               )}
             </div>
@@ -431,7 +434,7 @@ function NowPlayingTile({ np, timelines }) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
-        borderRadius: 12, overflow: 'hidden', background: '#fff',
+        borderRadius: 12, overflow: 'hidden', background: 'var(--panel)',
         border: `1px solid ${hovered ? 'var(--brand)' : 'var(--line)'}`,
         boxShadow: hovered ? '0 10px 22px rgba(15,23,42,.13)' : '0 1px 3px rgba(15,23,42,.06)',
         transform: hovered ? 'translateY(-3px)' : 'none', cursor: 'pointer',
@@ -458,7 +461,7 @@ function NowPlayingTile({ np, timelines }) {
       <div style={{ padding: 10, display: 'grid', gap: 7 }}>
         <strong style={{ fontSize: 13, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{np.name}</strong>
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          <Icon className="ti ti-layers" style={{ color: 'var(--brand)', flex: '0 0 auto' }} />
+          <Icon className="ti ti-layers" style={{ color: 'var(--brand-ink)', flex: '0 0 auto' }} />
           {np.loop_name || <em style={{ color: 'var(--muted)' }}>No loop</em>}
         </span>
         {np.current_item && (
@@ -564,6 +567,7 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <SearchBar style={{ width: 280 }} value={search} onChange={setSearch} placeholder="Search name, code or location" />
         <div style={{ minWidth: 220 }}>
           <LocationPicker
             value={branchFilter || null}
@@ -577,7 +581,6 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
           <option value="online">Online</option>
           <option value="offline">Offline</option>
         </Select>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, code or location" style={{ ...inputStyle, width: 240 }} />
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           {canAssign && selected.size > 0 && (
             <button type="button" style={btnGhost} onClick={() => setBulkAssign(true)}>
@@ -592,7 +595,7 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
         </div>
       </div>
 
-      <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden' }}>
+      <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden' }}>
         <table style={tableStyle}>
           <thead>
             <tr>
@@ -605,7 +608,7 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
               <th style={thStyle}>Now playing</th>
               <th style={thStyle}>Last seen</th>
               <th style={thStyle}>Display</th>
-              <th style={{ ...thStyle, textAlign: 'right', width: 70 }}>Actions</th>
+              <th style={{ ...thStyle, textAlign: 'right', width: 70 }} aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -621,9 +624,9 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
                   <td style={tdStyle}>
                     <div style={{ fontWeight: 700 }}>{s.name}</div>
                     <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontFamily: 'monospace', background: '#f1f5f9', padding: '2px 6px', borderRadius: 4, letterSpacing: '.06em' }}>{s.screen_code}</span>
+                      <span style={{ fontFamily: 'monospace', background: 'var(--panel-soft)', padding: '2px 6px', borderRadius: 4, letterSpacing: '.06em' }}>{s.screen_code}</span>
                       {s.is_paired
-                        ? <span style={{ color: '#047857', fontWeight: 600 }}><Icon className="ti ti-link" /> TV paired</span>
+                        ? <span style={{ color: 'var(--green-51)', fontWeight: 600 }}><Icon className="ti ti-link" /> TV paired</span>
                         : <span><Icon className="ti ti-unlink" /> No TV paired</span>}
                     </div>
                   </td>
@@ -655,7 +658,7 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'right' }}>
                     <div style={{ display: 'inline-flex', justifyContent: 'flex-end' }}>
-                      <KebabMenu items={[
+                      <ActionMenu items={[
                         { label: 'Pairing code', icon: 'ti-key', onClick: () => setViewCode(s) },
                         { label: 'Open player', icon: 'ti-new-window', onClick: () => window.open(`${PLAYER_URL}/${s.screen_code}`, '_blank', 'noopener,noreferrer') },
                         ...(canManage ? [
@@ -671,8 +674,10 @@ function ScreensTab({ branchFilter, setBranchFilter, branchFilterLabel, showToas
               );
             })}
             {filtered.length === 0 && (
-              <tr><td colSpan={8} style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
-                {screens.length === 0 ? 'No screens yet. Register each TV as a screen before it can show anything.' : 'No screens match your filters.'}
+              <tr><td colSpan={8}>
+                {screens.length === 0
+                  ? <SliceState slice="screens" name="screens"><StateBlock icon="ti-device-desktop" title="No screens yet">Register each TV as a screen before it can show anything.</StateBlock></SliceState>
+                  : <StateBlock icon="ti-search" title="No screens match">Try other filters.</StateBlock>}
               </td></tr>
             )}
           </tbody>
@@ -840,7 +845,7 @@ function StatusBadge({ status }) {
     offline: { bg: '#ffe3ea', color: '#b0123f', dot: '#d1174a', label: 'Offline' },
   }[status] || { bg: '#e2e8f0', color: '#334155', dot: '#64748b', label: status || 'Unknown' };
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: map.bg, color: map.color, padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: themedPaper(map.bg), color: themedInk(map.color), padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
       <span style={{ width: 6, height: 6, borderRadius: 999, background: map.dot }} />
       {map.label}
     </span>
@@ -892,7 +897,7 @@ function ScreenModal({ screen, onClose, onSave }) {
     else if (failed?.fields) setErrors(Object.fromEntries(Object.entries(failed.fields).map(([field, messages]) => [field, [].concat(messages).join(', ')])));
   }
 
-  const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: '#64748b' };
+  const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: 'var(--muted)' };
   const resolutions = RESOLUTIONS.some((r) => r.id === resolution) ? RESOLUTIONS : [{ id: resolution, label: resolution }, ...RESOLUTIONS];
   const willSignOut = screen?.is_paired && ((codeChanged && code) || pairingCode);
 
@@ -967,7 +972,7 @@ function ScreenModal({ screen, onClose, onSave }) {
                 </div>
               </div>
               {willSignOut && (
-                <div style={{ marginTop: 10, fontSize: 12, color: '#7a4a00', background: '#fff1c9', border: '1px solid #ffe9a8', borderRadius: 8, padding: '8px 10px' }}>
+                <div style={{ marginTop: 10, fontSize: 12, color: 'var(--warning)', background: 'var(--warning-bg)', border: '1px solid var(--warning-line)', borderRadius: 8, padding: '8px 10px' }}>
                   <Icon className="ti ti-alert" /> Saving a new code signs the paired TV out. It has to be paired again.
                 </div>
               )}
@@ -1151,7 +1156,7 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
   // show a placeholder instead of flashing the full list grid.
   if (editingId && timelines.length === 0) {
     return (
-      <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
+      <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
         <Icon className="ti ti-reload" style={{ fontSize: 22, display: 'block', marginBottom: 10 }} />
         Loading loop…
       </div>
@@ -1187,8 +1192,8 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
           const count = t._detailed ? t.items.length : (t.item_count ?? t.items.length);
           const position = timelines.findIndex((x) => x.id === t.id);
           return (
-            <div key={t.id} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-              <div style={{ width: 36, height: 36, borderRadius: 8, background: '#eaf3f5', color: 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 13, flex: '0 0 auto' }} title="Playing order">
+            <div key={t.id} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 8, background: 'var(--info-bg)', color: 'var(--brand-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 13, flex: '0 0 auto' }} title="Playing order">
                 {position + 1}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -1210,7 +1215,7 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
                   <Icon className={`ti ${t.is_active ? 'ti-control-pause' : 'ti-control-play'}`} /> {t.is_active ? 'Unpublish' : 'Publish'}
                 </button>
               )}
-              <KebabMenu items={[
+              <ActionMenu items={[
                 { label: canManage ? 'Edit slides' : 'View slides', icon: 'ti-pencil', onClick: () => setEditingId(t.id) },
                 { label: 'Preview', icon: 'ti-control-play', onClick: async () => {
                   try { await ensureLoopDetail(t.id); setPreviewLoopId(t.id); }
@@ -1231,16 +1236,10 @@ function TimelinesTab({ branchFilter, setBranchFilter, branchFilterLabel, editin
           );
         })}
         {filtered.length === 0 && (
-          <div style={{ background: '#fff', border: '1px dashed var(--line)', borderRadius: 14, padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
-            <Icon className="ti ti-layers" style={{ fontSize: 24, display: 'block', marginBottom: 8 }} />
-            <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{timelines.length === 0 ? 'No loops yet' : 'No loops match your filters'}</div>
-            {timelines.length === 0 && <div style={{ fontSize: 13, marginTop: 4 }}>A loop is a set of slides that plays on the screens you choose.</div>}
-            {canManage && timelines.length === 0 && (
-              <div style={{ marginTop: 14 }}>
-                <button type="button" style={btnPrimary} onClick={() => setCreating(true)}><Icon className="ti ti-plus" /> New loop</button>
-              </div>
-            )}
-          </div>
+          <SliceState slice="timelines" name="loops"><StateBlock icon="ti-layers" title={timelines.length === 0 ? 'No loops yet' : 'No loops match your filters'}
+            action={canManage && timelines.length === 0 ? <button type="button" onClick={() => setCreating(true)}><Icon className="ti ti-plus" /> New loop</button> : null}>
+            {timelines.length === 0 ? 'A loop is a set of slides that plays on the screens you choose.' : null}
+          </StateBlock></SliceState>
         )}
       </div>
 
@@ -1335,7 +1334,7 @@ function LoopSettingsDrawer({ timeline, onClose, onSave }) {
     if (failed?.fields) setErrors(Object.fromEntries(Object.entries(failed.fields).map(([field, messages]) => [field, [].concat(messages).join(', ')])));
   }
 
-  const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: '#64748b', marginBottom: 6 };
+  const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: 'var(--muted)', marginBottom: 6 };
   const overnight = !allDay && startTime && endTime && endTime < startTime;
   // Branches chosen with none of their screens ticked play on all their screens.
   const wholeBranches = branchIds.filter((id) => !screenIds.some((sid) => String(screens.find((x) => x.id === sid)?.branch_id) === String(id))).length;
@@ -1396,7 +1395,7 @@ function LoopSettingsDrawer({ timeline, onClose, onSave }) {
                       <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 4 }}>{group.name}</div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 4 }}>
                         {group.screens.map((s) => (
-                          <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '4px 6px', borderRadius: 6, cursor: 'pointer', background: screenIds.includes(s.id) ? '#eaf3f5' : 'transparent' }}>
+                          <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '4px 6px', borderRadius: 6, cursor: 'pointer', background: screenIds.includes(s.id) ? 'var(--info-bg)' : 'transparent' }}>
                             <input type="checkbox" checked={screenIds.includes(s.id)} onChange={() => toggleScreen(s.id)} />
                             <span>{s.name}{s.placement ? <span style={{ color: 'var(--muted)' }}> · {s.placement}</span> : null}</span>
                           </label>
@@ -1415,14 +1414,14 @@ function LoopSettingsDrawer({ timeline, onClose, onSave }) {
               <div className="asset-form-grid">
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <input type="date" className="float-control" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                    <DateInput type="date" className="float-control" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
                     <span className="float-label">Start date</span>
                   </div>
                   {errors.start_date ? <span className="field-error">{errors.start_date}</span> : <span className="field-hint">Blank: from now.</span>}
                 </label>
                 <label className="field-cell">
                   <div className="float-field float-always">
-                    <input type="date" className="float-control" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
+                    <DateInput type="date" className="float-control" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
                     <span className="float-label">End date</span>
                   </div>
                   {errors.end_date ? <span className="field-error">{errors.end_date}</span> : <span className="field-hint">Blank: no end.</span>}
@@ -1435,14 +1434,14 @@ function LoopSettingsDrawer({ timeline, onClose, onSave }) {
                 <div className="asset-form-grid" style={{ marginTop: 12 }}>
                   <label className="field-cell">
                     <div className="float-field float-always">
-                      <input type="time" className="float-control" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                      <DateInput type="time" className="float-control" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
                       <span className="float-label">Starts at</span>
                     </div>
                     {errors.start_time && <span className="field-error">{errors.start_time}</span>}
                   </label>
                   <label className="field-cell">
                     <div className="float-field float-always">
-                      <input type="time" className="float-control" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+                      <DateInput type="time" className="float-control" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
                       <span className="float-label">Ends at</span>
                     </div>
                     {errors.end_time ? <span className="field-error">{errors.end_time}</span>
@@ -1616,7 +1615,7 @@ function TimelineEditor({ timeline, onBack, showToast }) {
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       {/* Header */}
-      <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <button type="button" style={btnGhost} onClick={handleBack}><Icon className="ti ti-arrow-left" /> Back</button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <strong style={{ fontSize: 16 }}>{timeline.name}</strong>
@@ -1828,7 +1827,7 @@ function PreviewModal({ timeline, items, onClose }) {
       style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.82)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2.5vh 2.5vw' }}>
       <div style={{ width: '95vw', height: '95vh', background: '#0f172a', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 30px 80px rgba(0,0,0,0.55)' }}>
         {/* Controls bar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 18px', borderBottom: '1px solid #1e293b', color: '#e2e8f0' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--ink)', color: '#e2e8f0' }}>
           <Icon className="ti ti-layers" style={{ color: '#67e8f9', fontSize: 18 }} />
           <strong style={{ fontSize: 15 }}>{timeline.name}</strong>
           <span style={{ fontSize: 12, color: '#94a3b8' }}>
@@ -1845,7 +1844,7 @@ function PreviewModal({ timeline, items, onClose }) {
               <Icon className="ti ti-control-skip-backward" /> Restart
             </button>
             <button type="button" onClick={onClose}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', color: '#cbd5e1', border: '1px solid #334155', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'transparent', color: '#cbd5e1', border: '1px solid var(--ink-2)', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
               <Icon className="ti ti-close" /> Close
             </button>
           </div>
@@ -1857,7 +1856,7 @@ function PreviewModal({ timeline, items, onClose }) {
           {totalSecs > 0 && (
             <div style={{ position: 'absolute', bottom: 30, right: 16, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderRadius: 999, background: 'rgba(15,23,42,0.75)', border: '1px solid #334155', color: '#e2e8f0', fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
               <Icon className="ti ti-clock" style={{ color: '#67e8f9', fontSize: 13 }} />
-              {fmtClock(elapsedSecs)} <span style={{ color: '#64748b' }}>/ {fmtClock(totalSecs)}</span>
+              {fmtClock(elapsedSecs)} <span style={{ color: 'var(--muted)' }}>/ {fmtClock(totalSecs)}</span>
             </div>
           )}
           {/* Seeker — click anywhere or drag the handle to scrub through the loop. */}
@@ -1888,7 +1887,7 @@ function PreviewModal({ timeline, items, onClose }) {
                 <div
                   style={{
                     position: 'absolute', top: '50%', left: `${Math.min(100, (elapsedSecs / totalSecs) * 100)}%`,
-                    width: 14, height: 14, borderRadius: 999, background: '#fff', border: '2px solid #0ea5e9',
+                    width: 14, height: 14, borderRadius: 999, background: 'var(--panel)', border: '2px solid #0ea5e9',
                     transform: 'translate(-50%, -50%)', boxShadow: '0 1px 4px rgba(0,0,0,0.4)',
                     transition: seekStateRef.current.dragging ? 'none' : 'left 1s linear',
                   }}
@@ -1978,7 +1977,7 @@ function TimelineTrack({
   return (
     <div style={{ background: '#0f1722', border: '1px solid #1e293b', borderRadius: 14, overflow: 'hidden' }}>
       {/* Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderBottom: '1px solid #1e293b', color: '#cbd5e1' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderBottom: '1px solid var(--ink)', color: '#cbd5e1' }}>
         <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.08em', color: '#94a3b8' }}>Timeline</span>
         <div style={{ display: 'inline-flex', gap: 6, marginLeft: 6 }}>
           <button type="button" title="Restart" onClick={() => setPreview((p) => ({ ...p, idx: 0, elapsed: 0 }))} style={tlBtn}><Icon className="ti ti-control-skip-backward" /></button>
@@ -2000,15 +1999,15 @@ function TimelineTrack({
       </div>
 
       {items.length === 0 ? (
-        <div style={{ padding: 36, textAlign: 'center', color: '#64748b' }}>
+        <div style={{ padding: 36, textAlign: 'center', color: 'var(--muted)' }}>
           No clips yet. Pick from <strong style={{ color: '#cbd5e1' }}>Add a slide</strong> below to start.
         </div>
       ) : (
         <div style={{ display: 'flex' }}>
           {/* Left gutter with track label */}
           <div style={{ flex: `0 0 ${TL_GUTTER}px`, background: '#0b121b', borderRight: '1px solid #1e293b' }}>
-            <div style={{ height: TL_RULER_H, borderBottom: '1px solid #1e293b' }} />
-            <div style={{ height: TL_TRACK_H, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: 11, fontWeight: 800, letterSpacing: '.05em' }}>V1</div>
+            <div style={{ height: TL_RULER_H, borderBottom: '1px solid var(--ink)' }} />
+            <div style={{ height: TL_TRACK_H, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)', fontSize: 11, fontWeight: 800, letterSpacing: '.05em' }}>V1</div>
           </div>
 
           {/* Scrollable timeline body */}
@@ -2018,8 +2017,8 @@ function TimelineTrack({
               <div onMouseDown={beginScrub}
                 style={{ position: 'relative', height: TL_RULER_H, borderBottom: '1px solid #1e293b', cursor: 'ew-resize', background: '#0b121b' }}>
                 {ticks.map((s) => (
-                  <div key={s} style={{ position: 'absolute', left: s * TL_PPS, top: 0, bottom: 0, borderLeft: '1px solid #243244' }}>
-                    <span style={{ position: 'absolute', left: 4, top: 4, fontSize: 9, color: '#5b6b7f', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{fmtClock(s)}</span>
+                  <div key={s} style={{ position: 'absolute', left: s * TL_PPS, top: 0, bottom: 0, borderLeft: '1px solid var(--blue-31)' }}>
+                    <span style={{ position: 'absolute', left: 4, top: 4, fontSize: 9, color: 'var(--blue-52)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{fmtClock(s)}</span>
                   </div>
                 ))}
               </div>
@@ -2045,7 +2044,7 @@ function TimelineTrack({
                       style={{
                         position: 'relative', width: w, minWidth: w, height: '100%',
                         boxSizing: 'border-box',
-                        borderRight: '1px solid #0b121b',
+                        borderRight: '1px solid var(--slate-18b)',
                         outline: isCur ? `2px solid ${color}` : (isDropTarget ? '2px dashed #67e8f9' : 'none'),
                         outlineOffset: -2,
                         background: `linear-gradient(180deg, ${color}38, ${color}14)`,
@@ -2102,7 +2101,7 @@ function ContentTypeCard({ ct, enabled, onAdd }) {
     <button type="button" disabled={!enabled}
       onClick={() => { if (enabled && onAdd) onAdd(); }}
       title={enabled ? '' : 'Not available yet'}
-      style={{ textAlign: 'left', background: enabled ? '#fff' : '#f8fafc', border: '1px solid var(--line)', borderRadius: 10, padding: 12, cursor: enabled ? 'pointer' : 'not-allowed', opacity: enabled ? 1 : 0.6, position: 'relative' }}>
+      style={{ textAlign: 'left', background: enabled ? 'var(--panel)' : 'var(--surface-sunken)', border: '1px solid var(--line)', borderRadius: 10, padding: 12, cursor: enabled ? 'pointer' : 'not-allowed', opacity: enabled ? 1 : 0.6, position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <div style={{ width: 32, height: 32, borderRadius: 8, background: `${ct.color}15`, color: ct.color, display: 'flex', alignItems: 'center', justifyContent: 'center', filter: enabled ? 'none' : 'grayscale(0.6)' }}>
           <Icon className={`ti ${ct.icon}`} />
@@ -2111,9 +2110,9 @@ function ContentTypeCard({ ct, enabled, onAdd }) {
         {enabled && (
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
             {ct.scope === 'CENTER' && (
-              <Icon className="ti ti-bolt" title="Realtime data pull" style={{ color: '#b45309', fontSize: 12 }} />
+              <Icon className="ti ti-bolt" title="Realtime data pull" style={{ color: 'var(--orange-56)', fontSize: 12 }} />
             )}
-            <span title={sc.hint} style={{ background: sc.bg, color: sc.color, fontSize: 9, fontWeight: 800, letterSpacing: '.06em', padding: '2px 6px', borderRadius: 4 }}>{sc.label}</span>
+            <span title={sc.hint} style={{ background: themedPaper(sc.bg), color: themedInk(sc.color), fontSize: 9, fontWeight: 800, letterSpacing: '.06em', padding: '2px 6px', borderRadius: 4 }}>{sc.label}</span>
           </div>
         )}
       </div>
@@ -2181,7 +2180,7 @@ function EntryRows({ rows, onChange, columns, addLabel, max = 30 }) {
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       {rows.map((row, index) => (
-        <div key={index} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 10, display: 'grid', gap: 8, background: '#fbfcfd' }}>
+        <div key={index} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 10, display: 'grid', gap: 8, background: 'var(--surface-sunken)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns.filter((c) => !c.wide).length}, 1fr) auto`, gap: 8, alignItems: 'center' }}>
             {columns.filter((c) => !c.wide).map((c) => c.options ? (
               <Select key={c.key} value={row[c.key] ?? ''} onChange={(e) => set(index, c.key, c.number ? Number(e.target.value) : e.target.value)} style={selStyle} aria-label={c.label}>
@@ -2227,11 +2226,11 @@ function MediaLibraryPicker({ kind, value, onChange }) {
   const current = files.find((m) => m.url === value);
 
   if (loading) return <div style={{ padding: 16, color: 'var(--muted)', fontSize: 13 }}><Icon className="ti ti-reload" /> Loading the media library…</div>;
-  if (error) return <div style={{ padding: 12, color: '#b0123f', background: '#fff0f3', border: '1px solid #ffd6df', borderRadius: 8, fontSize: 13 }}>Could not load the media library: {error}</div>;
+  if (error) return <div style={{ padding: 12, color: 'var(--danger)', background: 'var(--danger-bg)', border: '1px solid var(--danger-line)', borderRadius: 8, fontSize: 13 }}>Could not load the media library: {error}</div>;
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       {value && !current && (
-        <div style={{ fontSize: 12, color: '#7a4a00', background: '#fff1c9', border: '1px solid #ffe9a8', borderRadius: 8, padding: '8px 10px' }}>
+        <div style={{ fontSize: 12, color: 'var(--warning)', background: 'var(--warning-bg)', border: '1px solid var(--warning-line)', borderRadius: 8, padding: '8px 10px' }}>
           The file this slide uses is no longer in the library. Pick another one.
         </div>
       )}
@@ -2241,13 +2240,13 @@ function MediaLibraryPicker({ kind, value, onChange }) {
         </div>
       ) : (
         <>
-          {files.length > 8 && <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${kind}s`} style={inputStyle} />}
+          {files.length > 8 && <SearchBar value={query} onChange={setQuery} placeholder={`Search ${kind}s`} />}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8, maxHeight: 280, overflowY: 'auto', padding: 2 }}>
             {shown.map((m) => {
               const sel = m.url === value;
               return (
                 <button key={m.id || m.name} type="button" onClick={() => onChange(m.url)} aria-pressed={sel} title={m.displayName || m.name}
-                  style={{ border: `2px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, borderRadius: 10, padding: 4, background: sel ? '#eaf3f5' : '#fff', cursor: 'pointer', display: 'grid', gap: 4 }}>
+                  style={{ border: `2px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, borderRadius: 10, padding: 4, background: sel ? 'var(--info-bg)' : 'var(--panel)', cursor: 'pointer', display: 'grid', gap: 4 }}>
                   <span style={{ display: 'block', aspectRatio: '16 / 9', borderRadius: 6, overflow: 'hidden', background: '#0f172a' }}>
                     {kind === 'video'
                       ? <video src={m.url} muted preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -2350,18 +2349,18 @@ function ItemModal({ item, initialType, onClose, onSave }) {
     });
   }
 
-  const err = (key) => errors[key] ? <span style={{ fontSize: 12, color: '#b0123f' }}>{errors[key]}</span> : null;
+  const err = (key) => errors[key] ? <span style={{ fontSize: 12, color: 'var(--danger)' }}>{errors[key]}</span> : null;
 
   return (
     <Modal drawer title={item ? `Edit slide · ${ct.label}` : `Add slide · ${ct.label}`} onClose={onClose} maxWidth={640} icon={ct.icon || 'ti-plus'}>
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }} noValidate>
         {ct.legacy && (
-          <div style={{ fontSize: 12, color: '#7a4a00', background: '#fff1c9', border: '1px solid #ffe9a8', borderRadius: 8, padding: '8px 10px' }}>
+          <div style={{ fontSize: 12, color: 'var(--warning)', background: 'var(--warning-bg)', border: '1px solid var(--warning-line)', borderRadius: 8, padding: '8px 10px' }}>
             This block is no longer offered. {contentType === 'FACULTY_SCHEDULE' ? 'It plays as the Class Schedule.' : 'TVs skip it; remove it from the loop.'}
           </div>
         )}
         {ct.live && (
-          <div style={{ fontSize: 13, color: '#0f766e', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 8, padding: '10px 12px', lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: 'var(--teal-51)', background: 'var(--green-98)', border: '1px solid var(--teal-91)', borderRadius: 8, padding: '10px 12px', lineHeight: 1.5 }}>
             <Icon className="ti ti-reload" /> <strong>Live block.</strong> {ct.desc} Each TV shows its own branch, read from {ct.live} every time it refreshes. Nothing to set up here.
           </div>
         )}
@@ -2398,7 +2397,7 @@ function ItemModal({ item, initialType, onClose, onSave }) {
                 {err('eventName')}
               </Field>
               <Field label="Target date and time">
-                <input type="datetime-local" value={target} onChange={(e) => setTarget(e.target.value)} style={inputStyle} />
+                <DateInput type="datetime-local" value={target} onChange={(e) => setTarget(e.target.value)} style={inputStyle} />
                 {err('target')}
               </Field>
             </div>
@@ -2460,9 +2459,9 @@ function ItemModal({ item, initialType, onClose, onSave }) {
                   const sel = brandingThemeId === t.id;
                   return (
                     <button key={t.id} type="button" onClick={() => setBrandingThemeId(t.id)} title={t.name} aria-pressed={sel}
-                      style={{ display: 'grid', gap: 6, padding: 6, borderRadius: 10, border: `2px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: '#fff', cursor: 'pointer' }}>
+                      style={{ display: 'grid', gap: 6, padding: 6, borderRadius: 10, border: `2px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: 'var(--panel)', cursor: 'pointer' }}>
                       <span style={{ display: 'block', height: 36, borderRadius: 6, background: `linear-gradient(135deg, ${t.from}, ${t.to})`, boxShadow: sel ? `0 0 0 2px ${t.accent} inset` : 'none' }} />
-                      <span style={{ fontSize: 11, fontWeight: 700, textAlign: 'center', color: sel ? 'var(--brand)' : 'var(--ink)' }}>{t.name}</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, textAlign: 'center', color: sel ? 'var(--brand-ink)' : 'var(--ink)' }}>{t.name}</span>
                     </button>
                   );
                 })}
@@ -2476,8 +2475,8 @@ function ItemModal({ item, initialType, onClose, onSave }) {
                   const sel = brandingAnimationId === a.id;
                   return (
                     <button key={a.id} type="button" onClick={() => setBrandingAnimationId(a.id)} aria-pressed={sel}
-                      style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '10px 12px', borderRadius: 10, border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: sel ? '#eaf3f5' : '#fff', cursor: 'pointer' }}>
-                      <span style={{ width: 32, height: 32, borderRadius: 8, background: sel ? 'var(--brand)' : '#f1f5f9', color: sel ? '#fff' : 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flex: '0 0 auto' }}>
+                      style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '10px 12px', borderRadius: 10, border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: sel ? 'var(--info-bg)' : 'var(--panel)', cursor: 'pointer' }}>
+                      <span style={{ width: 32, height: 32, borderRadius: 8, background: sel ? 'var(--brand)' : 'var(--panel-soft)', color: sel ? '#fff' : 'var(--brand-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flex: '0 0 auto' }}>
                         <Icon className={`ti ${a.icon}`} />
                       </span>
                       <span style={{ minWidth: 0 }}>
@@ -2574,15 +2573,15 @@ function MediaTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast 
       </div>
 
       {error && (
-        <div style={{ background: '#fff0f3', border: '1px solid #fca5a5', color: '#b0123f', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
+        <div style={{ background: 'var(--danger-bg)', border: '1px solid #fca5a5', color: 'var(--danger)', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
           <Icon className="ti ti-alert" style={{ marginRight: 6 }} />{error}
         </div>
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
         {filtered.map((m) => (
-          <div key={m.id} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ aspectRatio: '4 / 3', background: 'linear-gradient(135deg,#f1f5f9,#e2e8f0)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+          <div key={m.id} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ aspectRatio: '4 / 3', background: 'linear-gradient(135deg,var(--panel-soft),var(--line))', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
               {m.type === 'image' && m.url
                 ? <img src={m.url} alt={m.displayName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : m.type === 'video' && m.url
@@ -2599,14 +2598,14 @@ function MediaTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast 
                 {m.url
                   ? <a href={m.url} target="_blank" rel="noreferrer" style={{ ...miniBtn, textDecoration: 'none' }}><Icon className="ti ti-external-link" /> Open</a>
                   : <span />}
-                <button type="button" style={miniBtn} onClick={() => setConfirmDelete(m)}><Icon className="ti ti-trash" style={{ color: '#d1174a' }} /></button>
+                <button type="button" style={miniBtn} onClick={() => setConfirmDelete(m)}><Icon className="ti ti-trash" style={{ color: 'var(--rose-55)' }} /></button>
               </div>
             </div>
           </div>
         ))}
         {!loading && filtered.length === 0 && (
-          <div style={{ gridColumn: '1 / -1', padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
-            {media.length === 0 ? `No files in the Bunny.net /${SIGNAGE_FOLDER} folder yet.` : 'No media matches your filters.'}
+          <div style={{ gridColumn: '1 / -1' }}>
+            <SliceState slice="media" name="media"><StateBlock icon="ti-image" title={media.length === 0 ? 'No media yet' : 'No media matches your filters'}>{media.length === 0 ? `The Bunny.net /${SIGNAGE_FOLDER} folder has no files.` : null}</StateBlock></SliceState>
           </div>
         )}
         {loading && (
@@ -2667,7 +2666,7 @@ function UploadMediaModal({ onClose, onUploaded, onError }) {
   return (
     <Modal title="Upload to Bunny.net" onClose={onClose} maxWidth={480} icon="ti-upload">
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
-        <label style={{ border: '2px dashed var(--line)', borderRadius: 10, padding: 24, textAlign: 'center', background: '#fbfcfd', cursor: 'pointer', display: 'block' }}
+        <label style={{ border: '2px dashed var(--line)', borderRadius: 10, padding: 24, textAlign: 'center', background: 'var(--surface-sunken)', cursor: 'pointer', display: 'block' }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files?.[0]); }}>
           <input type="file" hidden onChange={(e) => pickFile(e.target.files?.[0])}
@@ -2679,7 +2678,7 @@ function UploadMediaModal({ onClose, onUploaded, onError }) {
           </div>
         </label>
         {fileError && (
-          <div style={{ background: '#fff0f3', border: '1px solid #fca5a5', color: '#b0123f', borderRadius: 8, padding: '8px 10px', fontSize: 12 }}>
+          <div style={{ background: 'var(--danger-bg)', border: '1px solid #fca5a5', color: 'var(--danger)', borderRadius: 8, padding: '8px 10px', fontSize: 12 }}>
             <Icon className="ti ti-alert" style={{ marginRight: 6 }} />{fileError}
           </div>
         )}
@@ -2687,7 +2686,7 @@ function UploadMediaModal({ onClose, onUploaded, onError }) {
           Destination: <code style={{ fontFamily: 'monospace' }}>Bunny.net / {SIGNAGE_FOLDER}</code>
         </div>
         {file && (
-          <div style={{ fontSize: 11, color: 'var(--muted)', background: '#f8fafc', border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', wordBreak: 'break-all' }}>
+          <div style={{ fontSize: 11, color: 'var(--muted)', background: 'var(--surface-sunken)', border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px', wordBreak: 'break-all' }}>
             A unique ID and today's date are put in front of the file name when it is saved. The stored name is shown once the upload is done.
           </div>
         )}
@@ -2732,9 +2731,9 @@ function BrandingKitsTab({ branchFilter, setBranchFilter, branchFilterLabel, sho
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
         {filtered.map((k) => (
-          <div key={k.id} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 16, display: 'grid', gap: 12 }}>
+          <div key={k.id} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 16, display: 'grid', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ width: 52, height: 52, borderRadius: 10, border: '1px solid var(--line)', background: '#fbfcfd', flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              <div style={{ width: 52, height: 52, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--surface-sunken)', flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
                 {k.logo_url
                   ? <img src={k.logo_url} alt={k.display_name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                   : <Icon className="ti ti-stamp" style={{ fontSize: 22, color: 'var(--muted)' }} />}
@@ -2748,7 +2747,7 @@ function BrandingKitsTab({ branchFilter, setBranchFilter, branchFilterLabel, sho
                   {k.branch_ids.length === 0 ? 'All branches' : `${k.branch_ids.length} branch${k.branch_ids.length === 1 ? '' : 'es'}`}
                 </div>
               </div>
-              <KebabMenu items={[
+              <ActionMenu items={[
                 { label: k.is_active ? 'Deactivate' : 'Activate', icon: k.is_active ? 'ti-eye-off' : 'ti-eye',
                   onClick: () => updateBrandingKit(k.id, { is_active: !k.is_active }).catch((e) => showToast('error', e.code || 'Update failed', e.message)) },
                 { label: 'Edit', icon: 'ti-pencil', onClick: () => setEditing(k) },
@@ -2760,7 +2759,7 @@ function BrandingKitsTab({ branchFilter, setBranchFilter, branchFilterLabel, sho
               <div style={{ display: 'grid', gap: 4 }}>
                 {k.taglines.slice(0, 3).map((t, i) => (
                   <div key={i} style={{ fontSize: 12, color: 'var(--ink)', display: 'flex', gap: 6 }}>
-                    <Icon className="ti ti-quote" style={{ color: 'var(--brand)', flex: '0 0 auto' }} />
+                    <Icon className="ti ti-quote" style={{ color: 'var(--brand-ink)', flex: '0 0 auto' }} />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t}</span>
                   </div>
                 ))}
@@ -2771,7 +2770,7 @@ function BrandingKitsTab({ branchFilter, setBranchFilter, branchFilterLabel, sho
             {k.keywords.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {k.keywords.map((w, i) => (
-                  <span key={i} style={{ fontSize: 11, fontWeight: 600, color: 'var(--brand)', background: '#eaf3f5', padding: '3px 9px', borderRadius: 999 }}>{w}</span>
+                  <span key={i} style={{ fontSize: 11, fontWeight: 600, color: 'var(--brand-ink)', background: 'var(--info-bg)', padding: '3px 9px', borderRadius: 999 }}>{w}</span>
                 ))}
               </div>
             )}
@@ -2785,11 +2784,11 @@ function BrandingKitsTab({ branchFilter, setBranchFilter, branchFilterLabel, sho
         ))}
 
         {filtered.length === 0 && (
-          <div style={{ gridColumn: '1 / -1', border: '1px dashed var(--line)', borderRadius: 14, padding: 40, textAlign: 'center', color: 'var(--muted)', background: '#fff' }}>
-            <Icon className="ti ti-stamp" style={{ fontSize: 30, display: 'block', marginBottom: 10, color: 'var(--muted)' }} />
-            <div style={{ fontWeight: 600, color: 'var(--ink)' }}>No branding kits yet</div>
-            <div style={{ fontSize: 12, marginTop: 6 }}>Create a kit with your logo, name, taglines and keywords. Animated Branding loop items pull from it.</div>
-            <button type="button" style={{ ...btnPrimary, marginTop: 14 }} onClick={() => setCreating(true)}><Icon className="ti ti-plus" /> New kit</button>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <SliceState slice="brandingKits" name="branding kits"><StateBlock icon="ti-image" title="No branding kits yet"
+              action={<button type="button" onClick={() => setCreating(true)}><Icon className="ti ti-plus" /> New kit</button>}>
+              Create a kit with your logo, name, taglines and keywords. Animated Branding loop items pull from it.
+            </StateBlock></SliceState>
           </div>
         )}
       </div>
@@ -2887,7 +2886,7 @@ function BrandingKitModal({ kit, onClose, onSave }) {
         <div>
           <div style={{ fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 600, marginBottom: 6 }}>Logo</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{ width: 72, height: 72, borderRadius: 12, border: '1px solid var(--line)', background: '#fbfcfd', flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+            <div style={{ width: 72, height: 72, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-sunken)', flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
               {logoUrl
                 ? <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                 : <Icon className="ti ti-photo" style={{ fontSize: 24, color: 'var(--muted)' }} />}
@@ -2904,7 +2903,7 @@ function BrandingKitModal({ kit, onClose, onSave }) {
               )}
             </div>
           </div>
-          {uploadError && <div style={{ marginTop: 8, fontSize: 12, color: '#b0123f' }}><Icon className="ti ti-alert" style={{ marginRight: 6 }} />{uploadError}</div>}
+          {uploadError && <div style={{ marginTop: 8, fontSize: 12, color: 'var(--danger)' }}><Icon className="ti ti-alert" style={{ marginRight: 6 }} />{uploadError}</div>}
         </div>
 
         <div>
@@ -2928,9 +2927,9 @@ function BrandingKitModal({ kit, onClose, onSave }) {
           <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Used to build the word-cloud display. Press Enter or comma to add.</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', border: '1px solid var(--line)', borderRadius: 8, padding: 8 }}>
             {keywords.map((w, i) => (
-              <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--brand)', background: '#eaf3f5', padding: '4px 8px 4px 10px', borderRadius: 999 }}>
+              <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--brand-ink)', background: 'var(--info-bg)', padding: '4px 8px 4px 10px', borderRadius: 999 }}>
                 {w}
-                <button type="button" onClick={() => removeKeyword(i)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--brand)', padding: 0, display: 'inline-flex' }} title="Remove"><Icon className="ti ti-x" style={{ fontSize: 12 }} /></button>
+                <button type="button" onClick={() => removeKeyword(i)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--brand-ink)', padding: 0, display: 'inline-flex' }} title="Remove"><Icon className="ti ti-x" style={{ fontSize: 12 }} /></button>
               </span>
             ))}
             <input value={kwDraft} onChange={(e) => setKwDraft(e.target.value)} onKeyDown={onKwKeyDown} onBlur={() => addKeyword(kwDraft)}
@@ -2988,7 +2987,7 @@ function SchedulesTab({ branchFilter, setBranchFilter, branchFilterLabel, showTo
         <button type="button" style={{ ...btnPrimary, marginLeft: 'auto' }} onClick={() => setCreating(true)}><Icon className="ti ti-plus" /> New schedule</button>
       </div>
 
-      <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden' }}>
+      <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden' }}>
         <table style={tableStyle}>
           <thead>
             <tr>
@@ -2998,7 +2997,7 @@ function SchedulesTab({ branchFilter, setBranchFilter, branchFilterLabel, showTo
               <th style={thStyle}>When</th>
               <th style={thStyle}>Active period</th>
               <th style={thStyle}>Priority</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Actions</th>
+              <th style={{ ...thStyle, textAlign: 'right' }} aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -3014,14 +3013,14 @@ function SchedulesTab({ branchFilter, setBranchFilter, branchFilterLabel, showTo
                   </td>
                   <td style={tdStyle}>
                     {tl
-                      ? <a href={`/digital-signage?tab=timelines&loop=${encodeURIComponent(tl.id)}`} style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>{tl.name}</a>
+                      ? <a href={`/digital-signage?tab=timelines&loop=${encodeURIComponent(tl.id)}`} style={{ color: 'var(--brand-ink)', fontWeight: 600, textDecoration: 'none' }}>{tl.name}</a>
                       : <em style={{ color: 'var(--muted)' }}>Missing</em>}
                   </td>
                   <td style={tdStyle}><span style={{ fontWeight: 700 }}>{s.screen_ids.length}</span></td>
                   <td style={tdStyle}>
                     <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
                       {WEEKDAYS.map((d) => (
-                        <span key={d.id} style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: s.days.includes(d.id) ? 'var(--brand)' : '#f1f5f9', color: s.days.includes(d.id) ? '#fff' : 'var(--muted)' }}>{d.label}</span>
+                        <span key={d.id} style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: s.days.includes(d.id) ? 'var(--brand)' : 'var(--panel-soft)', color: s.days.includes(d.id) ? '#fff' : 'var(--muted)' }}>{d.label}</span>
                       ))}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>{s.start_time} – {s.end_time}</div>
@@ -3029,7 +3028,7 @@ function SchedulesTab({ branchFilter, setBranchFilter, branchFilterLabel, showTo
                   <td style={tdStyle}><span style={{ fontSize: 12 }}>{s.start_date} {s.end_date && `→ ${s.end_date}`}</span></td>
                   <td style={tdStyle}>{s.priority}</td>
                   <td style={{ ...tdStyle, textAlign: 'right' }}>
-                    <KebabMenu items={[
+                    <ActionMenu items={[
                       { label: s.is_active ? 'Pause' : 'Resume', icon: s.is_active ? 'ti-control-pause' : 'ti-control-play',
                         onClick: () => updateSchedule(s.id, { is_active: !s.is_active }).catch((e) => showToast('error', e.code || 'Update failed', e.message)) },
                       { label: 'Edit', icon: 'ti-pencil', onClick: () => setEditing(s) },
@@ -3040,7 +3039,7 @@ function SchedulesTab({ branchFilter, setBranchFilter, branchFilterLabel, showTo
               );
             })}
             {filtered.length === 0 && (
-              <tr><td colSpan={7} style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>No schedules yet. Create one to time-bound your loops.</td></tr>
+              <tr><td colSpan={7}><SliceState slice="schedules" name="schedules"><StateBlock icon="ti-calendar" title="No schedules yet">Create one to time-bound your loops.</StateBlock></SliceState></td></tr>
             )}
           </tbody>
         </table>
@@ -3111,7 +3110,7 @@ function ScheduleModal({ schedule, timelines, screens, onClose, onSave }) {
               const sel = days.has(d.id);
               return (
                 <button key={d.id} type="button" onClick={() => toggleDay(d.id)}
-                  style={{ flex: 1, padding: '8px 0', borderRadius: 8, border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: sel ? 'var(--brand)' : '#fff', color: sel ? '#fff' : 'var(--ink)', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                  style={{ flex: 1, padding: '8px 0', borderRadius: 8, border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: sel ? 'var(--brand)' : 'var(--panel)', color: sel ? '#fff' : 'var(--ink)', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                   {d.label}
                 </button>
               );
@@ -3119,12 +3118,12 @@ function ScheduleModal({ schedule, timelines, screens, onClose, onSave }) {
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <Field label="Start time"><input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} style={inputStyle} /></Field>
-          <Field label="End time"><input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} style={inputStyle} /></Field>
+          <Field label="Start time"><DateInput type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} style={inputStyle} /></Field>
+          <Field label="End time"><DateInput type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} style={inputStyle} /></Field>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-          <Field label="Start date"><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} /></Field>
-          <Field label="End date (optional)"><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} /></Field>
+          <Field label="Start date"><DateInput type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} /></Field>
+          <Field label="End date (optional)"><DateInput type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} /></Field>
           <Field label="Priority (1-10)"><input type="number" min={1} max={10} value={priority} onChange={(e) => setPriority(e.target.value)} style={inputStyle} /></Field>
         </div>
         <div>
@@ -3133,7 +3132,7 @@ function ScheduleModal({ schedule, timelines, screens, onClose, onSave }) {
             {screens.map((s) => {
               const sel = screenIds.has(s.id);
               return (
-                <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 6, background: sel ? '#eaf3f5' : 'transparent', cursor: 'pointer' }}>
+                <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 6, background: sel ? 'var(--info-bg)' : 'transparent', cursor: 'pointer' }}>
                   <input type="checkbox" checked={sel} onChange={() => toggleScreen(s.id)} />
                   <span style={{ flex: 1, fontSize: 13 }}>{s.name}</span>
                   <span style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'monospace' }}>{s.screen_code}</span>
@@ -3220,7 +3219,9 @@ function AlertsTab({ branchFilter, setBranchFilter, branchFilterLabel, showToast
       <Card title="Other alerts" icon="ti-list">
         <div style={{ display: 'grid', gap: 10 }}>
           {rest.map(card)}
-          {rest.length === 0 && <div style={{ padding: 30, textAlign: 'center', color: 'var(--muted)' }}>{filtered.length === 0 ? 'No alerts yet. An alert takes over the screens of the branches you choose.' : 'Nothing else.'}</div>}
+          {rest.length === 0 && <div className="is-plain">{filtered.length === 0
+            ? <SliceState slice="alerts" name="alerts"><StateBlock compact icon="ti-bell" title="No alerts yet">An alert takes over the screens of the branches you choose.</StateBlock></SliceState>
+            : <StateBlock compact icon="ti-bell" title="No other alerts" />}</div>}
         </div>
       </Card>
 
@@ -3296,8 +3297,8 @@ function AlertCard({ alert: a, branches, canBroadcast, busy, onBroadcast, onDism
   // An alert for a branch that was removed is not an alert for every branch.
   const branchNames = a.branch_ids.length === 0 && !(a.removed_location_ids || []).length ? 'All branches' : branchTargetNames(a, branches).join(', ');
   return (
-    <div style={{ border: `1px solid ${state === 'live' ? '#fca5a5' : 'var(--line)'}`, borderRadius: 10, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, background: state === 'live' ? '#fff0f3' : '#fff' }}>
-      <div style={{ width: 38, height: 38, borderRadius: 8, background: sev.bg, color: sev.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flex: '0 0 auto' }}>
+    <div style={{ border: `1px solid ${state === 'live' ? '#fca5a5' : 'var(--line)'}`, borderRadius: 10, padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, background: state === 'live' ? 'var(--danger-bg)' : 'var(--panel)' }}>
+      <div style={{ width: 38, height: 38, borderRadius: 8, background: themedPaper(sev.bg), color: themedInk(sev.color), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flex: '0 0 auto' }}>
         <Icon className="ti ti-alert" />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -3377,8 +3378,8 @@ function AlertModal({ alert, branches, onClose, onSave }) {
     setSaving(false);
     if (failed?.fields) setErrors(Object.fromEntries(Object.entries(failed.fields).map(([field, messages]) => [field, [].concat(messages).join(', ')])));
   }
-  const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: '#64748b' };
-  const choice = (sel) => ({ flex: 1, padding: '10px 12px', borderRadius: 8, border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: sel ? '#eaf3f5' : '#fff', color: 'var(--ink)', cursor: 'pointer', textAlign: 'left' });
+  const captionStyle = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, letterSpacing: '.2px', color: 'var(--muted)' };
+  const choice = (sel) => ({ flex: 1, padding: '10px 12px', borderRadius: 8, border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`, background: sel ? 'var(--info-bg)' : 'var(--panel)', color: 'var(--ink)', cursor: 'pointer', textAlign: 'left' });
 
   return (
     <div
@@ -3416,7 +3417,7 @@ function AlertModal({ alert, branches, onClose, onSave }) {
                       const sel = severity === s.id;
                       return (
                         <button key={s.id} type="button" onClick={() => setSeverity(s.id)} aria-pressed={sel}
-                          style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: `1px solid ${sel ? s.color : 'var(--line)'}`, background: sel ? s.bg : '#fff', color: sel ? s.color : 'var(--ink)', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
+                          style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: `1px solid ${sel ? s.color : 'var(--line)'}`, background: sel ? s.bg : 'var(--panel)', color: sel ? s.color : 'var(--ink)', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
                           {s.label}
                         </button>
                       );
@@ -3457,14 +3458,14 @@ function AlertModal({ alert, branches, onClose, onSave }) {
                 <div className="asset-form-grid" style={{ marginTop: 12 }}>
                   <label className="field-cell">
                     <div className="float-field float-always">
-                      <input type="datetime-local" className="float-control" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                      <DateInput type="datetime-local" className="float-control" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
                       <span className="float-label">Start</span>
                     </div>
                     {errors.start_time && <span className="field-error">{errors.start_time}</span>}
                   </label>
                   <label className="field-cell">
                     <div className="float-field float-always">
-                      <input type="datetime-local" className="float-control" value={endTime} min={startTime || undefined} onChange={(e) => setEndTime(e.target.value)} />
+                      <DateInput type="datetime-local" className="float-control" value={endTime} min={startTime || undefined} onChange={(e) => setEndTime(e.target.value)} />
                       <span className="float-label">End</span>
                     </div>
                     {errors.end_time && <span className="field-error">{errors.end_time}</span>}
@@ -3495,34 +3496,11 @@ function AlertModal({ alert, branches, onClose, onSave }) {
 }
 
 // ───────────────────────── Shared building blocks ────────────────────
-function StatTile({ icon, label, value, sub, accent = 'var(--brand)', onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        textAlign: 'left', background: '#fff', border: '1px solid var(--line)', borderRadius: 14,
-        padding: 14, display: 'flex', alignItems: 'center', gap: 12, cursor: onClick ? 'pointer' : 'default',
-        width: '100%', font: 'inherit',
-      }}>
-      <span style={{ width: 40, height: 40, borderRadius: 10, background: `${accent}1a`, color: accent, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 19, flex: '0 0 auto' }}>
-        <Icon className={`ti ${icon}`} />
-      </span>
-      <span style={{ display: 'grid', lineHeight: 1.15, minWidth: 0 }}>
-        <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--ink)' }}>{value}</span>
-        <span style={{ fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {label}{sub ? <span style={{ marginLeft: 6, opacity: .85 }}>· {sub}</span> : null}
-        </span>
-      </span>
-    </button>
-  );
-}
-
 function Card({ title, icon, children }) {
   return (
-    <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 16 }}>
+    <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14, padding: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        {icon && <Icon className={`ti ${icon}`} style={{ color: 'var(--brand)' }} />}
+        {icon && <Icon className={`ti ${icon}`} style={{ color: 'var(--brand-ink)' }} />}
         <strong style={{ fontSize: 14, color: 'var(--ink)' }}>{title}</strong>
       </div>
       {children}
@@ -3531,79 +3509,20 @@ function Card({ title, icon, children }) {
 }
 
 function Toolbar({ children }) {
-  return <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 12, padding: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{children}</div>;
+  return <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{children}</div>;
 }
 
 function SearchBox({ value, onChange, placeholder }) {
-  return (
-    <div style={{ position: 'relative' }}>
-      <Icon className="ti ti-search" style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)', fontSize: 12 }} />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} style={{ ...inputStyle, paddingLeft: 30, width: 240 }} />
-    </div>
-  );
+  return <SearchBar style={{ width: 280 }} value={value} onChange={onChange} placeholder={placeholder} />;
 }
 
 function Pill({ color, bg, children }) {
   return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: bg, color, padding: '2px 8px', borderRadius: 999, fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.04em' }}>{children}</span>;
 }
 
-// Three-dot "kebab" action menu. `items`: [{ label, icon, onClick, danger }].
-// The menu is rendered with fixed positioning anchored to the button so it is
-// never clipped by ancestor containers with `overflow: hidden` (e.g. tables).
-function KebabMenu({ items = [] }) {
-  const [open, setOpen] = useState(false);
-  const [rect, setRect] = useState(null);
-  const btnRef = useRef(null);
-  const menuRef = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    function onDown(e) {
-      if (btnRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
-      setOpen(false);
-    }
-    function onKey(e) { if (e.key === 'Escape') setOpen(false); }
-    function reposition() { if (btnRef.current) setRect(btnRef.current.getBoundingClientRect()); }
-    reposition();
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', reposition, true);
-    window.addEventListener('resize', reposition);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', reposition, true);
-      window.removeEventListener('resize', reposition);
-    };
-  }, [open]);
-
-  const MENU_WIDTH = 180;
-
-  return (
-    <div style={{ position: 'relative', flexShrink: 0 }}>
-      <button ref={btnRef} type="button" title="Actions" onClick={() => setOpen((o) => !o)}
-        style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--line)', background: open ? '#f1f5f9' : '#fff', color: 'var(--muted)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 16 }}>
-        <Icon className="ti ti-more-alt" />
-      </button>
-      {open && rect && (
-        <div ref={menuRef} style={{ position: 'fixed', top: rect.bottom + 4, left: Math.max(8, rect.right - MENU_WIDTH), width: MENU_WIDTH, background: '#fff', border: '1px solid var(--line)', borderRadius: 10, boxShadow: '0 14px 38px rgba(0,0,0,0.14)', zIndex: 12100, padding: 4, overflow: 'hidden' }}>
-          {items.map((it, i) => (
-            <button key={i} type="button"
-              onClick={() => { setOpen(false); it.onClick?.(); }}
-              style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', background: 'transparent', border: 'none', cursor: 'pointer', padding: '9px 10px', borderRadius: 7, fontSize: 13, fontWeight: 600, color: it.danger ? '#d1174a' : 'var(--ink)' }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = it.danger ? '#fff0f3' : '#f1f5f9'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}>
-              <Icon className={`ti ${it.icon}`} style={{ width: 16, textAlign: 'center' }} /> {it.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Toggle({ label, hint, checked, onChange }) {
   return (
-    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 8, background: checked ? '#eaf3f5' : '#fff', cursor: 'pointer' }}>
+    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 8, background: checked ? 'var(--info-bg)' : 'var(--panel)', cursor: 'pointer' }}>
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 2 }} />
       <div>
         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{label}</div>
@@ -3759,7 +3678,7 @@ function LocationDropdown({ rect, query, setQuery, items, loading, hasMore, load
       top: rect.bottom + 4,
       left: rect.left,
       width: Math.max(260, rect.width),
-      background: '#fff', border: '1px solid var(--line)', borderRadius: 8,
+      background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8,
       boxShadow: '0 14px 38px rgba(0,0,0,0.12)', zIndex: 1200,
       maxHeight: Math.max(220, window.innerHeight - rect.bottom - 16),
       overflow: 'hidden', display: 'flex', flexDirection: 'column',
@@ -3788,12 +3707,12 @@ function LocationDropdown({ rect, query, setQuery, items, loading, hasMore, load
               onMouseDown={(e) => { e.preventDefault(); onPick(loc); }}
               style={{
                 display: 'flex', alignItems: 'center', gap: 8,
-                width: '100%', textAlign: 'left', background: sel ? '#eaf3f5' : '#fff',
+                width: '100%', textAlign: 'left', background: sel ? 'var(--info-bg)' : 'var(--panel)',
                 border: 'none', cursor: 'pointer', padding: '9px 12px',
-                borderTop: '1px solid #f3f5f6',
+                borderTop: '1px solid var(--bg)',
               }}
             >
-              <Icon className={`ti ${sel ? 'ti-check' : 'ti-building'}`} style={{ color: sel ? 'var(--brand)' : 'var(--muted)', fontSize: 13 }} />
+              <Icon className={`ti ${sel ? 'ti-check' : 'ti-building'}`} style={{ color: sel ? 'var(--brand-ink)' : 'var(--muted)', fontSize: 13 }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, color: 'var(--ink)', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{loc.name}</div>
                 {loc.address && (
@@ -3881,7 +3800,7 @@ function LocationPicker({ value, initialLabel, onChange, placeholder = 'Select l
           cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1,
         }}
       >
-        <Icon className={`ti ${value ? 'ti-map-pin' : 'ti-building'}`} style={{ color: value ? 'var(--brand)' : 'var(--muted)' }} />
+        <Icon className={`ti ${value ? 'ti-map-pin' : 'ti-building'}`} style={{ color: value ? 'var(--brand-ink)' : 'var(--muted)' }} />
         <span style={{ flex: 1, color: label ? 'var(--ink)' : 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {label || (value ? `#${value}` : placeholder)}
         </span>
@@ -3962,9 +3881,9 @@ function LocationMultiPicker({ valueIds = [], initialLabels = {}, onChange, plac
       {valueIds.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {valueIds.map((id) => (
-            <span key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px 4px 10px', borderRadius: 999, background: '#eaf3f5', color: 'var(--brand)', fontSize: 12, fontWeight: 600 }}>
+            <span key={id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px 4px 10px', borderRadius: 999, background: 'var(--info-bg)', color: 'var(--brand-ink)', fontSize: 12, fontWeight: 600 }}>
               {labels[id] || `#${id}`}
-              <button type="button" onClick={() => remove(id)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--brand)', padding: 0, display: 'inline-flex' }} title="Remove">
+              <button type="button" onClick={() => remove(id)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--brand-ink)', padding: 0, display: 'inline-flex' }} title="Remove">
                 <Icon className="ti ti-close" style={{ fontSize: 12 }} />
               </button>
             </span>
@@ -3984,12 +3903,12 @@ function LocationMultiPicker({ valueIds = [], initialLabels = {}, onChange, plac
 }
 
 // ─── Style tokens ─────────────────────────────────────────────────────
-const inputStyle  = { padding: '8px 12px', border: '1px solid var(--line)', borderRadius: 8, fontSize: 13, color: 'var(--ink)', background: '#fff', outline: 'none' };
+const inputStyle  = { padding: '8px 12px', border: '1px solid var(--line)', borderRadius: 8, fontSize: 13, color: 'var(--ink)', background: 'var(--panel)', outline: 'none' };
 const selStyle    = { ...inputStyle, appearance: 'auto' };
 const btnPrimary  = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--brand)', color: '#fff', border: 'none', padding: '8px 14px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 13 };
-const btnGhost    = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12, textDecoration: 'none' };
-const btnDanger   = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: 'var(--danger)', border: '1px solid #f3cdc8', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
-const miniBtn     = { background: '#fff', border: '1px solid var(--line)', borderRadius: 6, padding: '4px 8px', cursor: 'pointer', fontSize: 11, color: 'var(--ink)' };
+const btnGhost    = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12, textDecoration: 'none' };
+const btnDanger   = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--panel)', color: 'var(--danger)', border: '1px solid var(--rose-88)', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
+const miniBtn     = { background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 6, padding: '4px 8px', cursor: 'pointer', fontSize: 11, color: 'var(--ink)' };
 const tableStyle  = { width: '100%', borderCollapse: 'collapse', fontSize: 13 };
-const thStyle     = { padding: '10px 18px', fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', borderBottom: '1px solid var(--line)', textAlign: 'left', background: '#fbfcfd' };
+const thStyle     = { padding: '10px 18px', fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', borderBottom: '1px solid var(--line)', textAlign: 'left', background: 'var(--surface-sunken)' };
 const tdStyle     = { padding: '12px 18px', verticalAlign: 'middle', color: 'var(--ink)' };

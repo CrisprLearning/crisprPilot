@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import DateInput from '../DatePicker';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../Icon';
@@ -291,7 +292,7 @@ export default function AtRiskStudentDrawer({ candidateId, options, onClose, onC
                           </div>
                           <label className="field-cell">
                             <div className={`float-field float-always ${errors.reviewDate ? 'has-error' : ''}`}>
-                              <input type="date" className="float-control" value={form.reviewDate} min={today} max={maxReview} onChange={(event) => setForm((f) => ({ ...f, reviewDate: event.target.value }))} aria-label="Review date" data-testid="at-risk-action-review" />
+                              <DateInput type="date" className="float-control" value={form.reviewDate} min={today} max={maxReview} onChange={(event) => setForm((f) => ({ ...f, reviewDate: event.target.value }))} aria-label="Review date" data-testid="at-risk-action-review" />
                               <span className="float-label">Review On (optional)</span>
                             </div>
                             {errors.reviewDate ? <span className="arr-field-error">{errors.reviewDate}</span> : null}
@@ -302,7 +303,7 @@ export default function AtRiskStudentDrawer({ candidateId, options, onClose, onC
                       {mode === 'review' ? (
                         <label className="field-cell">
                           <div className={`float-field float-always ${errors.reviewDate ? 'has-error' : ''}`}>
-                            <input type="date" className="float-control" value={form.reviewDate} min={today} max={maxReview} onChange={(event) => setForm((f) => ({ ...f, reviewDate: event.target.value }))} aria-label="Review date" data-testid="at-risk-review-date" />
+                            <DateInput type="date" className="float-control" value={form.reviewDate} min={today} max={maxReview} onChange={(event) => setForm((f) => ({ ...f, reviewDate: event.target.value }))} aria-label="Review date" data-testid="at-risk-review-date" />
                             <span className="float-label">Look Again On</span>
                           </div>
                           {errors.reviewDate ? <span className="arr-field-error">{errors.reviewDate}</span> : <span className="arr-hint">On that day the owner gets a task to look at this student again. Clear the date and save to remove it.</span>}

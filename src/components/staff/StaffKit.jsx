@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import DateInput from '../DatePicker';
 import Icon from '../Icon';
+import { tilesLoading } from '../SummaryTile';
 import Select from '../Select';
 import { instituteLocale } from '../../lib/localisation';
 import { formatInstitute, instituteToday } from '../../lib/instituteTime';
@@ -57,9 +59,9 @@ export function Section({ icon, title, aside, children, ...rest }) {
 }
 
 /** The summary row of a page: the shared stat cards. */
-export function StatRow({ children, money = false, ...rest }) {
+export function StatRow({ children, money = false, loading = false, ...rest }) {
   const count = React.Children.toArray(children).length;
-  return <div className={`orders-stats-row${count > 5 || (money && count > 4) ? ' is-many' : ''}${money ? ' is-money' : ''}`} style={{ '--stf-stats': Math.max(4, count) }} {...rest}>{children}</div>;
+  return <div className={`orders-stats-row${count > 5 || (money && count > 4) ? ' is-many' : ''}${money ? ' is-money' : ''}`} style={{ '--stf-stats': Math.max(4, count) }} {...rest} {...tilesLoading(loading)}>{children}</div>;
 }
 
 export function StatCard({ icon, tone = 'teal', value, label, sub }) {
@@ -174,7 +176,7 @@ export function MonthStepper({ value, max, onChange }) {
     <div className="stf-month" role="group" aria-label="Month">
       <button type="button" className="pagination-btn" onClick={() => onChange(shiftMonth(value, -1))} aria-label="Previous month" title="Previous month"><Icon className="ti ti-angle-left" /></button>
       <label className="co-date-filter">Month
-        <input type="month" value={value} max={max} onChange={(event) => { if (event.target.value) onChange(event.target.value); }} aria-label="Month" />
+        <DateInput type="month" value={value} max={max} onChange={(event) => { if (event.target.value) onChange(event.target.value); }} aria-label="Month" />
       </label>
       <button type="button" className="pagination-btn" disabled={Boolean(max) && value >= max} onClick={() => onChange(shiftMonth(value, 1))} aria-label="Next month" title="Next month"><Icon className="ti ti-angle-right" /></button>
     </div>

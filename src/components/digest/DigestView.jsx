@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../Icon';
 import { formatMoney } from '../../lib/money';
@@ -23,7 +23,7 @@ const percent = (value) => `${Number(value || 0)}%`;
 // breakdowns, then the full-width tables.
 function Section({ id, icon, title, link, linkLabel, extraLinks = [], children }) {
   return (
-    <section className="dg-section" data-testid={`digest-section-${id}`}>
+    <section className="dg-section" id={`dg-section-${id}`} data-testid={`digest-section-${id}`}>
       <header className="crp-result-header dg-section-head">
         <div className="crp-result-title">
           <span className="crp-result-icon"><Icon className={`ti ${icon}`} /></span>
@@ -167,6 +167,10 @@ function Absentees({ data }) {
   const centres = data.centres || [];
   const withClass = centres.filter((centre) => centre.classBatches > 0 || centre.holidayBatches > 0);
   const quiet = centres.length - withClass.length;
+  // A long run of names is cut to the longest absences, with the rest one click away.
+  const [allStreaks, setAllStreaks] = useState(false);
+  const streaks = data.streaks || [];
+  const shownStreaks = allStreaks ? streaks : streaks.slice(0, STREAK_ROWS);
   return (
     <Section id="absentees" icon="ti-user" title="Absentees" link={data.link} linkLabel="Offline attendance">
       <div className="orders-stats-row dg-figures">
@@ -195,13 +199,24 @@ function Absentees({ data }) {
         <WideTable testId="digest-streaks">
           <thead><tr><th>Absent {data.streakDays} or more class days in a row</th><th>Batch</th><th>Centre</th><th className="crp-num">Days</th><th>Since</th></tr></thead>
           <tbody>
-            {data.streaks.map((row) => (
+            {shownStreaks.map((row) => (
               <tr key={`${row.studentId}-${row.batchId}`}>
                 <td><Link to={`/student-360?id=${row.studentId}`}>{row.name}</Link></td>
                 <td>{row.batch}</td><td>{row.centre}</td><td className="crp-num">{row.days}</td><td>{shortDay(row.since)}</td>
               </tr>
             ))}
           </tbody>
+          {streaks.length > STREAK_ROWS ? (
+            <tfoot>
+              <tr>
+                <td colSpan={5} className="dg-more">
+                  <button type="button" onClick={() => setAllStreaks((on) => !on)} aria-expanded={allStreaks} data-testid="digest-streaks-more">
+                    {allStreaks ? `Show the longest ${STREAK_ROWS} only` : `Show all ${streaks.length} students`} <Icon className={`ti ${allStreaks ? 'ti-angle-up' : 'ti-angle-down'}`} />
+                  </button>
+                </td>
+              </tr>
+            </tfoot>
+          ) : null}
         </WideTable>
       ) : null}
     </Section>
@@ -309,18 +324,107 @@ function Extras({ digest }) {
   );
 }
 
-export default function DigestView({ digest }) {
+// How many of the students on a long absence are listed before "Show all".
+const STREAK_ROWS = 8;
+
+const jumpTo = (id) => document.getElementById(`dg-section-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+// One headline number of the day. A click goes down to the section behind it.
+function Tile({ id, icon, label, value, of, flag, note, meter, tone }) {
+  return (
+    <button type="button" className={`dg-tile ${tone ? `is-${tone}` : ''}`} onClick={() => jumpTo(id)} data-testid={`digest-tile-${id}`}>
+      <span className="dg-tile-label"><Icon className={`ti ${icon}`} /> {label}</span>
+      <strong className="dg-tile-value">{value}{of !== undefined ? <small> of {of}</small> : null}</strong>
+      {meter !== undefined ? <span className="dg-tile-meter" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, Number(meter) || 0))}%` }} /></span> : null}
+      {flag ? <span className={`rf-pill dg-pill is-${flag.tone}`}>{flag.text}</span> : null}
+      {note ? <small className="dg-tile-note">{note}</small> : null}
+    </button>
+  );
+}
+
+// What somebody should act on, worst first: each line goes to its section or its page.
+function attentionItems(digest) {
+  const { absentees, tickets, classes, tasks, approvals } = digest;
+  const items = [];
+  if (classes?.notConducted > 0) items.push({ key: 'classes', tone: 'bad', text: `${plural(classes.notConducted, 'class was', 'classes were')} not conducted`, jump: 'classes' });
+  const streaks = absentees?.streaks?.length || 0;
+  if (streaks > 0) items.push({ key: 'streaks', tone: 'bad', text: `${plural(streaks, 'student has', 'students have')} missed ${absentees.streakDays} or more class days in a row`, jump: 'absentees' });
+  if (tickets?.unassigned > 0) items.push({ key: 'unassigned', tone: 'warn', text: `${plural(tickets.unassigned, 'open ticket is', 'open tickets are')} unassigned`, jump: 'tickets' });
+  if (tasks?.count > 0) items.push({ key: 'tasks', tone: 'warn', text: `${plural(tasks.count, 'task is', 'tasks are')} overdue`, to: tasks.link || '/tasks' });
+  if (approvals?.refunds?.count > 0) items.push({ key: 'refunds', tone: 'info', text: `${plural(approvals.refunds.count, 'refund is', 'refunds are')} waiting for approval (${formatMoney(approvals.refunds.amount)})`, to: approvals.link || '/refunds' });
+  if (approvals?.payouts?.count > 0) items.push({ key: 'payouts', tone: 'info', text: `${plural(approvals.payouts.count, 'payout is', 'payouts are')} waiting for approval (${formatMoney(approvals.payouts.amount)})`, to: approvals.payoutsLink || '/payout-requests' });
+  return items;
+}
+
+// The whole day in one card: the day and which numbers these are, one headline
+// number per section, then what needs somebody's attention.
+function Overview({ digest, headline }) {
+  const { collections, admissions, absentees, tickets, classes } = digest;
+  const change = collections?.lastWeek ? collections.net - collections.lastWeek.net : null;
+  const items = attentionItems(digest);
+  return (
+    <section className="dg-overview" data-testid="digest-overview" aria-label="The day at a glance">
+      <header className="dg-overview-head" data-testid="digest-headline">
+        <h3>{headline?.title || digest.label}</h3>
+        {headline?.note ? <span>{headline.note}</span> : null}
+      </header>
+      <div className={`dg-tiles ${collections && admissions && absentees && tickets && classes ? 'is-five' : ''}`}>
+        {collections ? (
+          <Tile id="collections" icon="ti-wallet" label="Collected, net" value={formatMoney(collections.net)}
+            flag={change ? { tone: change > 0 ? 'good' : 'bad', text: `${change > 0 ? 'Up' : 'Down'} ${formatMoney(Math.abs(change))} on ${shortDay(collections.lastWeek.from)}` } : null}
+            note={`${plural(collections.count, 'payment', 'payments')}. ${formatMoney(collections.monthToDate?.net ?? 0)} this month`} />
+        ) : null}
+        {admissions ? (
+          <Tile id="admissions" icon="ti-id-badge" label="New enrollments" value={admissions.enrollments.count}
+            note={[admissions.leads ? plural(admissions.leads.new, 'new lead', 'new leads') : '', `${admissions.batchJoins.count} joined a batch`].filter(Boolean).join(', ')} />
+        ) : null}
+        {absentees ? (
+          <Tile id="absentees" icon="ti-user" label="Absent" value={absentees.totals.absent} of={absentees.totals.members}
+            meter={absentees.totals.percent} tone={absentees.totals.absent > 0 ? 'warn' : 'good'}
+            note={absentees.totals.classBatches > 0 ? `${percent(absentees.totals.percent)} of ${plural(absentees.totals.classBatches, 'batch', 'batches')} with class` : 'No batch had class'} />
+        ) : null}
+        {tickets ? (
+          <Tile id="tickets" icon="ti-headphone-alt" label="Open tickets" value={tickets.open}
+            flag={tickets.unassigned > 0 ? { tone: 'warn', text: `${tickets.unassigned} unassigned` } : null}
+            note={`${tickets.opened} opened, ${tickets.closed} closed`} />
+        ) : null}
+        {classes ? (
+          <Tile id="classes" icon="ti-blackboard" label="Classes not conducted" value={classes.notConducted} of={classes.scheduled}
+            meter={classes.scheduled > 0 ? (classes.notConducted / classes.scheduled) * 100 : 0} tone={classes.notConducted > 0 ? 'bad' : 'good'}
+            note={classes.scheduled > 0 ? `${classes.cancelled} cancelled` : 'No class was scheduled'} />
+        ) : null}
+      </div>
+      <div className="dg-attention" data-testid="digest-attention">
+        <h4>Needs attention{items.length > 0 ? <span>{items.length}</span> : null}</h4>
+        {items.length > 0 ? (
+          <ul>
+            {items.map((item) => (
+              <li key={item.key}>
+                {item.to
+                  ? <Link className={`dg-attention-item is-${item.tone}`} to={item.to}><span>{item.text}</span><Icon className="ti ti-arrow-right" /></Link>
+                  : <button type="button" className={`dg-attention-item is-${item.tone}`} onClick={() => jumpTo(item.jump)}><span>{item.text}</span><Icon className="ti ti-arrow-down" /></button>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="dg-attention-clear"><Icon className="ti ti-check" /> Nothing stands out for this day.</p>}
+      </div>
+    </section>
+  );
+}
+
+export default function DigestView({ digest, headline }) {
   if (!digest) return null;
   const empty = !digest.collections && !digest.admissions && !digest.absentees && !digest.tickets && !digest.classes && !digest.tasks && !digest.expenses && !digest.approvals;
   return (
     <div className="dg-view" data-testid="digest-view">
+      {!empty ? <Overview digest={digest} headline={headline} /> : null}
       {digest.collections ? <Collections data={digest.collections} /> : null}
       {digest.admissions ? <Admissions data={digest.admissions} /> : null}
       {digest.absentees ? <Absentees data={digest.absentees} /> : null}
       {digest.tickets ? <Tickets data={digest.tickets} /> : null}
       {digest.classes ? <Classes data={digest.classes} /> : null}
       <Extras digest={digest} />
-      {empty ? <div className="empty-state"><Icon className="ti ti-layout-list-thumb" /><h4>Every Section Is Switched Off</h4><p>Switch a section on under Recipients and Schedule.</p></div> : null}
+      {empty ? <div className="empty-state"><Icon className="ti ti-layout-list-thumb" /><h4>Every section is switched off</h4><p>Switch a section on under Recipients and Schedule.</p></div> : null}
     </div>
   );
 }

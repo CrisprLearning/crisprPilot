@@ -6,7 +6,7 @@
 
 /* The open tab draws its actions here, in the page header (shared.jsx TabHeaderActions). */
 .expenses-page .exp-header-slot { display: contents; }
-.expenses-page .exp-lede { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: #64748b; }
+.expenses-page .exp-lede { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .expenses-page .exp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .expenses-page .orders-stats-row.exp-stats { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -21,36 +21,36 @@
 .expenses-page .exp-expenses-table th:nth-child(2) { width: 34%; min-width: 170px; }
 /* A long centre or batch name is cut with an ellipsis (the full name is its tooltip), never wrapped into a tall cell. */
 .expenses-page .exp-table .exp-truncate { display: block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expenses-page .exp-stats .stat-icon.indigo { background: #e7e9fd; color: #4f46e5; }
-.expenses-page .exp-stats .stat-icon.teal { background: #e7f5f7; color: #005f73; }
-.expenses-page .exp-stats .stat-icon.green { background: #e3f5ea; color: #0d3b2f; }
-.expenses-page .exp-stats .stat-icon.orange { background: #fff1c9; color: #7a4a00; }
-.expenses-page .exp-stats .stat-icon.red { background: #ffe3ea; color: #b0123f; }
+.expenses-page .exp-stats .stat-icon.indigo { background: var(--line); color: var(--indigo-51); }
+.expenses-page .exp-stats .stat-icon.teal { background: var(--brand-50); color: var(--brand-ink); }
+.expenses-page .exp-stats .stat-icon.green { background: var(--success-bg); color: var(--teal-32); }
+.expenses-page .exp-stats .stat-icon.orange { background: var(--warning-bg); color: var(--warning); }
+.expenses-page .exp-stats .stat-icon.red { background: var(--danger-bg); color: var(--danger); }
 
 .expenses-page .exp-table td { vertical-align: top; }
 .expenses-page .exp-nowrap { white-space: nowrap; }
-.expenses-page .exp-wrap { max-width: 260px; font-size: 12.5px; color: #3d5a61; overflow-wrap: anywhere; }
+.expenses-page .exp-wrap { max-width: 260px; font-size: 12.5px; color: var(--blue-45); overflow-wrap: anywhere; }
 .expenses-page .exp-tag { margin-left: 6px; }
-.expenses-page .exp-clip { margin-left: 8px; color: #005f73; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.expenses-page .exp-clip { margin-left: 8px; color: var(--brand-ink); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .expenses-page .exp-clip:hover { text-decoration: underline; }
-.expenses-page .exp-overdue { color: #b0123f; }
-.expenses-page .exp-negative { color: #b0123f; }
-.expenses-page .exp-positive { color: #0d3b2f; }
-.expenses-page .exp-in { color: #0d3b2f; }
+.expenses-page .exp-overdue { color: var(--danger); }
+.expenses-page .exp-negative { color: var(--danger); }
+.expenses-page .exp-positive { color: var(--teal-32); }
+.expenses-page .exp-in { color: var(--teal-32); }
 .expenses-page .exp-row-overdue td:first-child { box-shadow: inset 3px 0 0 #d1174a; }
-.expenses-page .exp-row-selected td { background: #f0f8f9; }
+.expenses-page .exp-row-selected td { background: var(--brand-50); }
 .expenses-page .exp-row-selected td:first-child { box-shadow: inset 3px 0 0 #005f73; }
-.expenses-page .exp-row-muted td { color: #64748b; font-style: italic; }
-.expenses-page .exp-row-unallocated td { background: #fffdf5; }
-.expenses-page .exp-table-note { margin: 0; padding: 10px 14px; border-top: 1px solid #e3edef; font-size: 12.5px; color: #64748b; }
+.expenses-page .exp-row-muted td { color: var(--muted); font-style: italic; }
+.expenses-page .exp-row-unallocated td { background: var(--panel); }
+.expenses-page .exp-table-note { margin: 0; padding: 10px 14px; border-top: 1px solid var(--line-soft); font-size: 12.5px; color: var(--muted); }
 
 .expenses-page .exp-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 22px 0 12px; }
-.expenses-page .exp-section-head h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; color: #1e293b; }
+.expenses-page .exp-section-head h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
 .expenses-page .exp-statement-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 12px; }
 
 /* A two-way choice inside a drawer (paid or bill, credited or not), drawn like the report pages' period pills (.crp-seg-small). */
-.exp-seg { display: inline-flex; padding: 3px; border: 1.5px solid #e2e8f0; border-radius: 999px; background: #f4f9fa; }
-.exp-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; padding: 8px 14px; border: none; border-radius: 999px; background: transparent; color: #46656c; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.exp-seg { display: inline-flex; padding: 3px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--bg); }
+.exp-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; padding: 8px 14px; border: none; border-radius: 999px; background: transparent; color: var(--sky-48); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .exp-seg button.is-on { background: linear-gradient(135deg, #005f73 0%, #004a5a 100%); color: #fff; box-shadow: 0 2px 6px rgba(0, 96, 115, 0.3); }
 .exp-seg button:disabled { cursor: default; opacity: 0.6; }
 .rf-drawer .exp-seg { display: flex; }
@@ -58,19 +58,19 @@
 /* The drawers. */
 .rf-drawer .exp-fieldset { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 0; border: none; }
 .rf-drawer .exp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
-.rf-drawer .exp-toggle { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; color: #1e293b; cursor: pointer; }
+.rf-drawer .exp-toggle { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--ink); cursor: pointer; }
 .rf-drawer .exp-toggle input { margin-top: 3px; }
-.rf-drawer .exp-bill { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px dashed #c5d9dd; border-radius: 10px; background: #fafcfd; }
-.rf-drawer .exp-bill h5 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #64748b; }
-.rf-drawer .exp-bill-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: #1e293b; }
-.rf-drawer .exp-bill-file a { color: #005f73; font-weight: 600; overflow-wrap: anywhere; }
+.rf-drawer .exp-bill { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px dashed var(--info-line); border-radius: 10px; background: var(--surface-sunken); }
+.rf-drawer .exp-bill h5 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.rf-drawer .exp-bill-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--ink); }
+.rf-drawer .exp-bill-file a { color: var(--brand-ink); font-weight: 600; overflow-wrap: anywhere; }
 .rf-drawer .exp-bill-file > span:first-child, .rf-drawer .exp-bill-file > a:first-child { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .rf-drawer .exp-bill-file .legacy-btn { padding: 5px 10px; font-size: 12.5px; }
-.rf-drawer .rf-readonly { font-size: 12.5px; color: #64748b; }
+.rf-drawer .rf-readonly { font-size: 12.5px; color: var(--muted); }
 .rf-drawer .exp-mini-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.rf-drawer .exp-mini-table td { padding: 7px 0; border-top: 1px solid #e3edef; vertical-align: middle; }
+.rf-drawer .exp-mini-table td { padding: 7px 0; border-top: 1px solid var(--line-soft); vertical-align: middle; }
 .rf-drawer .exp-mini-table tr:first-child td { border-top: none; }
-.rf-drawer .exp-mini-table td small { display: block; font-size: 12px; color: #64748b; }
+.rf-drawer .exp-mini-table td small { display: block; font-size: 12px; color: var(--muted); }
 .rf-drawer .exp-mini-table td.crp-num { text-align: right; white-space: nowrap; padding-left: 10px; font-variant-numeric: tabular-nums; }
 .rf-drawer .exp-mini-table .legacy-btn { padding: 4px 9px; font-size: 12px; }
 
@@ -82,23 +82,23 @@
 .expenses-page .exp-breakdowns { margin-bottom: 4px; }
 .expenses-page .exp-included { flex: 2 1 380px; }
 .expenses-page .exp-included ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.expenses-page .exp-included li { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; color: #3d5a61; }
-.expenses-page .exp-included li .ti { margin-top: 3px; font-size: 12px; color: #005f73; }
-.expenses-page .exp-included li .ti-close { color: #b0123f; }
+.expenses-page .exp-included li { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; line-height: 1.5; color: var(--blue-45); }
+.expenses-page .exp-included li .ti { margin-top: 3px; font-size: 12px; color: var(--brand-ink); }
+.expenses-page .exp-included li .ti-close { color: var(--danger); }
 
 /* The chart sits in the report's breakdown card (.crp-breakdown). */
 .expenses-page .exp-chart { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; padding: 14px 16px; }
-.expenses-page .exp-chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 4px; font-size: 12.5px; color: #1e293b; }
+.expenses-page .exp-chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 4px; font-size: 12.5px; color: var(--ink); }
 .expenses-page .exp-chart-legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
 .expenses-page .exp-chart-row { display: grid; grid-template-columns: minmax(120px, 240px) minmax(0, 1fr) 110px; align-items: center; gap: 12px; }
-.expenses-page .exp-chart-name { font-size: 12.5px; font-weight: 600; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expenses-page .exp-chart-row.is-unallocated .exp-chart-name { font-weight: 400; font-style: italic; color: #64748b; }
-.expenses-page .exp-chart-bars { display: flex; flex-direction: column; gap: 3px; padding: 2px 0; border-left: 1px solid #c5d9dd; }
+.expenses-page .exp-chart-name { font-size: 12.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expenses-page .exp-chart-row.is-unallocated .exp-chart-name { font-weight: 400; font-style: italic; color: var(--muted); }
+.expenses-page .exp-chart-bars { display: flex; flex-direction: column; gap: 3px; padding: 2px 0; border-left: 1px solid var(--info-line); }
 .expenses-page .exp-bar { height: 9px; min-width: 0; border-radius: 0 4px 4px 0; }
 .expenses-page .exp-bar-revenue { background: #005f73; }
 .expenses-page .exp-bar-costs { background: #ffb703; }
-.expenses-page .exp-chart-profit { font-size: 12.5px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; color: #0d3b2f; }
-.expenses-page .exp-chart-profit.exp-negative { color: #b0123f; }
+.expenses-page .exp-chart-profit { font-size: 12.5px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; color: var(--teal-32); }
+.expenses-page .exp-chart-profit.exp-negative { color: var(--danger); }
 
 @media (max-width: 900px) {
   .expenses-page .exp-statement-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }

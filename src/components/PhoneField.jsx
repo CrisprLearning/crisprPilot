@@ -1,12 +1,13 @@
 import React, { forwardRef } from 'react';
 import Select from './Select';
+import { renderCountry } from './CountryFlag';
 import { codeDigits, countryOptions, mobilePlaceholder } from '../lib/phone';
 import { instituteCountryCode } from '../lib/localisation';
 import './PhoneField.css';
 
 /**
  * A phone number as its two parts: a country code picker and the national
- * number (crispr-api docs/API_RESPONSES.md "Phone numbers"). Controlled:
+ * number, drawn as one field: flag, code, number (crispr-api docs/API_RESPONSES.md "Phone numbers"). Controlled:
  *
  *   <PhoneField countryCode={code} number={mobile}
  *     onChange={({ countryCode, number }) => …} invalid={!!error} />
@@ -14,22 +15,23 @@ import './PhoneField.css';
  * `countryCode` is digits ("91"); empty means the institute's. The number
  * keeps only digits and spaces as typed; send it with phonePayload().
  * Validate with mobileProblem() for a mobile, or leave it to the API for a
- * landline. `inputClassName` styles the number input (e.g. a float-field
- * input); `data-testid` goes on the wrapper.
+ * landline. The look is the same on every form, so do not style it per page;
+ * `data-testid` goes on the wrapper.
  */
 const PhoneField = forwardRef(function PhoneField(
-  { countryCode, number, onChange, invalid = false, disabled = false, placeholder, id, name, ariaLabel = 'Phone number', ariaLabelledBy, required = false, className = '', inputClassName, 'data-testid': testId },
+  { countryCode, number, onChange, invalid = false, disabled = false, placeholder, id, name, ariaLabel = 'Phone number', ariaLabelledBy, required = false, className = '', 'data-testid': testId },
   ref,
 ) {
   const code = codeDigits(countryCode) || instituteCountryCode();
   return (
-    <div className={`phone-field ${className}`.trim()} data-testid={testId}>
+    <div className={`phone-field${invalid ? ' is-invalid' : ''}${disabled ? ' is-disabled' : ''} ${className}`.trim()} data-testid={testId}>
       <Select
-        aria-label="Country code"
+        aria-label={`Country code +${code}`}
         value={code}
         disabled={disabled}
         onChange={(event) => onChange?.({ countryCode: event.target.value, number })}
         className="phone-field-code"
+        renderOption={renderCountry}
       >
         {countryOptions(code).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </Select>
@@ -37,7 +39,7 @@ const PhoneField = forwardRef(function PhoneField(
         ref={ref}
         id={id}
         name={name}
-        className={inputClassName}
+        className="phone-field-number"
         type="tel"
         inputMode="numeric"
         autoComplete="tel-national"

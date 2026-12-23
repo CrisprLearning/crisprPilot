@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import DateInput from '../DatePicker';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
 import Select from '../Select';
 import { confirmDialog } from '../DialogHost';
 import { PettyCashDrawer, fmtExpenseDay } from '../ExpensePanels';
-import { LoadError, RowMenu, SkeletonRows, StatCards, TabHeaderActions, actionLabel, exportStamp, monthLabel } from './shared';
+import { LoadError, SkeletonRows, StatCards, TabHeaderActions, actionLabel, exportStamp, monthLabel } from './shared';
 import { apiError } from '../../lib/api';
 import { exportMoneyNote, formatMoney, paiseToRupeesNumber } from '../../lib/money';
 import { deletePettyCashEntry, getPettyCashFloats, getPettyCashStatement } from '../../lib/expensesApi';
@@ -135,7 +137,7 @@ export default function PettyCashTab({ options, canManage, showToast, headerSlot
     showToast('success', 'Excel File Ready', `${statement.totals.entries} entries exported.`);
   }
 
-  if (loadError) return <LoadError title="Could Not Load Petty Cash" message={loadError} onRetry={reload} />;
+  if (loadError) return <LoadError title="Could not load petty cash" message={loadError} onRetry={reload} />;
 
   const floats = data?.floats || [];
   // Centres with a float come first; the others are listed on request, to start a float there.
@@ -168,7 +170,7 @@ export default function PettyCashTab({ options, canManage, showToast, headerSlot
               <th className="crp-num">Spent</th>
               <th className="crp-num">Cash In Hand</th>
               <th>Last Entry</th>
-              <th className="actions-column">Actions</th>
+              <th className="actions-column" aria-label="Actions" />
             </tr>
           </thead>
           {!data ? <SkeletonRows columns={6} rows={3} /> : (
@@ -185,17 +187,11 @@ export default function PettyCashTab({ options, canManage, showToast, headerSlot
                   <td className="crp-num"><b>{formatMoney(float.balance, { currency: float.currency })}</b></td>
                   <td className="exp-nowrap">{float.lastEntryOn ? fmtExpenseDay(float.lastEntryOn) : <span className="rf-readonly">None</span>}</td>
                   <td className="actions-column">
-                    {canManage ? (
-                      <RowMenu label={`Actions for ${float.name}`} actions={[
-                        { key: 'topup', icon: 'ti-plus', label: 'Top Up', onSelect: () => setEntry({ type: 'TOPUP', float }) },
-                        { key: 'spend', icon: 'ti-shopping-cart', label: 'Record Spend', disabled: float.balance <= 0, title: float.balance <= 0 ? 'There is no cash in this float. Top it up first.' : undefined, onSelect: () => setEntry({ type: 'SPEND', float }) },
-                        { key: 'statement', icon: 'ti-list', label: 'Statement', disabled: float.locationId === centerId, onSelect: () => setCenterId(float.locationId) },
-                      ]} />
-                    ) : (
-                      <div className="rf-row-actions">
-                        <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setCenterId(float.locationId)} disabled={float.locationId === centerId}><Icon className="ti ti-list" /> Statement</button>
-                      </div>
-                    )}
+                    <ActionMenu label={`Actions for ${float.name}`} items={[
+                      canManage && { icon: 'ti-plus', label: 'Top Up', onClick: () => setEntry({ type: 'TOPUP', float }) },
+                      canManage && { icon: 'ti-shopping-cart', label: 'Record Spend', disabled: float.balance <= 0, title: float.balance <= 0 ? 'There is no cash in this float. Top it up first.' : undefined, onClick: () => setEntry({ type: 'SPEND', float }) },
+                      { icon: 'ti-list', label: 'Statement', disabled: float.locationId === centerId, onClick: () => setCenterId(float.locationId) },
+                    ]} />
                   </td>
                 </tr>
               ))}
@@ -222,18 +218,18 @@ export default function PettyCashTab({ options, canManage, showToast, headerSlot
                 {floats.filter((float) => float.entries > 0 || float.locationId === centerId).map((float) => <option key={float.locationId} value={float.locationId}>{float.name}</option>)}
               </Select>
               <label className="co-date-filter">From
-                <input type="date" value={period.from} max={period.to || options.today} onChange={(e) => setPeriod((current) => ({ ...current, from: e.target.value }))} aria-label="Statement from" />
+                <DateInput type="date" value={period.from} max={period.to || options.today} onChange={(e) => setPeriod((current) => ({ ...current, from: e.target.value }))} aria-label="Statement from" />
               </label>
               <label className="co-date-filter">To
-                <input type="date" value={period.to} min={period.from || undefined} max={options.today} onChange={(e) => setPeriod((current) => ({ ...current, to: e.target.value }))} aria-label="Statement until" />
+                <DateInput type="date" value={period.to} min={period.from || undefined} max={options.today} onChange={(e) => setPeriod((current) => ({ ...current, to: e.target.value }))} aria-label="Statement until" />
               </label>
             </div>
           </div>
 
           {!periodValid ? (
-            <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check The Dates</h4><p>Choose a From date that is not after the To date.</p></div>
+            <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check the dates</h4><p>Choose a From date that is not after the To date.</p></div>
           ) : null}
-          {periodValid && statementError ? <LoadError title="Could Not Load The Statement" message={statementError} onRetry={reload} /> : null}
+          {periodValid && statementError ? <LoadError title="Could not load the statement" message={statementError} onRetry={reload} /> : null}
 
           {periodValid && !statementError ? (
             <div className="students-table-container">
@@ -255,7 +251,7 @@ export default function PettyCashTab({ options, canManage, showToast, headerSlot
                       <th className="crp-num">In</th>
                       <th className="crp-num">Out</th>
                       <th className="crp-num">Balance</th>
-                      <th className="actions-column">Actions</th>
+                      <th className="actions-column" aria-label="Actions" />
                     </tr>
                   </thead>
                   {!statement ? <SkeletonRows columns={6} /> : (
@@ -275,9 +271,7 @@ export default function PettyCashTab({ options, canManage, showToast, headerSlot
                           <td className="crp-num">{row.out ? formatMoney(row.out, { currency: row.currency }) : ''}</td>
                           <td className="crp-num"><b>{formatMoney(row.balance, { currency: row.currency })}</b></td>
                           <td className="actions-column">
-                            <div className="rf-row-actions">
-                              {canManage ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busyId === row.id} onClick={() => remove(row)} aria-label={`Remove the ${row.type === 'TOPUP' ? 'top-up' : 'spend'} of ${formatMoney(row.amount, { currency: row.currency })}`}><Icon className="ti ti-trash" /> {busyId === row.id ? 'Removing…' : 'Remove'}</button> : null}
-                            </div>
+                            <ActionMenu label={`Actions for the ${row.type === 'TOPUP' ? 'top-up' : 'spend'} of ${formatMoney(row.amount, { currency: row.currency })}`} busy={busyId === row.id} items={[canManage && { icon: 'ti-trash', label: 'Remove', danger: true, onClick: () => remove(row) }]} />
                           </td>
                         </tr>
                       ))}

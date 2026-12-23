@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import DateInput from '../DatePicker';
 import Icon from '../Icon';
 import Select from '../Select';
 import { apiError } from '../../lib/api';
@@ -210,15 +211,15 @@ export default function GstExportTab({ options, showToast }) {
         </div>
         {mode === 'month' ? (
           <label className="co-date-filter">Month
-            <input type="month" value={form.month} max={(options.today || '').slice(0, 7) || undefined} onChange={(e) => setField('month', e.target.value)} aria-label="Month" data-testid="recon-gst-month" />
+            <DateInput type="month" value={form.month} max={(options.today || '').slice(0, 7) || undefined} onChange={(e) => setField('month', e.target.value)} aria-label="Month" data-testid="recon-gst-month" />
           </label>
         ) : (
           <>
             <label className="co-date-filter">From
-              <input type="date" value={form.from} max={form.to || options.today || undefined} onChange={(e) => setField('from', e.target.value)} aria-label="From" data-testid="recon-gst-from" />
+              <DateInput type="date" value={form.from} max={form.to || options.today || undefined} onChange={(e) => setField('from', e.target.value)} aria-label="From" data-testid="recon-gst-from" />
             </label>
             <label className="co-date-filter">To
-              <input type="date" value={form.to} min={form.from || undefined} max={options.today || undefined} onChange={(e) => setField('to', e.target.value)} aria-label="To" data-testid="recon-gst-to" />
+              <DateInput type="date" value={form.to} min={form.from || undefined} max={options.today || undefined} onChange={(e) => setField('to', e.target.value)} aria-label="To" data-testid="recon-gst-to" />
             </label>
           </>
         )}

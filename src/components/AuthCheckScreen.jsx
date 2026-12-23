@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { isAuthenticated } from '../lib/auth';
+import { clearToken, isAuthenticated } from '../lib/auth';
 import { defaultProtectedRoute } from '../lib/legacyScreens';
 import { brandName } from '../lib/settingsStore';
+import { getCachedUser, useUser } from '../lib/userStore';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
+import Avatar from './Avatar';
+import LoginBrandPanel from '../pages/login/LoginBrandPanel';
+import PilotMark from '../pages/login/PilotMark';
+import '../pages/login/login.css';
 
-// Keep the check on screen long enough to register, hold the welcome for
-// 1.5s, then fade the splash out before entering the console.
+// Keep the check on screen long enough to register, then fade the splash out.
 const MIN_CHECK_MS = 600;
-const WELCOME_MS = 1500;
 const FADE_MS = 400;
 
 const wait = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms); });
@@ -48,19 +52,25 @@ function PilotLoader({ label }) {
   );
 }
 
-// Full-screen splash (the Pilot mark in flight) shown on the base URL while we
-// confirm the stored session with /admin/auth/me.
-//   valid session  → the mark settles + "Welcome back, <name>!" for 1.5s, fade out,
-//                    then the dashboard
+// Shown on the base URL. A full-screen splash (the Pilot mark in flight) while
+// the stored session is confirmed with /admin/auth/me, then:
+//   valid session  → "Welcome back!" with "Continue as <name>" and a way to
+//                    sign out; nothing is entered until the person chooses
 //   no token       → fade out to /login
 //   expired (401)  → the global interceptor in lib/api.js clears it and
 //                    redirects to /login
-//   network error  → carry on to the dashboard; pages report their own errors
+//   network error  → treated as valid; pages report their own errors
 export default function AuthCheckScreen() {
   const navigate = useNavigate();
-  const [validated, setValidated] = useState(false);
+  // 'checking' → 'revealing' (splash fading over the welcome) → 'welcome'
+  const [phase, setPhase] = useState('checking');
   const [leaving, setLeaving] = useState(false);
-  const [name, setName] = useState('');
+  const [checkedUser, setCheckedUser] = useState(null);
+
+  // Whoever /me names, else the live or cached copy of the signed-in user.
+  const ctx = useUser();
+  const user = checkedUser || ctx?.user || getCachedUser() || null;
+  const firstName = String(user?.name || '').trim().split(/\s+/)[0] || '';
 
   useEffect(() => {
     let cancelled = false;
@@ -78,8 +88,7 @@ export default function AuthCheckScreen() {
       const [valid] = await Promise.all([
         api.get('/admin/auth/me').then(
           (res) => {
-            const first = String(res.data?.user?.name || '').trim().split(/\s+/)[0];
-            if (!cancelled && first) setName(first);
+            if (!cancelled && res.data?.user) setCheckedUser(res.data.user);
             return true;
           },
           (err) => err?.response?.status !== 401
@@ -88,39 +97,88 @@ export default function AuthCheckScreen() {
       ]);
       if (cancelled || !valid) return;
 
-      setValidated(true);
-      await wait(WELCOME_MS);
-      if (cancelled) return;
-      setLeaving(true);
+      setPhase('revealing');
       await wait(FADE_MS);
-      if (!cancelled) navigate(defaultProtectedRoute, { replace: true });
+      if (!cancelled) setPhase('welcome');
     }
 
     check();
     return () => { cancelled = true; };
   }, [navigate]);
 
-  const success = validated;
+  function continueToConsole() {
+    navigate(defaultProtectedRoute, { replace: true });
+  }
+
+  // Same as the sidebar's Logout: drop the session and everything cached for
+  // this person, then a hard navigation so UserProvider starts clean.
+  function signOut() {
+    clearToken();
+    window.location.assign('/login');
+  }
 
   return (
-    <div
-      className={`auth-check${success ? ' auth-check--success' : ''}${leaving ? ' auth-check--leaving' : ''}`}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="auth-check-content">
-        <PilotLoader label={brandName()} />
+    <>
+      {phase !== 'checking' && (
+        <div className="pl-page">
+          <div className="pl-shell">
+            <LoginBrandPanel />
 
-        <div className="auth-check-copy">
-          {success ? (
-            <div className="auth-check-text">
-              Welcome back{name ? <>, <strong>{name}</strong></> : null}!
-            </div>
-          ) : (
-            <span className="auth-check-sr">Verifying your session</span>
-          )}
+            <main className="pl-form-side">
+              <div className="pl-form-top">
+                <PilotMark tone="dark" size="md" />
+              </div>
+
+              <div className="pl-form-body">
+                <div className="pl-view">
+                  <div className="pl-welcome">
+                    <h1>Welcome back!</h1>
+                    <p>You are already signed in on this browser.</p>
+                  </div>
+
+                  <div className="pl-form">
+                    <button type="button" className="pl-btn pl-continue" onClick={continueToConsole} autoFocus>
+                      <Avatar
+                        cached
+                        src={user?.photoUrl}
+                        name={user?.name}
+                        alt=""
+                        className="pl-continue-avatar"
+                        placeholderClassName="pl-continue-avatar pl-continue-avatar--initials"
+                      />
+                      <span className="pl-continue-label">{firstName ? `Continue as ${firstName}` : 'Continue'}</span>
+                      <ArrowRight className="pl-btn-arrow" aria-hidden="true" strokeWidth={2} />
+                    </button>
+
+                    <p className="pl-alt">
+                      {firstName ? `Not ${firstName}?` : 'Not you?'}{' '}
+                      <button type="button" className="pl-link" onClick={signOut}>Sign out</button>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <footer className="pl-security">
+                <ShieldCheck aria-hidden="true" strokeWidth={1.9} />
+                <span>Secure access · Powered by Crispr Learning</span>
+              </footer>
+            </main>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+
+      {phase !== 'welcome' && (
+        <div
+          className={`auth-check${leaving || phase === 'revealing' ? ' auth-check--leaving' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="auth-check-content">
+            <PilotLoader label={brandName()} />
+            <span className="auth-check-sr">Verifying your session</span>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

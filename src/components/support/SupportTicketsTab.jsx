@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   listTickets,
+  findTicketByCode,
   getTicket,
   updateTicket,
   listTicketMessages,
@@ -12,7 +14,10 @@ import {
 import { formatPhone } from '../../lib/phone';
 import { TAGS, tagLabel, TICKET_STATUSES, statusLabel, isOpenStatus, sourceMeta, formatDateTime } from '../../lib/supportModel';
 import { SEARCH_DEBOUNCE_MS } from '../../hooks/useDebouncedValue';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
+import NoMatches from '../NoMatches';
+import SearchBar from '../SearchBar';
 import Select from '../Select';
 import useAutoRefresh from './useAutoRefresh';
 import './support.css';
@@ -89,6 +94,24 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
   const [error, setError] = useState('');
   const [openTicket, setOpenTicket] = useState(null);
 
+  // ?ticket=<code> opens that ticket's drawer: a link from another screen.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedCode = searchParams.get('ticket') || '';
+  const [linkError, setLinkError] = useState('');
+  useEffect(() => {
+    setLinkError('');
+    if (!linkedCode) return undefined;
+    let cancelled = false;
+    findTicketByCode(linkedCode)
+      .then((ticket) => {
+        if (cancelled) return;
+        if (ticket) setOpenTicket(ticket);
+        else setLinkError(`Ticket ${linkedCode} was not found.`);
+      })
+      .catch((err) => { if (!cancelled) setLinkError(extractApiError(err, `Failed to open ticket ${linkedCode}.`)); });
+    return () => { cancelled = true; };
+  }, [linkedCode]);
+
   useEffect(() => {
     const timer = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -138,12 +161,15 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
 
   const closeDrawer = () => {
     setOpenTicket(null);
+    if (linkedCode) {
+      setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete('ticket'); return next; }, { replace: true });
+    }
     // A ticket that left this view (resolved, reassigned) drops out on the next load.
     reload();
   };
 
   const totalPages = Math.max(1, meta.totalPages || 1);
-  const hasFilters = !!(source || tag || assigneeId || search);
+  const hasFilters = !!(source || tag || assigneeId);
 
   return (
     <div className="sup-tickets data-table-page">
@@ -158,18 +184,7 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
       </div>
 
       <div className="filter-bar sup-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} style={{ cursor: searchInput ? 'pointer' : 'default' }} onClick={() => setSearchInput('')} />
-          <input
-            type="text"
-            className="search-input"
-            placeholder="Search by ticket ID, name, mobile or message..."
-            value={searchInput}
-            maxLength={80}
-            onChange={(event) => setSearchInput(event.target.value)}
-            aria-label="Search tickets"
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by ticket ID, name, mobile or message..." maxLength={80} aria-label="Search tickets" />
         <Select className="legacy-select" value={source} onChange={(event) => setSource(event.target.value)} aria-label="Source">
           <option value="">All Sources</option>
           <option value="APP">Mobile App</option>
@@ -186,20 +201,24 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
         </Select>
       </div>
 
+      {linkError ? <div className="ticket-form-error" role="alert"><Icon className="ti ti-alert" /> {linkError}</div> : null}
+
       {error ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Tickets</h4>
+          <h4>Could not load tickets</h4>
           <p>{error}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Try again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : loading && tickets.length === 0 ? (
         <div className="empty-state"><Icon className="ti ti-ticket" /><h4>Loading tickets…</h4></div>
       ) : tickets.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-ticket" />
-          <h4>{hasFilters ? 'No Tickets Match' : status === 'OPEN' ? 'No Open Tickets' : 'No Tickets'}</h4>
-          <p>{hasFilters ? 'Clear a filter or change the search.' : status === 'OPEN' ? 'Every ticket has been resolved.' : 'Nothing here yet.'}</p>
+          <h4>{hasFilters || search ? 'No tickets match' : status === 'OPEN' ? 'No open tickets' : 'No tickets'}</h4>
+          {hasFilters || search
+            ? <NoMatches what="tickets" search={search} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={() => { setSource(''); setTag(''); setAssigneeId(''); }} />
+            : <p>{status === 'OPEN' ? 'Every ticket has been resolved.' : 'Nothing here yet.'}</p>}
         </div>
       ) : (
         <>
@@ -237,9 +256,7 @@ export default function SupportTicketsTab({ associates, onOpenConversation, onTi
                     <td><StatusChip status={ticket.status} reopenedAt={ticket.reopenedAt} /></td>
                     <td className="sup-nowrap">{formatDateTime(ticket.lastMessageAt || ticket.updatedAt) || '—'}</td>
                     <td>
-                      <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={(event) => { event.stopPropagation(); setOpenTicket(ticket); }}>
-                        Open
-                      </button>
+                      <ActionMenu label={`Actions for ticket ${ticket.ticketCode}`} items={[{ icon: 'ti-eye', label: 'Open Ticket', onClick: () => setOpenTicket(ticket) }]} />
                     </td>
                   </tr>
                 ))}

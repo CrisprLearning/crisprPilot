@@ -144,7 +144,7 @@ export default function EmailPreviewDialog({
                 <div className="epd-state" role="alert">
                   <Icon className="ti ti-alert" />
                   <p>{shown.error}</p>
-                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load(current, index)}><Icon className="ti ti-reload" /> Try Again</button>
+                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load(current, index)}><Icon className="ti ti-reload" /> Retry</button>
                 </div>
               ) : (
                 <div className="epd-state"><Icon className="ti ti-reload" /><p>Building the email…</p></div>

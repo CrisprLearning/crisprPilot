@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Select from '../components/Select';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import { confirmDialog } from '../components/DialogHost';
 import { PayoutDecisionDrawer, PayoutStatusPill, fmtPayoutMoment } from '../components/PayoutPanels';
 import { apiError } from '../lib/api';
@@ -135,7 +138,7 @@ export default function PayoutRequestsPage() {
   const start = total === 0 ? 0 : (currentPage - 1) * pageSize;
   const firstLoad = isLoading && !result;
   const allCount = PAYOUT_STATUSES.reduce((sum, key) => sum + (Number(counts[key]) || 0), 0);
-  const hasFilters = Boolean(searchQuery || mine);
+  const hasFilters = Boolean(mine);
 
   return (
     <section className="orders-page refunds-page payout-requests-page data-table-page">
@@ -160,26 +163,23 @@ export default function PayoutRequestsPage() {
         </p>
       ) : null}
 
-      <div className="rf-tabs" role="tablist" aria-label="Payout status">
+      <div className="section-tabs" role="tablist" aria-label="Payout status">
         {TABS.map((tab) => (
-          <button key={tab.value || 'all'} type="button" role="tab" aria-selected={status === tab.value} className={`rf-tab ${status === tab.value ? 'is-on' : ''}`} onClick={() => { setStatus(tab.value); setCurrentPage(1); }}>
+          <button key={tab.value || 'all'} type="button" role="tab" aria-selected={status === tab.value} onClick={() => { setStatus(tab.value); setCurrentPage(1); }}>
             {tab.label} <span>{result ? (tab.value ? (Number(counts[tab.value]) || 0) : allCount) : '…'}</span>
           </button>
         ))}
       </div>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by instructor, UTR, reference, or payout #" type="text" className="search-input" placeholder="Search by instructor, UTR, reference, or payout #..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by instructor, UTR, reference, or payout #..." maxLength={80} />
         <label className="rf-toggle"><input type="checkbox" checked={mine} onChange={(e) => { setMine(e.target.checked); setCurrentPage(1); }} /> Initiated by me</label>
       </div>
 
       {!isLoading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Payout Requests</h4>
+          <h4>Could not load payout requests</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -196,7 +196,7 @@ export default function PayoutRequestsPage() {
                 <th>Amount</th>
                 <th>Initiated</th>
                 <th>Status</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {firstLoad ? (
@@ -213,7 +213,6 @@ export default function PayoutRequestsPage() {
                 {rows.map((request) => {
                   const busy = busyId === request.id;
                   const can = request.can || {};
-                  const anyAction = can.approve || can.reject || can.revoke || can.check;
                   return (
                     <tr key={request.id} data-testid={`payout-row-${request.id}`}>
                       <td>
@@ -246,16 +245,15 @@ export default function PayoutRequestsPage() {
                         {request.decisionNote ? <div className="profile-subtext">“{request.decisionNote}”</div> : null}
                         {request.utr || request.paymentReference ? <div className="profile-subtext is-mono">{request.utr ? `UTR ${request.utr}` : request.paymentReference}</div> : null}
                         {request.gatewayPayoutId && !request.utr ? <div className="profile-subtext is-mono">{request.gatewayPayoutId}</div> : null}
-                        {request.gatewayError && (request.status === 'pending' || request.status === 'processing') ? <div className="profile-subtext" style={{ color: '#7a4a00' }}><Icon className="ti ti-alert" /> {request.gatewayError}</div> : null}
+                        {request.gatewayError && (request.status === 'pending' || request.status === 'processing') ? <div className="profile-subtext" style={{ color: 'var(--warning)' }}><Icon className="ti ti-alert" /> {request.gatewayError}</div> : null}
                       </td>
                       <td className="actions-column">
-                        <div className="rf-row-actions">
-                          {can.approve ? <button type="button" className="legacy-btn legacy-btn-success" disabled={busy} onClick={() => setDecision({ request, action: 'approve' })}><Icon className="ti ti-check" /> Approve</button> : null}
-                          {can.reject ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busy} onClick={() => setDecision({ request, action: 'reject' })}><Icon className="ti ti-close" /> Reject</button> : null}
-                          {can.check ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busy} onClick={() => check(request)}><Icon className={`ti ti-reload${busy ? ' co-spin' : ''}`} /> {busy ? 'Asking…' : 'Check Status'}</button> : null}
-                          {can.revoke ? <button type="button" className="legacy-btn legacy-btn-default" disabled={busy} onClick={() => revoke(request)}><Icon className="ti ti-back-left" /> Revoke</button> : null}
-                          {!anyAction ? <span className="rf-readonly">{request.status === 'pending' ? (request.mine && viewer.canApprove ? 'Needs another approver' : 'Awaiting an approver') : '—'}</span> : null}
-                        </div>
+                        <ActionMenu label="Request actions" busy={busy} empty={<span className="rf-readonly">{request.status === 'pending' ? (request.mine && viewer.canApprove ? 'Needs another approver' : 'Awaiting an approver') : '—'}</span>} items={[
+                          can.approve && { icon: 'ti-check', label: 'Approve', onClick: () => setDecision({ request, action: 'approve' }) },
+                          can.reject && { icon: 'ti-close', label: 'Reject', danger: true, onClick: () => setDecision({ request, action: 'reject' }) },
+                          can.check && { icon: 'ti-reload', label: 'Check Status', onClick: () => check(request) },
+                          can.revoke && { icon: 'ti-back-left', label: 'Revoke', danger: true, onClick: () => revoke(request) },
+                        ]} />
                       </td>
                     </tr>
                   );
@@ -285,9 +283,9 @@ export default function PayoutRequestsPage() {
       {!isLoading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-money" />
-          <h4>No Payout Requests</h4>
-          {hasFilters
-            ? <p>No payouts match your search. <button type="button" onClick={() => { setSearchInput(''); setSearchQuery(''); setMine(false); }}>Clear the filters</button> to see them all.</p>
+          <h4>No payout requests</h4>
+          {hasFilters || searchQuery
+            ? <NoMatches what="payouts" search={searchQuery} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={() => setMine(false)} />
             : <p>{status ? `There are no payouts that are ${payoutStatusMeta(status).label.toLowerCase()}.` : 'No payout has been initiated yet.'} To initiate one, open <Link to="/instructor-payouts">Instructor Payouts</Link> and choose Initiate a Payout.</p>}
         </div>
       ) : null}

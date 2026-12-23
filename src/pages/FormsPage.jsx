@@ -21,7 +21,9 @@ import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
 import { confirmDialog } from '../components/DialogHost';
 import HeaderActions from '../components/HeaderActions';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Select from '../components/Select';
 import { formatPhone, formatPhoneParts, whatsappDigits } from '../lib/phone';
@@ -90,10 +92,7 @@ function useDebounced(value, delay = SEARCH_DELAY_MS) {
 
 function SearchBox({ value, onChange, placeholder }) {
   return (
-    <div className="search-wrapper">
-      <Icon className={`ti ${value ? 'ti-close' : 'ti-search'}`} onClick={() => onChange('')} aria-hidden="true" />
-      <input aria-label={placeholder || 'Search'} type="text" className="search-input" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
-    </div>
+    <SearchBar value={value} onChange={onChange} aria-label={placeholder || 'Search'} placeholder={placeholder} />
   );
 }
 
@@ -131,7 +130,7 @@ function DrawerState({ icon, error, children, onRetry }) {
     <div className={`forms-drawer-state ${error ? 'error' : ''}`}>
       <Icon className={`ti ${icon}`} />
       <div>{children}</div>
-      {onRetry && <button type="button" className="legacy-btn legacy-btn-default" onClick={onRetry}><Icon className="ti ti-reload" /> Try Again</button>}
+      {onRetry && <button type="button" className="legacy-btn legacy-btn-default" onClick={onRetry}><Icon className="ti ti-reload" /> Retry</button>}
     </div>
   );
 }
@@ -340,7 +339,7 @@ function SubmissionsDrawer({ form, initialSubmissionId, onClose }) {
               <tr>
                 <th>Submitted By</th>
                 <th style={{ width: '26%' }}>Submitted At</th>
-                <th style={{ width: '16%', textAlign: 'center' }}>Submission</th>
+                <th style={{ width: 64, textAlign: 'center' }} aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -358,7 +357,7 @@ function SubmissionsDrawer({ form, initialSubmissionId, onClose }) {
                     </td>
                     <td>{formatTime(row.submittedAt)}</td>
                     <td style={{ textAlign: 'center' }}>
-                      <button type="button" className="forms-view-link" onClick={() => setViewing(row.id)}>View</button>
+                      <ActionMenu label="Submission actions" items={[{ icon: 'ti-eye', label: 'View Submission', onClick: () => setViewing(row.id) }]} />
                     </td>
                   </tr>
                 ))}
@@ -443,7 +442,7 @@ function RecipientsDrawer({ form, onClose, onViewSubmission, onToast }) {
                     <th>Name</th>
                     <th style={{ width: '24%' }}>Shared At</th>
                     <th style={{ width: '22%', textAlign: 'center' }}>Status</th>
-                    <th style={{ width: '14%', textAlign: 'center' }}>Link</th>
+                    <th style={{ width: 64, textAlign: 'center' }} aria-label="Actions" />
                   </tr>
                 </thead>
                 <tbody>
@@ -471,9 +470,7 @@ function RecipientsDrawer({ form, onClose, onViewSubmission, onToast }) {
                           )}
                         </td>
                         <td style={{ textAlign: 'center' }}>
-                          {row.link
-                            ? <button type="button" className="forms-view-link" onClick={() => copyLink(row)}>Copy</button>
-                            : '—'}
+                          <ActionMenu label="Link actions" empty="—" items={[row.link && { icon: 'ti-link', label: 'Copy Link', onClick: () => copyLink(row) }]} />
                         </td>
                       </tr>
                     ))}
@@ -564,7 +561,6 @@ function CandidateSearch({ picked, onPick }) {
   function clear() {
     setText('');
     setIsOpen(false);
-    inputRef.current?.focus();
   }
 
   // What was typed still names the picked person: nothing to suggest.
@@ -575,26 +571,7 @@ function CandidateSearch({ picked, onPick }) {
 
   return (
     <div className="forms-typeahead" ref={boxRef}>
-      <div className="search-wrapper">
-        <Icon className={`ti ${text ? 'ti-close' : 'ti-search'}`} onClick={clear} aria-hidden="true" />
-        <input aria-label="Search by name, mobile number, student ID or email"
-          ref={inputRef}
-          type="text"
-          className="search-input"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls="forms-candidate-options"
-          aria-autocomplete="list"
-          aria-activedescendant={open && state.rows[active] ? `forms-candidate-${active}` : undefined}
-          autoComplete="off"
-          autoFocus
-          value={text}
-          placeholder="Search by name, mobile number, student ID or email…"
-          onChange={(e) => { setText(e.target.value); setIsOpen(true); }}
-          onFocus={() => setIsOpen(true)}
-          onKeyDown={onKeyDown}
-        />
-      </div>
+      <SearchBar value={text} onChange={(value) => { setText(value); setIsOpen(true); }} onClear={clear} inputRef={inputRef} role="combobox" aria-expanded={open} aria-controls="forms-candidate-options" aria-autocomplete="list" aria-activedescendant={open && state.rows[active] ? `forms-candidate-${active}` : undefined} autoComplete="off" autoFocus placeholder="Search by name, mobile number, student ID or email…" onFocus={() => setIsOpen(true)} onKeyDown={onKeyDown} />
 
       {open && (
         <div className="forms-typeahead-panel" id="forms-candidate-options" role="listbox">
@@ -602,7 +579,7 @@ function CandidateSearch({ picked, onPick }) {
             <div className="forms-disp-empty">Type at least {CANDIDATE_SEARCH_MIN} characters.</div>
           ) : state.status === 'error' ? (
             <div className="forms-disp-empty">
-              {state.error} <button type="button" className="forms-view-link" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+              {state.error} <button type="button" className="forms-view-link" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
             </div>
           ) : waiting && state.rows.length === 0 ? (
             <div className="forms-disp-empty">Searching…</div>
@@ -957,7 +934,7 @@ function DispatchDrawer({ target, onClose, onShared, onToast }) {
             {people.status === 'loading' && <div className="forms-disp-empty">Searching…</div>}
             {people.status === 'error' && (
               <div className="forms-disp-empty">
-                {people.error} <button type="button" className="forms-view-link" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+                {people.error} <button type="button" className="forms-view-link" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
               </div>
             )}
             {people.status === 'ready' && people.rows.length === 0 && (
@@ -1039,7 +1016,7 @@ function SetModal({ set, forms, onClose, onSaved }) {
                     <input type="text" className="float-control" placeholder=" " maxLength={SET_NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
                     <span className="float-label">Set Name <span className="req">*</span></span>
                   </div>
-                  {errors.name && <span className="field-error" style={{ color: '#b0123f', fontSize: 12 }}>{errors.name}</span>}
+                  {errors.name && <span className="field-error" style={{ color: 'var(--danger)', fontSize: 12 }}>{errors.name}</span>}
                 </label>
                 <div className="field-cell full-span">
                   <span className="field-static-label">Forms <span className="req">*</span></span>
@@ -1055,7 +1032,7 @@ function SetModal({ set, forms, onClose, onSaved }) {
                     joinSelected
                     panelZIndex={10050}
                   />
-                  {errors.formIds && <span className="field-error" style={{ color: '#b0123f', fontSize: 12 }}>{errors.formIds}</span>}
+                  {errors.formIds && <span className="field-error" style={{ color: 'var(--danger)', fontSize: 12 }}>{errors.formIds}</span>}
                   {formIds.length > 0 && (
                     <div className="forms-chips" style={{ marginTop: 10 }}>
                       {formIds.map((id) => <span key={id} className="forms-chip"><Icon className="fa fa-wpforms" /> {titles[id] || id}</span>)}
@@ -1210,11 +1187,11 @@ export default function FormsPage() {
       </div>
 
       {formsStatus === 'error' ? (
-        <div className="empty-state">
+        <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load the Forms</h4>
+          <h4>Could not load the forms</h4>
           <p>{formsError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={() => { loadForms(); loadSets(); }}><Icon className="ti ti-reload" /> Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={() => { loadForms(); loadSets(); }}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : (
         <>
@@ -1231,7 +1208,7 @@ export default function FormsPage() {
                   <th>Recipients</th>
                   <th style={{ textAlign: 'center' }}>Shared With</th>
                   <th style={{ textAlign: 'center' }}>Submissions</th>
-                  <th style={{ width: '60px', textAlign: 'center' }}>Actions</th>
+                  <th style={{ width: '60px', textAlign: 'center' }} aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -1278,7 +1255,7 @@ export default function FormsPage() {
                     <td colSpan={6} style={{ textAlign: 'center', padding: '40px' }}>
                       <div className="empty-state" style={{ border: 'none', background: 'transparent' }}>
                         <Icon className="ti ti-clipboard" />
-                        <h4>No Forms Found</h4>
+                        <h4>No forms found</h4>
                         <p>{forms.length === 0 ? 'There are no forms yet.' : 'No forms match your search.'}</p>
                       </div>
                     </td>
@@ -1296,7 +1273,7 @@ export default function FormsPage() {
           {setsStatus === 'error' ? (
             <div className="forms-inline-error" style={{ marginTop: 14 }}>
               <Icon className="ti ti-alert" /> {setsError}
-              <button type="button" className="legacy-btn legacy-btn-default" onClick={loadSets}><Icon className="ti ti-reload" /> Try Again</button>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={loadSets}><Icon className="ti ti-reload" /> Retry</button>
             </div>
           ) : (
             <div className="students-table-container" style={{ marginTop: 14 }}>
@@ -1305,7 +1282,7 @@ export default function FormsPage() {
                   <tr>
                     <th style={{ width: '32%' }}>Set</th>
                     <th>Forms</th>
-                    {canEdit && <th style={{ width: '60px', textAlign: 'center' }}>Actions</th>}
+                    {canEdit && <th style={{ width: '60px', textAlign: 'center' }} aria-label="Actions" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -1340,7 +1317,7 @@ export default function FormsPage() {
                       <td colSpan={canEdit ? 3 : 2} style={{ textAlign: 'center', padding: '40px' }}>
                         <div className="empty-state" style={{ border: 'none', background: 'transparent' }}>
                           <Icon className="ti ti-layers-alt" />
-                          <h4>No Form Sets</h4>
+                          <h4>No form sets</h4>
                           <p>{canEdit ? 'Create a set to dispatch multiple forms at once.' : 'No form set has been created yet.'}</p>
                         </div>
                       </td>

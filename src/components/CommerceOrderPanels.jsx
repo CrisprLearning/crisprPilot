@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import DateInput from './DatePicker';
 import { Link } from 'react-router-dom';
 import Icon from './Icon';
 import Select from './Select';
@@ -791,7 +792,7 @@ export function RecordPaymentModal({ payment, orderNumber, later = [], onClose, 
                     {form.remainder === 'new' ? (
                       <label className="field-cell" style={{ display: 'block', marginTop: 8 }}>
                         <div className={`float-field float-always ${errors.remainderDueOn ? 'has-error' : ''}`}>
-                          <input type="date" className="float-control" value={form.remainderDueOn} min={today} onChange={(event) => setField('remainderDueOn', event.target.value)} />
+                          <DateInput type="date" className="float-control" value={form.remainderDueOn} min={today} onChange={(event) => setField('remainderDueOn', event.target.value)} />
                           <span className="float-label">Rest Due On <span className="req">*</span></span>
                         </div>
                         <FieldError>{errors.remainderDueOn}</FieldError>
@@ -801,7 +802,7 @@ export function RecordPaymentModal({ payment, orderNumber, later = [], onClose, 
                 ) : null}
                 <label className="field-cell">
                   <div className={`float-field float-always ${errors.paidOn ? 'has-error' : ''}`}>
-                    <input type="date" className="float-control" value={form.paidOn} max={today} onChange={(event) => setField('paidOn', event.target.value)} />
+                    <DateInput type="date" className="float-control" value={form.paidOn} max={today} onChange={(event) => setField('paidOn', event.target.value)} />
                     <span className="float-label">Paid On <span className="req">*</span></span>
                   </div>
                   <FieldError>{errors.paidOn}</FieldError>
@@ -893,7 +894,7 @@ export function DueDateModal({ payment, orderNumber, onClose, onSaved, onConflic
               <div className="asset-form-grid">
                 <label className="field-cell full-span">
                   <div className={`float-field float-always ${error ? 'has-error' : ''}`}>
-                    <input type="date" className="float-control" value={dueOn} min={today} onChange={(event) => { setDueOn(event.target.value); setError(''); }} />
+                    <DateInput type="date" className="float-control" value={dueOn} min={today} onChange={(event) => { setDueOn(event.target.value); setError(''); }} />
                     <span className="float-label">New Due Date <span className="req">*</span></span>
                   </div>
                   <FieldError>{error}</FieldError>

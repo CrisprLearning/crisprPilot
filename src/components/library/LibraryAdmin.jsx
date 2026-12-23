@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
 import Select from '../Select';
 import MultiSelectDropdown from '../MultiSelectDropdown';
@@ -223,7 +224,7 @@ export function CategoriesModal({ open, onClose, categories, onChanged, showToas
 
       <div className="lib-mini-wrap" style={{ marginTop: 14 }}>
         <table className="lib-mini-table">
-          <thead><tr><th>Category</th><th>Titles</th><th>Status</th><th style={{ width: 190 }}></th></tr></thead>
+          <thead><tr><th>Category</th><th>Titles</th><th>Status</th><th style={{ width: 64 }} aria-label="Actions" /></tr></thead>
           <tbody>
             {categories.map((c) => (
               <tr key={c.id}>
@@ -239,12 +240,10 @@ export function CategoriesModal({ open, onClose, categories, onChanged, showToas
                 <td className="muted">{c.titles}</td>
                 <td><ActivePill active={c.status === 'active'} /></td>
                 <td>
-                  {editing?.id !== c.id && (
-                    <div className="lib-actions">
-                      <button type="button" className="lib-inline-btn" onClick={() => setEditing({ id: c.id, name: c.name })} disabled={busy}><Icon className="ti ti-pencil" /> Rename</button>
-                      <button type="button" className="lib-inline-btn" onClick={() => toggle(c)} disabled={busy}>{c.status === 'active' ? 'Deactivate' : 'Activate'}</button>
-                    </div>
-                  )}
+                  <ActionMenu label={`Actions for ${c.name}`} disabled={busy} items={[
+                    editing?.id !== c.id && { icon: 'ti-pencil', label: 'Rename', onClick: () => setEditing({ id: c.id, name: c.name }) },
+                    editing?.id !== c.id && { icon: 'ti-power-off', label: c.status === 'active' ? 'Deactivate' : 'Activate', onClick: () => toggle(c) },
+                  ]} />
                 </td>
               </tr>
             ))}
@@ -266,7 +265,7 @@ export function LibrariesTab({ libraries, categories, loading, canEdit, onAdd, o
   return (
     <>
       {!loading && libraries.length === 0 ? (
-        <EmptyState icon="ti-home" title="No Libraries Yet">
+        <EmptyState icon="ti-home" title="No libraries yet">
           <p>Create a library, assign its batches and set its lending rules. Titles are then added to it.</p>
           {canEdit && <button type="button" className="legacy-btn legacy-btn-default" onClick={onAdd}><Icon className="ti ti-plus" /> Create Library</button>}
         </EmptyState>
@@ -282,7 +281,7 @@ export function LibrariesTab({ libraries, categories, loading, canEdit, onAdd, o
                 <Th sorter={sorter} sortKey="issued">Issued</Th>
                 <Th sorter={sorter} sortKey="overdue">Overdue</Th>
                 <Th sorter={sorter} sortKey="status">Status</Th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>

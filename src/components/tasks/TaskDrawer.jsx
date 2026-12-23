@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../DatePicker';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../Icon';
@@ -276,14 +277,14 @@ export default function TaskDrawer({ taskId = null, preset = null, onClose, onCh
                 <div className="tk-row is-three">
                   <label className="field-cell">
                     <div className={`float-field float-always ${errors.dueDate ? 'has-error' : ''}`}>
-                      <input type="date" className="float-control" value={form.dueDate} onChange={(event) => set('dueDate', event.target.value)} aria-label="Due date" data-testid="task-due-date" />
+                      <DateInput type="date" className="float-control" value={form.dueDate} onChange={(event) => set('dueDate', event.target.value)} aria-label="Due date" data-testid="task-due-date" />
                       <span className="float-label">Due Date</span>
                     </div>
                     {errors.dueDate ? <span className="tk-field-error">{errors.dueDate}</span> : null}
                   </label>
                   <label className="field-cell">
                     <div className={`float-field float-always ${errors.dueTime ? 'has-error' : ''}`}>
-                      <input type="time" className="float-control" value={form.dueTime} onChange={(event) => set('dueTime', event.target.value)} aria-label="Due time" data-testid="task-due-time" />
+                      <DateInput type="time" className="float-control" value={form.dueTime} onChange={(event) => set('dueTime', event.target.value)} aria-label="Due time" data-testid="task-due-time" />
                       <span className="float-label">Time (optional)</span>
                     </div>
                     {errors.dueTime ? <span className="tk-field-error">{errors.dueTime}</span> : null}

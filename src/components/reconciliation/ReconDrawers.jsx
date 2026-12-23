@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../DatePicker';
 import Icon from '../Icon';
 import Select from '../Select';
 import { apiError } from '../../lib/api';
@@ -39,34 +40,19 @@ function LineSummary({ line }) {
   );
 }
 
-/**
- * The actions a line offers. `onAction(kind, line)` opens the drawer for it.
- * `menu` folds them into the table's three-dot menu (the Issues list, where an
- * open line has three); the settlement drawer keeps them as small buttons.
- */
-export function LineActions({ line, canManage, onAction, menu = false }) {
+/** The actions a line offers. `onAction(kind, line)` opens the drawer for it. */
+export function LineActions({ line, canManage, onAction }) {
   if (!canManage) return <span className="rf-readonly">View only</span>;
   const { can } = line;
   if (!can.link && !can.unlink && !can.resolve && !can.reopen) return null;
-  if (menu) {
-    return (
-      <RowMenu label={`Actions for ${line.entityId}`} testId={`recon-line-menu-${line.id}`} actions={[
-        can.link && { key: 'link', icon: 'ti-link', label: 'Link', testId: `recon-line-link-${line.id}`, onSelect: () => onAction('link', line) },
-        can.unlink && { key: 'unlink', icon: 'ti-close', label: 'Unlink', testId: `recon-line-unlink-${line.id}`, onSelect: () => onAction('unlink', line) },
-        can.resolve && { key: 'resolved', icon: 'ti-check', label: 'Resolve', testId: `recon-line-resolve-${line.id}`, onSelect: () => onAction('resolved', line) },
-        can.resolve && { key: 'ignored', icon: 'ti-na', label: 'Ignore', testId: `recon-line-ignore-${line.id}`, onSelect: () => onAction('ignored', line) },
-        can.reopen && { key: 'reopen', icon: 'ti-reload', label: 'Reopen', testId: `recon-line-reopen-${line.id}`, onSelect: () => onAction('reopen', line) },
-      ]} />
-    );
-  }
   return (
-    <div className="rf-row-actions">
-      {can.link ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => onAction('link', line)} data-testid={`recon-line-link-${line.id}`}><Icon className="ti ti-link" /> Link</button> : null}
-      {can.unlink ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => onAction('unlink', line)} data-testid={`recon-line-unlink-${line.id}`}><Icon className="ti ti-close" /> Unlink</button> : null}
-      {can.resolve ? <button type="button" className="legacy-btn legacy-btn-success" onClick={() => onAction('resolved', line)} data-testid={`recon-line-resolve-${line.id}`}><Icon className="ti ti-check" /> Resolve</button> : null}
-      {can.resolve ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => onAction('ignored', line)} data-testid={`recon-line-ignore-${line.id}`}><Icon className="ti ti-na" /> Ignore</button> : null}
-      {can.reopen ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => onAction('reopen', line)} data-testid={`recon-line-reopen-${line.id}`}><Icon className="ti ti-reload" /> Reopen</button> : null}
-    </div>
+    <RowMenu label={`Actions for ${line.entityId}`} testId={`recon-line-menu-${line.id}`} actions={[
+      can.link && { key: 'link', icon: 'ti-link', label: 'Link', testId: `recon-line-link-${line.id}`, onSelect: () => onAction('link', line) },
+      can.unlink && { key: 'unlink', icon: 'ti-close', label: 'Unlink', testId: `recon-line-unlink-${line.id}`, onSelect: () => onAction('unlink', line) },
+      can.resolve && { key: 'resolved', icon: 'ti-check', label: 'Resolve', testId: `recon-line-resolve-${line.id}`, onSelect: () => onAction('resolved', line) },
+      can.resolve && { key: 'ignored', icon: 'ti-na', label: 'Ignore', testId: `recon-line-ignore-${line.id}`, onSelect: () => onAction('ignored', line) },
+      can.reopen && { key: 'reopen', icon: 'ti-reload', label: 'Reopen', testId: `recon-line-reopen-${line.id}`, onSelect: () => onAction('reopen', line) },
+    ]} />
   );
 }
 
@@ -235,7 +221,7 @@ export function SettlementDrawer({ settlementId, canManage, onClose, onChanged, 
             <div className="rc-lines-wrap">
               <table className="students-table crp-table rc-table rc-lines-table" data-testid="recon-settlement-lines">
                 <thead>
-                  <tr><th>Type</th><th>Gateway id</th><th className="crp-num">Amount</th><th className="crp-num">Fee + GST</th><th>Portal record</th><th>Match</th><th className="actions-column">Actions</th></tr>
+                  <tr><th>Type</th><th>Gateway id</th><th className="crp-num">Amount</th><th className="crp-num">Fee + GST</th><th>Portal record</th><th>Match</th><th className="actions-column" aria-label="Actions" /></tr>
                 </thead>
                 <tbody>
                   {lines.map((line) => (
@@ -345,7 +331,7 @@ export function BankDrawer({ settlement, today, onClose, onDone }) {
       ) : null}
       {form.credited ? (
         <Field label="Date in the bank statement" required error={errors.creditedOn}>
-          <input type="date" className="float-control" value={form.creditedOn} max={max} disabled={saving} onChange={(e) => setField('creditedOn', e.target.value)} data-testid="recon-bank-date" />
+          <DateInput type="date" className="float-control" value={form.creditedOn} max={max} disabled={saving} onChange={(e) => setField('creditedOn', e.target.value)} data-testid="recon-bank-date" />
         </Field>
       ) : <p className="rf-note is-warning"><Icon className="ti ti-alert" /> <span>The tick and its bank date are removed. The audit trail keeps both.</span></p>}
       <Field label="Note" error={errors.note} hint="Optional. The bank account, or what you checked.">
@@ -411,10 +397,10 @@ export function FetchDrawer({ options, onClose, onDone }) {
       {gateway && !gateway.configured ? <p className="rf-note is-warning"><Icon className="ti ti-alert" /> <span>{gateway.label} has no API key in Settings → Payments. Add it there, or upload the settlement report instead.</span></p> : null}
       <div className="exp-grid rc-grid">
         <Field label="From" required error={errors.from}>
-          <input type="date" className="float-control" value={form.from} max={form.to || options.today || undefined} disabled={saving} onChange={(e) => setField('from', e.target.value)} data-testid="recon-fetch-from" />
+          <DateInput type="date" className="float-control" value={form.from} max={form.to || options.today || undefined} disabled={saving} onChange={(e) => setField('from', e.target.value)} data-testid="recon-fetch-from" />
         </Field>
         <Field label="To" required error={errors.to}>
-          <input type="date" className="float-control" value={form.to} min={form.from || undefined} max={options.today || undefined} disabled={saving} onChange={(e) => setField('to', e.target.value)} data-testid="recon-fetch-to" />
+          <DateInput type="date" className="float-control" value={form.to} min={form.from || undefined} max={options.today || undefined} disabled={saving} onChange={(e) => setField('to', e.target.value)} data-testid="recon-fetch-to" />
         </Field>
       </div>
       <p className="rf-count" style={{ alignSelf: 'flex-start' }}>Up to {options.maxFetchDays} days at a time. Other gateways have no settlement API here: upload their report.</p>
@@ -561,7 +547,7 @@ export function UploadDrawer({ options, onClose, onDone }) {
           </div>
           {!mapping.settledOn ? (
             <Field label="Settlement date" required error={errors.settledOn} hint="The file has no date column chosen. Every row is filed under this day.">
-              <input type="date" className="float-control" value={form.settledOn} max={options.today || undefined} disabled={saving} onChange={(e) => { setForm((prev) => ({ ...prev, settledOn: e.target.value })); setErrors({}); }} />
+              <DateInput type="date" className="float-control" value={form.settledOn} max={options.today || undefined} disabled={saving} onChange={(e) => { setForm((prev) => ({ ...prev, settledOn: e.target.value })); setErrors({}); }} />
             </Field>
           ) : null}
         </>
@@ -618,7 +604,7 @@ export function SettingsDrawer({ options, onClose, onSaved }) {
         <input type="text" inputMode="numeric" className="float-control" value={form.unsettledAfterDays} maxLength={2} disabled={saving} onChange={(e) => setField('unsettledAfterDays', e.target.value)} data-testid="recon-settings-days" />
       </Field>
       <Field label="Start day" error={errors.since} hint="Payments before this day are left out of Not Yet Settled. Leave empty to include them all.">
-        <input type="date" className="float-control" value={form.since} max={options.today || undefined} disabled={saving} onChange={(e) => setField('since', e.target.value)} data-testid="recon-settings-since" />
+        <DateInput type="date" className="float-control" value={form.since} max={options.today || undefined} disabled={saving} onChange={(e) => setField('since', e.target.value)} data-testid="recon-settings-since" />
       </Field>
       <label className="exp-toggle rc-toggle">
         <input type="checkbox" checked={form.autoFetch} disabled={saving} onChange={(e) => setField('autoFetch', e.target.checked)} data-testid="recon-settings-autofetch" />

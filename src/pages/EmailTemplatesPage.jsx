@@ -24,6 +24,7 @@ import { PERMS } from '../lib/permissions';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import './EmailTemplatesPage.css';
 import { formatInstitute } from '../lib/instituteTime';
@@ -289,7 +290,7 @@ function TemplateDrawer({ templateId, canEdit, onClose, onSaved, showToast }) {
       {loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" /><h3>Could not load the template</h3><p>{loadError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : !form ? (
         <div className="et-state"><Icon className="ti ti-reload et-spin" /> Loading the template…</div>
@@ -424,7 +425,7 @@ function SendDrawer({ template, onClose, onSent, showToast }) {
       {loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" /><h3>Could not load the template</h3><p>{loadError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : !full ? (
         <div className="et-state"><Icon className="ti ti-reload et-spin" /> Loading the template…</div>
@@ -525,10 +526,7 @@ function TemplatesTab({ templates, canEdit, canSend, showToast, onOpen, onSend }
   return (
     <>
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input aria-label="Search by id, name or subject" type="text" className="search-input" placeholder="Search by id, name or subject..." value={search} onChange={(event) => setSearch(event.target.value)} />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by id, name or subject..." />
         <FilterDropdown label="All templates" value={kind} ariaLabel="Filter by type" onChange={setKind} options={[{ value: '', label: 'All templates' }, { value: 'system', label: 'System templates' }, { value: 'custom', label: 'Custom templates' }]} />
       </div>
 
@@ -542,12 +540,12 @@ function TemplatesTab({ templates, canEdit, canSend, showToast, onOpen, onSend }
               <th>Type</th>
               <th className="center-align">Status</th>
               {sortHead('updatedAt', 'Updated')}
-              <th className="center-align actions-column">Actions</th>
+              <th className="center-align actions-column" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
             {templates.loading ? <SkeletonRows rows={8} columns={7} /> : templates.error ? (
-              <tr><td colSpan={7}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the templates</h3><p>{templates.error}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={() => templates.reload()}>Try Again</button></div></td></tr>
+              <tr><td colSpan={7}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the templates</h3><p>{templates.error}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={() => templates.reload()}><Icon className="ti ti-reload" /> Retry</button></div></td></tr>
             ) : rows.length === 0 ? (
               <tr><td colSpan={7}><div className="empty-state"><Icon className="ti ti-email" /><h3>No templates found</h3><p>Nothing matches the search and filter.</p></div></td></tr>
             ) : rows.map((row) => (
@@ -611,7 +609,7 @@ function LogDrawer({ logId, onClose }) {
       {error ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" /><h3>Could not load the email</h3><p>{error}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : !log ? (
         <div className="et-state"><Icon className="ti ti-reload et-spin" /> Loading the email…</div>
@@ -723,10 +721,7 @@ function LogsTab({ templates, version }) {
   return (
     <>
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input aria-label="Search by recipient, subject or sender" type="text" className="search-input" placeholder="Search by recipient, subject or sender..." value={search} onChange={(event) => setSearch(event.target.value)} />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by recipient, subject or sender..." />
         <FilterDropdown label="All templates" value={template} options={templateOptions} maxHeight="320px" ariaLabel="Filter by template" onChange={(value) => { setTemplate(value); setPage(1); }} />
         <FilterDropdown label="Sent & failed" value={status} ariaLabel="Filter by status" onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: '', label: 'Sent & failed' }, { value: 'sent', label: 'Sent' }, { value: 'failed', label: 'Failed' }]} />
       </div>
@@ -735,11 +730,11 @@ function LogsTab({ templates, version }) {
       <div className="students-table-container">
         <table className={`students-table et-table ${loading ? 'thead-loading' : ''}`}>
           <thead>
-            <tr><th>Sent at</th><th>Recipient</th><th>Template</th><th>Subject</th><th>Sent by</th><th className="center-align">Status</th><th className="center-align actions-column">Actions</th></tr>
+            <tr><th>Sent at</th><th>Recipient</th><th>Template</th><th>Subject</th><th>Sent by</th><th className="center-align">Status</th><th className="center-align actions-column" aria-label="Actions" /></tr>
           </thead>
           <tbody>
             {loading ? <SkeletonRows rows={8} columns={7} /> : loadError ? (
-              <tr><td colSpan={7}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the sent emails</h3><p>{loadError}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}>Try Again</button></div></td></tr>
+              <tr><td colSpan={7}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the sent emails</h3><p>{loadError}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}><Icon className="ti ti-reload" /> Retry</button></div></td></tr>
             ) : rows.length === 0 ? (
               <tr><td colSpan={7}><div className="empty-state"><Icon className="ti ti-email" /><h3>No emails found</h3><p>{searchKey || template || status ? 'Nothing matches the search and filters.' : 'No email has been sent yet.'}</p></div></td></tr>
             ) : rows.map((row) => (
@@ -841,9 +836,9 @@ export default function EmailTemplatesPage() {
       </div>
 
       {tabs.length > 1 ? (
-        <div className="et-tabs" role="tablist" aria-label="Email Templates sections">
+        <div className="section-tabs" role="tablist" aria-label="Email Templates sections">
           {tabs.map((entry) => (
-            <button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key} className={tab === entry.key ? 'active' : ''} onClick={() => setSearchParams(entry.key === 'templates' ? {} : { tab: entry.key }, { replace: true })}>
+            <button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key} onClick={() => setSearchParams(entry.key === 'templates' ? {} : { tab: entry.key }, { replace: true })}>
               <Icon className={`ti ${entry.icon}`} /> {entry.label}
             </button>
           ))}

@@ -5,8 +5,6 @@
 
 export const CATALOG_TYPE_LABELS = { 1: 'Course', 2: 'Test Series' };
 
-export const PREP_JOURNEY_TYPES = ['IAT', 'NEST'];
-
 export function teacherKey(teacher) {
   return teacher ? `${teacher.type}:${teacher.id}` : '';
 }

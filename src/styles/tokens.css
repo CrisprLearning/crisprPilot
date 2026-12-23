@@ -8,12 +8,31 @@
 
    The ten original tokens (--bg, --panel, --ink, --brand, ...) keep their
    names and values, so existing rules that already read them are unchanged.
+
+   Themes. :root holds the light values; :root[data-theme="dark"] at the end
+   of this file overrides the colours only. public/theme-init.js sets the
+   attribute before first paint (lib/theme.js changes it). Two kinds of
+   colour token adapt, and which one a rule needs depends on what it paints:
+     - "paper" (surfaces and borders: --panel, --line, --*-bg, --teal-88 ...)
+       is light in the light theme and dark in the dark one;
+     - "ink" (text, icons, outlines: --ink, --muted, --brand-ink, --danger,
+       --teal-42 ...) is dark in the light theme and light in the dark one.
+   Solid fills that carry white text (--brand, --danger-fill, --accent ...)
+   stay the same in both. So: text in brand teal is --brand-ink, a brand
+   button's background is --brand.
+
+   Content that carries its own fixed colours (an email preview, an ID card)
+   is wrapped in an element with data-theme="light": inside it every token
+   has its light value again, whatever the console's theme is.
    ========================================================================== */
 
-:root {
+:root,
+[data-theme="light"] {
   /* ── Brand ─────────────────────────────────────────────────────────── */
-  --brand: #005f73;          /* Crispr teal: primary actions, links, active nav */
+  --brand: #005f73;          /* Crispr teal as a fill: buttons, banners, bars    */
   --brand-deep: #004a5a;     /* hover / pressed on brand surfaces            */
+  --brand-ink: #005f73;      /* Crispr teal as text, icon or outline         */
+  --brand-ink-deep: #004a5a; /* hover on brand text                          */
   --brand-50: #eef7f8;       /* selected rows, active nav background         */
   --brand-100: #d9eef1;      /* icon tiles, subtle brand fills               */
   --brand-200: #c9e4e8;      /* brand borders                                */
@@ -39,6 +58,24 @@
   --danger:  #b0123f;  --danger-bg:  #fff0f3;  --danger-line:  #ffd6df;
   --info:    #0b65a0;  --info-bg:    #e8f2fb;  --info-line:    #bcd8ef;
   --neutral: #64748b;  --neutral-bg: #f0f5fa;  --neutral-line: #e2e8f0;
+
+  /* ── Solid fills (same in both themes; text on them is white) ──────── */
+  --danger-fill: #b0123f;  --success-fill: #146a62;  --warning-fill: #7a4a00;
+  --info-fill: #0b65a0;    --ink-fill: #1e293b;      --muted-fill: #64748b;
+
+  /* ── Translucent washes: rgba(var(--tint-brand), 0.08) ─────────────── */
+  --panel-rgb: 255, 255, 255;   /* veils over content                       */
+  --tint-brand: 0, 95, 115;     /* teal hover / selected wash               */
+  --tint-ink: 15, 23, 42;       /* neutral hover wash                       */
+  /* Share of a fixed colour kept when it is used as text: 100% in the light
+     theme, less in the dark one where it is mixed towards white.
+     color-mix(in oklab, var(--tone) var(--lift-keep), #fff) */
+  --lift-keep: 100%;
+  /* The same for a fixed light tint used as a background: all of it in the
+     light theme, a wash over the panel colour in the dark one.
+     color-mix(in oklab, var(--soft) var(--paper-keep), var(--panel))
+     lib/theme.js has themedInk() / themedPaper() for colours held in data. */
+  --paper-keep: 100%;
 
   /* ── Typography ────────────────────────────────────────────────────── */
   --font-sans: 'Source Sans Pro', 'Segoe UI', 'Droid Sans', Tahoma, Arial, sans-serif;
@@ -96,4 +133,199 @@
   --sidebar-width: 272px;
   --sidebar-rail-width: 72px;
   --content-padding: 28px;
+
+  /* ── Extended palette ──────────────────────────────────────────────────
+     Every other colour the screens use, named hue-lightness (the number is
+     the light-theme lightness: under 62 is ink, over 80 is paper). Prefer a
+     semantic token above; reach for these to match an existing screen. */
+  /* slate */
+  --slate-0: #000000; --slate-18: #111111; --slate-18b: #0b121b; --slate-22: #111b21;
+  --slate-23: #1c1c1c; --slate-25b: #17232b; --slate-25: #222222; --slate-28: #1f2933;
+  --slate-39: #444444; --slate-43: #45525a; --slate-45: #555555; --slate-47: #4b5d62;
+  --slate-48: #52606d; --slate-50: #55676d; --slate-56: #65777c; --slate-57: #777777;
+  --slate-57b: #6c7a86; --slate-61: #7b858c; --slate-81: #c0c0c0; --slate-88: #d6d9dd;
+  --slate-89: #dcdcd4; --slate-91: #e0e0e0; --slate-93: #e9e9e3; --slate-96: #f0f0f0;
+  --slate-98: #fff6f5;
+  /* blue */
+  --blue-21: #0f172a; --blue-27: #000080; --blue-31: #243244; --blue-38: #1e3a8a;
+  --blue-40: #0b4a82; --blue-42: #1e40af; --blue-45: #475569; --blue-45b: #2c5596;
+  --blue-47: #0b5c9e; --blue-49: #1d4ed8; --blue-52: #5a6c7d; --blue-53: #3b5bdb;
+  --blue-54: #1971c2; --blue-55: #2563eb; --blue-56: #1976d2; --blue-59: #1c7ed6;
+  --blue-60: #007bff; --blue-87: #cbd5e1; --blue-87b: #c7d2fe; --blue-88: #bfdbfe;
+  --blue-91: #dbe1ea; --blue-93: #dbeafe;
+  /* sky */
+  --sky-32: #0f3a44; --sky-36: #00455a; --sky-42: #00566a; --sky-44: #075985;
+  --sky-48: #49636a; --sky-52: #0e7490; --sky-53: #00788f; --sky-59: #0e8aa8;
+  --sky-82: #b9c8d1; --sky-84: #c3ced2; --sky-89: #b6e0fe; --sky-90: #bae6fd;
+  --sky-94: #dceffd; --sky-95: #e0f2f7;
+  /* teal */
+  --teal-28: #0c2f36; --teal-31: #18343a; --teal-32: #0d3b2f; --teal-35: #00434f;
+  --teal-39: #064d57; --teal-40: #24505a; --teal-41b: #0c5460; --teal-41: #2f5158;
+  --teal-42: #33545b; --teal-44: #40585e; --teal-44b: #006064; --teal-51: #0f766e;
+  --teal-55: #028180; --teal-56: #5d7a81; --teal-57: #0c8599; --teal-60d: #4b8a98;
+  --teal-60: #6b858b; --teal-60c: #5b8a93; --teal-60b: #009688; --teal-82: #a9cbd2;
+  --teal-83: #b8cdd2; --teal-87: #b9dde4; --teal-88: #c9dade; --teal-90: #b9e6f0;
+  --teal-90b: #b2ebf2; --teal-91: #99f6e4; --teal-92: #dce7e9; --teal-95: #d4f4fc;
+  --teal-97: #e5faff;
+  /* green */
+  --green-42: #135c31; --green-43: #065f46; --green-44: #17603c; --green-45: #17663a;
+  --green-48: #1b6e3a; --green-51: #047857; --green-51b: #18794e; --green-51c: #3c763d;
+  --green-52: #1e7e34; --green-53: #1a7f43; --green-53b: #2f7d4f; --green-55: #138808;
+  --green-56: #1f8a4c; --green-56b: #2b8a3e; --green-62: #2f9e44; --green-87: #b7dfc4;
+  --green-90: #b9ecca; --green-91: #cfe8d8; --green-93: #d1f3df; --green-94b: #dff0d8;
+  --green-94: #d9f2e3; --green-96: #d9fdd3; --green-98: #f0fdf4;
+  /* lime */
+  --lime-91: #d6e9c6;
+  /* amber */
+  --amber-40: #5c4400; --amber-44: #6b4e00; --amber-47: #7a5200; --amber-49: #7a5b12;
+  --amber-52: #80641b; --amber-55: #8a6d3b; --amber-61: #a87a2e; --amber-87: #f3d08a;
+  --amber-88: #f2d58a; --amber-89: #f0d9a8; --amber-90b: #f3d9b1; --amber-90: #f3dca0;
+  --amber-92b: #f3e3b3; --amber-92c: #ffe1a8; --amber-92: #f1e5be; --amber-94b: #fde7c2;
+  --amber-94: #faebcc; --amber-95b: #fdeebf; --amber-95: #ffedd5; --amber-97: #fff3d6;
+  --amber-97b: #fef9c3; --amber-98: #fff8e6; --amber-99: #fffaf0;
+  /* orange */
+  --orange-34: #4a3210; --orange-44b: #7c3f0a; --orange-44: #6e4a10; --orange-48: #854d0e;
+  --orange-53b: #92600a; --orange-53: #9a5b00; --orange-55b: #a85a00; --orange-55: #a16207;
+  --orange-56: #b45309; --orange-57: #b35c00; --orange-58: #a86a00; --orange-62: #b07a1f;
+  --orange-89: #f6d2b0; --orange-91: #ffd9a8; --orange-93: #fbe3d6; --orange-96: #fff0e6;
+  /* red */
+  --red-39: #7a1f17; --red-39b: #7d1f1f; --red-41: #7c2d12; --red-42: #8a1f1f;
+  --red-43: #8f1d14; --red-46: #a02222; --red-47: #9a3412; --red-48: #a5281b;
+  --red-49: #9a3f1b; --red-50: #b42318; --red-51: #b32f2f; --red-54b: #b54708;
+  --red-54: #c2362f; --red-55: #c92a2a; --red-55b: #c2410c; --red-56: #b4532a;
+  --red-58: #d92d20; --red-58b: #c05621; --red-60: #d9480f; --red-89: #fecdca;
+  --red-92: #ffd9d4; --red-94: #fee4e2;
+  /* rose */
+  --rose-42: #8f0f33; --rose-47: #96304f; --rose-54: #c2255c; --rose-55: #d1174a;
+  --rose-82: #d9bcbc; --rose-86: #e2c9c9; --rose-86b: #f5c2c7; --rose-87: #fbc4c4;
+  --rose-88: #f3cccc; --rose-94: #ffe3ea;
+  /* violet */
+  --violet-95: #f3e8ff; --violet-96: #f3effb;
+  /* indigo */
+  --indigo-23: #1a1a2e; --indigo-38: #4c1d95; --indigo-40: #3730a3; --indigo-43: #55399b;
+  --indigo-43b: #5b21b6; --indigo-45: #5e35b1; --indigo-46: #4338ca; --indigo-46b: #5b3fa8;
+  --indigo-48: #5b3fc4; --indigo-49: #6d28d9; --indigo-51: #4f46e5; --indigo-51b: #6741d9;
+  --indigo-54: #7c3aed; --indigo-59: #6366f1; --indigo-60: #7367f0; --indigo-61: #8b5cf6;
+  --indigo-89: #ddd6fe; --indigo-92: #e7e1f6; --indigo-94: #e7e9fd;
+
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   Dark theme: colour overrides only
+   ========================================================================== */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --brand: #006b80;
+  --brand-deep: #005566;
+  --brand-ink: #6fcbe0;
+  --brand-ink-deep: #9bdeed;
+  --brand-50: #1a2f35;
+  --brand-100: #1f3a41;
+  --brand-200: #2a4a52;
+
+  --bg: #0f1619;
+  --panel: #172126;
+  --panel-soft: #212b30;
+  --surface-sunken: #1c262b;
+  --ink: #e3eaf2;
+  --ink-2: #cbd3de;
+  --muted: #a0abb8;
+  --subtle: #7f8d9b;
+  --line: #2f3b41;
+  --line-soft: #273237;
+
+  --success: #7ecbc1;  --success-bg: #1c3328;  --success-line: #23503a;
+  --warning: #e9b377;  --warning-bg: #3a2c05;  --warning-line: #55400a;
+  --danger:  #fe929e;  --danger-bg:  #3a2228;  --danger-line:  #5a2c38;
+  --info:    #71beff;  --info-bg:    #1d2f40;  --info-line:    #2b4a63;
+  --neutral: #a0abb8;  --neutral-bg: #212b30;  --neutral-line: #2f3b41;
+
+  --ink-fill: #34434c;
+
+  --panel-rgb: 23, 33, 38;
+  --tint-brand: 111, 203, 224;
+  --tint-ink: 226, 232, 240;
+  --lift-keep: 45%;
+  --paper-keep: 18%;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+  --focus-color: #6fcbe0;
+  --focus-ring: 0 0 0 3px rgba(111, 203, 224, 0.3);
+
+  /* Extended palette */
+  /* slate */
+  --slate-0: #f2f2f2; --slate-18: #f2f2f2; --slate-18b: #edf2f9; --slate-22: #ecf3f7;
+  --slate-23: #f2f2f2; --slate-25b: #e8f0f5; --slate-25: #eeeeee; --slate-28: #e2e9f0;
+  --slate-39: #cecece; --slate-43: #bec5ca; --slate-45: #bfbfbf; --slate-47: #b4bec1;
+  --slate-48: #b1b9c1; --slate-50: #acb6b9; --slate-56: #a0a9ac; --slate-57: #a4a4a4;
+  --slate-57b: #9ea5ab; --slate-61: #9a9fa3; --slate-81: #495459; --slate-88: #354045;
+  --slate-89: #333e42; --slate-91: #303a3f; --slate-93: #293338; --slate-96: #242e32;
+  --slate-98: #1d262b;
+  /* blue */
+  --blue-21: #ecf2fe; --blue-27: #dfeaff; --blue-31: #d7e0ec; --blue-38: #bad0ff;
+  --blue-40: #a3cefe; --blue-42: #abc5fe; --blue-45: #b9c1cd; --blue-45b: #98c0ff;
+  --blue-47: #87c1fc; --blue-49: #93b6ff; --blue-52: #a7b0ba; --blue-53: #8dabfd;
+  --blue-54: #6aaffa; --blue-55: #7ea8fc; --blue-56: #68a9f5; --blue-59: #5fa5ef;
+  --blue-60: #68a0ee; --blue-87: #374351; --blue-87b: #363e67; --blue-88: #254060;
+  --blue-91: #2f3a3e; --blue-93: #253244;
+  /* sky */
+  --sky-32: #cce1e7; --sky-36: #a2def7; --sky-42: #8dd3ea; --sky-44: #84cafc;
+  --sky-48: #adbbbf; --sky-52: #67bddb; --sky-53: #60bcd5; --sky-59: #46afce;
+  --sky-82: #3f515b; --sky-84: #404a4f; --sky-89: #12415e; --sky-90: #0a3f54;
+  --sky-94: #20313d; --sky-95: #1c3136;
+  /* teal */
+  --teal-28: #d8eaef; --teal-31: #d5e4e8; --teal-32: #cde4dc; --teal-35: #a7e1f0;
+  --teal-39: #9ddae6; --teal-40: #b8cfd4; --teal-41b: #95d5e2; --teal-41: #baccd0;
+  --teal-42: #b8c9cd; --teal-44: #b7c4c7; --teal-44b: #84d0d4; --teal-51: #6cc4ba;
+  --teal-55: #59bcbb; --teal-56: #9baaad; --teal-57: #50b5ca; --teal-60d: #6baab8;
+  --teal-60: #94a1a4; --teal-60c: #8ca3a8; --teal-60b: #3bb4a5; --teal-82: #31565d;
+  --teal-83: #3a4f54; --teal-87: #21474e; --teal-88: #2e4449; --teal-90: #0c424c;
+  --teal-90b: #024147; --teal-91: #004139; --teal-92: #2c363b; --teal-95: #12333a;
+  --teal-97: #172b30;
+  /* green */
+  --green-42: #94d9a7; --green-43: #8bd6b8; --green-44: #90d5ab; --green-45: #89d3a0;
+  --green-48: #80ce94; --green-51: #6bc8a2; --green-51b: #70c797; --green-51c: #87c386;
+  --green-52: #74c57d; --green-53: #6ac585; --green-53b: #75c18f; --green-55: #78be71;
+  --green-56: #5fbe7e; --green-56b: #6bbc75; --green-62: #64b46c; --green-87: #224c33;
+  --green-90: #0f4529; --green-91: #263e30; --green-93: #163928; --green-94b: #273620;
+  --green-94: #1e3629; --green-96: #12340d; --green-98: #19281e;
+  /* lime */
+  --lime-91: #2c3d1c;
+  /* amber */
+  --amber-40: #e3c78c; --amber-44: #ddbd7c; --amber-47: #dfb270; --amber-49: #d3b16f;
+  --amber-52: #caac67; --amber-55: #c2a370; --amber-61: #c4954b; --amber-87: #543d03;
+  --amber-88: #4f3c00; --amber-89: #4c3802; --amber-90b: #4e3506; --amber-90: #493700;
+  --amber-92b: #423401; --amber-92c: #453000; --amber-92: #3f3308; --amber-94b: #402c02;
+  --amber-94: #3a2c0d; --amber-95b: #382c00; --amber-95: #382912; --amber-97: #32280b;
+  --amber-97b: #2c2800; --amber-98: #2a2414; --amber-99: #1b2429;
+  /* orange */
+  --orange-34: #e6d7c5; --orange-44b: #f7b081; --orange-44: #e4ba84; --orange-48: #e9aa73;
+  --orange-53b: #d8a25a; --orange-53: #e19d56; --orange-55b: #e5934f; --orange-55: #db984e;
+  --orange-56: #e98d5a; --orange-57: #e28d4e; --orange-58: #d49340; --orange-62: #ca933e;
+  --orange-89: #56350f; --orange-91: #4e3201; --orange-93: #412c21; --orange-96: #34261c;
+  /* red */
+  --red-39: #febbb0; --red-39b: #fdb8b1; --red-41: #fdb59f; --red-42: #ffafa6;
+  --red-43: #fdaea1; --red-46: #fca096; --red-47: #ff9e81; --red-48: #fe9a8a;
+  --red-49: #fd9976; --red-50: #fc9383; --red-51: #f98f86; --red-54b: #ef8e66;
+  --red-54: #f1887c; --red-55: #f1887d; --red-55b: #ed896a; --red-56: #eb8a64;
+  --red-58: #e98272; --red-58b: #e5865c; --red-60: #e27f61; --red-89: #592e2d;
+  --red-92: #4c2b28; --red-94: #3f2928;
+  /* rose */
+  --rose-42: #feadb4; --rose-47: #fe99b0; --rose-54: #f0879e; --rose-55: #ee848e;
+  --rose-82: #624747; --rose-86: #553e3f; --rose-86b: #63343b; --rose-87: #633033;
+  --rose-88: #573435; --rose-94: #3f282e;
+  /* violet */
+  --violet-95: #33293d; --violet-96: #2d2837;
+  /* indigo */
+  --indigo-23: #eff0ff; --indigo-38: #d2c7ff; --indigo-40: #bec7ff; --indigo-43: #c4b9fd;
+  --indigo-43b: #c5b8fd; --indigo-45: #c1b2fd; --indigo-46: #adb8ff; --indigo-46b: #beb2fd;
+  --indigo-48: #b2aefd; --indigo-49: #b9a7fe; --indigo-51: #9faafc; --indigo-51b: #ada4fc;
+  --indigo-54: #ae9af5; --indigo-59: #8d98f1; --indigo-60: #9393ed; --indigo-61: #a18ee8;
+  --indigo-89: #3d3459; --indigo-92: #373143; --indigo-94: #2d2e40;
 }

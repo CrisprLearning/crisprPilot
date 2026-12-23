@@ -30,7 +30,7 @@ Font.register({
 // Words stay whole: no automatic hyphens in names and chapter titles.
 Font.registerHyphenationCallback((word) => [word]);
 
-const C = {
+export const C = {
   teal: '#005f73',
   teal2: '#00788f',
   sky: '#2e9da1',
@@ -50,11 +50,11 @@ const C = {
   low: '#c92a2a',
   lowBg: '#fdecec',
 };
-const BADGE_TINT = {
+export const BADGE_TINT = {
   TOPPER: ['#fff3d1', '#a86a00'], HERO: ['#f1ebff', '#6741d9'], BIOLOGY: ['#e6f7ec', '#2b8a3e'], CHEMISTRY: ['#e7f5ff', '#1971c2'],
   PHYSICS: ['#fff0e6', '#d9480f'], MATHS: ['#e3fafc', '#0c8599'], HARD_WORKER: ['#ffe9ee', '#c2255c'], WEEKLY_MASTER: ['#edf2ff', '#3b5bdb'],
 };
-const BADGE_MARK = { TOPPER: 'T', HERO: 'H', BIOLOGY: 'Bi', CHEMISTRY: 'Ch', PHYSICS: 'Ph', MATHS: 'Ma', HARD_WORKER: 'HW', WEEKLY_MASTER: 'WM' };
+export const BADGE_MARK = { TOPPER: 'T', HERO: 'H', BIOLOGY: 'Bi', CHEMISTRY: 'Ch', PHYSICS: 'Ph', MATHS: 'Ma', HARD_WORKER: 'HW', WEEKLY_MASTER: 'WM' };
 const TONES = { good: ['Going well', C.good, C.goodBg], watch: ['Needs attention', C.fair, C.fairBg], tip: ['Try this', C.teal2, '#e6f3f6'] };
 const FOCUS_MODES = [['LEARNING', 'Learning', C.teal2], ['PRACTICING', 'Practising', C.gold], ['READING_OFFLINE', 'Reading offline', C.violet]];
 const BOARDS = [['community', 'season', 'Leaderboard', 'all time'], ['community', 'week', 'Leaderboard', 'this week'], ['practice', 'season', 'Practice board', 'all time'], ['practice', 'week', 'Practice board', 'this week']];
@@ -152,18 +152,18 @@ function Ring({ size, r, stroke, value, color }) {
   );
 }
 
-function Donut({ value, size = 90, stroke = 9, children }) {
+export function Donut({ value, size = 90, stroke = 9, color = C.teal, children }) {
   return (
     <View style={{ width: size, height: size, position: 'relative' }}>
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <Ring size={size} r={(size - stroke) / 2} stroke={stroke} value={clampPct(value)} color={C.teal} />
+        <Ring size={size} r={(size - stroke) / 2} stroke={stroke} value={clampPct(value)} color={color} />
       </Svg>
       <View style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>{children}</View>
     </View>
   );
 }
 
-function TwinRing({ learn, practice, size = 90, children }) {
+export function TwinRing({ learn, practice, size = 90, children }) {
   const w = Math.max(2.5, size / 11);
   const outer = (size - w) / 2;
   const inner = outer - w - Math.max(1.2, w / 4);

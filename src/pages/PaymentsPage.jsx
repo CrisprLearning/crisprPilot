@@ -3,6 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField } from '../components/MoreFilters';
 import {
   AttentionBadge, DueDateModal, OrderDrawer, RecordPaymentModal, fmtDay,
 } from '../components/CommerceOrderPanels';
@@ -121,8 +125,6 @@ export default function PaymentsPage() {
   }
   function clearAll() {
     setSearchParams({}, { replace: true });
-    setSearchInput('');
-    setSearchQuery('');
     setCurrentPage(1);
   }
 
@@ -216,9 +218,9 @@ export default function PaymentsPage() {
   const total = result?.total || 0;
   const totalPages = Math.max(1, result?.lastPage || 1);
   const start = total === 0 ? 0 : (currentPage - 1) * pageSize;
-  const hasFilters = Boolean(searchQuery || filterOrder || filterStudent || filterMode || filterSource || filterStatus || filterMethod);
+  const hasFilters = Boolean(filterOrder || filterStudent || filterMode || filterSource || filterStatus || filterMethod);
   const firstLoad = isLoading && !result;
-  const stat = (value) => (summary ? value : (summaryError ? '—' : '…'));
+  const stat = (value) => (summary ? value : '—');
   const methodOptions = useMemo(() => [
     { value: '', label: 'All Methods' },
     ...options.methods.map((method) => ({ value: method, label: methodLabel(method) })),
@@ -239,7 +241,7 @@ export default function PaymentsPage() {
         <Link to="/refunds" className="page-action-button" style={{ textDecoration: 'none' }}><Icon className="ti ti-back-left" /> Refunds</Link>
       </div>
 
-      <div className="orders-stats-row" title={summaryError || undefined}>
+      <div className="orders-stats-row" title={summaryError || undefined} {...tilesLoading(!summary && !summaryError)}>
         <StatCard icon="ti-check" tone="green" value={stat(`${formatMoney(summary?.collected, { currency: summary?.currency })}`)} label="Collected" note={summary?.refunded > 0 ? `− ${formatMoney(summary.refunded, { currency: summary?.currency })} refunds` : null} />
         <StatCard icon="ti-time" tone="orange" value={stat(`${formatMoney(summary?.upcoming, { currency: summary?.currency })}`)} label="Upcoming / Pending" />
         <StatCard icon="ti-alert" tone="red" value={stat(`${formatMoney(summary?.overdue, { currency: summary?.currency })}`)} label={`Overdue${summary?.overdueCount ? ` (${summary.overdueCount})` : ''}`} />
@@ -247,21 +249,17 @@ export default function PaymentsPage() {
       </div>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by order #, reference, invoice no., or student"
-            type="text"
-            className="search-input"
-            placeholder="Search by order #, reference, invoice no., or student..."
-            value={searchInput}
-            maxLength={80}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by order #, reference, invoice no., or student..." maxLength={80} />
         <FilterDropdown label="All Status" value={filterStatus} options={STATUS_OPTIONS} onChange={(v) => setFilter('status', v)} />
         <FilterDropdown label="All Types" value={filterMode} options={MODE_OPTIONS} onChange={(v) => setFilter('mode', v)} />
-        <FilterDropdown label="All Sources" value={filterSource} options={SOURCE_OPTIONS} onChange={(v) => setFilter('source', v)} />
-        <FilterDropdown label="All Methods" value={filterMethod} options={methodOptions} onChange={(v) => setFilter('method', v)} />
+        <MoreFilters active={[filterSource, filterMethod]} onClear={clearAll}>
+          <FilterField label="Source">
+            <FilterDropdown label="All Sources" value={filterSource} options={SOURCE_OPTIONS} onChange={(v) => setFilter('source', v)} />
+          </FilterField>
+          <FilterField label="Method">
+            <FilterDropdown label="All Methods" value={filterMethod} options={methodOptions} onChange={(v) => setFilter('method', v)} />
+          </FilterField>
+        </MoreFilters>
         {filterOrder ? (
           <button type="button" className="payments-clear-btn" onClick={() => setFilter('order', '')} title="Show every order"><Icon className="ti ti-receipt" /> Order {filterOrder} <Icon className="ti ti-close" /></button>
         ) : null}
@@ -276,7 +274,7 @@ export default function PaymentsPage() {
       {!isLoading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Payments</h4>
+          <h4>Could not load payments</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setReloadKey((key) => key + 1)}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -295,7 +293,7 @@ export default function PaymentsPage() {
                 <th>Method</th>
                 <th className={`sortable ${sortColumn === 'date' ? 'active' : ''}`} onClick={() => handleSort('date')}>Paid / Due <Icon className={`sort-icon ti ${sortIcon('date', sortColumn, sortDirection)}`} /></th>
                 <th className={`sortable ${sortColumn === 'status' ? 'active' : ''}`} onClick={() => handleSort('status')}>Status <Icon className={`sort-icon ti ${sortIcon('status', sortColumn, sortDirection)}`} /></th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {firstLoad ? (
@@ -414,9 +412,9 @@ export default function PaymentsPage() {
       {!isLoading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-credit-card" />
-          <h4>No Payments Found</h4>
-          {hasFilters ? (
-            <p>No payments match your search or filters. <button type="button" onClick={clearAll}>Clear all filters</button> to see every payment.</p>
+          <h4>No payments found</h4>
+          {hasFilters || searchQuery ? (
+            <NoMatches what="payments" search={searchQuery} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearAll} />
           ) : (
             <p>No payments have been recorded yet.</p>
           )}

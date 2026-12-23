@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
+import NoMatches from '../NoMatches';
+import SearchBar from '../SearchBar';
+import MoreFilters, { FilterField } from '../MoreFilters';
 import FilterDropdown from '../FilterDropdown';
 import { apiError } from '../../lib/api';
 import { exportMoneyNote, formatMoney, paiseToRupeesNumber } from '../../lib/money';
@@ -31,7 +35,7 @@ export default function UnsettledTab({ options, canManage, showToast, onOpenSett
   useEffect(() => { reload(); }, [settingsKey, reload]);
 
   const setFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
-  const clearFilters = () => { setFilters(NO_FILTERS); setSearchInput(''); };
+  const clearFilters = () => { setFilters((current) => ({ ...NO_FILTERS, q: current.q })); };
 
   const rows = list.result?.rows || [];
   const total = list.result?.total || 0;
@@ -39,7 +43,7 @@ export default function UnsettledTab({ options, canManage, showToast, onOpenSett
   const totals = meta.totals || { overdue: {}, recent: {}, byState: {}, listed: {} };
   const afterDays = meta.afterDays ?? options.settings.unsettledAfterDays;
   const firstLoad = list.loading && !list.result;
-  const hasFilters = Object.keys(NO_FILTERS).some((key) => filters[key] !== NO_FILTERS[key]) || searchInput !== '';
+  const hasFilters = Object.keys(NO_FILTERS).some((key) => key !== 'q' && filters[key] !== NO_FILTERS[key]);
   const gatewayOptions = [{ value: '', label: 'All Gateways' }, ...options.gateways.filter((gateway) => gateway.name !== 'other').map((gateway) => ({ value: gateway.name, label: gateway.label }))];
   const scopeOptions = [{ value: 'overdue', label: `Older than ${afterDays} ${afterDays === 1 ? 'day' : 'days'}` }, { value: 'recent', label: 'Still within the limit' }, { value: 'all', label: 'All unsettled' }];
 
@@ -105,24 +109,27 @@ export default function UnsettledTab({ options, canManage, showToast, onOpenSett
       ]} loading={firstLoad} />
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by gateway payment id or student name" type="text" className="search-input" placeholder="Search by gateway payment id or student name..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by gateway payment id or student name..." maxLength={80} />
         <FilterDropdown label="Age" value={filters.scope} options={scopeOptions} onChange={(value) => setFilter('scope', value || 'overdue')} />
         <FilterDropdown label="State" value={filters.state} options={STATE_OPTIONS} onChange={(value) => setFilter('state', value || 'open')} />
-        <FilterDropdown label="All Payment Kinds" value={filters.source} options={SOURCE_OPTIONS} onChange={(value) => setFilter('source', value)} />
-        <FilterDropdown label="All Gateways" value={filters.gateway} options={gatewayOptions} onChange={(value) => setFilter('gateway', value)} />
+        <MoreFilters active={[filters.source, filters.gateway]} onClear={clearFilters}>
+          <FilterField label="Payment kind">
+            <FilterDropdown label="All Payment Kinds" value={filters.source} options={SOURCE_OPTIONS} onChange={(value) => setFilter('source', value)} />
+          </FilterField>
+          <FilterField label="Gateway">
+            <FilterDropdown label="All Gateways" value={filters.gateway} options={gatewayOptions} onChange={(value) => setFilter('gateway', value)} />
+          </FilterField>
+        </MoreFilters>
         {hasFilters ? <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Reset</button> : null}
       </div>
 
-      {!list.loading && list.error ? <LoadError title="Could Not Load Payments" message={list.error} onRetry={list.reload} /> : null}
+      {!list.loading && list.error ? <LoadError title="Could not load payments" message={list.error} onRetry={list.reload} /> : null}
 
       {!list.error && (firstLoad || rows.length > 0) ? (
         <div className="students-table-container">
           <table className={`students-table crp-table rc-table ${firstLoad ? 'thead-loading' : ''} ${list.loading && list.result ? 'co-table-refreshing' : ''}`} data-testid="recon-unsettled-table">
             <thead>
-              <tr><th>Paid On</th><th>Payment</th><th>Gateway payment id</th><th className="crp-num">Amount</th><th>State</th><th className="actions-column">Actions</th></tr>
+              <tr><th>Paid On</th><th>Payment</th><th>Gateway payment id</th><th className="crp-num">Amount</th><th>State</th><th className="actions-column" aria-label="Actions" /></tr>
             </thead>
             {firstLoad ? <SkeletonRows columns={6} /> : (
               <tbody>
@@ -141,13 +148,11 @@ export default function UnsettledTab({ options, canManage, showToast, onOpenSett
                       {row.stateAt && row.state !== 'open' ? <div className="profile-subtext">{[row.stateBy?.name, fmtTime(row.stateAt)].filter(Boolean).join(' · ')}</div> : null}
                     </td>
                     <td className="actions-column">
-                      {canManage ? (
-                        <div className="rf-row-actions">
-                          {row.can.resolve ? <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setAction({ kind: 'resolved', row })} data-testid={`recon-unsettled-resolve-${row.source}-${row.ref}`}><Icon className="ti ti-check" /> Resolve</button> : null}
-                          {row.can.resolve ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setAction({ kind: 'ignored', row })} data-testid={`recon-unsettled-ignore-${row.source}-${row.ref}`}><Icon className="ti ti-na" /> Ignore</button> : null}
-                          {row.can.reopen ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setAction({ kind: 'reopen', row })} data-testid={`recon-unsettled-reopen-${row.source}-${row.ref}`}><Icon className="ti ti-reload" /> Reopen</button> : null}
-                        </div>
-                      ) : <span className="rf-readonly">View only</span>}
+                      <ActionMenu label="Payment actions" empty={canManage ? null : <span className="rf-readonly">View only</span>} items={[
+                        canManage && row.can.resolve && { icon: 'ti-check', label: 'Resolve', testId: `recon-unsettled-resolve-${row.source}-${row.ref}`, onClick: () => setAction({ kind: 'resolved', row }) },
+                        canManage && row.can.resolve && { icon: 'ti-na', label: 'Ignore', testId: `recon-unsettled-ignore-${row.source}-${row.ref}`, onClick: () => setAction({ kind: 'ignored', row }) },
+                        canManage && row.can.reopen && { icon: 'ti-reload', label: 'Reopen', testId: `recon-unsettled-reopen-${row.source}-${row.ref}`, onClick: () => setAction({ kind: 'reopen', row }) },
+                      ]} />
                     </td>
                   </tr>
                 ))}
@@ -166,9 +171,9 @@ export default function UnsettledTab({ options, canManage, showToast, onOpenSett
       {!list.loading && !list.error && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-check" />
-          <h4>Nothing Waiting</h4>
-          {hasFilters
-            ? <p>No payment matches the filters. <button type="button" onClick={clearFilters}>Reset the filters</button>.</p>
+          <h4>Nothing waiting</h4>
+          {hasFilters || filters.q
+            ? <NoMatches what="payments" search={filters.q} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
             : <p>Every gateway payment older than {afterDays} {afterDays === 1 ? 'day' : 'days'} is on a settlement.</p>}
         </div>
       ) : null}

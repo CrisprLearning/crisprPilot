@@ -32,6 +32,7 @@ import {
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import LatexText from '../components/LatexText';
 
 const DIFFICULTY_FILTERS = [
@@ -544,15 +545,17 @@ export default function ChapterQuestions({ chapterId, canEdit, onBack, showToast
         <button type="button" className="eb-link dp-back" onClick={onBack}><Icon className="ti ti-angle-left" /> Chapters</button>
         <div className="eb-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h3>The questions could not be loaded</h3>
+          <h3>Could not load the questions</h3>
           <p>{loadError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       </>
     );
   }
 
-  const filtered = Boolean(difficulty || searchInput.trim());
+  const filtered = Boolean(difficulty);
+  // A search narrows the list too, so questions cannot be reordered under one.
+  const narrowed = filtered || searchInput.trim() !== '';
 
   return (
     <>
@@ -585,21 +588,12 @@ export default function ChapterQuestions({ chapterId, canEdit, onBack, showToast
         )}
       </div>
 
-      {(questions.length > 0 || filtered) && (
+      {(questions.length > 0 || narrowed) && (
         <div className="filter-bar">
-          <div className="search-wrapper">
-            <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-            <input aria-label="Search this chapter's questions"
-              type="text"
-              className="search-input"
-              placeholder="Search this chapter's questions..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-          </div>
+          <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search this chapter's questions..." />
           <FilterDropdown label="All Difficulties" value={difficulty} options={DIFFICULTY_FILTERS} ariaLabel="Filter by difficulty" onChange={setDifficulty} />
           {filtered ? (
-            <button type="button" className="payments-clear-btn" onClick={() => { setSearchInput(''); setDifficulty(''); }}><Icon className="ti ti-close" /> Clear</button>
+            <button type="button" className="payments-clear-btn" onClick={() => setDifficulty('')}><Icon className="ti ti-close" /> Clear</button>
           ) : null}
         </div>
       )}
@@ -611,7 +605,7 @@ export default function ChapterQuestions({ chapterId, canEdit, onBack, showToast
       ) : shown.length === 0 ? (
         <div className="eb-state">
           <Icon className="ti ti-write" />
-          {filtered ? (
+          {narrowed ? (
             <>
               <h3>No matching questions</h3>
               <p>Try a different search or difficulty.</p>
@@ -628,8 +622,8 @@ export default function ChapterQuestions({ chapterId, canEdit, onBack, showToast
           {shown.map((question) => {
             const index = question.number - 1;
             const share = accuracy(question);
-            const canUp = !filtered && moveWithinDifficulty(questions, question.id, -1) !== null;
-            const canDown = !filtered && moveWithinDifficulty(questions, question.id, 1) !== null;
+            const canUp = !narrowed && moveWithinDifficulty(questions, question.id, -1) !== null;
+            const canDown = !narrowed && moveWithinDifficulty(questions, question.id, 1) !== null;
             return (
               <article className="dp-question-card" key={question.id}>
                 <header className="dp-question-head">
@@ -641,10 +635,10 @@ export default function ChapterQuestions({ chapterId, canEdit, onBack, showToast
                   {canEdit && (
                     <span className="dp-question-actions">
                       <span className="dp-move">
-                        <button type="button" className="dp-move-btn" aria-label={`Move question ${index + 1} up`} title={filtered ? 'Clear the filters to reorder' : 'Move up within its difficulty'} disabled={busy || !canUp} onClick={() => move(question, -1)}>
+                        <button type="button" className="dp-move-btn" aria-label={`Move question ${index + 1} up`} title={narrowed ? 'Clear the search and filters to reorder' : 'Move up within its difficulty'} disabled={busy || !canUp} onClick={() => move(question, -1)}>
                           <Icon className="ti ti-angle-up" />
                         </button>
-                        <button type="button" className="dp-move-btn" aria-label={`Move question ${index + 1} down`} title={filtered ? 'Clear the filters to reorder' : 'Move down within its difficulty'} disabled={busy || !canDown} onClick={() => move(question, 1)}>
+                        <button type="button" className="dp-move-btn" aria-label={`Move question ${index + 1} down`} title={narrowed ? 'Clear the search and filters to reorder' : 'Move down within its difficulty'} disabled={busy || !canDown} onClick={() => move(question, 1)}>
                           <Icon className="ti ti-angle-down" />
                         </button>
                       </span>

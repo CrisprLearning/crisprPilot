@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../Icon';
+import { tilesLoading } from '../SummaryTile';
 import Select from '../Select';
 import { apiError, apiFieldErrors } from '../../lib/api';
 import useSubmitOnce from '../../lib/useSubmitOnce';
@@ -50,11 +51,11 @@ export function StatePill({ state }) {
 
 export function StatCards({ items, loading = false, threeUp = false }) {
   return (
-    <div className={`orders-stats-row crp-stats rc-stats ${threeUp ? 'rc-stats-three' : ''}`}>
+    <div className={`orders-stats-row crp-stats rc-stats ${threeUp ? 'rc-stats-three' : ''}`} {...tilesLoading(loading)}>
       {items.map((item) => (
         <div key={item.label} className="stat-card" data-testid={item.testId}>
           <div className={`stat-icon ${item.tone}`}><Icon className={`ti ${item.icon}`} /></div>
-          <div className="stat-info"><h3>{loading ? '…' : item.value}</h3><p>{item.label}</p></div>
+          <div className="stat-info"><h3>{loading ? '—' : item.value}</h3><p>{item.label}</p></div>
         </div>
       ))}
     </div>

@@ -12,29 +12,29 @@
   gap: 8px;
   padding: 0 12px;
   height: 44px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--panel);
   color: var(--muted, #64748b);
   font-size: 13px;
 }
 
-.en-date-range.has-error { border-color: #d1174a; }
+.en-date-range.has-error { border-color: var(--rose-55); }
 .en-date-label { color: var(--ink, #1e293b); font-weight: 600; }
-.en-date-range input[type="date"] { border: 0; background: transparent; color: var(--ink, #1e293b); font: inherit; font-size: 13px; padding: 6px 0; }
-.en-date-range input[type="date"]:focus { outline: 2px solid var(--brand, #005f73); outline-offset: 2px; border-radius: 3px; }
-.en-range-error { margin: -6px 0 12px; color: #d1174a; font-size: 12.5px; font-weight: 500; }
+.en-date-range input.dp-input { border: 0; background: transparent; color: var(--ink, #1e293b); font: inherit; font-size: 13px; padding: 6px 0; }
+.en-date-range input.dp-input:focus { outline: 2px solid var(--brand-ink, #005f73); outline-offset: 2px; border-radius: 3px; }
+.en-range-error { margin: -6px 0 12px; color: var(--rose-55); font-size: 12.5px; font-weight: 500; }
 
 .enrollments-page.data-table-page .en-table-wrap { overflow-x: auto; }
 .enrollments-page .students-table td { vertical-align: middle; }
 .enrollments-page tbody.en-loading { opacity: 0.55; transition: opacity 0.15s ease; }
-.enrollments-page tr.is-suspended td { background: #fafbfb; }
+.enrollments-page tr.is-suspended td { background: var(--surface-sunken); }
 .enrollments-page tr.is-suspended .en-course { color: var(--muted, #64748b); }
 
-.en-student-link { color: var(--brand, #005f73); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
-.en-student-link:hover { color: var(--brand-deep, #004a5a); }
-.en-student-link:focus-visible { outline: 2px solid var(--brand, #005f73); outline-offset: 2px; border-radius: 3px; }
-.en-course { color: #1e293b; font-weight: 600; min-width: 200px; overflow-wrap: anywhere; }
+.en-student-link { color: var(--brand-ink, #005f73); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.en-student-link:hover { color: var(--brand-ink-deep, #004a5a); }
+.en-student-link:focus-visible { outline: 2px solid var(--brand-ink, #005f73); outline-offset: 2px; border-radius: 3px; }
+.en-course { color: var(--ink); font-weight: 600; min-width: 200px; overflow-wrap: anywhere; }
 .en-sub { margin-top: 2px; color: var(--muted, #64748b); font-size: 12px; }
 .en-nowrap { white-space: nowrap; }
 
@@ -47,12 +47,10 @@
   white-space: nowrap;
 }
 
-.en-access-premium { background: #fff4d6; color: #7a4a00; }
-.en-access-free { background: #e8eef0; color: #47626a; }
-.en-state-active { background: #e3f5ea; color: #0d3b2f; }
-.en-state-expired { background: #fef9c3; color: #854d0e; }
-.en-state-suspended { background: #ffe3ea; color: #b0123f; }
+.en-access-premium { background: var(--warning-bg); color: var(--warning); }
+.en-access-free { background: var(--line-soft); color: var(--sky-48); }
+.en-state-active { background: var(--success-bg); color: var(--teal-32); }
+.en-state-expired { background: var(--warning-bg); color: var(--warning); }
+.en-state-suspended { background: var(--danger-bg); color: var(--danger); }
 
 .enrollments-page .en-action-column { width: 1%; text-align: right; white-space: nowrap; }
-.enrollments-page .en-btn-suspend { border: 1px solid #ffd6df; background: #fff; color: #b0123f; }
-.enrollments-page .en-btn-suspend:hover:not(:disabled) { background: #fff0f3; border-color: #f87171; }

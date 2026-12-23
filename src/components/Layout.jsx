@@ -7,20 +7,26 @@ import { apiErrorMessage, handleUnauthorized } from '../lib/api';
 import { protectedScreens, superAdminScreens, NAV_GROUPS } from '../lib/legacyScreens';
 import { useUser } from '../lib/userStore';
 import { setPreference, usePreference } from '../lib/preferencesStore';
+import ThemeSwitch from './ThemeSwitch';
 import { canAccess, isSuperAdmin } from '../lib/roles';
 import { hasView as permHas } from '../lib/permissions';
+import { NAV_COUNT_SOURCES, navCountLabel, useNavCounts } from '../lib/navCounts';
 import { consumeFlash } from '../lib/flash';
 import { useIdleLogout } from '../lib/idleLogout';
 import ErrorBoundary, { RouteLoading } from './ErrorBoundary';
+import OfflineBanner from './OfflineBanner';
+import TableRowMenus from './TableRowMenus';
 import { brandName, useSettings } from '../lib/settingsStore';
 import { usePageTitle } from '../lib/pageTitle';
 import { useIsMobile } from '../lib/useIsMobile';
+import useFirstLoadShimmer from '../hooks/useFirstLoadShimmer';
 import SpotlightSearch from './SpotlightSearch';
 import Avatar from './Avatar';
 import ProfilePhotoControl from './ProfilePhotoControl';
 import Icon from './Icon';
 import { useToast } from '../lib/toast';
 import { confirmDialog } from './DialogHost';
+import { themedInk } from '../lib/theme';
 
 // Font Awesome icons are stored without the `fa ` prefix; Tabler ones carry `ti`.
 function iconClass(icon) {
@@ -29,11 +35,25 @@ function iconClass(icon) {
 
 const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 
+// The sidebar logo's fly-in plays once per page load (so, once after
+// sign-in), not again on every screen change or sidebar collapse.
+let logoIntroPlayed = false;
+const LOGO_INTRO_MS = 2800;
+
 export default function Layout({ children, currentScreen }) {
+  const [logoIntro, setLogoIntro] = useState(() => !logoIntroPlayed);
+  useEffect(() => {
+    if (!logoIntro) return undefined;
+    logoIntroPlayed = true;
+    const timer = window.setTimeout(() => setLogoIntro(false), LOGO_INTRO_MS);
+    return () => window.clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const showToast = useToast();
   // Asks first when the page on screen has unsaved work.
   const navigate  = useGuardedNavigate();
   const location  = useLocation();
+  const contentRef = useRef(null);
+  useFirstLoadShimmer(contentRef, location.pathname);
   // The tab title of every screen: "<Brand> Pilot - <screen title>".
   usePageTitle(currentScreen?.title);
   useIdleLogout();
@@ -167,6 +187,9 @@ export default function Layout({ children, currentScreen }) {
         .sort((a, b) => a.navOrder - b.navOrder),
     })).filter((g) => g.screens.length > 0),
   [allowedScreens]);
+
+  // Pending counts of the pages where somebody is waiting on staff.
+  const navCounts = useNavCounts(allowedScreens, permissions, location.pathname);
 
   const pinnedScreens = useMemo(
     // Sort by pinnedPaths order (not allowedScreens order) so reordering is reflected
@@ -474,7 +497,7 @@ export default function Layout({ children, currentScreen }) {
           }}
           title={collapsed ? 'Expand sidebar' : 'Go to Home'}
         >
-          <span className="sb-logo">
+          <span className={`sb-logo${logoIntro ? ' sb-logo--intro' : ''}`}>
             <img src="/assets/logo/pilot-logo.svg" alt={`${brand} Pilot`} className="sb-logo-img" />
             {!collapsed && (
               <span className="sb-logo-word" aria-hidden="true">
@@ -551,6 +574,7 @@ export default function Layout({ children, currentScreen }) {
                         collapsed={collapsed}
                         showIcon
                         pinned
+                        count={navCounts[screen.path]}
                         onTogglePin={togglePin}
                         setHoverTooltip={setHoverTooltip}
                       />
@@ -564,17 +588,24 @@ export default function Layout({ children, currentScreen }) {
           )}
 
           {/* Role-filtered groups */}
-          {grouped.map((group) => {
+          {grouped.map((group, index) => {
             const isOpen    = !collapsed && Boolean(openGroups[group.id]);
             const hasActive = group.screens.some((s) => s.path === location.pathname);
+            // A heading where a new section starts; on the collapsed rail, a rule.
+            const startsSection = index > 0 && group.section !== grouped[index - 1].section;
+            // A folded group carries what is waiting on the pages inside it.
+            const groupCount = isOpen ? 0 : group.screens.reduce((sum, s) => sum + (navCounts[s.path] || 0), 0);
 
             return (
               <div key={group.id} className="sb-group">
+                {startsSection && (collapsed || !group.section
+                  ? <div className="sb-group-divider sb-group-divider--section" />
+                  : <div className="sb-section-label sb-section-label--nav">{group.section}</div>)}
                 <button
                   type="button"
                   className={`sb-group-hdr${hasActive ? ' has-active' : ''}${isOpen ? ' open' : ''}`}
                   aria-expanded={collapsed ? undefined : isOpen}
-                  aria-label={collapsed ? group.label : undefined}
+                  aria-label={collapsed ? `${group.label}${groupCount ? `, ${groupCount} pending` : ''}` : undefined}
                   onClick={() => (collapsed ? expandToGroup(group.id) : toggleGroup(group.id))}
                   {...railTooltip(group.label)}
                 >
@@ -582,8 +613,17 @@ export default function Layout({ children, currentScreen }) {
                   {!collapsed && (
                     <>
                       <span className="sb-label">{group.label}</span>
+                      {groupCount > 0 && (
+                        <span className="sb-count" title={`${groupCount} pending in ${group.label}`}>
+                          {navCountLabel(groupCount)}
+                          <span className="sb-count-text"> pending</span>
+                        </span>
+                      )}
                       <Icon className="ti ti-angle-down sb-chevron" />
                     </>
+                  )}
+                  {collapsed && groupCount > 0 && (
+                    <span className="sb-count sb-count--rail" aria-hidden="true">{navCountLabel(groupCount)}</span>
                   )}
                 </button>
 
@@ -598,6 +638,7 @@ export default function Layout({ children, currentScreen }) {
                         screen={screen}
                         collapsed={false}
                         pinned={pinnedPaths.includes(screen.path)}
+                        count={navCounts[screen.path]}
                         onTogglePin={togglePin}
                         setHoverTooltip={setHoverTooltip}
                       />
@@ -632,7 +673,7 @@ export default function Layout({ children, currentScreen }) {
                   {displayRole && (
                     <span
                       className="sb-user-role"
-                      style={user?.badgeColor ? { color: user.badgeColor } : undefined}
+                      style={user?.badgeColor ? { color: themedInk(user.badgeColor) } : undefined}
                       title={displayRole}
                     >
                       {displayRole}
@@ -669,6 +710,8 @@ export default function Layout({ children, currentScreen }) {
                 </button>
               ))}
               <div className="sb-profile-menu-divider" />
+              <ThemeSwitch />
+              <div className="sb-profile-menu-divider" />
               <button type="button" className="sb-profile-menu-item danger"
                 onClick={requestLogout}>
                 <Icon className="ti ti-power-off" />
@@ -681,7 +724,9 @@ export default function Layout({ children, currentScreen }) {
       </aside>
 
       {/* ── Main content ──────────────────────────────────────────── */}
-      <main className={`content${location.pathname === '/landing' ? ' content--landing' : ''}`}>
+      <main ref={contentRef} className={`content${location.pathname === '/landing' ? ' content--landing' : ''}`}>
+        <OfflineBanner />
+        <TableRowMenus />
         {/* A crash or a slow chunk in one page leaves the menu usable. */}
         <ErrorBoundary resetKey={location.pathname}>
           <React.Suspense fallback={<RouteLoading />}>
@@ -779,7 +824,7 @@ export default function Layout({ children, currentScreen }) {
                 {nameError && <div className="sb-profile-name-error">{nameError}</div>}
                 <div
                   className="sb-profile-modal-role"
-                  style={user?.badgeColor ? { color: user.badgeColor } : undefined}
+                  style={user?.badgeColor ? { color: themedInk(user.badgeColor) } : undefined}
                 >
                   {displayRole || user?.roleLabel || ''}
                 </div>
@@ -924,14 +969,15 @@ export default function Layout({ children, currentScreen }) {
 }
 
 // ─── Individual nav item with pin button ──────────────────────────────────────
-function NavItem({ screen, collapsed, showIcon = false, pinned, onTogglePin, setHoverTooltip }) {
+function NavItem({ screen, collapsed, showIcon = false, pinned, count = 0, onTogglePin, setHoverTooltip }) {
+  const countTitle = count > 0 ? `${count} ${NAV_COUNT_SOURCES[screen.path]?.hint || 'pending'}` : '';
   return (
     <div 
       className="sb-item-wrap"
       onMouseEnter={(e) => {
         if (collapsed) {
           const rect = e.currentTarget.getBoundingClientRect();
-          setHoverTooltip({ text: screen.title, top: rect.top + rect.height / 2, left: rect.right + 10 });
+          setHoverTooltip({ text: countTitle ? `${screen.title} (${countTitle})` : screen.title, top: rect.top + rect.height / 2, left: rect.right + 10 });
         }
       }}
       onMouseLeave={() => {
@@ -941,10 +987,18 @@ function NavItem({ screen, collapsed, showIcon = false, pinned, onTogglePin, set
       <NavLink
         to={screen.path}
         className={({ isActive }) => `sb-item${isActive ? ' active' : ''}`}
-        aria-label={collapsed ? screen.title : undefined}
+        aria-label={collapsed ? `${screen.title}${countTitle ? `, ${countTitle}` : ''}` : undefined}
       >
         {(showIcon || collapsed) && <Icon className={`${iconClass(screen.icon)} sb-icon`} />}
         {!collapsed && <span className="sb-label">{screen.title}</span>}
+        {count > 0 && (collapsed
+          ? <span className="sb-count sb-count--rail" aria-hidden="true">{navCountLabel(count)}</span>
+          : (
+            <span className="sb-count" title={countTitle}>
+              {navCountLabel(count)}
+              <span className="sb-count-text"> {NAV_COUNT_SOURCES[screen.path]?.hint || 'pending'}</span>
+            </span>
+          ))}
       </NavLink>
       {!collapsed && (
         <button

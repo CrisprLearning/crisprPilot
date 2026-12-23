@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { feedbackSummary, listFeedback } from '../lib/feedbackApi';
+import { journeyOf } from '../lib/prepJourneys';
+import { PrepJourneyTag } from '../components/PrepJourneyFilter';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -205,7 +209,7 @@ export default function FeedbackSummaryPage() {
     setSelectedTile(next);
     // Entering a tile ("Showing reviews for…") view takes over the list, so any
     // search text / modal filters that were applied are cleared.
-    if (next) clearFilters();
+    if (next) { clearFilters(); setSearchQuery(''); }
     setCurrentPage(1);
   }
 
@@ -294,9 +298,9 @@ export default function FeedbackSummaryPage() {
         return;
       }
       downloadCsv(`feedback-${instituteToday()}.csv`, [
-        [`Submitted At (${timeZoneLabel()})`, 'Type', 'Title', 'Rating', 'Comments', 'Student', 'Email', 'Mobile'],
+        [`Submitted At (${timeZoneLabel()})`, 'Type', 'Title', 'Prep Journey', 'Rating', 'Comments', 'Student', 'Email', 'Mobile'],
         ...rows.map((fb) => [
-          csvDateTime(fb.createdAt), fb.type, fb.title, fb.rating, fb.comments,
+          csvDateTime(fb.createdAt), fb.type, fb.title, journeyOf(fb).label, fb.rating, fb.comments,
           // A submission sent anonymously carries no sender.
           fb.candidate ? fb.candidate.name : 'Anonymous', fb.candidate?.email, formatPhone(fb.candidate),
         ]),
@@ -367,13 +371,12 @@ export default function FeedbackSummaryPage() {
   }
 
   function clearFilters() {
-    setSearchQuery('');
     setSearchIn('');
     setTypeFilter('');
     setCurrentPage(1);
   }
 
-  const hasActiveFilters = Boolean(searchQuery || searchIn || typeFilter);
+  const hasActiveFilters = Boolean(searchIn || typeFilter);
 
   // Filters that live inside the modal (everything except the inline search box)
   const modalFilterCount = (typeFilter ? 1 : 0) + (searchIn ? 1 : 0);
@@ -414,19 +417,19 @@ export default function FeedbackSummaryPage() {
         style={{
           margin: '0 0 16px 0',
           padding: '16px 18px',
-          background: 'linear-gradient(135deg, #f0fbfd 0%, #e6f6f9 100%)',
-          border: '1px solid #bfe9f2',
+          background: 'linear-gradient(135deg, var(--surface-sunken) 0%, var(--brand-50) 100%)',
+          border: '1px solid var(--teal-90)',
           borderRadius: 12,
           boxShadow: '0 1px 3px rgba(0,96,115,0.08)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 12 }}>
-          <h4 style={{ margin: 0, color: '#1e293b', fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Icon className="ti ti-time" style={{ color: '#005f73' }} />
+          <h4 style={{ margin: 0, color: 'var(--ink)', fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Icon className="ti ti-time" style={{ color: 'var(--brand-ink)' }} />
             Feedback on Recent Sessions
-            {summaryLoading && <span style={{ fontSize: 12, color: '#64748b', fontWeight: 'normal' }}>Loading…</span>}
+            {summaryLoading && <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 'normal' }}>Loading…</span>}
             {summaryError && (
-              <span style={{ fontSize: 12, color: '#d1174a', fontWeight: 'normal' }}>
+              <span style={{ fontSize: 12, color: 'var(--rose-55)', fontWeight: 'normal' }}>
                 {summaryError}{' '}
                 <button type="button" className="ear-btn-default" style={{ fontSize: 12, padding: '2px 10px', marginLeft: 6 }} onClick={() => setSummaryAttempt((n) => n + 1)}>
                   <Icon className="ti ti-reload" /> Retry
@@ -436,14 +439,14 @@ export default function FeedbackSummaryPage() {
           </h4>
           {tilesLastPage > 1 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12, color: '#64748b', minWidth: 56, textAlign: 'center' }}>
+              <span style={{ fontSize: 12, color: 'var(--muted)', minWidth: 56, textAlign: 'center' }}>
                 {tilesPage} / {tilesLastPage}
               </span>
             </div>
           )}
         </div>
-        {!summaryLoading && !summaryError && summaryTiles.length === 0 ? (
-          <div style={{ padding: 16, background: '#fafbfc', borderRadius: 8, color: '#64748b', fontSize: 13 }}>
+        {summaryLoading && summaryTiles.length === 0 ? <TileSkeletons count={5} /> : !summaryError && summaryTiles.length === 0 ? (
+          <div style={{ padding: 16, background: 'var(--surface-sunken)', borderRadius: 8, color: 'var(--muted)', fontSize: 13 }}>
             No feedback summary available yet.
           </div>
         ) : (
@@ -480,7 +483,7 @@ export default function FeedbackSummaryPage() {
                   disabled={!item.title}
                   title={item.title ? undefined : 'Reviews for an untitled item cannot be listed'}
                   style={{
-                    background: isSelected ? '#e6f6f9' : '#fff',
+                    background: isSelected ? 'var(--brand-50)' : 'var(--panel)',
                     border: `1px solid ${isSelected ? '#2e9da1' : '#e3e8ec'}`,
                     borderRadius: 8,
                     padding: '12px 14px',
@@ -494,7 +497,7 @@ export default function FeedbackSummaryPage() {
                     title={getSummaryTileTitle(item)}
                     style={{
                       fontWeight: 600,
-                      color: '#1e293b',
+                      color: 'var(--ink)',
                       fontSize: 13,
                       marginBottom: 6,
                       overflow: 'hidden',
@@ -505,16 +508,16 @@ export default function FeedbackSummaryPage() {
                     {getSummaryTileTitle(item)}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                    <span style={{ fontSize: 18, fontWeight: 700, color: '#005f73' }}>
+                    <span style={{ fontSize: 18, fontWeight: 700, color: 'var(--brand-ink)' }}>
                       {ratingNum.toFixed(2)}
                     </span>
-                    <span style={{ fontSize: 12, color: '#64748b' }}>of 5</span>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>of 5</span>
                     <RatingStars rating={ratingNum} />
                   </div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                     from <strong>{item.totalCount ?? 0}</strong> review{item.totalCount === 1 ? '' : 's'}
                   </div>
-                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
                     {formatLastReceived(item.lastSubmissionAt)}
                   </div>
                 </button>
@@ -539,17 +542,7 @@ export default function FeedbackSummaryPage() {
 
       {/* ── Search bar + Filters button (standard) ── */}
       <div className="filter-bar">
-        <div className="search-wrapper" style={selectedTile ? { opacity: 0.5 } : undefined}>
-          <Icon className="ti ti-search search-icon" />
-          <input aria-label="Search"
-            type="text"
-            className="search-input"
-            placeholder={selectedTile ? 'Search disabled while viewing a tile' : 'Search title, student or remarks...'}
-            value={searchQuery}
-            disabled={!!selectedTile}
-            onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }}
-          />
-        </div>
+        <SearchBar value={searchQuery} onChange={(text) => { setSearchQuery(text); setCurrentPage(1); }} aria-label="Search" placeholder={selectedTile ? 'Search disabled while viewing a tile' : 'Search title, student or remarks...'} disabled={!!selectedTile} />
         <button
           type="button"
           className={`filter-toggle-btn${hasModalFilters ? ' active' : ''}`}
@@ -564,7 +557,7 @@ export default function FeedbackSummaryPage() {
             <Icon className="ti ti-reload" /> Clear
           </button>
         )}
-        {(hasActiveFilters || selectedTile) && summary.count > 0 && (
+        {(hasActiveFilters || searchQuery || selectedTile) && summary.count > 0 && (
           <span
             style={{
               display: 'inline-flex',
@@ -572,9 +565,9 @@ export default function FeedbackSummaryPage() {
               gap: 6,
               padding: '5px 12px',
               borderRadius: 20,
-              background: '#fff7e6',
-              border: '1px solid #ffe1a8',
-              color: '#92600a',
+              background: 'var(--amber-98)',
+              border: '1px solid var(--amber-92c)',
+              color: 'var(--orange-53b)',
               fontSize: 13,
               fontWeight: 600,
             }}
@@ -583,9 +576,9 @@ export default function FeedbackSummaryPage() {
             {summary.avg} from {summary.count} review{summary.count === 1 ? '' : 's'}
           </span>
         )}
-        {listLoading && <span style={{ color: '#64748b', fontSize: 12 }}>Loading…</span>}
+        {listLoading && <span style={{ color: 'var(--muted)', fontSize: 12 }}>Loading…</span>}
         {listError && (
-          <span style={{ color: '#d1174a', fontSize: 12 }}>
+          <span style={{ color: 'var(--rose-55)', fontSize: 12 }}>
             {listError}{' '}
             <button type="button" className="ear-btn-default" style={{ fontSize: 12, padding: '2px 10px', marginLeft: 6 }} onClick={() => setListAttempt((n) => n + 1)}>
               <Icon className="ti ti-reload" /> Retry
@@ -658,12 +651,6 @@ export default function FeedbackSummaryPage() {
                 {hasActiveFilters && (
                   <div className="ear-active-filters">
                     <span className="ear-active-filters-label">Active Filters:</span>
-                    {searchQuery && (
-                      <span className="ear-filter-badge">
-                        Search: &ldquo;{searchQuery}&rdquo;
-                        <button type="button" onClick={() => setSearchQuery('')}><Icon className="ti ti-close" /></button>
-                      </span>
-                    )}
                     {typeFilter && (
                       <span className="ear-filter-badge">
                         Type: {TYPE_LABEL[typeFilter]}
@@ -701,16 +688,16 @@ export default function FeedbackSummaryPage() {
             justifyContent: 'space-between',
             gap: 10,
             padding: '8px 12px',
-            background: '#e6f6f9',
+            background: 'var(--brand-50)',
             border: '1px solid #2e9da1',
             borderRadius: 6,
             marginBottom: 10,
             fontSize: 13,
-            color: '#1e293b',
+            color: 'var(--ink)',
           }}
         >
           <span>
-            <Icon className="ti ti-filter" style={{ marginRight: 6, color: '#005f73' }} />
+            <Icon className="ti ti-filter" style={{ marginRight: 6, color: 'var(--brand-ink)' }} />
             Showing {TYPE_LABEL[selectedTile.type] || selectedTile.type} reviews titled <strong>{getSummaryTileTitle(selectedTile)}</strong>
           </span>
           <button
@@ -736,6 +723,7 @@ export default function FeedbackSummaryPage() {
                 <th className={`sortable${sortColumn === 'itemType' ? ' active' : ''}`} onClick={() => toggleSort('itemType')}>
                   Context <Icon className={`ti ${getSortIcon('itemType')} sort-icon`} />
                 </th>
+                <th style={{ width: 120 }}>Prep Journey</th>
                 <th>Remarks</th>
                 <th className={`sortable${sortColumn === 'rating' ? ' active' : ''}`} style={{ width: 140 }} onClick={() => toggleSort('rating')}>
                   Rating <Icon className={`ti ${getSortIcon('rating')} sort-icon`} />
@@ -749,7 +737,7 @@ export default function FeedbackSummaryPage() {
             <tbody>
               {Array.from({ length: 8 }, (_, i) => (
                 <tr key={`sk-${i}`}>
-                  {Array.from({ length: 5 }, (_, j) => (
+                  {Array.from({ length: 6 }, (_, j) => (
                     <td key={j}><div className="table-skeleton medium" /></td>
                   ))}
                 </tr>
@@ -767,7 +755,7 @@ export default function FeedbackSummaryPage() {
                         <>
                           <strong>{candidate.name}</strong>
                           {candidate.email && (
-                            <div style={{ fontSize: '11px', color: '#64748b' }}>{candidate.email}</div>
+                            <div style={{ fontSize: '11px', color: 'var(--muted)' }}>{candidate.email}</div>
                           )}
                         </>
                       ) : (
@@ -781,8 +769,11 @@ export default function FeedbackSummaryPage() {
                       </div>
                     </td>
                     <td>
+                      {journeyOf(fb).label ? <PrepJourneyTag label={journeyOf(fb).label} title="The prep journey the student was on when they sent this" /> : <span className="ear-td-muted">—</span>}
+                    </td>
+                    <td>
                       {fb.comments ? (
-                        <span style={{ fontStyle: 'italic', color: '#1e293b' }}>&quot;{fb.comments}&quot;</span>
+                        <span style={{ fontStyle: 'italic', color: 'var(--ink)' }}>&quot;{fb.comments}&quot;</span>
                       ) : (
                         <span className="ear-td-muted">-</span>
                       )}
@@ -835,7 +826,7 @@ export default function FeedbackSummaryPage() {
           </div>
         </div>
       ) : listError ? (
-        <div className="ear-empty-state">
+        <div className="ear-empty-state" role="alert">
           <Icon className="ti ti-alert" />
           <h4>Could not load feedback</h4>
           <p>{listError}</p>
@@ -847,7 +838,7 @@ export default function FeedbackSummaryPage() {
         <div className="ear-empty-state">
           <Icon className="ti ti-search" />
           <h4>No feedback found</h4>
-          <p>{hasActiveFilters ? 'Try adjusting your search or filters.' : 'No student feedback has been submitted yet.'}</p>
+          <p>{hasActiveFilters || searchQuery ? 'Try adjusting your search or filters.' : 'No student feedback has been submitted yet.'}</p>
         </div>
       )}
 

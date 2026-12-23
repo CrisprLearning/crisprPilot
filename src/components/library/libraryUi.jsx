@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icon';
+import { apiError } from '../../lib/apiError';
+import { showToast } from '../../lib/toast';
 import Select from '../Select';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { COPY_STATUS, lookupStudents } from '../../lib/libraryApi';
@@ -257,7 +259,7 @@ export function StudentTypeahead({ value, onChange, libraryId, library, anyStude
     setLoading(true);
     lookupStudents(debounced, { libraryId, size: 10 })
       .then((list) => { if (!cancelled) setRows(Array.isArray(list) ? list : []); })
-      .catch(() => { if (!cancelled) setRows([]); })
+      .catch((err) => { if (!cancelled) { setRows([]); showToast('error', 'Could not search students', apiError(err, 'Please try again.').message); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [debounced, open, libraryId]);

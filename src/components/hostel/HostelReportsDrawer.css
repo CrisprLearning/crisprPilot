@@ -1,7 +1,7 @@
 /* Hostel reports drawer (People → Residences → Monthly report). */
 .hr-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, rgba(0, 0, 0, 0.12)); margin-bottom: 14px; }
 .hr-tabs button { background: none; border: none; border-bottom: 2px solid transparent; padding: 8px 14px; font: inherit; font-weight: 600; color: var(--muted, #64748b); cursor: pointer; }
-.hr-tabs button.active { color: #005f73; border-bottom-color: #005f73; }
+.hr-tabs button.active { color: var(--brand-ink); border-bottom-color: var(--brand-ink); }
 
 .hr-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
 .hr-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted, #64748b); }
@@ -10,24 +10,24 @@
 .hr-export { display: flex; gap: 8px; margin-left: auto; }
 
 .hr-cards { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
-.hr-card { flex: 1 1 160px; border: 1px solid var(--line, rgba(0, 0, 0, 0.12)); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; background: #fff; }
+.hr-card { flex: 1 1 160px; border: 1px solid var(--line, rgba(0, 0, 0, 0.12)); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); }
 .hr-card small { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted, #64748b); }
-.hr-card strong { font-size: 20px; color: #1e293b; }
+.hr-card strong { font-size: 20px; color: var(--ink); }
 .hr-card span { font-size: 12px; color: var(--muted, #64748b); }
-.hr-card.hr-good strong { color: #047857; }
-.hr-card.hr-bad strong { color: #b0123f; }
+.hr-card.hr-good strong { color: var(--green-51); }
+.hr-card.hr-bad strong { color: var(--danger); }
 
-.hr-note { padding: 12px 14px; border-radius: 8px; background: #f3f7f8; color: #33545b; font-size: 13px; margin-bottom: 12px; }
-.hr-note.hr-warn { background: #fff1c9; color: #7a4a00; }
+.hr-note { padding: 12px 14px; border-radius: 8px; background: var(--bg); color: var(--blue-45); font-size: 13px; margin-bottom: 12px; }
+.hr-note.hr-warn { background: var(--warning-bg); color: var(--warning); }
 
 .hr-table-wrap { margin-top: 0; margin-bottom: 14px; }
 .hr-table .hr-num, .hr-table th.hr-num { text-align: right; white-space: nowrap; }
-.hr-table tfoot td { font-weight: 700; background: #f3f7f8; }
+.hr-table tfoot td { font-weight: 700; background: var(--bg); }
 .hr-table.hr-days { max-width: 520px; }
 .hr-sub { font-size: 12px; color: var(--muted, #64748b); }
 
 .hr-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.hr-st-paid { background: #d1fae5; color: #047857; }
-.hr-st-pending { background: #fff1c9; color: #7a4a00; }
-.hr-st-overdue { background: #ffe3ea; color: #b0123f; }
-.hr-st-not_invoiced { background: #e2e8f0; color: #334155; }
+.hr-st-paid { background: var(--success-bg); color: var(--green-51); }
+.hr-st-pending { background: var(--warning-bg); color: var(--warning); }
+.hr-st-overdue { background: var(--danger-bg); color: var(--danger); }
+.hr-st-not_invoiced { background: var(--line); color: var(--ink-2); }

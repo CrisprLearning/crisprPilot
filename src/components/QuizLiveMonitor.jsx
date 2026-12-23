@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import CachedPhoto from './CachedPhoto';
 import Icon from './Icon';
 import { confirmDialog } from './DialogHost';
 import {
@@ -222,9 +223,13 @@ function perQuestion(seconds) {
 
 function Face({ seat, photos, className }) {
   const photo = seat.photo || photos[seat.candidateId];
-  return photo
-    ? <img className={className} src={photo} alt="" />
-    : <span className={`${className} is-initials`}>{initials(seat.name)}</span>;
+  return (
+    <CachedPhoto
+      className={className}
+      src={photo}
+      fallback={<span className={`${className} is-initials`}>{initials(seat.name)}</span>}
+    />
+  );
 }
 
 function Donut({ value, total }) {
@@ -518,7 +523,7 @@ export default function QuizLiveMonitor({ quiz, onClose }) {
             {data === null && !error ? (
               <div className="qlm-empty"><Icon className="ti ti-reload" /> Loading the seats…</div>
             ) : data === null ? (
-              <div className="qlm-empty is-error">
+              <div className="qlm-empty is-error" role="alert">
                 <Icon className="ti ti-alert" />
                 <p>{error}</p>
                 <button type="button" className="page-action-button" onClick={load}><Icon className="ti ti-reload" /> Retry</button>

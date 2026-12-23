@@ -16,11 +16,14 @@ import {
 } from '../../lib/userAccountsApi';
 import EmailPreviewDialog from '../../components/EmailPreviewDialog';
 import Icon from '../../components/Icon';
+import SearchBar from '../../components/SearchBar';
+import StateBlock from '../../components/StateBlock';
 import Select from '../../components/Select';
 import { confirmDialog } from '../../components/DialogHost';
 import { formatInstitute } from '../../lib/instituteTime';
 import PhoneField from '../../components/PhoneField';
 import { codeDigits, formatPhone, phonePayload } from '../../lib/phone';
+import { themedInk } from '../../lib/theme';
 
 function getInitials(name) {
   if (!name) return '??';
@@ -139,8 +142,10 @@ export default function UsersTab({ roles, showToast }) {
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
+  const [loadError, setLoadError] = useState('');
   const loadUsers = useCallback(async (isCancelled = { current: false }) => {
     setIsLoading(true);
+    setLoadError('');
     try {
       const resp = await listUsers({
         page: currentPage,
@@ -163,11 +168,11 @@ export default function UsersTab({ roles, showToast }) {
       setUsers([]);
       setTotalUsers(0);
       setTotalPages(1);
-      showToast('error', 'Could not load users', info.message);
+      setLoadError(info.message || 'Please try again.');
     } finally {
       if (!isCancelled.current) setIsLoading(false);
     }
-  }, [currentPage, pageSize, sortColumn, sortReverse, searchQuery, filterRoleId, navigate, showToast]);
+  }, [currentPage, pageSize, sortColumn, sortReverse, searchQuery, filterRoleId, navigate]);
 
   useEffect(() => {
     const isCancelled = { current: false };
@@ -392,7 +397,7 @@ export default function UsersTab({ roles, showToast }) {
               key={r.id}
               style={{
                 fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999,
-                color, background: `${color}1a`, border: `1px solid ${color}40`,
+                color: themedInk(color), background: `${color}1a`, border: `1px solid ${color}40`,
               }}
             >
               {r.label || r.name}
@@ -419,16 +424,7 @@ export default function UsersTab({ roles, showToast }) {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by name, email, mobile, or role"
-            type="text"
-            className="search-input"
-            placeholder="Search by name, email, mobile, or role..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by name, email, mobile, or role..." />
         <FilterDropdown
           label="All Roles"
           value={filterRoleId}
@@ -459,7 +455,7 @@ export default function UsersTab({ roles, showToast }) {
                   Last Login <Icon className={`sort-icon ti ${sortIcon('lastLogin')}`} />
                 </th>
                 <th className="centered-cell">Status</th>
-                <th className="actions-column" />
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -553,11 +549,15 @@ export default function UsersTab({ roles, showToast }) {
         </div>
       )}
 
-      {!isLoading && totalUsers === 0 ? (
+      {!isLoading && loadError ? (
+        <StateBlock error title="Could not load users" onRetry={() => loadUsers()}>{loadError}</StateBlock>
+      ) : null}
+
+      {!isLoading && !loadError && totalUsers === 0 ? (
         <div className="mentors-table-container">
           <div className="empty-state">
             <Icon className="ti ti-user" />
-            <h3>No Users Found</h3>
+            <h3>No users found</h3>
             <p>{searchQuery || filterRoleId ? 'No users match your search criteria.' : 'Get started by adding your first user.'}</p>
           </div>
         </div>
@@ -662,14 +662,14 @@ export default function UsersTab({ roles, showToast }) {
       <style>{`
         .ua-toggle { position: relative; display: inline-block; width: 38px; height: 22px; cursor: pointer; vertical-align: middle; }
         .ua-toggle input { opacity: 0; width: 0; height: 0; }
-        .ua-toggle-slider { position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; transition: background .15s ease; }
-        .ua-toggle-slider::before { content: ''; position: absolute; height: 16px; width: 16px; left: 3px; top: 3px; background: white; border-radius: 50%; transition: transform .15s ease; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+        .ua-toggle-slider { position: absolute; inset: 0; background: var(--blue-87); border-radius: 999px; transition: background .15s ease; }
+        .ua-toggle-slider::before { content: ''; position: absolute; height: 16px; width: 16px; left: 3px; top: 3px; background: var(--panel); border-radius: 50%; transition: transform .15s ease; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
         .ua-toggle input:checked + .ua-toggle-slider { background: #146a62; }
         .ua-toggle input:checked + .ua-toggle-slider::before { transform: translateX(16px); }
         .ua-inline-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-        .ua-form-error { color: #b0123f; font-size: 12px; margin-top: 4px; }
-        .ua-phone-label { display: block; font-size: 12px; font-weight: 600; color: #64748b; margin-bottom: 4px; }
-        .ua-form-hint { color: #64748b; font-size: 12px; margin-top: 4px; }
+        .ua-form-error { color: var(--danger); font-size: 12px; margin-top: 4px; }
+        .ua-phone-label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+        .ua-form-hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
       `}</style>
       {resetUser ? (
         <EmailPreviewDialog

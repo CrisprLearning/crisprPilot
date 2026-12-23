@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { useLocation, useNavigate } from 'react-router-dom';
 import RankPosterFlow from '../components/RankPosterDesigner';
 import {
@@ -7,6 +8,10 @@ import {
 } from '../lib/quizApi';
 import { formatWindow } from '../components/QuizInstancePanels';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
+import PrepJourneyFilter, { PrepJourneyTag } from '../components/PrepJourneyFilter';
+import { NO_JOURNEY, matchesJourney, parseJourneyKey, journeyLabel } from '../lib/prepJourneys';
 import Select from '../components/Select';
 import './QuizAttemptReportScope.css';
 import { formatInstitute } from '../lib/instituteTime';
@@ -132,7 +137,7 @@ function BatchMultiSelect({ batches, selected, onChange, disabled }) {
                   onChange={() => toggle(batch.id)}
                   onClick={(e) => e.stopPropagation()}
                 />
-                <span>{batch.name}</span>
+                <span>{batch.label || batch.name}</span>
               </label>
             ))
           )}
@@ -147,6 +152,7 @@ const ALL_EXPORT_COLS = [
   { key: 'rank', label: 'Rank' },
   { key: 'studentName', label: 'Student Name' },
   { key: 'rollNumber', label: 'Roll Number' },
+  { key: 'journey', label: 'Prep Journey' },
   { key: 'totalScore', label: 'Total Score' },
   { key: 'percentage', label: 'Percentage' },
   { key: 'strikeRate', label: 'Strike Rate' },
@@ -183,6 +189,8 @@ export default function QuizAttemptReportPage() {
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  // '' = every journey ranked together; a journey key or NO_JOURNEY = its own rank list.
+  const [scopeJourney, setScopeJourney] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [dateRangeNote, setDateRangeNote] = useState({ type: '', text: '' });
@@ -315,15 +323,23 @@ export default function QuizAttemptReportPage() {
     if (scopeInstance === 'none') return a.instanceId == null;
     if (scopeInstance && String(a.instanceId) !== scopeInstance) return false;
     if (scopeInstance && scopeBatchIds.length && !scopeBatchIds.includes(a.batchId)) return false;
-    return true;
-  }), [attempts, scopeInstance, scopeBatchIds]);
+    return matchesJourney(a.journeyKey, scopeJourney);
+  }), [attempts, scopeInstance, scopeBatchIds, scopeJourney]);
+
+  // The prep journeys the attempts were made under. With more than one (or
+  // some attempts carrying none) the journey picker narrows the rank list.
+  const attemptJourneyKeys = useMemo(() => [...new Set(attempts.map((a) => a.journeyKey).filter(Boolean))], [attempts]);
+  const hasUntaggedAttempts = useMemo(() => attempts.some((a) => !a.journeyKey), [attempts]);
+  const scopeJourneyLabel = scopeJourney === NO_JOURNEY
+    ? 'No journey'
+    : scopeJourney ? journeyLabel(parseJourneyKey(scopeJourney)?.type, parseJourneyKey(scopeJourney)?.year) : '';
 
   const scopeLabel = scopeInstance === 'none'
     ? 'Other attempts'
     : scopedInstance
       ? `${scopedInstance.label}${scopeBatchIds.length ? ` (${scopeBatches.filter((b) => scopeBatchIds.includes(b.id)).map((b) => b.name).join(' + ')})` : ''}`
       : '';
-  const reportTitle = `${quiz?.title || ''}${scopeLabel ? ` — ${scopeLabel}` : ''}`;
+  const reportTitle = `${quiz?.title || ''}${scopeLabel ? ` — ${scopeLabel}` : ''}${scopeJourneyLabel ? ` — ${scopeJourneyLabel}` : ''}`;
 
   const loadBatches = useCallback(async () => {
     setBatchesError('');
@@ -462,12 +478,12 @@ export default function QuizAttemptReportPage() {
     ? `${Math.round(scoredRows.reduce((s, r) => s + r.percentage, 0) / scoredRows.length)}%`
     : '—';
 
-  const hasActiveFilters = Boolean(searchQuery || statusFilter !== 'all' || dateFrom || dateTo || selectedCourseFilter || selectedBatchFilters.length);
+  const hasActiveFilters = Boolean(statusFilter !== 'all' || dateFrom || dateTo || selectedCourseFilter || selectedBatchFilters.length);
   const modalFilterCount = (statusFilter !== 'all' ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0) + (selectedCourseFilter ? 1 : 0) + (selectedBatchFilters.length ? 1 : 0);
   const hasModalFilters = modalFilterCount > 0;
 
   function clearFilters() {
-    setSearchQuery(''); setStatusFilter('all'); setDateFrom(''); setDateTo(''); setDateRangeNote({ type: '', text: '' });
+    setStatusFilter('all'); setDateFrom(''); setDateTo(''); setDateRangeNote({ type: '', text: '' });
     setSelectedCourseFilter(''); setSelectedBatchFilters([]); setCurrentPage(1);
   }
 
@@ -477,7 +493,7 @@ export default function QuizAttemptReportPage() {
   }
 
   function selectAllExportColumns() {
-    setExportColumns({ rank: true, studentName: true, rollNumber: true, totalScore: true, percentage: true, strikeRate: true });
+    setExportColumns({ rank: true, studentName: true, rollNumber: true, journey: true, totalScore: true, percentage: true, strikeRate: true });
   }
 
   async function handleReEvaluate() {
@@ -516,6 +532,7 @@ export default function QuizAttemptReportPage() {
         case 'rank': return r.rank;
         case 'studentName': return r.studentName;
         case 'rollNumber': return r.rollNumber;
+        case 'journey': return r.journeyLabel || '-';
         case 'totalScore': return r.status === 'completed' ? scoreText(r) : '-';
         case 'percentage': return r.status === 'completed' && r.percentage != null ? `${r.percentage}%` : '-';
         case 'strikeRate': return r.status === 'completed' && r.strikeRate != null ? `${r.strikeRate}%` : '-';
@@ -562,7 +579,7 @@ export default function QuizAttemptReportPage() {
   if (loadError) {
     return (
       <div className="quiz-attempt-report-page data-table-page">
-        <div className="qar-empty-state">
+        <div className="qar-empty-state" role="alert">
           <Icon className="ti ti-alert" />
           <h4>Could not load the report</h4>
           <p>{loadError}</p>
@@ -632,7 +649,7 @@ export default function QuizAttemptReportPage() {
 
         {/* Stats Row */}
         <div className="qar-header-body">
-          <div className="qar-stats-row">
+          <div className="qar-stats-row" {...tilesLoading(isLoading)}>
             <div className="qar-stat-card">
               <div className="qar-stat-icon indigo"><Icon className="ti ti-user" /></div>
               <div className="qar-stat-info">
@@ -668,26 +685,25 @@ export default function QuizAttemptReportPage() {
       {/* ── Which sitting: instance tabs, then the batches of the instance ── */}
       {instances && (instances.instances.length > 0) ? (
         <div className="qar-scope" data-testid="quiz-report-scope">
-          <div className="qar-scope-tabs" role="tablist" aria-label="Quiz instance">
+          <div className="section-tabs qar-scope-tabs" role="tablist" aria-label="Quiz instance">
             {instances.instances.map((instance) => (
               <button
                 key={instance.id}
                 type="button"
                 role="tab"
                 aria-selected={scopeInstance === String(instance.id)}
-                className={`qar-scope-tab${scopeInstance === String(instance.id) ? ' active' : ''}`}
                 onClick={() => changeScope(String(instance.id))}
               >
-                {instance.label} <span className="qar-scope-count">{instance.attempts}</span>
+                {instance.label} <span>{instance.attempts}</span>
               </button>
             ))}
             {instances.unassigned.attempts > 0 ? (
-              <button type="button" role="tab" aria-selected={scopeInstance === 'none'} className={`qar-scope-tab${scopeInstance === 'none' ? ' active' : ''}`} onClick={() => changeScope('none')} title="Attempts made outside any instance: through a course, or before the quiz was put on batches">
-                Other attempts <span className="qar-scope-count">{instances.unassigned.attempts}</span>
+              <button type="button" role="tab" aria-selected={scopeInstance === 'none'} onClick={() => changeScope('none')} title="Attempts made outside any instance: through a course, or before the quiz was put on batches">
+                Other attempts <span>{instances.unassigned.attempts}</span>
               </button>
             ) : null}
-            <button type="button" role="tab" aria-selected={scopeInstance === ''} className={`qar-scope-tab${scopeInstance === '' ? ' active' : ''}`} onClick={() => changeScope('')}>
-              All attempts <span className="qar-scope-count">{attempts.length}</span>
+            <button type="button" role="tab" aria-selected={scopeInstance === ''} onClick={() => changeScope('')}>
+              All attempts <span>{attempts.length}</span>
             </button>
           </div>
 
@@ -725,16 +741,19 @@ export default function QuizAttemptReportPage() {
 
       {/* ── Filter Bar (standard) ── */}
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} aria-hidden="true" />
-          <input aria-label="Search by student name or email"
-            type="text"
-            className="search-input"
-            value={searchQuery}
-            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-            placeholder="Search by student name or email..."
-          />
-        </div>
+        <SearchBar value={searchQuery} onChange={(text) => { setSearchQuery(text); setCurrentPage(1); }} placeholder="Search by student name or email..." />
+
+        {attemptJourneyKeys.length > 0 ? (
+          <span title="Ranks and the average are worked out within the prep journey picked.">
+            <PrepJourneyFilter
+              value={scopeJourney}
+              usedKeys={attemptJourneyKeys}
+              onlyUsed
+              allowNone={hasUntaggedAttempts}
+              onChange={(value) => { setScopeJourney(value); setCurrentPage(1); }}
+            />
+          </span>
+        ) : null}
 
         <button
           type="button"
@@ -785,7 +804,7 @@ export default function QuizAttemptReportPage() {
       {isLoading ? (
         <div className="students-table-container">
           <table className="students-table qar-loading">
-            <thead><tr>{[...Array(9)].map((_, i) => <th key={i}><div className="qar-skel qar-skel-th" /></th>)}</tr></thead>
+            <thead><tr>{[...Array(10)].map((_, i) => <th key={i}><div className="qar-skel qar-skel-th" /></th>)}</tr></thead>
             <tbody>
               {[...Array(8)].map((_, i) => (
                 <tr key={i}>
@@ -811,6 +830,7 @@ export default function QuizAttemptReportPage() {
                 <th className={`sortable${sortColumn === 'rollNumber' ? ' active' : ''}`} onClick={() => toggleSort('rollNumber')}>
                   Roll Number <Icon className={`ti ${getSortIcon('rollNumber', sortColumn, sortDirection)} sort-icon`} />
                 </th>
+                <th>Prep Journey</th>
                 <th>Email</th>
                 <th>Status</th>
                 <th>Score</th>
@@ -829,6 +849,7 @@ export default function QuizAttemptReportPage() {
                   </td>
                   <td><strong>{r.studentName || '—'}</strong></td>
                   <td className="qar-roll">{r.rollNumber || '—'}</td>
+                  <td>{r.journeyLabel ? <PrepJourneyTag label={r.journeyLabel} /> : <span className="qar-muted">—</span>}</td>
                   <td className="qar-email">{r.studentEmail || '—'}</td>
                   <td>
                     <span className={`qar-status-badge${r.status === 'completed' ? ' status-completed' : ' status-in-progress'}`}>
@@ -893,7 +914,7 @@ export default function QuizAttemptReportPage() {
       ) : (
         <div className="qar-empty-state">
           <Icon className="ti ti-search" />
-          <h4>No Results Found</h4>
+          <h4>No results found</h4>
           {batchFilterActive && membersLoading ? (
             <p>Applying the course / batch filter…</p>
           ) : batchFilterActive && membersError ? (
@@ -903,7 +924,7 @@ export default function QuizAttemptReportPage() {
                 <Icon className="ti ti-reload" /> Retry
               </button>
             </>
-          ) : hasActiveFilters
+          ) : hasActiveFilters || searchQuery
             ? <p>Try adjusting your search or filters.</p>
             : <p>No students have attempted this quiz yet.</p>}
         </div>
@@ -915,7 +936,7 @@ export default function QuizAttemptReportPage() {
         rankings={rankListRows}
         maxMarks={maxMarks}
         title={reportTitle}
-        hasActiveFilters={hasActiveFilters}
+        hasActiveFilters={hasActiveFilters || Boolean(searchQuery.trim())}
         onClose={() => setShowPosterFlow(false)}
         onExported={(how) => showToast('success', how === 'copy' ? 'Poster Copied' : 'Poster Downloaded', how === 'copy' ? 'The poster image is on your clipboard.' : 'The poster PNG has been saved.')}
       />
@@ -952,21 +973,21 @@ export default function QuizAttemptReportPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input type="datetime-local" className="float-control" value={dateFrom} onChange={(e) => changeDateFrom(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
+                      <DateInput type="datetime-local" className="float-control" value={dateFrom} onChange={(e) => changeDateFrom(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
                       <span className="float-label">From Date &amp; Time</span>
                       <span className={`date-display ${!dateFrom ? 'is-empty' : ''}`}>{dateFrom ? formatDateTimeLabel(dateFrom) : 'Set Date & Time'}</span>
                     </div>
                   </label>
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input type="datetime-local" className="float-control" value={dateTo} min={dateFrom || undefined} aria-invalid={dateRangeNote.type === 'error'} onChange={(e) => changeDateTo(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
+                      <DateInput type="datetime-local" className="float-control" value={dateTo} min={dateFrom || undefined} aria-invalid={dateRangeNote.type === 'error'} onChange={(e) => changeDateTo(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
                       <span className="float-label">To Date &amp; Time</span>
                       <span className={`date-display ${!dateTo ? 'is-empty' : ''}`}>{dateTo ? formatDateTimeLabel(dateTo) : 'Set Date & Time'}</span>
                     </div>
                   </label>
                 </div>
                 {dateRangeNote.text ? (
-                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? '#b0123f' : '#64748b' }}>
+                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? 'var(--danger)' : 'var(--muted)' }}>
                     {dateRangeNote.text}
                   </p>
                 ) : null}
@@ -1000,7 +1021,7 @@ export default function QuizAttemptReportPage() {
                     </div>
                   </div>
                   {batchesError && (
-                    <div className="field-cell full-span" style={{ fontSize: 12, color: '#b0123f' }}>
+                    <div className="field-cell full-span" style={{ fontSize: 12, color: 'var(--danger)' }}>
                       Could not load courses and batches: {batchesError}{' '}
                       <button type="button" className="filter-clear-btn" onClick={loadBatches}>
                         <Icon className="ti ti-reload" /> Retry
@@ -1035,16 +1056,16 @@ export default function QuizAttemptReportPage() {
             <div className="crispr-modal-body">
               <div className="qar-modal-center">
                 <div className="qar-modal-icon warning">
-                  <Icon className="ti ti-alert" style={{ fontSize: 32, color: '#7a4a00' }} />
+                  <Icon className="ti ti-alert" style={{ fontSize: 32, color: 'var(--warning)' }} />
                 </div>
                 <h4 className="qar-modal-title">Re-evaluate all student attempts?</h4>
                 <p className="qar-modal-desc">
-                  This will re-evaluate <strong style={{ color: '#005f73' }}>{reEvaluateIds.length}</strong> completed
+                  This will re-evaluate <strong style={{ color: 'var(--brand-ink)' }}>{reEvaluateIds.length}</strong> completed
                   attempt(s) based on the current answer keys.
                 </p>
                 <div className="qar-info-box">
                   <div className="qar-info-box-title">
-                    <Icon className="ti ti-info-circle" style={{ color: '#005f73' }} />
+                    <Icon className="ti ti-info-circle" style={{ color: 'var(--brand-ink)' }} />
                     <strong>What this does:</strong>
                   </div>
                   <ul>
@@ -1054,7 +1075,7 @@ export default function QuizAttemptReportPage() {
                   </ul>
                 </div>
                 <div className="qar-warning-box">
-                  <Icon className="ti ti-alert-circle" style={{ color: '#7a4a00', fontSize: 18, marginTop: 2 }} />
+                  <Icon className="ti ti-alert-circle" style={{ color: 'var(--warning)', fontSize: 18, marginTop: 2 }} />
                   <div>
                     <strong>Note:</strong> This action cannot be undone. Attempts still in progress are not re-evaluated.
                   </div>
@@ -1089,16 +1110,16 @@ export default function QuizAttemptReportPage() {
             <div className="crispr-modal-body">
               <div className="qar-modal-center">
                 <div className="qar-modal-icon teal">
-                  <Icon className="ti ti-file-pdf" style={{ fontSize: 32, color: '#005f73' }} />
+                  <Icon className="ti ti-file-pdf" style={{ fontSize: 32, color: 'var(--brand-ink)' }} />
                 </div>
                 <h4 className="qar-modal-title">Confirm PDF Export</h4>
                 <p className="qar-modal-desc">
-                  You are about to export <strong style={{ color: '#005f73' }}>{rankListRows.length}</strong> record(s) to PDF.
+                  You are about to export <strong style={{ color: 'var(--brand-ink)' }}>{rankListRows.length}</strong> record(s) to PDF.
                 </p>
                 <div className="qar-info-box">
                   <div className="qar-export-col-header">
                     <span>
-                      <Icon className="ti ti-layout-list" style={{ color: '#005f73', marginRight: 5 }} />
+                      <Icon className="ti ti-layout-list" style={{ color: 'var(--brand-ink)', marginRight: 5 }} />
                       <strong>Select columns to include:</strong>
                     </span>
                     <button type="button" className="qar-select-all-btn" onClick={selectAllExportColumns}>Select All</button>
@@ -1128,10 +1149,10 @@ export default function QuizAttemptReportPage() {
                     <span>Either Student Name or Roll Number must be selected. Either Rank or Total Score must be selected.</span>
                   </div>
                 </div>
-                {hasActiveFilters && (
+                {(hasActiveFilters || searchQuery.trim()) && (
                   <div className="qar-filter-notice">
-                    <Icon className="ti ti-filter" style={{ color: '#005f73', fontSize: 18, marginTop: 2 }} />
-                    <div><strong>Note:</strong> Active filters are applied. Only filtered records will be exported.</div>
+                    <Icon className="ti ti-filter" style={{ color: 'var(--brand-ink)', fontSize: 18, marginTop: 2 }} />
+                    <div><strong>Note:</strong> Only the students who match your search and filters will be exported.</div>
                   </div>
                 )}
               </div>

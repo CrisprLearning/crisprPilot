@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import Avatar from './Avatar';
 import Icon from './Icon';
+import SearchBar from './SearchBar';
 import { teacherKey } from '../lib/batchModel';
 import { formatPhone, telHref } from '../lib/phone';
 
@@ -50,7 +51,7 @@ export default function ClassTeachersModal({ open, onClose, batches, isLoading, 
           {!isLoading && error && (
             <div className="batch-empty-panel">
               <p>{error}</p>
-              <button type="button" className="legacy-btn legacy-btn-default" onClick={onRetry}>Retry</button>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={onRetry}><Icon className="ti ti-reload" /> Retry</button>
             </div>
           )}
 
@@ -67,16 +68,7 @@ export default function ClassTeachersModal({ open, onClose, batches, isLoading, 
 
               {teachers.length > 0 && (
                 <div className="filter-bar ct-search">
-                  <div className="search-wrapper">
-                    <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} aria-hidden="true" />
-                    <input aria-label="Search by teacher, contact or batch"
-                      type="text"
-                      className="search-input"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Search by teacher, contact or batch..."
-                    />
-                  </div>
+                  <SearchBar value={search} onChange={setSearch} placeholder="Search by teacher, contact or batch..." />
                 </div>
               )}
 

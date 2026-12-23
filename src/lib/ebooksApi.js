@@ -3,6 +3,7 @@
 // { data } (lists add meta); errors are the standard { error: { code, message } }.
 
 import { api } from './api';
+import { batchLabelWithJourney } from './prepJourneys';
 import { formatInstitute, instituteInputToDate } from './instituteTime';
 
 const BASE = '/admin/ebooks';
@@ -140,7 +141,11 @@ export async function listAllBatches() {
     totalPages = data?.meta?.totalPages || 1;
     page += 1;
   } while (page <= totalPages);
-  return rows.map((b) => ({ id: Number(b.id), name: b.name || `Batch ${b.id}` }));
+  // `label` is the name with the batch's prep journey, for pickers.
+  return rows.map((b) => {
+    const name = b.name || `Batch ${b.id}`;
+    return { id: Number(b.id), name, label: batchLabelWithJourney(name, b) };
+  });
 }
 
 // ── Files ────────────────────────────────────────────────────────────

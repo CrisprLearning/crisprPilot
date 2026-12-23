@@ -5,6 +5,8 @@ import AdmissionSetupDrawer from '../components/admission/AdmissionSetupDrawer';
 import AdmissionTimelineDrawer from '../components/admission/AdmissionTimelineDrawer';
 import { AddToBatchModal, NoteModal, ScreeningModal } from '../components/admission/AdmissionModals';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import { SummaryTile, SummaryTiles } from '../components/SummaryTile';
 import Select from '../components/Select';
 import SelectDropdown from '../components/SelectDropdown';
 import * as client from '../lib/admissionsApi';
@@ -19,6 +21,7 @@ import { instituteDateFormat } from '../lib/instituteTime';
 import { useToast } from '../lib/toast';
 
 const POOL_ICONS = { interest: 'ti-heart', shortlist: 'ti-star', selection: 'ti-medall' };
+const POOL_TONES = { interest: 'teal', shortlist: 'orange', selection: 'green' };
 const PAGE_SIZES = [10, 20, 50, 100];
 
 function getPageNumbers(currentPage, totalPages) {
@@ -277,23 +280,21 @@ export default function AdmissionWorkflowPage() {
         ) : null}
       </div>
 
-      {courses.length > 0 && (
-        <div className="adm-tabs" role="tablist" aria-label="Pools">
+      {(courses.length > 0 || isLoadingCourses) && (
+        <SummaryTiles role="tablist" aria-label="Pools" loading={isLoading && applications.length === 0}>
           {POOLS.map((p) => (
-            <button
+            <SummaryTile
               key={p.id}
-              type="button"
-              role="tab"
-              aria-selected={pool === p.id}
-              className={`adm-tab is-${p.id} ${pool === p.id ? 'active' : ''}`}
+              tab
+              icon={POOL_ICONS[p.id]}
+              tone={POOL_TONES[p.id]}
+              value={isLoading && applications.length === 0 ? '—' : totals[p.id] || 0}
+              label={p.title}
+              active={pool === p.id}
               onClick={() => setParams({ pool: p.id })}
-            >
-              <Icon className={`ti ${POOL_ICONS[p.id]}`} />
-              <span className="adm-tab-label">{p.title}</span>
-              <span className="adm-tab-count">{isLoading && applications.length === 0 ? '…' : totals[p.id] || 0}</span>
-            </button>
+            />
           ))}
-        </div>
+        </SummaryTiles>
       )}
 
       <div className="filter-bar adm-filter-bar">
@@ -312,18 +313,7 @@ export default function AdmissionWorkflowPage() {
             disabled={isLoadingCourses || courses.length === 0}
           />
         </div>
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input
-            type="text"
-            className="search-input"
-            placeholder="Search by name, email or mobile..."
-            value={search}
-            maxLength={80}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search students"
-          />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by name, email or mobile..." maxLength={80} aria-label="Search students" />
       </div>
 
       {course && (
@@ -370,21 +360,21 @@ export default function AdmissionWorkflowPage() {
       {loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Admissions</h4>
+          <h4>Could not load admissions</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : !isLoadingCourses && courses.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-direction-alt" />
-          <h4>No Course Uses the Admission Workflow Yet</h4>
+          <h4>No course uses the admission workflow yet</h4>
           <p>{canManage ? 'Switch Admission Flow on for a course to give it the three pools.' : 'An admin can switch it on for a course.'}</p>
           {canManage && <button type="button" className="legacy-btn legacy-btn-primary" onClick={() => open('setup', [])}><Icon className="ti ti-settings" /> Set Up a Course</button>}
         </div>
       ) : !isLoading && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className={`ti ${POOL_ICONS[pool]}`} />
-          <h4>{search.trim() ? 'No Students Found' : `No Students in the ${POOLS.find((p) => p.id === pool).title}`}</h4>
+          <h4>{search.trim() ? 'No students found' : `No students in the ${POOLS.find((p) => p.id === pool).title}`}</h4>
           {search.trim() ? (
             <p>No students match your search. <button type="button" onClick={() => setSearch('')}>Clear the search</button> to see everyone in this pool.</p>
           ) : pool === 'interest' ? (
@@ -409,7 +399,7 @@ export default function AdmissionWorkflowPage() {
                 {pool === 'interest' && (<><th>Lead Source</th><th>Interest Level</th><th>Screening</th><th>Added On</th><th>Added By</th></>)}
                 {pool === 'shortlist' && (<><th>Screening Type</th><th>Screening Result</th><th>Invite</th><th>Moved On</th></>)}
                 {pool === 'selection' && (<><th>Order ID</th><th>Payment Status</th><th className="adm-num">Paid Amount</th><th>Paid On</th><th>Batch Assigned?</th></>)}
-                <th className="actions-column center-align">Actions</th>
+                <th className="actions-column center-align" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>

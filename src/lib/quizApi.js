@@ -1,4 +1,5 @@
 import { api, apiError, idempotent, newIdempotencyKey } from './api';
+import { batchLabelWithJourney, journeyOf } from './prepJourneys';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Quiz API client.
@@ -378,12 +379,16 @@ export async function getQuizAttemptSheet(attemptId) {
 // status 2 = ended. email is null for a caller without students.view.
 export function normalizeAttempt(row) {
   const ended = Number(row.status) === 2;
+  const journey = journeyOf(row);
   return {
     id: row.attemptId,
     studentId: row.candidateId,
     // The instance and batch the attempt was started through; null outside one.
     instanceId: row.instanceId ?? null,
     batchId: row.batchId != null ? String(row.batchId) : null,
+    // The prep journey the attempt was made under ('' on older attempts).
+    journeyKey: journey.key,
+    journeyLabel: journey.label,
     studentName: row.name ?? '',
     studentEmail: row.email ?? '',
     rollNumber: row.rollNumber ?? '',
@@ -557,7 +562,7 @@ export function chapterNumberForCode(code) {
 
 // ── Student batches (enrollment module) ──────────────────────────────────────
 
-// Every student batch, across list-batches pages: { id, name, courses: [{ id, title }] }.
+// Every student batch, across list-batches pages: { id, name, label, journeyLabel, courses: [{ id, title }] }.
 export async function listAllStudentBatches() {
   const rows = [];
   let page = 1;
@@ -571,11 +576,17 @@ export async function listAllStudentBatches() {
     totalPages = Number(data?.meta?.totalPages) || 1;
     page += 1;
   } while (page <= totalPages);
-  return rows.map((b) => ({
-    id: String(b.id),
-    name: b.name || `Batch ${b.id}`,
-    courses: (b.courses || []).map((c) => ({ id: String(c.id), title: c.title || `Course ${c.id}` })),
-  }));
+  return rows.map((b) => {
+    const name = b.name || `Batch ${b.id}`;
+    return {
+      id: String(b.id),
+      name,
+      // What a picker shows: the name with the batch's prep journey.
+      label: batchLabelWithJourney(name, b),
+      journeyLabel: journeyOf(b).label,
+      courses: (b.courses || []).map((c) => ({ id: String(c.id), title: c.title || `Course ${c.id}` })),
+    };
+  });
 }
 
 // The ids of the candidates mapped to any of the given batches.

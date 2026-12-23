@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import DateInput from './DatePicker';
 import Icon from './Icon';
 import Select from './Select';
 import { apiError, apiFieldErrors } from '../lib/api';
@@ -131,7 +132,7 @@ export function ManualPaymentModal({ order, onClose, onSaved, onConflict }) {
           </div>
           <label className="field-cell">
             <div className={`float-field float-always ${errors.paidOn ? 'has-error' : ''}`}>
-              <input type="date" className="float-control" value={paidOn} max={today} onChange={(event) => setPaidOn(event.target.value)} />
+              <DateInput type="date" className="float-control" value={paidOn} max={today} onChange={(event) => setPaidOn(event.target.value)} />
               <span className="float-label">Paid On <span className="req">*</span></span>
             </div>
             {errors.paidOn ? <span className="co-field-error">{errors.paidOn}</span> : null}

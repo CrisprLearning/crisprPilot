@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { JOURNEY_CODES } from '../lib/prepJourneys';
 import FilterDropdown from '../components/FilterDropdown';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -30,7 +31,11 @@ import {
   updateClassNote,
   uploadClassNotePdf,
 } from '../lib/classNotesApi';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField } from '../components/MoreFilters';
 import PdfPrepPanel, { usePdfPrep } from '../components/PdfPrepPanel';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
@@ -277,7 +282,7 @@ function PlacementFields({ idPrefix, syllabi, syllabiState, onRetrySyllabi, valu
       <div className="cn-field" role="alert">
         <span className="cn-field-error">The prep journeys and syllabuses could not be loaded: {syllabiState.error}</span>
         <button type="button" className="legacy-btn legacy-btn-default" onClick={onRetrySyllabi} style={{ alignSelf: 'flex-start' }}>
-          <Icon className="ti ti-reload" /> Try Again
+          <Icon className="ti ti-reload" /> Retry
         </button>
       </div>
     );
@@ -465,6 +470,12 @@ function EditNoteModal({ note, syllabi, syllabiState, onRetrySyllabi, batches, b
   );
 }
 
+// A note is kept against an exam (no year), so the filter offers the exams.
+const JOURNEY_FILTER_OPTIONS = [
+  { value: '', label: 'All Prep Journeys' },
+  ...Object.entries(JOURNEY_CODES).map(([type, code]) => ({ value: String(code), label: type })),
+];
+
 export default function ClassNotesPage() {
   const showToast = useToast();
   const { can } = usePermission();
@@ -552,6 +563,8 @@ export default function ClassNotesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebouncedValue(searchQuery, 400);
   const [filterSyllabus, setFilterSyllabus] = useState('');
+  // The exam a note is for (a prep journey code as a string); notes carry no year.
+  const [filterJourney, setFilterJourney] = useState('');
   const [filterChapter, setFilterChapter] = useState('');
   const [filterCourse, setFilterCourse] = useState('');
   const [filterBatch, setFilterBatch] = useState('');
@@ -564,15 +577,9 @@ export default function ClassNotesPage() {
   // counted only when the list comes back empty with hidden notes left out.
   const [hiddenMatches, setHiddenMatches] = useState(0);
 
-  // Row kebab menu + edit dialog
-  const [openKebabId, setOpenKebabId] = useState(null);
+  // Edit dialog
   const [visibilityNote, setVisibilityNote] = useState(null);
   const [visibilitySaving, setVisibilitySaving] = useState(false);
-  useEffect(() => {
-    const close = () => setOpenKebabId(null);
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
-  }, []);
 
   // Only the newest request may fill the list.
   const loadRequestRef = useRef(0);
@@ -583,6 +590,7 @@ export default function ClassNotesPage() {
     setLoadError('');
     const filters = {
       syllabusId: filterSyllabus || (filterChapter ? chapterSourceId : '') || undefined,
+      prepJourneyCode: filterJourney || undefined,
       chapterId: filterChapter || undefined,
       courseId: filterCourse || undefined,
       batchId: filterBatch || undefined,
@@ -612,10 +620,10 @@ export default function ClassNotesPage() {
     } finally {
       if (loadRequestRef.current === request) setIsLoading(false);
     }
-  }, [page, pageSize, filterSyllabus, filterChapter, chapterSourceId, filterCourse, filterBatch, filterHidden, debouncedSearch, showToast]);
+  }, [page, pageSize, filterSyllabus, filterJourney, filterChapter, chapterSourceId, filterCourse, filterBatch, filterHidden, debouncedSearch, showToast]);
 
   useEffect(() => { loadNotes(); }, [loadNotes]);
-  useEffect(() => { setPage(1); }, [debouncedSearch, filterSyllabus, filterChapter, filterCourse, filterBatch, filterHidden]);
+  useEffect(() => { setPage(1); }, [debouncedSearch, filterSyllabus, filterJourney, filterChapter, filterCourse, filterBatch, filterHidden]);
   // A chapter belongs to one syllabus: changing the syllabus drops the chapter filter.
   const pickFilterSyllabus = useCallback((value) => { setFilterSyllabus(value); setFilterChapter(''); }, []);
 
@@ -748,7 +756,6 @@ export default function ClassNotesPage() {
   }, [visibilityNote, loadNotes, loadSyllabi, showToast]);
 
   const handleToggleHidden = useCallback(async (note) => {
-    setOpenKebabId(null);
     const hidden = !note.hidden;
     // Hiding takes the note away from students at once: ask first. Showing it again does not.
     if (hidden && !(await confirmDialog({ title: 'Hide Note', message: `Hide “${note.displayName}” from students? They stop seeing it straight away. You can show it again later.`, confirmLabel: 'Hide Note', icon: 'ti-na' }))) return;
@@ -763,7 +770,6 @@ export default function ClassNotesPage() {
   }, [loadNotes, showToast]);
 
   const handleDelete = useCallback(async (note) => {
-    setOpenKebabId(null);
     if (!(await confirmDialog({ title: 'Delete Note', message: `Delete “${note.displayName}”? Students will no longer see it, and its PDF is removed from storage. This cannot be undone.`, confirmLabel: 'Delete', confirmIcon: 'ti-trash', danger: true }))) return;
     try {
       const { fileRemoved, cachePurged } = await deleteClassNote(note.id);
@@ -817,10 +823,10 @@ export default function ClassNotesPage() {
     [batches]
   );
 
-  const hasFilters = Boolean(searchQuery || filterSyllabus || filterChapter || filterCourse || filterBatch || filterHidden);
+  const hasFilters = Boolean(filterSyllabus || filterJourney || filterChapter || filterCourse || filterBatch || filterHidden);
   const clearAllFilters = useCallback(() => {
-    setSearchQuery('');
     setFilterSyllabus('');
+    setFilterJourney('');
     setFilterChapter('');
     setFilterCourse('');
     setFilterBatch('');
@@ -942,25 +948,25 @@ export default function ClassNotesPage() {
       </Can>
 
       <div className="filter-bar cn-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchQuery('')} />
-          <input aria-label="Search by file name, chapter, or subject"
-            type="text"
-            className="search-input"
-            placeholder="Search by file name, chapter, or subject..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-        {syllabi.length > 1 ? (
-          <FilterDropdown label="All Syllabuses" value={filterSyllabus} options={syllabusFilterOptions} maxHeight="300px" ariaLabel="Filter by syllabus" onChange={pickFilterSyllabus} />
-        ) : null}
-        {chapterSource ? (
-          <FilterDropdown label="All Chapters" value={filterChapter} options={chapterFilterOptions} maxHeight="300px" ariaLabel="Filter by chapter" onChange={setFilterChapter} />
-        ) : null}
+        <SearchBar value={searchQuery} onChange={setSearchQuery} placeholder="Search by file name, chapter, or subject..." />
         <FilterDropdown label="All Courses" value={filterCourse} options={courseFilterOptions} maxHeight="280px" onChange={setFilterCourse} />
         <FilterDropdown label="All Batches" value={filterBatch} options={batchFilterOptions} maxHeight="280px" onChange={setFilterBatch} />
-        <FilterDropdown label="Visible notes" value={filterHidden} options={HIDDEN_FILTER_OPTIONS} onChange={setFilterHidden} />
+        <FilterDropdown label="All Prep Journeys" value={filterJourney} options={JOURNEY_FILTER_OPTIONS} ariaLabel="Filter by prep journey" onChange={setFilterJourney} />
+        <MoreFilters active={[filterSyllabus, filterChapter, filterHidden]} onClear={clearAllFilters}>
+          {syllabi.length > 1 ? (
+            <FilterField label="Syllabus">
+              <FilterDropdown label="All Syllabuses" value={filterSyllabus} options={syllabusFilterOptions} maxHeight="300px" ariaLabel="Filter by syllabus" onChange={pickFilterSyllabus} />
+            </FilterField>
+          ) : null}
+          {chapterSource ? (
+            <FilterField label="Chapter">
+              <FilterDropdown label="All Chapters" value={filterChapter} options={chapterFilterOptions} maxHeight="300px" ariaLabel="Filter by chapter" onChange={setFilterChapter} />
+            </FilterField>
+          ) : null}
+          <FilterField label="Visibility">
+            <FilterDropdown label="Visible notes" value={filterHidden} options={HIDDEN_FILTER_OPTIONS} onChange={setFilterHidden} />
+          </FilterField>
+        </MoreFilters>
         {hasFilters ? (
           <button type="button" className="payments-clear-btn" onClick={clearAllFilters}><Icon className="ti ti-close" /> Clear</button>
         ) : null}
@@ -987,7 +993,7 @@ export default function ClassNotesPage() {
                 <th>Size</th>
                 <th>Checksum</th>
                 <th>Uploaded</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -1064,46 +1070,13 @@ export default function ClassNotesPage() {
                       </td>
                       <td><div className="info-cell"><Icon className="ti ti-calendar" /> {fmtDate(n.uploadedOn)}</div></td>
                       <td className="actions-column">
-                        <div className="cn-row-actions">
-                          <a
-                            className={`cn-icon-btn ${!n.fileUrl || n.fileUrl === '#' ? 'is-disabled' : ''}`}
-                            href={n.fileUrl && n.fileUrl !== '#' ? n.fileUrl : undefined}
-                            target="_blank"
-                            rel="noreferrer"
-                            title="Open PDF"
-                          >
-                            <Icon className="ti ti-new-window" />
-                          </a>
-                          <button type="button" className="cn-icon-btn" onClick={() => copyLink(n)} title="Copy CDN link" disabled={!n.fileUrl || n.fileUrl === '#'}>
-                            <Icon className="ti ti-link" />
-                          </button>
-                          {canEdit ? (
-                            <div className="kebab-menu-container" onClick={(e) => e.stopPropagation()}>
-                              <button aria-label="Row actions" aria-haspopup="menu"
-                                type="button"
-                                className="kebab-button"
-                                onClick={() => setOpenKebabId((cur) => (cur === n.id ? null : n.id))}
-                              >
-                                <Icon className="ti ti-more-alt" />
-                              </button>
-                              <div className={`kebab-dropdown ${openKebabId === n.id ? 'active' : ''}`}>
-                                <button
-                                  type="button"
-                                  className="kebab-dropdown-item"
-                                  onClick={() => { setVisibilityNote(n); setOpenKebabId(null); }}
-                                >
-                                  <Icon className="ti ti-pencil" /> Edit
-                                </button>
-                                <button type="button" className="kebab-dropdown-item" onClick={() => handleToggleHidden(n)}>
-                                  <Icon className={`ti ${n.hidden ? 'ti-eye' : 'ti-na'}`} /> {n.hidden ? 'Show to students' : 'Hide from students'}
-                                </button>
-                                <button type="button" className="kebab-dropdown-item" onClick={() => handleDelete(n)}>
-                                  <Icon className="ti ti-trash" /> Delete
-                                </button>
-                              </div>
-                            </div>
-                          ) : null}
-                        </div>
+                        <ActionMenu label="Note actions" items={[
+                          n.fileUrl && n.fileUrl !== '#' && { icon: 'ti-new-window', label: 'Open PDF', href: n.fileUrl },
+                          n.fileUrl && n.fileUrl !== '#' && { icon: 'ti-link', label: 'Copy CDN Link', onClick: () => copyLink(n) },
+                          canEdit && { icon: 'ti-pencil', label: 'Edit', onClick: () => setVisibilityNote(n) },
+                          canEdit && { icon: n.hidden ? 'ti-eye' : 'ti-na', label: n.hidden ? 'Show to Students' : 'Hide from Students', onClick: () => handleToggleHidden(n) },
+                          canEdit && { icon: 'ti-trash', label: 'Delete', danger: true, onClick: () => handleDelete(n) },
+                        ]} />
                       </td>
                     </tr>
                   );
@@ -1135,16 +1108,16 @@ export default function ClassNotesPage() {
       ) : (
         <div className="empty-state">
           <Icon className="fa fa-file-pdf-o" />
-          <h4>No Class Notes Found</h4>
+          <h4>No class notes found</h4>
           {hiddenMatches > 0 ? (
             <p>
-              {hasFilters
+              {hasFilters || searchQuery
                 ? `No visible note matches your search or filters, but ${hiddenMatches} hidden ${hiddenMatches === 1 ? 'note does' : 'notes do'}.`
                 : `${hiddenMatches === 1 ? '1 note exists but is' : `${hiddenMatches} notes exist but are`} hidden from students.`}
               {' '}<button type="button" onClick={() => setFilterHidden('all')}>Include hidden notes</button> to see {hiddenMatches === 1 ? 'it' : 'them'}.
             </p>
-          ) : hasFilters ? (
-            <p>No class notes match your search or filters. <button type="button" onClick={clearAllFilters}>Clear all filters</button> to see every note.</p>
+          ) : hasFilters || searchQuery ? (
+            <NoMatches what="class notes" search={searchQuery} filtered={hasFilters} onClearSearch={() => setSearchQuery('')} onClearFilters={clearAllFilters} />
           ) : (
             <p>No class notes have been uploaded yet. Use Upload Note to add the first PDF.</p>
           )}

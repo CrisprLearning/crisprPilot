@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import DateInput from '../DatePicker';
 import { Link } from 'react-router-dom';
 import { SCREENING_RESULTS } from '../../lib/admissionsApi';
 import Icon from '../Icon';
@@ -38,6 +39,8 @@ export function Field({ label, required, error, full, type = 'text', value, onCh
       <div className={classes}>
         {children || (type === 'textarea' ? (
           <textarea className="float-control" rows={rows} placeholder=" " maxLength={maxLength} value={value} disabled={disabled} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
+        ) : ['date', 'month', 'time', 'datetime-local'].includes(type) ? (
+          <DateInput type={type} className="float-control" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
         ) : (
           <input type={type} className="float-control" placeholder={placeholder || ' '} maxLength={maxLength} value={value} disabled={disabled} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
         ))}

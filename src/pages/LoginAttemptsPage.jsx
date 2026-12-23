@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { HatGlasses } from 'lucide-react';
 import { apiErrorMessage } from '../lib/api';
 import { blockLogin, disableInterceptor, listLoginAttempts, unblockLogin } from '../lib/loginAttemptsApi';
@@ -9,7 +9,9 @@ import { PERMS } from '../lib/permissions';
 import Avatar from '../components/Avatar';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute } from '../lib/instituteTime';
@@ -143,7 +145,7 @@ function UserCell({ row, canOpenStudent }) {
 
   return (
     <div className="student-name-cell">
-      <Avatar src={account.photo} name={account.name} className="student-avatar la-avatar" />
+      <Avatar src={account.photo} name={account.name} className="student-avatar la-avatar" placeholderClassName="student-avatar-placeholder la-avatar" />
       <div>
         <div className="student-name">
           {row.type === 'student' ? studentLink(account.id, account.name) : account.name}
@@ -187,7 +189,20 @@ export default function LoginAttemptsPage() {
   const [loadError, setLoadError] = useState(null);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
 
-  const [search, setSearch] = useState('');
+  // ?search=… opens the page already searched for that key (a link from another
+  // screen). Editing the box takes the parameter off the address again.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedSearch = searchParams.get('search') || '';
+  const [search, setSearch] = useState(linkedSearch);
+  useEffect(() => { if (linkedSearch) setSearch(linkedSearch); }, [linkedSearch]);
+  const editSearch = (value) => {
+    setSearch(value);
+    if (searchParams.has('search')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('search');
+      setSearchParams(next, { replace: true });
+    }
+  };
   const searchKey = useDebouncedValue(search).trim();
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
@@ -338,16 +353,7 @@ export default function LoginAttemptsPage() {
       )}
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input aria-label="Search by mobile number or name"
-            type="text"
-            className="search-input"
-            placeholder="Search by mobile number or name..."
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
+        <SearchBar value={search} onChange={editSearch} placeholder="Search by mobile number or name..." />
         <FilterDropdown
           label="Students & Parents"
           value={type}
@@ -400,7 +406,7 @@ export default function LoginAttemptsPage() {
                     <Icon className="ti ti-alert" />
                     <h3>Could not load login attempts</h3>
                     <p>{loadError}</p>
-                    <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}>Try Again</button>
+                    <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}><Icon className="ti ti-reload" /> Retry</button>
                   </div>
                 </td>
               </tr>
@@ -444,30 +450,13 @@ export default function LoginAttemptsPage() {
                     </td>
                     {hasActions && (
                       <td className="la-actions">
-                        {canIntercept && row.account && (armed ? (
-                          <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small la-intercept-off-btn" onClick={() => stopIntercepting(row)} disabled={busyKey !== null}>
-                            <HatGlasses size="1em" aria-hidden="true" /> {busy ? 'Turning Off…' : 'Turn Off'}
-                          </button>
-                        ) : !blocked && (
-                          <button
-                            type="button"
-                            className="legacy-btn legacy-btn-default legacy-btn-small la-intercept-btn"
-                            onClick={() => setInterceptRow(row)}
-                            disabled={busyKey !== null}
-                            title="Sign in as this user: their next passcode is 0000 and is not sent to them"
-                          >
-                            <HatGlasses size="1em" aria-hidden="true" /> Intercept
-                          </button>
-                        ))}
-                        {canEdit && (blocked ? (
-                          <button type="button" className="legacy-btn legacy-btn-primary legacy-btn-small" onClick={() => unblock(row)} disabled={busyKey !== null}>
-                            <Icon className="ti ti-unlock" /> {busy ? 'Unblocking…' : 'Unblock'}
-                          </button>
-                        ) : (
-                          <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small la-block-btn" onClick={() => block(row)} disabled={busyKey !== null}>
-                            <Icon className="ti ti-lock" /> {busy ? 'Blocking…' : 'Block'}
-                          </button>
-                        ))}
+                        <ActionMenu label="Sign-in actions" busy={busy} disabled={busyKey !== null} items={[
+                          canIntercept && row.account && armed && { icon: <HatGlasses size="1em" aria-hidden="true" />, label: 'Turn Off Intercept', onClick: () => stopIntercepting(row) },
+                          canIntercept && row.account && !armed && !blocked && { icon: <HatGlasses size="1em" aria-hidden="true" />, label: 'Intercept', title: 'Sign in as this user: their next passcode is 0000 and is not sent to them', onClick: () => setInterceptRow(row) },
+                          canEdit && (blocked
+                            ? { icon: 'ti-unlock', label: 'Unblock', onClick: () => unblock(row) }
+                            : { icon: 'ti-lock', label: 'Block', danger: true, onClick: () => block(row) }),
+                        ]} />
                       </td>
                     )}
                   </tr>

@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterDateRange } from '../components/MoreFilters';
+import { SummaryTile, SummaryTiles } from '../components/SummaryTile';
 import Select from '../components/Select';
 import HeaderActions from '../components/HeaderActions';
 import { confirmDialog, promptDialog } from '../components/DialogHost';
@@ -7,7 +11,7 @@ import { useToast } from '../lib/toast';
 import { usePermission } from '../lib/userStore';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import { apiError, apiFieldErrors } from '../lib/api';
-import { formatMoney, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, rupeesInputError, rupeesToPaise } from '../lib/money';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
 import { searchCandidates } from '../lib/peopleApi';
 import { loadSettings, saveSettingsGroup } from '../lib/settingsApi';
@@ -16,7 +20,6 @@ import {
   cardAction, getStudentWallet, issueCard, listStations, listTransactions, listWallets,
   normaliseUid, pinDeliveryText, rechargeWallet, resetCardPin, reverseTransaction,
 } from '../lib/walletApi';
-import '../components/sectionTabs.css';
 import './WalletPage.css';
 
 // Crispr Wallet: every student's wallet, their RFID card and PIN, counter
@@ -206,10 +209,7 @@ function IssueCardDrawer({ student: fixedStudent, onClose, onIssued }) {
           </div>
         ) : (
           <>
-            <div className="search-wrapper wl-search">
-              <Icon className="ti ti-search" />
-              <input type="text" className="search-input" placeholder="Search by name, mobile or ID…" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search students" />
-            </div>
+            <SearchBar className="wl-search" value={query} onChange={setQuery} placeholder="Search by name, mobile or ID…" autoFocus aria-label="Search students" />
             <div className="wl-results">
               {searching ? <div className="wl-muted">Searching…</div> : null}
               {!searching && query.trim().length >= 2 && results.length === 0 ? <div className="wl-muted">No student matches.</div> : null}
@@ -286,7 +286,7 @@ function RechargeDrawer({ student, balance, modes, onClose, onDone }) {
       {formError ? <div className="loc-form-error wl-error" role="alert"><Icon className="ti ti-alert" /><span>{formError}</span></div> : null}
       <div className="asset-form-section">
         <div className="asset-form-grid">
-          <Field label="Amount paid (₹)" required error={errors.amount} hint={balance < 0 && paise > 0 ? `${formatMoney(-balance)} credit is paid back first; ${formatMoney(Math.max(0, paise + balance))} goes into the wallet.` : '₹1 = 1 wallet point.'}>
+          <Field label={`Amount paid (${currencySymbol()})`} required error={errors.amount} hint={balance < 0 && paise > 0 ? `${formatMoney(-balance)} credit is paid back first; ${formatMoney(Math.max(0, paise + balance))} goes into the wallet.` : '₹1 = 1 wallet point.'}>
             <input type="text" inputMode="decimal" className="float-control" autoFocus maxLength={10} value={form.amount} onChange={(e) => set('amount', e.target.value)} />
           </Field>
           <Field label="Paid by" required error={errors.mode}>
@@ -329,11 +329,7 @@ function TransactionRows({ rows, showStudent, canReverse, onReverse, busyId }) {
         <td className="wl-num"><Balance value={tx.balanceAfter} /></td>
         {canReverse ? (
           <td className="wl-actions">
-            {!reversed && (tx.type === 'PURCHASE' || tx.type === 'RECHARGE') ? (
-              <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" disabled={busyId != null} onClick={() => onReverse(tx)}>
-                <Icon className="ti ti-back-left" /> {busyId === tx.id ? 'Reversing…' : 'Reverse'}
-              </button>
-            ) : null}
+            <ActionMenu label={`Actions for transaction ${tx.id}`} busy={busyId === tx.id} disabled={busyId != null} items={[!reversed && (tx.type === 'PURCHASE' || tx.type === 'RECHARGE') && { icon: 'ti-back-left', label: 'Reverse', danger: true, onClick: () => onReverse(tx) }]} />
           </td>
         ) : null}
       </tr>
@@ -441,8 +437,8 @@ function WalletDrawer({ candidateId, modes, onClose, onChanged }) {
     <>
       <Drawer icon="ti-wallet" title={data ? data.student.name : 'Wallet'} onClose={onClose} wide>
         {loadError ? (
-          <div className="empty-state" role="alert"><Icon className="ti ti-alert" /><p>{loadError}</p>
-            <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button></div>
+          <div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the wallet</h3><p>{loadError}</p>
+            <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button></div>
         ) : !data ? (
           <div className="wl-muted">Loading…</div>
         ) : (
@@ -573,9 +569,9 @@ function WalletSettingsDrawer({ onClose }) {
           <div className="asset-form-section">
             <div className="asset-form-section-title"><Icon className="ti ti-money" /> Limits</div>
             <div className="asset-form-grid">
-              <Field label="Smallest recharge (₹)" error={errors.minRecharge}><input type="text" inputMode="decimal" className="float-control" value={form.minRecharge} onChange={(e) => set('minRecharge', e.target.value)} /></Field>
-              <Field label="Largest recharge (₹)" error={errors.maxRecharge}><input type="text" inputMode="decimal" className="float-control" value={form.maxRecharge} onChange={(e) => set('maxRecharge', e.target.value)} /></Field>
-              <Field label="Largest single sale (₹)" error={errors.maxSale}><input type="text" inputMode="decimal" className="float-control" value={form.maxSale} onChange={(e) => set('maxSale', e.target.value)} /></Field>
+              <Field label={`Smallest recharge (${currencySymbol()})`} error={errors.minRecharge}><input type="text" inputMode="decimal" className="float-control" value={form.minRecharge} onChange={(e) => set('minRecharge', e.target.value)} /></Field>
+              <Field label={`Largest recharge (${currencySymbol()})`} error={errors.maxRecharge}><input type="text" inputMode="decimal" className="float-control" value={form.maxRecharge} onChange={(e) => set('maxRecharge', e.target.value)} /></Field>
+              <Field label={`Largest single sale (${currencySymbol()})`} error={errors.maxSale}><input type="text" inputMode="decimal" className="float-control" value={form.maxSale} onChange={(e) => set('maxSale', e.target.value)} /></Field>
               <Field label="Wrong PINs before the card locks" error={errors.pinMaxFailures}>
                 <Select className="float-control" value={form.pinMaxFailures} onChange={(e) => set('pinMaxFailures', e.target.value)}>
                   {[3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={String(n)}>{n}</option>)}
@@ -639,8 +635,9 @@ function TransactionsTab({ refreshKey, onChanged }) {
           <option value="">Every station</option>
           {stations.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.locationName}</option>)}
         </Select>
-        <label className="wl-date">From <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set('from', e.target.value)} /></label>
-        <label className="wl-date">To <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set('to', e.target.value)} /></label>
+        <MoreFilters active={[filters.from || filters.to !== instituteToday()]}>
+          <FilterDateRange label="Date" from={filters.from} to={filters.to} onFrom={(value) => set('from', value)} onTo={(value) => set('to', value)} />
+        </MoreFilters>
       </div>
       {result ? (
         <div className="wl-sums">
@@ -655,11 +652,11 @@ function TransactionsTab({ refreshKey, onChanged }) {
           <thead><tr><th>When</th><th>Student</th><th>What</th><th className="wl-num">Amount</th><th className="wl-num">Balance after</th>{can('wallet.reverse') ? <th /> : null}</tr></thead>
           <tbody>
             {error ? (
-              <tr><td colSpan={6}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><p>{error}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button></div></td></tr>
+              <tr><td colSpan={6}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the transactions</h3><p>{error}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button></div></td></tr>
             ) : !result ? (
               <tr><td colSpan={6}><div className="wl-muted">Loading…</div></td></tr>
             ) : result.rows.length === 0 ? (
-              <tr><td colSpan={6}><div className="empty-state"><Icon className="ti ti-receipt" /><p>No transactions match.</p></div></td></tr>
+              <tr><td colSpan={6}><div className="empty-state"><Icon className="ti ti-receipt" /><h3>No transactions match</h3></div></td></tr>
             ) : (
               <TransactionRows rows={result.rows} showStudent canReverse={can('wallet.reverse')} onReverse={reverse} busyId={busyId} />
             )}
@@ -732,25 +729,22 @@ export default function WalletPage() {
         />
       </div>
 
-      <div className="wl-stats" aria-live="polite">
-        <div className="wl-stat"><Icon className="ti ti-id-badge" /><div><p className="wl-stat-value">{stat(totals?.wallets)}</p><p className="wl-stat-label">Wallets</p></div></div>
-        <div className="wl-stat"><Icon className="ti ti-wallet" /><div><p className="wl-stat-value">{stat(formatMoney(totals?.balance))}</p><p className="wl-stat-label">Held in wallets</p></div></div>
-        <div className="wl-stat warn"><Icon className="ti ti-alert" /><div><p className="wl-stat-value">{stat(formatMoney(totals?.outstandingCredit))}</p><p className="wl-stat-label">Out on credit</p></div></div>
-        <div className="wl-stat good"><Icon className="ti ti-shopping-cart" /><div><p className="wl-stat-value">{stat(formatMoney(totals?.todaySales))}</p><p className="wl-stat-label">Sales today</p></div></div>
-      </div>
+      <SummaryTiles aria-live="polite" loading={!data && !error}>
+        <SummaryTile icon="ti-id-badge" tone="teal" value={stat(totals?.wallets)} label="Wallets" />
+        <SummaryTile icon="ti-wallet" tone="teal" value={stat(formatMoney(totals?.balance))} label="Held in wallets" />
+        <SummaryTile icon="ti-alert" tone="orange" value={stat(formatMoney(totals?.outstandingCredit))} label="Out on credit" />
+        <SummaryTile icon="ti-shopping-cart" tone="green" value={stat(formatMoney(totals?.todaySales))} label="Sales today" />
+      </SummaryTiles>
 
       <div className="section-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'wallets'} className={tab === 'wallets' ? 'is-on' : ''} onClick={() => setTab('wallets')}><Icon className="ti ti-id-badge" /> Wallets</button>
-        <button type="button" role="tab" aria-selected={tab === 'transactions'} className={tab === 'transactions' ? 'is-on' : ''} onClick={() => setTab('transactions')}><Icon className="ti ti-receipt" /> Transactions</button>
+        <button type="button" role="tab" aria-selected={tab === 'wallets'} onClick={() => setTab('wallets')}><Icon className="ti ti-id-badge" /> Wallets</button>
+        <button type="button" role="tab" aria-selected={tab === 'transactions'} onClick={() => setTab('transactions')}><Icon className="ti ti-receipt" /> Transactions</button>
       </div>
 
       {tab === 'transactions' ? <TransactionsTab refreshKey={refreshKey} onChanged={changed} /> : (
         <>
           <div className="filter-bar">
-            <div className="search-wrapper">
-              <Icon className="ti ti-search" />
-              <input type="text" className="search-input" placeholder="Search by name, mobile, ID or card number…" value={search} maxLength={80} onChange={(e) => setSearch(e.target.value)} aria-label="Search wallets" />
-            </div>
+            <SearchBar value={search} onChange={setSearch} placeholder="Search by name, mobile, ID or card number…" maxLength={80} aria-label="Search wallets" />
             <div className="wl-seg" role="tablist" aria-label="Filter wallets">
               {FILTERS.map((f) => (
                 <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} className={filter === f.key ? 'is-on' : ''} onClick={() => { setFilter(f.key); setPage(1); }}>{f.label}</button>
@@ -763,12 +757,12 @@ export default function WalletPage() {
               <thead><tr><th>Student</th><th>Card</th><th className="wl-num">Balance</th><th>Last used</th></tr></thead>
               <tbody>
                 {error ? (
-                  <tr><td colSpan={4}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><p>{error}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button></div></td></tr>
+                  <tr><td colSpan={4}><div className="empty-state" role="alert"><Icon className="ti ti-alert" /><h3>Could not load the wallets</h3><p>{error}</p><button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button></div></td></tr>
                 ) : !data ? (
                   [...Array(5)].map((_, i) => <tr key={i}>{[...Array(4)].map((__, j) => <td key={j}><div className="skeleton-line skeleton-short" /></td>)}</tr>)
                 ) : data.rows.length === 0 ? (
                   <tr><td colSpan={4}><div className="empty-state"><Icon className="ti ti-wallet" />
-                    <p>{debounced || filter !== 'all' ? 'No wallet matches.' : 'No wallets yet. Issue a card to a student to start.'}</p></div></td></tr>
+                    <h3>No wallets found</h3><p>{debounced || filter !== 'all' ? 'No wallet matches the search and filter.' : 'Issue a card to a student to start.'}</p></div></td></tr>
                 ) : data.rows.map((row) => (
                   <tr key={row.id} className="wl-click" tabIndex={0} onClick={() => setOpen(row.candidateId)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(row.candidateId); }}>
                     <td><strong>{row.studentName}</strong><div className="wl-sub">ID {row.candidateId}{row.mobile ? ` · ${row.mobile}` : ''}</div></td>

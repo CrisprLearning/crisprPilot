@@ -169,7 +169,7 @@ export default function AdmissionEmailDrawer({ rows, pool, course, onClose, onSe
           <div className="asset-form-section-title"><Icon className="ti ti-eye" /> Preview</div>
           <p className="field-static-label">To: <strong>{preview.to}</strong></p>
           <p className="field-static-label">Subject: <strong>{preview.subject}</strong></p>
-          <div className="adm-preview-html" aria-label="Email preview" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(preview.html || '', { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['srcset'] }) }} />
+          <div className="adm-preview-html" data-theme="light" aria-label="Email preview" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(preview.html || '', { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['srcset'] }) }} />
         </div>
       )}
       {confirming && (

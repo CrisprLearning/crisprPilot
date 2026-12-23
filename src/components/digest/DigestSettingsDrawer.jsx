@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../DatePicker';
 import Icon from '../Icon';
 import Select from '../Select';
 import SelectDropdown from '../SelectDropdown';
@@ -158,7 +159,7 @@ export default function DigestSettingsDrawer({ onClose, onSaved, showToast }) {
               <div className="asset-form-grid">
                 <div className="field-cell">
                   <div className="float-field float-always">
-                    <input type="time" className="float-control" value={form.sendTime} disabled={saving} required onChange={(event) => set({ sendTime: event.target.value })} aria-label="Send time" data-testid="digest-send-time" />
+                    <DateInput type="time" className="float-control" value={form.sendTime} disabled={saving} required onChange={(event) => set({ sendTime: event.target.value })} aria-label="Send time" data-testid="digest-send-time" />
                     <span className="float-label">Send time ({timeZoneLabel()})</span>
                   </div>
                   <span className="field-hint">The server checks every ten minutes, so it leaves within ten minutes of this time.</span>

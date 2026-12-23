@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import Icon from '../components/Icon';
+import { SummaryTile, SummaryTiles, TileSkeletons } from '../components/SummaryTile';
 import Select from '../components/Select';
 import { apiError } from '../lib/api';
 import { formatMoney } from '../lib/money';
@@ -155,15 +157,15 @@ export default function WalletLedgerPage() {
         {mode === 'day' ? (
           <div className="vl-day">
             <button type="button" className="vl-step" aria-label="Previous day" onClick={() => setDay((d) => shiftDay(d, -1))}><Icon className="ti ti-angle-left" /></button>
-            <input type="date" aria-label="Day" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            <DateInput type="date" aria-label="Day" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} />
             <button type="button" className="vl-step" aria-label="Next day" disabled={day >= today} onClick={() => setDay((d) => shiftDay(d, 1))}><Icon className="ti ti-angle-right" /></button>
             {day !== today ? <button type="button" className="vl-chip" onClick={() => setDay(today)}>Today</button> : null}
             <button type="button" className={`vl-chip ${day === shiftDay(today, -1) ? 'is-on' : ''}`} onClick={() => setDay(shiftDay(today, -1))}>Yesterday</button>
           </div>
         ) : (
           <div className="vl-day">
-            <label className="wl-date">From <input type="date" value={range.from} max={range.to || today} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} /></label>
-            <label className="wl-date">To <input type="date" value={range.to} min={range.from || undefined} max={today} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} /></label>
+            <label className="wl-date">From <DateInput type="date" value={range.from} max={range.to || today} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} /></label>
+            <label className="wl-date">To <DateInput type="date" value={range.to} min={range.from || undefined} max={today} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} /></label>
             {presets(today).map((p) => (
               <button key={p.key} type="button" className={`vl-chip ${range.from === p.from && range.to === p.to ? 'is-on' : ''}`} onClick={() => setRange({ from: p.from, to: p.to })}>{p.label}</button>
             ))}
@@ -180,21 +182,21 @@ export default function WalletLedgerPage() {
       {rangeProblem ? <div className="vl-alert" role="alert"><Icon className="ti ti-alert" /> {rangeProblem}</div> : null}
       {error ? (
         <div className="empty-state" role="alert">
-          <Icon className="ti ti-alert" /><p>{error}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+          <Icon className="ti ti-alert" /><h3>Could not load the ledger</h3><p>{error}</p>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : !report ? (
-        <div className="wl-muted">Loading…</div>
+        <TileSkeletons />
       ) : (
         <div className={loading ? 'vl-stale' : ''} aria-busy={loading}>
           <p className="vl-period"><strong>{periodText}</strong> · {placeName}</p>
 
-          <div className="wl-stats vl-stats" aria-live="polite">
-            <div className="wl-stat good"><Icon className="ti ti-shopping-cart" /><div><p className="wl-stat-value">{formatMoney(t.gross)}</p><p className="wl-stat-label">Total sales · {t.sales} {t.sales === 1 ? 'sale' : 'sales'}</p></div></div>
-            <div className="wl-stat"><Icon className="ti ti-wallet" /><div><p className="wl-stat-value">{formatMoney(t.fromBalance)}</p><p className="wl-stat-label">Debited from wallets</p></div></div>
-            <div className="wl-stat warn"><Icon className="ti ti-alert" /><div><p className="wl-stat-value">{formatMoney(t.creditGiven)}</p><p className="wl-stat-label">Given on credit · {t.creditSales} {t.creditSales === 1 ? 'sale' : 'sales'}</p></div></div>
-            <div className="wl-stat muted"><Icon className="ti ti-back-left" /><div><p className="wl-stat-value">{formatMoney(t.reversedAmount)}</p><p className="wl-stat-label">Reversed · {t.reversed} (not in the totals)</p></div></div>
-          </div>
+          <SummaryTiles aria-live="polite">
+            <SummaryTile icon="ti-shopping-cart" tone="green" value={formatMoney(t.gross)} label={<>Total sales · {t.sales} {t.sales === 1 ? 'sale' : 'sales'}</>} />
+            <SummaryTile icon="ti-wallet" tone="teal" value={formatMoney(t.fromBalance)} label="Debited from wallets" />
+            <SummaryTile icon="ti-alert" tone="orange" value={formatMoney(t.creditGiven)} label={<>Given on credit · {t.creditSales} {t.creditSales === 1 ? 'sale' : 'sales'}</>} />
+            <SummaryTile icon="ti-back-left" tone="gray" value={formatMoney(t.reversedAmount)} label={<>Reversed · {t.reversed} (not in the totals)</>} />
+          </SummaryTiles>
 
           <div className="vl-strip">
             {byStationScope ? (

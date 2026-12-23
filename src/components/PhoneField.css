@@ -1,4 +1,86 @@
-/* A country code picker and the national number on one row (PhoneField.jsx). */
-.phone-field { display: flex; gap: 8px; align-items: stretch; }
-.phone-field .phone-field-code { flex: 0 0 150px; width: 150px; }
-.phone-field input { flex: 1; min-width: 0; }
+/* A phone number as one field: flag and calling code, then the national number
+   (PhoneField.jsx). It looks the same on every form: `:not(#_)` outranks the
+   input and dropdown styles of whichever page or dialog it is on. */
+.phone-field:not(#_) {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--info-line);
+  border-radius: 8px;
+  background: var(--panel);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.phone-field:not(#_):hover { border-color: #94a3b8; }
+.phone-field:not(#_):focus-within { border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12); }
+.phone-field.is-invalid:not(#_) { border-color: var(--rose-55); }
+.phone-field.is-invalid:not(#_):focus-within { box-shadow: 0 0 0 3px rgba(209, 23, 74, 0.12); }
+.phone-field.is-disabled:not(#_) { border-color: var(--line); background: var(--surface-sunken); }
+
+.phone-field .ui-select--phone-field-code:not(#_) {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  gap: 6px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 7px 0 0 7px;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.phone-field .ui-select--phone-field-code:not(#_):is(:hover, .open, :focus-visible):not(:disabled) { background: var(--panel-soft); }
+.phone-field .ui-select--phone-field-code:not(#_) .filter-dropdown-label { display: inline-flex; align-items: center; gap: 8px; overflow: visible; }
+
+.phone-field input.phone-field-number:not(#_) {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0 7px 7px 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.phone-field input.phone-field-number:not(#_)::placeholder { color: #94a3b8; opacity: 1; }
+.phone-field input.phone-field-number:not(#_):disabled { color: var(--muted); cursor: not-allowed; }
+
+/* The field's label, alike on every form. */
+.field-cell:has(> .phone-field):not(#_) { display: flex; flex-direction: column; gap: 6px; }
+.field-cell:has(> .phone-field):not(#_) > span:first-child { display: block; margin: 0; color: var(--blue-45); font-size: 12px; font-weight: 600; }
+
+/* In a form dialog the other fields carry their label on the border; so does this one. */
+.form-modal .phone-field:not(#_) { height: 40px; }
+.form-modal .field-cell:has(> .phone-field):not(#_) { position: relative; }
+.form-modal .field-cell:has(> .phone-field):not(#_) > span:first-child {
+  position: absolute;
+  top: 0;
+  left: 9px;
+  z-index: 1;
+  padding: 0 5px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.2px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.form-modal .field-cell:has(> .phone-field.is-invalid):not(#_) > span:first-child { color: var(--rose-55); }
+
+/* Inside a field that already draws the border and the label. */
+.float-field > .phone-field:not(#_) { height: 38px; border: 0; background: transparent; box-shadow: none; }

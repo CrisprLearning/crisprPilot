@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import VideoPreview from '../components/VideoPreview';
 import { confirmDialog, promptDialog } from '../components/DialogHost';
@@ -109,12 +111,12 @@ function VideoDetailsModal({ video, folderName, onClose }) {
           <div style={{ marginBottom: '20px' }}>
             <VideoPreview sourceKey={video.id} title={video.title} />
           </div>
-          <div style={{ padding: '15px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+          <div style={{ padding: '15px', background: 'var(--surface-sunken)', borderRadius: '8px', border: '1px solid var(--line)' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
               {facts.map(([label, value]) => (
                 <div key={label} style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                  <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>{label}</span>
-                  <span style={{ fontSize: '14px', color: '#1e293b', fontWeight: 500, overflowWrap: 'anywhere' }}>{value}</span>
+                  <span style={{ fontSize: '12px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>{label}</span>
+                  <span style={{ fontSize: '14px', color: 'var(--ink)', fontWeight: 500, overflowWrap: 'anywhere' }}>{value}</span>
                 </div>
               ))}
             </div>
@@ -142,7 +144,7 @@ function MoveVideoModal({ video, folders, saving, onClose, onMove }) {
             <div className="form-group">
               <label>Move “{video.title}” to <span className="required">*</span></label>
               {options.length === 0 && !canLeaveFolder ? (
-                <p style={{ color: '#64748b', fontSize: '14px', margin: 0 }}>There is no folder to move this video to.</p>
+                <p style={{ color: 'var(--muted)', fontSize: '14px', margin: 0 }}>There is no folder to move this video to.</p>
               ) : (
                 <Select value={target} onChange={(e) => setTarget(e.target.value)}>
                   <option value="">Select folder</option>
@@ -240,15 +242,15 @@ function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
           </div>
           <div
             className={`ba-upload-zone${dragOver ? ' ba-dragover' : ''}`}
-            style={{ border: '2px dashed #cbd5e0', borderRadius: '8px', padding: '30px', textAlign: 'center', background: '#f8fafc', cursor: running ? 'not-allowed' : 'pointer', opacity: running ? 0.6 : 1 }}
+            style={{ border: '2px dashed var(--blue-87)', borderRadius: '8px', padding: '30px', textAlign: 'center', background: 'var(--surface-sunken)', cursor: running ? 'not-allowed' : 'pointer', opacity: running ? 0.6 : 1 }}
             onClick={() => { if (!running) fileInputRef.current?.click(); }}
             onDragOver={(e) => { e.preventDefault(); if (!running) setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
             onDrop={(e) => { e.preventDefault(); setDragOver(false); if (!running) addFiles(e.dataTransfer.files); }}
           >
             <Icon className="ti ti-cloud-up" style={{ fontSize: '48px', color: '#94a3b8', marginBottom: '15px', display: 'block' }} />
-            <h4 style={{ margin: '0 0 5px 0', color: '#334155', fontSize: '16px', fontWeight: 600 }}>Drag &amp; Drop Videos Here</h4>
-            <p style={{ margin: '0 0 15px 0', color: '#64748b', fontSize: '14px' }}>or click to browse files</p>
+            <h4 style={{ margin: '0 0 5px 0', color: 'var(--ink-2)', fontSize: '16px', fontWeight: 600 }}>Drag &amp; Drop Videos Here</h4>
+            <p style={{ margin: '0 0 15px 0', color: 'var(--muted)', fontSize: '14px' }}>or click to browse files</p>
             <button type="button" className="ba-btn" disabled={running} style={{ background: '#005f73', color: 'white', padding: '8px 16px', border: 'none', borderRadius: '4px' }}>
               Browse Files
             </button>
@@ -256,11 +258,11 @@ function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
           </div>
 
           {skipped.length > 0 && (
-            <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', background: '#fff0f3', border: '1px solid #ffd6df', borderRadius: '6px', color: '#b0123f', fontSize: '13px' }}>
+            <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', background: 'var(--danger-bg)', border: '1px solid var(--danger-line)', borderRadius: '6px', color: 'var(--danger)', fontSize: '13px' }}>
               {skipped.map((item, index) => (
                 <div key={`${item.name}-${index}`} style={{ overflowWrap: 'anywhere' }}>“{item.name}” was not added: {item.reason}.</div>
               ))}
-              <div style={{ color: '#b0123f', marginTop: skipped.length > 0 ? '4px' : 0 }}>Only video files (MP4, MOV, MKV, WebM and similar) can be uploaded.</div>
+              <div style={{ color: 'var(--danger)', marginTop: skipped.length > 0 ? '4px' : 0 }}>Only video files (MP4, MOV, MKV, WebM and similar) can be uploaded.</div>
             </div>
           )}
 
@@ -286,13 +288,13 @@ function UploadModal({ folders, initialFolder, onClose, onUploaded }) {
                     {(item.state === 'uploading' || item.state === 'done') && (
                       <div className="ba-progress-bar"><div className="ba-progress-fill" style={{ width: `${item.state === 'done' ? 100 : percent}%` }} /></div>
                     )}
-                    {item.error && <div role="alert" style={{ color: item.state === 'failed' ? '#b0123f' : '#64748b', fontSize: '13px' }}>{item.error}</div>}
+                    {item.error && <div role="alert" style={{ color: item.state === 'failed' ? 'var(--danger)' : 'var(--muted)', fontSize: '13px' }}>{item.error}</div>}
                   </div>
                 );
               })}
             </div>
           )}
-          {running && <p style={{ color: '#64748b', fontSize: '13px', margin: '10px 0 0' }}>Keep this window open until the uploads finish.</p>}
+          {running && <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '10px 0 0' }}>Keep this window open until the uploads finish.</p>}
         </div>
         <div className="crispr-modal-footer">
           <button type="button" className="btn-modal-cancel" onClick={close}>{running ? 'Cancel Upload' : finished > 0 ? 'Close' : 'Cancel'}</button>
@@ -500,7 +502,7 @@ export default function BunnyAdminPage() {
 
   const rangeStart = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const rangeEnd = Math.min(rangeStart + videos.length - 1, total);
-  const stat = (value) => (summaryState === 'ready' ? value : summaryState === 'loading' ? '…' : '—');
+  const stat = (value) => (summaryState === 'ready' ? value : '—');
   const approx = summary && !summary.complete ? '+' : '';
 
   return (
@@ -521,7 +523,7 @@ export default function BunnyAdminPage() {
         />
       </div>
 
-      <div className="ba-stats-grid">
+      <div className="ba-stats-grid" {...tilesLoading(summaryState === 'loading')}>
         <div className="ba-stat-card">
           <div className="ba-stat-icon ba-purple"><Icon className="ti ti-video-camera" /></div>
           <div className="ba-stat-info"><h3>{stat(summary?.videos?.toLocaleString())}</h3><p>Total Videos</p></div>
@@ -541,16 +543,7 @@ export default function BunnyAdminPage() {
       </div>
 
       <div className="ba-filter-bar" style={{ display: 'flex', gap: '15px', marginBottom: '20px', alignItems: 'center' }}>
-        <div className="ba-search-wrapper" style={{ flex: 1, position: 'relative' }}>
-          {searchText ? (
-            <button type="button" aria-label="Clear search" onClick={() => setSearchText('')} style={{ position: 'absolute', left: '15px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center' }}>
-              <Icon className="ti ti-close" />
-            </button>
-          ) : (
-            <Icon className="ti ti-search" style={{ position: 'absolute', left: '15px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-          )}
-          <input aria-label="Search videos by title" type="text" className="ba-search-input" placeholder="Search videos by title..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
-        </div>
+        <SearchBar style={{ flex: 1 }} value={searchText} onChange={setSearchText} placeholder="Search videos by title..." />
         <Select value={orderBy} aria-label="Sort videos" onChange={(e) => { setOrderBy(e.target.value); setCurrentPage(1); }}>
           {VIDEO_ORDERS.map((o) => <option key={o.value} value={o.value}>Sort by {o.label}</option>)}
         </Select>
@@ -567,16 +560,7 @@ export default function BunnyAdminPage() {
             )}
           </div>
 
-          <div className="ba-search-wrapper" style={{ position: 'relative', marginBottom: '15px' }}>
-            {folderSearchQuery ? (
-              <button type="button" aria-label="Clear search" onClick={() => { setFolderSearchQuery(''); setCurrentFolderPage(1); }} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', color: '#94a3b8', display: 'flex', alignItems: 'center' }}>
-                <Icon className="ti ti-close" />
-              </button>
-            ) : (
-              <Icon className="ti ti-search" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', color: '#94a3b8' }} />
-            )}
-            <input aria-label="Search folders" type="text" className="ba-search-input" placeholder="Search folders..." value={folderSearchQuery} onChange={(e) => { setFolderSearchQuery(e.target.value); setCurrentFolderPage(1); }} style={{ padding: '8px 10px 8px 30px', fontSize: '13px', height: '36px' }} />
-          </div>
+          <SearchBar style={{ marginBottom: '15px' }} value={folderSearchQuery} onChange={(text) => { setFolderSearchQuery(text); setCurrentFolderPage(1); }} placeholder="Search folders..." />
 
           <ul className="ba-folder-list">
             <li className={`ba-folder-item ${selectedFolder === '' ? 'ba-active' : ''}`} onClick={() => selectFolder('')}>
@@ -610,21 +594,21 @@ export default function BunnyAdminPage() {
             ))}
           </ul>
 
-          {foldersState === 'loading' && folders.length === 0 && <p style={{ color: '#64748b', fontSize: '13px', margin: '10px 0 0' }}>Loading folders…</p>}
+          {foldersState === 'loading' && folders.length === 0 && <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '10px 0 0' }}>Loading folders…</p>}
           {foldersState === 'error' && (
-            <p role="alert" style={{ color: '#b0123f', fontSize: '13px', margin: '10px 0 0' }}>
+            <p role="alert" style={{ color: 'var(--danger)', fontSize: '13px', margin: '10px 0 0' }}>
               {foldersError} <button type="button" className="name-link" onClick={loadFolders}>Retry</button>
             </p>
           )}
           {foldersState === 'ready' && filteredFolders.length === 0 && (
-            <p style={{ color: '#64748b', fontSize: '13px', margin: '10px 0 0' }}>{folders.length === 0 ? 'No folders yet.' : 'No folders match your search.'}</p>
+            <p style={{ color: 'var(--muted)', fontSize: '13px', margin: '10px 0 0' }}>{folders.length === 0 ? 'No folders yet.' : 'No folders match your search.'}</p>
           )}
 
           {filteredFolders.length > FOLDER_PAGE_SIZE && (
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '15px', borderTop: '1px solid #eee', paddingTop: '10px' }}>
-              <button type="button" aria-label="Previous folders" onClick={() => setCurrentFolderPage(Math.max(1, safeFolderPage - 1))} disabled={safeFolderPage === 1} style={{ padding: '4px 8px', background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', cursor: safeFolderPage === 1 ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-left" /></button>
-              <span style={{ fontSize: '12px', color: '#64748b', padding: '0 10px' }}>{safeFolderPage} / {folderTotalPages}</span>
-              <button type="button" aria-label="Next folders" onClick={() => setCurrentFolderPage(Math.min(folderTotalPages, safeFolderPage + 1))} disabled={safeFolderPage >= folderTotalPages} style={{ padding: '4px 8px', background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', cursor: safeFolderPage >= folderTotalPages ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-right" /></button>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '15px', borderTop: '1px solid var(--line-soft)', paddingTop: '10px' }}>
+              <button type="button" aria-label="Previous folders" onClick={() => setCurrentFolderPage(Math.max(1, safeFolderPage - 1))} disabled={safeFolderPage === 1} style={{ padding: '4px 8px', background: 'none', border: '1px solid var(--line)', borderRadius: '4px', cursor: safeFolderPage === 1 ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-left" /></button>
+              <span style={{ fontSize: '12px', color: 'var(--muted)', padding: '0 10px' }}>{safeFolderPage} / {folderTotalPages}</span>
+              <button type="button" aria-label="Next folders" onClick={() => setCurrentFolderPage(Math.min(folderTotalPages, safeFolderPage + 1))} disabled={safeFolderPage >= folderTotalPages} style={{ padding: '4px 8px', background: 'none', border: '1px solid var(--line)', borderRadius: '4px', cursor: safeFolderPage >= folderTotalPages ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-right" /></button>
             </div>
           )}
         </div>
@@ -650,7 +634,7 @@ export default function BunnyAdminPage() {
               <h3>Could not load videos</h3>
               <p>{loadError}</p>
               <button type="button" className="ba-btn" onClick={refreshAll} style={{ marginTop: '15px', background: '#005f73', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer' }}>
-                <Icon className="ti ti-reload" style={{ fontSize: 'inherit', color: 'inherit', margin: 0, display: 'inline' }} /> Try Again
+                <Icon className="ti ti-reload" style={{ fontSize: 'inherit', color: 'inherit', margin: 0, display: 'inline' }} /> Retry
               </button>
             </div>
           )}
@@ -688,12 +672,12 @@ export default function BunnyAdminPage() {
           )}
 
           {!isLoading && !loadError && videos.length > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px', padding: '15px', border: '1px solid #e2e8f0', borderRadius: '6px', background: 'white', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ color: '#64748b', fontSize: '14px' }}>Showing {rangeStart}-{rangeEnd} of {total.toLocaleString()} videos</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px', padding: '15px', border: '1px solid var(--line)', borderRadius: '6px', background: 'var(--panel)', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ color: 'var(--muted)', fontSize: '14px' }}>Showing {rangeStart}-{rangeEnd} of {total.toLocaleString()} videos</div>
               <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                <button type="button" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} style={{ padding: '6px 12px', border: '1px solid #e2e8f0', background: 'white', borderRadius: '4px', cursor: currentPage === 1 ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-left" /> Previous</button>
-                <span style={{ fontSize: '14px', color: '#334155', padding: '0 10px' }}>Page {currentPage} of {lastPage}</span>
-                <button type="button" onClick={() => setCurrentPage((p) => Math.min(lastPage, p + 1))} disabled={currentPage >= lastPage} style={{ padding: '6px 12px', border: '1px solid #e2e8f0', background: 'white', borderRadius: '4px', cursor: currentPage >= lastPage ? 'not-allowed' : 'pointer' }}>Next <Icon className="ti ti-angle-right" /></button>
+                <button type="button" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} style={{ padding: '6px 12px', border: '1px solid var(--line)', background: 'var(--panel)', borderRadius: '4px', cursor: currentPage === 1 ? 'not-allowed' : 'pointer' }}><Icon className="ti ti-angle-left" /> Previous</button>
+                <span style={{ fontSize: '14px', color: 'var(--ink-2)', padding: '0 10px' }}>Page {currentPage} of {lastPage}</span>
+                <button type="button" onClick={() => setCurrentPage((p) => Math.min(lastPage, p + 1))} disabled={currentPage >= lastPage} style={{ padding: '6px 12px', border: '1px solid var(--line)', background: 'var(--panel)', borderRadius: '4px', cursor: currentPage >= lastPage ? 'not-allowed' : 'pointer' }}>Next <Icon className="ti ti-angle-right" /></button>
               </div>
             </div>
           )}
@@ -701,7 +685,7 @@ export default function BunnyAdminPage() {
           {!isLoading && !loadError && videos.length === 0 && (
             <div className="ba-empty-state">
               <Icon className="ti ti-package" />
-              <h3>No Videos Found</h3>
+              <h3>No videos found</h3>
               <p>{search ? 'No video title matches your search.' : selectedFolder ? 'This folder has no videos yet.' : canEdit ? 'Upload your first video to get started.' : 'The video library is empty.'}</p>
             </div>
           )}

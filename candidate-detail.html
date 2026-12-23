@@ -469,7 +469,7 @@
                      <!-- Student Header -->
                      <div class="student-header">
                         <div class="student-header-content">
-                           <img ng-src="{{candidate.photo || 'assets/img/default_user.png'}}" class="student-avatar">
+                           <img photo-src="{{candidate.photo || 'assets/img/default_user.png'}}" class="student-avatar">
                            <div class="student-info" style="flex: 1;">
                               <h2>{{candidate.name}}</h2>
                               <div class="student-meta">
@@ -838,7 +838,7 @@
                                     style="width: 100px; height: 100px; border-radius: 50%; background: linear-gradient(135deg, #006073 0%, #004d5c 100%); display: flex; align-items: center; justify-content: center; color: white; font-size: 36px; font-weight: 700;">
                                     {{getInitials(candidate.mentor.name)}}
                                  </div>
-                                 <img ng-if="candidate.mentor.photo" ng-src="{{candidate.mentor.photo}}"
+                                 <img ng-if="candidate.mentor.photo" photo-src="{{candidate.mentor.photo}}"
                                     style="width: 100px; height: 100px; border-radius: 50%; object-fit: cover; border: 3px solid #006073;">
                               </div>
 
@@ -1064,7 +1064,7 @@
                               style="width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(135deg, #006073 0%, #004d5c 100%); display: flex; align-items: center; justify-content: center; color: white; font-size: 20px; font-weight: 700;">
                               {{getInitials(mentor.name)}}
                            </div>
-                           <img ng-if="mentor.photo" ng-src="{{mentor.photo}}"
+                           <img ng-if="mentor.photo" photo-src="{{mentor.photo}}"
                               style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover;">
                         </div>
 
@@ -1123,6 +1123,7 @@
    <script type="text/javascript" src="assets/js/jquery-1.10.2.min.js"></script>
    <script type="text/javascript" src="assets/js/jqueryui-1.10.3.min.js"></script>
    <script type="text/javascript" src="assets/js/angular.min.js"></script>
+   <script type="text/javascript" src="assets/js/photo-cache.js"></script>
    <script type="text/javascript" src="assets/js/angular-cookies.min.js"></script>
    <script type="text/javascript" src="assets/js/bootstrap.min.js"></script>
    <script type="text/javascript" src="assets/js/enquire.min.js"></script>

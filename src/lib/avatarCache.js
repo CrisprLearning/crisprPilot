@@ -1,29 +1,34 @@
-// Keeps the signed-in user's profile photo in this browser, so the shell
-// (sidebar, Home, My Profile) does not ask the CDN for it on every page load.
+// Keeps the signed-in user's own profile photo ready for the first paint of
+// the shell (sidebar, Home, My Profile), so it does not flash their initials
+// on every page load.
 //
-// The photo's address is its version: every upload is stored under a new
-// address (crispr-api docs/USER_PREFERENCES_API.md), so the copy is good for
-// as long as the address is the same and is replaced when it changes.
+// Everyone's photos are kept by src/lib/photoCache.js; reading that store
+// takes a moment, so this one small photo is also kept as a data URL in
+// localStorage, which can be read at once. It lasts as long as the copy it was
+// made from (30 days), and is replaced when the photo's address changes.
 //
-// One photo is kept, as a data URL in localStorage, and only when it is small
-// (the console uploads a 256 px JPEG of a few KB). Anything that goes wrong
-// (storage blocked or full, the CDN refusing a cross-origin read, a photo too
-// large to keep) simply means the picture is shown straight from its address,
-// where the browser's own cache still applies.
+// A photo too large to keep here (the console uploads a 256 px JPEG of a few
+// KB) or storage that is blocked just means it comes from the shared store.
 
 import { useEffect, useState } from 'react';
+import { PHOTO_MAX_AGE_MS, forgetPhoto, photoCopy, storePhoto, useCachedPhoto } from './photoCache.js';
 
 const STORAGE_KEY = 'crisprPilotAvatar.v1';
 const MAX_BYTES = 120 * 1024; // of the image itself; larger photos are not kept
 
-let memory = read();         // { url, dataUrl } | null
-const inFlight = new Map();  // url → Promise<string|null>
+let memory = read();         // { url, dataUrl, savedAt } | null
 const listeners = new Set();
+
+// A copy without a time was made before copies expired: it counts as old.
+function isFresh(savedAt) {
+  return Date.now() - (Number(savedAt) || 0) < PHOTO_MAX_AGE_MS;
+}
 
 function read() {
   try {
     const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || 'null');
     return stored && typeof stored.url === 'string' && typeof stored.dataUrl === 'string' && stored.dataUrl.startsWith('data:image/')
+      && isFresh(stored.savedAt)
       ? stored
       : null;
   } catch {
@@ -31,8 +36,8 @@ function read() {
   }
 }
 
-function keep(url, dataUrl) {
-  memory = { url, dataUrl };
+function keep(url, dataUrl, savedAt) {
+  memory = { url, dataUrl, savedAt };
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memory));
   } catch {
@@ -63,12 +68,14 @@ export function cachedAvatar(url) {
 // first paint after an upload reaches the CDN.
 export async function primeAvatar(url, blob) {
   if (!url) return;
+  await storePhoto(url, blob);
   const dataUrl = await toDataUrl(blob);
-  if (dataUrl) keep(url, dataUrl);
+  if (dataUrl) keep(url, dataUrl, Date.now());
 }
 
 // Forget the stored photo (it was removed, or someone else signed in).
 export function forgetAvatar() {
+  if (memory) forgetPhoto(memory.url);
   memory = null;
   try {
     window.localStorage.removeItem(STORAGE_KEY);
@@ -78,34 +85,16 @@ export function forgetAvatar() {
   listeners.forEach((listener) => listener());
 }
 
-// Download `url` once and store it. Resolves with the data URL, or null when
-// it could not be kept (the caller then shows the address itself).
-function fetchAvatar(url) {
-  if (inFlight.has(url)) return inFlight.get(url);
-  const request = fetch(url, { mode: 'cors', credentials: 'omit' })
-    .then((response) => (response.ok ? response.blob() : null))
-    .then(toDataUrl)
-    .then((dataUrl) => {
-      if (dataUrl) keep(url, dataUrl);
-      return dataUrl;
-    })
-    .catch(() => null)
-    .finally(() => inFlight.delete(url));
-  inFlight.set(url, request);
-  return request;
-}
-
 /**
- * What to put in <img src> for the signed-in user's photo at `url`:
- *   - the stored copy when there is one (no request at all);
- *   - otherwise nothing while it is fetched once (the caller shows initials
- *     for that moment), then the stored copy;
- *   - the address itself when the photo could not be kept.
- * Returns null when there is no photo.
+ * What to put in <img src> for the signed-in user's photo at `url`: the copy
+ * kept here when there is one, else what the shared store has for it (nothing
+ * while it is being read, when the caller shows initials). Null when there is
+ * no photo.
  */
 export function useCachedAvatar(url) {
   const [, rerender] = useState(0);
-  const [direct, setDirect] = useState(null); // the address that has to be shown as is
+  const own = cachedAvatar(url);
+  const shared = useCachedPhoto(own ? null : url);
 
   useEffect(() => {
     const listener = () => rerender((n) => n + 1);
@@ -116,12 +105,12 @@ export function useCachedAvatar(url) {
   useEffect(() => {
     if (!url || cachedAvatar(url)) return undefined;
     let cancelled = false;
-    fetchAvatar(url).then((dataUrl) => {
-      if (!cancelled && !dataUrl) setDirect(url);
+    photoCopy(url).then(async (copy) => {
+      const dataUrl = await toDataUrl(copy?.blob);
+      if (dataUrl && !cancelled) keep(url, dataUrl, copy.savedAt);
     });
     return () => { cancelled = true; };
   }, [url]);
 
-  if (!url) return null;
-  return cachedAvatar(url) || (direct === url ? url : null);
+  return own || shared;
 }

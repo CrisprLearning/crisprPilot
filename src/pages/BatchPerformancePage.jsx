@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import SelectDropdown from '../components/SelectDropdown';
 import { apiError } from '../lib/api';
@@ -11,8 +13,13 @@ import {
 } from './BatchPerformanceWidgets';
 import './BatchPerformancePage.css';
 import BatchCommunity from '../components/engagement/BatchCommunity';
+import CachedPhoto from '../components/CachedPhoto';
 import Select from '../components/Select';
 import { currencySymbol, formatMoneyCompact, paiseToDecimal } from '../lib/money';
+import {
+  chapterList, chapterName, chapterSubject, flagsFor, isUnscored, needsAttention, performanceView, questionSplit, testGap, testTurnout,
+} from '../lib/batchPerformanceModel';
+import { useToast } from '../lib/toast';
 import { instituteLocale } from '../lib/localisation';
 import { formatInstitute } from '../lib/instituteTime';
 
@@ -29,32 +36,11 @@ import { formatInstitute } from '../lib/instituteTime';
  * (header banner, table, pagination) is the shared data-table design.
  */
 
-const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
 // Fees come in minor units of `fees.currency` (the institute's when absent). Shown in
 // full, or abbreviated once that reads better: ₹45,000.00 · ₹12.4 L · $1.2 M
 const rupees = (minor, currency) => formatMoneyCompact(minor ?? 0, { currency });
 
 // ── Roster ──────────────────────────────────────────────────────────────
-// A student who sat tests whose papers carry no total has tests but no
-// score: that is "not scored yet", never "no tests".
-const isUnscored = (s) => s.performance == null && s.testsCounted > 0;
-
-function flagsFor(s) {
-  const flags = [];
-  if (isUnscored(s)) flags.push(['ghost', 'Not scored yet']);
-  else if (s.performance == null) flags.push(['ghost', 'No tests']);
-  else if (s.performance < 50) flags.push(['low', 'Low scores']);
-  if (s.performanceDelta != null && s.performanceDelta <= -10) flags.push(['fair', 'Slipping']);
-  if (s.attendance.tracked && s.attendance.percent != null && s.attendance.percent < 75) flags.push(['low', 'Low attendance']);
-  if (s.lectures === 0) flags.push(['fair', 'No lectures yet']);
-  if (s.activity && s.activity.activeDays === 0) flags.push(['fair', 'Not on the app']);
-  if (s.feesOverdue > 0) flags.push(['fair', 'Fees overdue']);
-  if (s.onLeave) flags.push(['ghost', 'On leave']);
-  if (s.status !== 'active') flags.push(['ghost', 'Inactive']);
-  return flags;
-}
-const needsAttention = (s) => flagsFor(s).some(([tone]) => tone === 'low');
-
 function downloadCsv(students, batchName) {
   const head = ['Rank', 'Student', 'Batch', 'Score %', 'Change', 'Tests counted', 'Last test', 'Accuracy %', 'Attempt rate %', 'Negative marks', 'Attendance % (30d)', 'Present days', 'Absent days', 'Lectures %', 'Active days (30d)', 'Learning minutes (30d)', 'Mentor', 'Residence', `Fees overdue (${currencySymbol()})`, 'Flags'];
   const cell = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
@@ -125,10 +111,7 @@ function Roster({ students, batches, hasActivity, hasMentors, onOpen }) {
   return (
     <>
       <div className="filter-bar bp-roster-bar">
-        <div className="search-wrapper">
-          <Icon className="ti ti-search" />
-          <input className="search-input" type="search" placeholder="Search students or mentors…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search students" />
-        </div>
+        <SearchBar value={query} onChange={setQuery} placeholder="Search students or mentors…" aria-label="Search students" />
         <button type="button" className={`filter-toggle-btn${onlyFlagged ? ' active' : ''}`} onClick={() => setOnlyFlagged((v) => !v)} aria-pressed={onlyFlagged}>
           <Icon className="ti ti-alert" /> Needs attention <span className="filter-count">{flagged}</span>
         </button>
@@ -160,7 +143,7 @@ function Roster({ students, batches, hasActivity, hasMentors, onOpen }) {
                   <td className="bp-num bp-rank">{s.rank ?? '—'}</td>
                   <td>
                     <div className="bp-student">
-                      {s.photo ? <img className="bp-avatar" src={s.photo} alt="" /> : <span className="bp-avatar">{initials(s.name)}</span>}
+                      <CachedPhoto className="bp-avatar" src={s.photo} fallback={<span className="bp-avatar">{initials(s.name)}</span>} />
                       <div className="bp-student-meta">
                         <strong>{s.name}</strong>
                         <small>
@@ -341,50 +324,33 @@ export default function BatchPerformancePage() {
   })), [options]);
 
   const openStudent = (s) => navigate(`/student-360?id=${encodeURIComponent(s.id ?? s.candidateKey)}`);
+  // The PDF report: everything on this page, laid out for paper. The Community
+  // section reads its own data and hands it up, so the report shows the same.
+  const showToast = useToast();
+  const communityRef = useRef(null);
+  const keepCommunity = useCallback((data) => { communityRef.current = data; }, []);
+  const [exporting, setExporting] = useState(false);
+  async function printReport() {
+    if (!report || exporting) return;
+    setExporting(true);
+    try {
+      const { default: exportBatchReport } = await import('../components/batchReport/exportBatchReport');
+      const file = await exportBatchReport({
+        report, view,
+        community: communityRef.current,
+        selection: { batchIds: report.scope.batches.map((b) => b.id), courseId: selectedBatchIds.length ? undefined : courseIdParam || undefined, courseCode: selectedBatchIds.length ? undefined : courseCodeParam || undefined },
+      });
+      showToast('success', 'Report ready', `${file} has been downloaded.`);
+    } catch (e) {
+      showToast('error', 'Could not make the report', apiError(e, 'Could not build the PDF. Try again.').message);
+    } finally {
+      setExporting(false);
+    }
+  }
   const openTest = (t) => navigate(t.type === 'exam' ? `/exam-attempt-report?exam=${t.id}` : `/quiz-attempt-report?quiz=${t.id}`);
 
   // Everything below is derived from the report once, for the cards.
-  const view = useMemo(() => {
-    if (!report) return null;
-    const students = report.students || [];
-    const scopeBatches = report.scope.batches || [];
-    const scored = students.filter((s) => s.performance != null);
-    const byScore = [...scored].sort((a, b) => b.performance - a.performance || a.name.localeCompare(b.name));
-    const moved = scored.filter((s) => s.performanceDelta != null);
-    const tracked = students.filter((s) => s.attendance.tracked && s.attendance.percent != null);
-    const tests = report.tests || [];
-    const turnout = tests.filter((t) => t.strength > 0).map((t) => (t.attempted / t.strength) * 100);
-
-    const bands = Array.from({ length: 10 }, (_, i) => ({ from: i * 10, count: 0 }));
-    scored.forEach((s) => { bands[Math.min(9, Math.floor(s.performance / 10))].count++; });
-
-    const lectureBands = [['none', 'Not started', (p) => p === 0], ['low', 'Under 25%', (p) => p > 0 && p < 25], ['fair', '25–49%', (p) => p >= 25 && p < 50], ['mid', '50–74%', (p) => p >= 50 && p < 75], ['good', '75% and up', (p) => p >= 75]]
-      .map(([tone, label, test]) => ({ key: label, tone, label, value: students.filter((s) => s.lectures != null && test(s.lectures)).length }));
-
-    return {
-      students, scopeBatches, scored, tests,
-      strength: scopeBatches.reduce((s, b) => s + (b.strength || 0), 0),
-      top: byScore.slice(0, 5),
-      improved: [...moved].filter((s) => s.performanceDelta > 0).sort((a, b) => b.performanceDelta - a.performanceDelta).slice(0, 5),
-      slipping: [...moved].filter((s) => s.performanceDelta < 0).sort((a, b) => a.performanceDelta - b.performanceDelta).slice(0, 5),
-      median: byScore.length ? byScore[Math.floor((byScore.length - 1) / 2)].performance : null,
-      best: byScore[0]?.performance ?? null,
-      lowest: byScore[byScore.length - 1]?.performance ?? null,
-      turnout: turnout.length ? Math.round(mean(turnout)) : null,
-      bands,
-      lectureBands,
-      attendanceBands: [
-        { key: 'good', tone: 'good', label: 'High (85%+)', value: tracked.filter((s) => s.attendance.percent >= 85).length },
-        { key: 'fair', tone: 'fair', label: 'Fair (70–84%)', value: tracked.filter((s) => s.attendance.percent >= 70 && s.attendance.percent < 85).length },
-        { key: 'low', tone: 'low', label: 'Low (under 70%)', value: tracked.filter((s) => s.attendance.percent < 70).length },
-        { key: 'none', tone: 'none', label: 'Not tracked', value: students.length - tracked.length },
-      ],
-      lowAttendance: [...tracked].filter((s) => s.attendance.percent < 75).sort((a, b) => a.attendance.percent - b.attendance.percent).slice(0, 5),
-      hasActivity: students.some((s) => s.activity),
-      hasMentors: (report.mentors?.mentors || []).length > 0,
-      highlights: highlightsFor(report),
-    };
-  }, [report]);
+  const view = useMemo(() => (report ? { ...performanceView(report), highlights: highlightsFor(report) } : null), [report]);
 
   const q = report?.questions;
   const eng = report?.engagement;
@@ -392,15 +358,10 @@ export default function BatchPerformancePage() {
   const fees = report?.fees;
   const fb = report?.feedback;
   const cls = report?.classes;
-  // Some test reports say only how many answers were right. Their questions
-  // count as asked and right, but which of the rest were wrong and which left
-  // out is not on record, so attempt rate and accuracy leave them out.
-  const qSplit = q ? (q.breakdownAsked ?? q.asked) : 0;
-  const qUnsplit = q ? Math.max(0, q.asked - qSplit) : 0;
-  const qUnknown = q ? Math.max(0, q.asked - q.correct - q.wrong - q.skipped) : 0;
+  const { split: qSplit, unsplit: qUnsplit, unknown: qUnknown } = questionSplit(q);
   const chapters = q?.chapters || [];
-  const chapterRows = (chapterView === 'weak' ? chapters.slice(0, 6) : [...chapters].reverse().slice(0, 6)).map((c) => ({
-    key: c.number, label: c.name.replace(/^Chapter \d+:\s*/, ''), tag: c.subject.replace(/^Plus (One|Two) - /, (_, y) => `${y === 'One' ? '+1' : '+2'} `).replace('Mathemtatics', 'Maths'),
+  const chapterRows = chapterList(chapters, chapterView).map((c) => ({
+    key: c.number, label: chapterName(c), tag: chapterSubject(c),
     percent: c.percent, tone: scoreTone(c.percent), value: `${c.percent}%`, note: `${c.asked} asked`,
     title: `${c.name} · ${c.correct} right of ${c.asked} asked · ${plural(c.students, 'student')}`,
   }));
@@ -416,8 +377,8 @@ export default function BatchPerformancePage() {
             <p>Scores, attendance, learning and wellbeing for a batch, or for every batch in a course, in one place.</p>
           </div>
         </div>
-        <button type="button" className="bp-head-btn" onClick={() => window.print()} disabled={!report} title="Print or save as PDF">
-          <Icon className="ti ti-printer" /> Print report
+        <button type="button" className="bp-head-btn" onClick={printReport} disabled={!report || loading || Boolean(error) || exporting} title="Download this report as a PDF, ready to print or share">
+          <Icon className={exporting ? 'fa fa-spinner fa-spin' : 'ti ti-printer'} /> {exporting ? 'Preparing PDF…' : 'Print report'}
         </button>
       </div>
 
@@ -476,17 +437,15 @@ export default function BatchPerformancePage() {
       )}
 
       {hasSelection && error && (
-        <div className="empty-state">
+        <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h3>Couldn't load this view</h3>
+          <h3>Could not load this view</h3>
           <p>{error}</p>
         </div>
       )}
 
       {hasSelection && !error && !report && (
-        <div className="bp-stats" aria-busy="true">
-          {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="bp-skeleton" />)}
-        </div>
+        <TileSkeletons count={3} />
       )}
 
       {report && view && !error && (
@@ -613,8 +572,8 @@ export default function BatchPerformancePage() {
                   </thead>
                   <tbody>
                     {view.tests.map((t) => {
-                      const gap = t.everyoneAverage != null && t.max ? Math.round(((t.average - t.everyoneAverage) / t.max) * 100) : null;
-                      const turnout = t.strength > 0 ? Math.round((t.attempted / t.strength) * 100) : null;
+                      const gap = testGap(t);
+                      const turnout = testTurnout(t);
                       return (
                         <tr key={`${t.type}-${t.id}`} className="bp-row-link" onClick={() => openTest(t)}>
                           <td><Pill tone={t.type}>{t.type === 'exam' ? 'Exam' : 'Quiz'}</Pill> <strong>{t.title}</strong></td>
@@ -756,6 +715,7 @@ export default function BatchPerformancePage() {
             courseId={selectedBatchIds.length ? undefined : courseIdParam || undefined}
             courseCode={selectedBatchIds.length ? undefined : courseCodeParam || undefined}
             onOpen={openStudent}
+            onData={keepCommunity}
           />
 
           {/* ── The batch ── */}

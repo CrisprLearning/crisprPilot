@@ -112,3 +112,20 @@ The colour literals across `src` (133 files, about 4,250 values) were remapped t
 | Warning | `#fff3cd`, `#856404` | `#fff1c9`, `#7a4a00` |
 
 Not changed: fonts, radii, layout, the info blues, and about 900 one-off shades that have no counterpart in the candidatePortal palette. The portal build and unit tests pass; Orders, Home and Refunds were checked in the browser.
+
+## Empty, failed and offline states (24 December 2026)
+
+Every menu page (92) was opened in Chrome three times: with every read failing (offline), with every list empty, and with live data. The offline and empty conditions were simulated in the browser; writes were blocked.
+
+| # | What | Status |
+|---|---|---|
+| S1 | One look for "nothing here" and "could not load": `system.css` §4 and `components/StateBlock.jsx`. Same icon tile, title, text and Retry button; a compact size for side panels, drawers and dialogs. Titles are in sentence case and the button always says Retry. | Done |
+| S2 | One banner above the page while the browser is offline, and a short "back online" note. Several failed requests give one toast instead of a stack over the page header. | Done |
+| S3 | Offline and network failures use one message everywhere (`lib/api.js`, `lib/apiError.js`). | Done |
+| S4 | A page whose code cannot be fetched while offline says so and opens by itself on reconnect, instead of reloading into the browser's error page. | Done; not exercised in the browser |
+| S5 | A failed load was shown as an empty list: Schedules (list and calendar), Residences and the students of a residence, Surveys, Roles & Permissions, User Accounts, Locations detail, Preparation Journeys, Digital Signage lists. | Fixed, with Retry |
+| S6 | At-Risk Radar kept its loading skeleton for ever when its first request failed. | Fixed, with Retry |
+| S7 | Leave Tracker, Tasks, Digital Signage and Leads showed 0 in the figures after a failed load. | Fixed: "—" |
+| S8 | Student, lead, referrer and venue pickers read a failed search as "no match". | Fixed: a toast says the search failed; not exercised in the browser |
+
+Not changed: Syllabus opens its built-in copy (with a notice) when the saved one cannot be loaded; Home's My Day and the Tasks board columns keep their one-line text.

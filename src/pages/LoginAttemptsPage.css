@@ -9,7 +9,7 @@
 }
 .login-attempts-page .student-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .login-attempts-page .la-children { font-size: 12px; color: var(--muted, #64748b); margin-top: 2px; }
-.login-attempts-page .la-children a { color: var(--brand, #005f73); font-weight: 600; }
+.login-attempts-page .la-children a { color: var(--brand-ink, #005f73); font-weight: 600; }
 .login-attempts-page .la-sub { font-size: 12px; color: var(--muted, #64748b); margin-top: 3px; }
 .login-attempts-page .la-attempts { font-size: 13px; color: var(--ink, #1e293b); white-space: nowrap; }
 
@@ -17,20 +17,18 @@
   display: inline-flex; align-items: center; gap: 5px;
   padding: 3px 10px; border-radius: 999px;
   font-size: 12px; font-weight: 600; white-space: nowrap;
-  background: #f0f5fa; color: #45626a;
+  background: var(--panel-soft); color: var(--sky-48);
 }
-.login-attempts-page .la-type-student { background: #e0f0f3; color: #00566a; }
-.login-attempts-page .la-type-parent { background: #efeafc; color: #5a3fc0; }
-.login-attempts-page .la-tone-bad { background: #fdecea; color: #b0123f; }
-.login-attempts-page .la-tone-warn { background: #fff4de; color: #7a4a00; }
-.login-attempts-page .la-tone-good { background: #e6f6ec; color: #1a7f43; }
-.login-attempts-page .la-tone-muted { background: #eef1f3; color: #55676d; }
+.login-attempts-page .la-type-student { background: var(--brand-100); color: var(--brand-ink); }
+.login-attempts-page .la-type-parent { background: var(--line-soft); color: var(--indigo-48); }
+.login-attempts-page .la-tone-bad { background: var(--danger-bg); color: var(--danger); }
+.login-attempts-page .la-tone-warn { background: var(--warning-bg); color: var(--warning); }
+.login-attempts-page .la-tone-good { background: var(--success-bg); color: var(--green-53); }
+.login-attempts-page .la-tone-muted { background: var(--line-soft); color: var(--sky-48); }
 
 .login-attempts-page .la-row-blocked > td:first-child { box-shadow: inset 3px 0 0 #d1174a; }
 
 .login-attempts-page .la-actions { text-align: right; white-space: nowrap; }
-.login-attempts-page .la-block-btn { color: #b0123f; border-color: #f3c1bb; }
-.login-attempts-page .la-block-btn:hover:not(:disabled) { background: #fdecea; }
 .login-attempts-page .legacy-btn:disabled { opacity: 0.6; cursor: default; }
 
 /* Interceptor Mode (super admins): the account's next passcode is 0000 and not sent. */
@@ -49,49 +47,44 @@
   50% { opacity: 0.35; box-shadow: 0 0 0 6px rgba(220, 38, 38, 0); }
 }
 
-.login-attempts-page .la-row-intercepting > td { background: #fff5f5; }
+.login-attempts-page .la-row-intercepting > td { background: var(--danger-bg); }
 .login-attempts-page .la-row-intercepting > td:first-child { box-shadow: inset 4px 0 0 #d1174a; }
 
 .login-attempts-page .la-intercept-note { margin-top: 6px; max-width: 300px; }
 .login-attempts-page .la-intercept-line { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
-.login-attempts-page .la-intercept-armed .la-intercept-line { color: #b0123f; }
-.login-attempts-page .la-intercept-used .la-intercept-line { color: #7a4a00; font-weight: 600; }
+.login-attempts-page .la-intercept-armed .la-intercept-line { color: var(--danger); }
+.login-attempts-page .la-intercept-used .la-intercept-line { color: var(--warning); font-weight: 600; }
 .login-attempts-page .la-intercept-reason { font-style: italic; white-space: normal; overflow-wrap: anywhere; }
 .login-attempts-page .la-intercept-ended .la-sub { display: flex; align-items: center; gap: 4px; }
 
 .login-attempts-page .la-intercept-banner {
   display: flex; align-items: center; gap: 12px;
   margin: 0 0 14px; padding: 10px 14px; border-radius: 12px;
-  border: 1px solid #ffd6df; background: #fff0f3; color: #b0123f; font-size: 13px;
+  border: 1px solid var(--danger-line); background: var(--danger-bg); color: var(--danger); font-size: 13px;
 }
 .login-attempts-page .la-intercept-banner-text { flex: 1; }
 
 .login-attempts-page .la-actions .legacy-btn + .legacy-btn { margin-left: 6px; }
-.login-attempts-page .la-intercept-btn,
-.login-attempts-page .la-intercept-off-btn { display: inline-flex; align-items: center; gap: 5px; }
-.login-attempts-page .la-intercept-btn { color: #7c2d12; border-color: #fed7aa; }
-.login-attempts-page .la-intercept-btn:hover:not(:disabled) { background: #fff7ed; }
-.login-attempts-page .la-intercept-off-btn { color: #b0123f; border-color: #f3c1bb; }
 
 /* The turn-on dialog. */
 .la-intercept-dialog { max-width: 560px; }
 .la-intercept-dialog .legacy-modal-header h3 { display: flex; align-items: center; gap: 8px; }
 .la-intercept-dialog .legacy-btn-danger { display: inline-flex; align-items: center; gap: 6px; }
 .la-intercept-dialog .legacy-modal-body { display: grid; gap: 14px; }
-.la-intercept-target { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #1e293b; }
-.la-intercept-target span { font-size: 12px; color: #64748b; }
+.la-intercept-target { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--ink); }
+.la-intercept-target span { font-size: 12px; color: var(--muted); }
 .la-intercept-warning {
   padding: 12px 14px; border-radius: 10px;
-  border: 1px solid #fca5a5; background: #fff0f3; color: #b0123f; font-size: 13px; line-height: 1.5;
+  border: 1px solid #fca5a5; background: var(--danger-bg); color: var(--danger); font-size: 13px; line-height: 1.5;
 }
-.la-intercept-warning-title { display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 6px; color: #b0123f; }
+.la-intercept-warning-title { display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 6px; color: var(--danger); }
 .la-intercept-warning ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .la-intercept-warning .la-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.08em; }
 .la-intercept-error {
   display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 8px;
-  border: 1px solid #ffd6df; background: #fff0f3; color: #b0123f; font-size: 13px;
+  border: 1px solid var(--danger-line); background: var(--danger-bg); color: var(--danger); font-size: 13px;
 }
-.la-intercept-ack { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #1e293b; cursor: pointer; }
+.la-intercept-ack { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--ink); cursor: pointer; }
 .la-intercept-ack input { margin-top: 3px; flex-shrink: 0; }
 
 @media (prefers-reduced-motion: reduce) {

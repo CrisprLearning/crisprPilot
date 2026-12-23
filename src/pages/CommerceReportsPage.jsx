@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { linkedChoice, linkedDateRange } from '../lib/linkedFilters';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Select from '../components/Select';
@@ -596,12 +597,12 @@ export default function CommerceReportsPage() {
               <div className="crp-range-group">
                 <label className="crp-range-field">
                   <span>From <b className="req">*</b></span>
-                  <input type="date" value={fromStr} max={toStr || undefined} onChange={(e) => { setFromStr(e.target.value); setError(''); }} />
+                  <DateInput type="date" value={fromStr} max={toStr || undefined} onChange={(e) => { setFromStr(e.target.value); setError(''); }} />
                 </label>
                 <span className="crp-range-arrow"><Icon className="ti ti-arrow-right" /></span>
                 <label className="crp-range-field">
                   <span>To <b className="req">*</b></span>
-                  <input type="date" value={toStr} min={fromStr || undefined} onChange={(e) => { setToStr(e.target.value); setError(''); }} />
+                  <DateInput type="date" value={toStr} min={fromStr || undefined} onChange={(e) => { setToStr(e.target.value); setError(''); }} />
                 </label>
               </div>
             )}
@@ -614,12 +615,12 @@ export default function CommerceReportsPage() {
               <div className="crp-range-group">
                 <label className="crp-range-field">
                   <span>From month <b className="req">*</b></span>
-                  <input type="month" value={monthFrom} max={monthTo || undefined} onChange={(e) => { setMonthFrom(e.target.value); setError(''); }} />
+                  <DateInput type="month" value={monthFrom} max={monthTo || undefined} onChange={(e) => { setMonthFrom(e.target.value); setError(''); }} />
                 </label>
                 <span className="crp-range-arrow"><Icon className="ti ti-arrow-right" /></span>
                 <label className="crp-range-field">
                   <span>To month <b className="req">*</b></span>
-                  <input type="month" value={monthTo} min={monthFrom || undefined} onChange={(e) => { setMonthTo(e.target.value); setError(''); }} />
+                  <DateInput type="month" value={monthTo} min={monthFrom || undefined} onChange={(e) => { setMonthTo(e.target.value); setError(''); }} />
                 </label>
               </div>
             )}
@@ -838,7 +839,7 @@ export default function CommerceReportsPage() {
           {report.rows.length === 0 ? (
             <div className="empty-state">
               <Icon className="ti ti-bar-chart" />
-              <h4>No Records In This Period</h4>
+              <h4>No records in this period</h4>
               <p>Nothing matched the selected period and filters — widen the period or clear a filter.</p>
             </div>
           ) : (

@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
+import NoMatches from '../NoMatches';
+import SearchBar from '../SearchBar';
+import MoreFilters, { FilterField, FilterDateRange } from '../MoreFilters';
 import FilterDropdown from '../FilterDropdown';
 import { confirmDialog } from '../DialogHost';
 import { apiError } from '../../lib/api';
@@ -32,14 +36,14 @@ export default function SettlementsTab({ options, canManage, showToast, onChange
   }, [searchInput]);
 
   const setFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
-  const clearFilters = () => { setFilters(NO_FILTERS); setSearchInput(''); };
+  const clearFilters = () => { setFilters((current) => ({ ...NO_FILTERS, q: current.q })); };
   const changed = () => { list.reload(); onChanged(); };
 
   const rows = list.result?.rows || [];
   const total = list.result?.total || 0;
   const totals = list.result?.meta?.totals || {};
   const firstLoad = list.loading && !list.result;
-  const hasFilters = Object.keys(NO_FILTERS).some((key) => filters[key] !== '') || searchInput !== '';
+  const hasFilters = Object.keys(NO_FILTERS).some((key) => key !== 'q' && filters[key] !== '');
   const gatewayOptions = [{ value: '', label: 'All Gateways' }, ...options.gateways.map((gateway) => ({ value: gateway.name, label: gateway.label }))];
 
   function imported(result, how) {
@@ -127,24 +131,20 @@ export default function SettlementsTab({ options, canManage, showToast, onChange
       ]} loading={firstLoad} threeUp />
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by settlement id or UTR" type="text" className="search-input" placeholder="Search by settlement id or UTR..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} data-testid="recon-settlements-search" />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by settlement id or UTR..." maxLength={80} data-testid="recon-settlements-search" />
         <FilterDropdown label="All Gateways" value={filters.gateway} options={gatewayOptions} onChange={(value) => setFilter('gateway', value)} />
         <FilterDropdown label="Any Bank Status" value={filters.bank} options={BANK_OPTIONS} onChange={(value) => setFilter('bank', value)} />
-        <FilterDropdown label="With Or Without Issues" value={filters.issues} options={ISSUE_OPTIONS} onChange={(value) => setFilter('issues', value)} />
-        <label className="co-date-filter">From
-          <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter('from', e.target.value)} aria-label="Settled from" />
-        </label>
-        <label className="co-date-filter">To
-          <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter('to', e.target.value)} aria-label="Settled until" />
-        </label>
+        <MoreFilters active={[filters.issues, filters.from || filters.to]} onClear={clearFilters}>
+          <FilterField label="Issues">
+            <FilterDropdown label="With Or Without Issues" value={filters.issues} options={ISSUE_OPTIONS} onChange={(value) => setFilter('issues', value)} />
+          </FilterField>
+          <FilterDateRange label="Settled" from={filters.from} to={filters.to} onFrom={(value) => setFilter('from', value)} onTo={(value) => setFilter('to', value)} />
+        </MoreFilters>
         {hasFilters ? <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
 
-      {!datesValid ? <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check The Dates</h4><p>The From date is after the To date.</p></div> : null}
-      {datesValid && !list.loading && list.error ? <LoadError title="Could Not Load Settlements" message={list.error} onRetry={list.reload} /> : null}
+      {!datesValid ? <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check the dates</h4><p>The From date is after the To date.</p></div> : null}
+      {datesValid && !list.loading && list.error ? <LoadError title="Could not load settlements" message={list.error} onRetry={list.reload} /> : null}
 
       {datesValid && !list.error && (firstLoad || rows.length > 0) ? (
         <div className="students-table-container">
@@ -152,7 +152,7 @@ export default function SettlementsTab({ options, canManage, showToast, onChange
             <thead>
               <tr>
                 <th>Settled On</th><th>Settlement</th><th className="crp-num">Gross</th><th className="crp-num">Fees</th><th className="crp-num">GST On Fees</th><th className="crp-num">Net</th>
-                <th className="crp-num">Lines</th><th>Issues</th><th>Bank</th><th className="actions-column">Actions</th>
+                <th className="crp-num">Lines</th><th>Issues</th><th>Bank</th><th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {firstLoad ? <SkeletonRows columns={10} /> : (
@@ -172,9 +172,7 @@ export default function SettlementsTab({ options, canManage, showToast, onChange
                     <td>{row.openIssues > 0 ? <span className="rf-pill is-rejected"><Icon className="ti ti-alert" /> {row.openIssues} open</span> : <span className="rf-pill is-refunded"><Icon className="ti ti-check" /> None open</span>}</td>
                     <td>{row.bank.credited ? <><span className="rf-pill is-refunded"><Icon className="ti ti-check" /> Credited</span><div className="profile-subtext">{fmtDay(row.bank.creditedOn)}</div></> : <span className="rf-pill is-pending"><Icon className="ti ti-time" /> Not checked</span>}</td>
                     <td className="actions-column">
-                      <div className="rf-row-actions">
-                        <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setOpen(row.id)} data-testid={`recon-settlement-open-${row.id}`}><Icon className="ti ti-eye" /> Lines</button>
-                      </div>
+                      <ActionMenu label="Settlement actions" items={[{ icon: 'ti-eye', label: 'View Lines', testId: `recon-settlement-open-${row.id}`, onClick: () => setOpen(row.id) }]} />
                     </td>
                   </tr>
                 ))}
@@ -198,9 +196,9 @@ export default function SettlementsTab({ options, canManage, showToast, onChange
       {datesValid && !list.loading && !list.error && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-receipt" />
-          <h4>No Settlements</h4>
-          {hasFilters
-            ? <p>No settlement matches the filters. <button type="button" onClick={clearFilters}>Clear the filters</button> to see them all.</p>
+          <h4>No settlements</h4>
+          {hasFilters || filters.q
+            ? <NoMatches what="settlements" search={filters.q} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
             : <p>No settlement has been brought in yet.{canManage ? ' Use Fetch Settlements, or upload the gateway\'s report.' : ''}</p>}
         </div>
       ) : null}

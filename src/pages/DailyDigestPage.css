@@ -1,31 +1,80 @@
 /* Daily Digest (Tools). Everything is scoped to the page, its drawer or the Home card. */
 
-/* The page is built from the shared pieces: HeaderActions, the rf-note banner
-   and rf-tabs (RefundPanels.css), the filter bar with the co-date-filter
+/* The page is built from the shared pieces: HeaderActions, the section tabs
+   (sectionTabs.css), the pills of RefundPanels.css, the filter bar with the co-date-filter
    (OrdersPage.css), and the report look of Commerce Reports (crp-result-header,
    orders-stats-row, crp-breakdowns, students-table crp-table). Only the gaps
    and the few things with no shared equivalent are set here. */
 .daily-digest-page .dg-header-actions { display: contents; }
-.daily-digest-page .dg-schedule b { font-weight: 700; }
-.daily-digest-page .rf-tab .ti { font-size: 13px; }
-.daily-digest-page .co-date-filter { height: 44px; }
+.daily-digest-page .dg-schedule { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; margin: 0; padding: 8px 0; color: var(--muted); font-size: 13px; }
+.daily-digest-page .dg-schedule > span { display: inline-flex; align-items: center; gap: 6px; }
+.daily-digest-page .dg-schedule-state { color: var(--ink); font-weight: 600; }
+.daily-digest-page .dg-schedule-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+.daily-digest-page .dg-schedule.is-on .dg-schedule-state::before { background: #16a34a; }
+
+/* One toolbar, on one line at every width the shared filter bar would stack it. */
+.daily-digest-page .payments-filter-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+.daily-digest-page .dg-day-nav { display: inline-flex; align-items: center; gap: 6px; }
+.daily-digest-page .dg-day-nav .legacy-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 44px; margin: 0; padding: 0; }
+.daily-digest-page .co-date-filter { height: 44px; margin: 0; }
 .daily-digest-page .payments-clear-btn { height: 44px; }
 .daily-digest-page .dg-spacer { flex: 1 1 auto; }
-.daily-digest-page .dg-refresh { min-height: 44px; min-width: 44px; justify-content: center; }
+.daily-digest-page .dg-refresh { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0; padding: 0; }
 .daily-digest-page .crp-seg.dg-view-switch { align-self: center; flex-wrap: nowrap; }
 .daily-digest-page .crp-seg.dg-view-switch button { width: auto; white-space: nowrap; }
-.daily-digest-page .dg-view-switch button:disabled { color: #9aa9ad; cursor: not-allowed; }
 
 .daily-digest-page .dg-refreshing { opacity: 0.55; transition: opacity 0.15s ease; }
 .daily-digest-page .dg-loading { display: grid; gap: 14px; }
 .daily-digest-page .dg-loading .orders-skeleton { height: 120px; width: 100%; border-radius: 10px; }
 
 .dg-view { display: grid; gap: 26px; }
-.dg-section { display: grid; gap: 14px; min-width: 0; }
+.dg-section { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 16px; }
+
+/* The day at a glance: the day, one headline number per section, what needs attention. */
+.dg-overview { container-type: inline-size; display: grid; gap: 16px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.dg-overview-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.dg-overview-head h3 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 700; }
+.dg-overview-head span { color: var(--muted); font-size: 13px; }
+.dg-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+/* All five sections on: money takes two columns, so the row never ends on a lone tile. */
+.dg-tiles.is-five { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.dg-tiles.is-five .dg-tile:first-child { grid-column: span 2; }
+@container (max-width: 700px) { .dg-tiles.is-five { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 400px) { .dg-tiles.is-five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dg-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-sunken); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+.dg-tile:hover, .dg-tile:focus-visible { border-color: #4d9aa9; background: var(--panel); outline: none; }
+.dg-tile:focus-visible { box-shadow: 0 0 0 3px rgba(0, 95, 115, 0.18); }
+.dg-tile-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.dg-tile-label > i { flex: none; color: var(--brand-ink); font-size: 14px; }
+.dg-tile-value { color: var(--ink); font-size: 24px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dg-tile-value small { color: var(--muted); font-size: 14px; font-weight: 600; }
+.dg-tile-meter { width: 100%; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.dg-tile-meter i { display: block; height: 100%; border-radius: 2px; background: #005f73; }
+.dg-tile.is-good .dg-tile-meter i { background: #16a34a; }
+.dg-tile.is-warn .dg-tile-meter i { background: #d97706; }
+.dg-tile.is-bad .dg-tile-meter i { background: #e11d48; }
+.dg-tile-note { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.dg-attention { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.dg-attention h4 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); font-size: 13.5px; font-weight: 700; }
+.dg-attention h4 span { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #1e293b; color: #fff; font-size: 11.5px; text-align: center; font-variant-numeric: tabular-nums; }
+.dg-attention ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dg-attention-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-left: 3px solid #94a3b8; border-radius: 8px; background: var(--panel-soft); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.35; text-align: left; text-decoration: none; cursor: pointer; }
+.dg-attention-item:hover, .dg-attention-item:focus-visible { filter: brightness(0.97); outline: none; }
+.dg-attention-item > i { flex: none; opacity: 0.7; }
+.dg-attention-item.is-bad { border-left-color: var(--rose-55); background: var(--danger-bg); color: var(--rose-42); }
+.dg-attention-item.is-warn { border-left-color: #d97706; background: var(--surface-sunken); color: var(--amber-40); }
+.dg-attention-item.is-info { border-left-color: var(--sky-52); background: var(--brand-50); color: var(--brand-ink); }
+.dg-attention-clear { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--teal-32); font-size: 13px; }
+.dg-attention-clear i { color: #16a34a; }
+
+/* "Show all" under a table cut short. */
+.daily-digest-page .students-table.dg-table tfoot td.dg-more { padding: 6px 12px; text-align: center; }
+.dg-more button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; background: none; color: var(--brand-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.dg-more button:hover { text-decoration: underline; }
 .daily-digest-page .crp-result-header.dg-section-head { margin: 0; padding: 12px 20px; }
-.daily-digest-page .crp-result-header.dg-section-head h3 { margin: 0; }
+.daily-digest-page .crp-result-header.dg-section-head h3 { margin: 0; font-weight: 700; }
 .dg-section-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
-.dg-section-links a { display: inline-flex; align-items: center; gap: 5px; color: #005f73; font-weight: 600; text-decoration: none; }
+.dg-section-links a { display: inline-flex; align-items: center; gap: 5px; color: var(--brand-ink); font-weight: 600; text-decoration: none; }
 .dg-section-links a:hover { text-decoration: underline; }
 
 /* Stat cards: as many columns as fit, since a section has three to five. */
@@ -38,33 +87,33 @@
 
 /* Breakdowns: the shared crp-breakdown box, with a header row in place of its h5. */
 .daily-digest-page .dg-columns { margin: 0; align-items: start; }
-.dg-mini th { padding: 0 0 8px; color: #64748b; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; text-align: left; white-space: nowrap; }
+.dg-mini th { padding: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; text-align: left; white-space: nowrap; }
 .dg-mini th.crp-num, .dg-mini td.crp-num { padding-left: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dg-mini tbody tr:first-child td { border-top: 1px solid #e2e8f0; }
-.dg-mini td.dg-none { color: #64748b; }
+.dg-mini tbody tr:first-child td { border-top: 1px solid var(--line); }
+.dg-mini td.dg-none { color: var(--muted); }
 
 /* Full-width tables: the shared table card. */
-.daily-digest-page .dg-table a { color: #005f73; font-weight: 600; text-decoration: none; }
+.daily-digest-page .dg-table a { color: var(--brand-ink); font-weight: 600; text-decoration: none; }
 .daily-digest-page .dg-table a:hover { text-decoration: underline; }
-.daily-digest-page .students-table.dg-table tbody tr.dg-group-row.dg-group-row td { background: #eef7f8; color: #0d4a57; font-weight: 700; }
+.daily-digest-page .students-table.dg-table tbody tr.dg-group-row.dg-group-row td { background: var(--brand-50); color: var(--brand-ink-deep); font-weight: 700; }
 .daily-digest-page .dg-table .dg-indent { padding-left: 30px; }
 .daily-digest-page .crp-table td.dg-wrap, .daily-digest-page .crp-table td.dg-wrap .profile-subtext { white-space: normal; }
 .daily-digest-page .crp-table td.dg-wrap { min-width: 190px; }
 
-.dg-none { margin: 0; color: #64748b; font-size: 13px; }
-.dg-muted { color: #64748b; font-size: 12.5px; }
+.dg-none { margin: 0; color: var(--muted); font-size: 13px; }
+.dg-muted { color: var(--muted); font-size: 12.5px; }
 p.dg-muted { margin: 0; }
 .dg-nowrap { white-space: nowrap; }
-.dg-warn { color: #7a4a00; }
-.dg-error-text { color: #b0123f; overflow-wrap: anywhere; }
+.dg-warn { color: var(--warning); }
+.dg-error-text { color: var(--danger); overflow-wrap: anywhere; }
 
 /* Status and reason pills: the shared rf-pill, with the digest's own tones. */
-.dg-pill { background: #eef1f2; color: #4b5d62; }
-.dg-pill.is-good { background: #d9f2e3; color: #0d3b2f; }
-.dg-pill.is-bad, .dg-pill.is-cancelled { background: #ffe3ea; color: #b0123f; }
-.dg-pill.is-warn, .dg-pill.is-not_started, .dg-pill.is-no_attendance { background: #fff1c9; color: #7a4a00; }
-.dg-pill.is-info { background: #e0f2f7; color: #0e7490; }
-.dg-pill.is-holiday { background: #e7e9fd; color: #4f46e5; }
+.dg-pill { background: var(--line-soft); color: var(--blue-45); }
+.dg-pill.is-good { background: var(--success-bg); color: var(--teal-32); }
+.dg-pill.is-bad, .dg-pill.is-cancelled { background: var(--danger-bg); color: var(--danger); }
+.dg-pill.is-warn, .dg-pill.is-not_started, .dg-pill.is-no_attendance { background: var(--warning-bg); color: var(--warning); }
+.dg-pill.is-info { background: var(--info-bg); color: var(--sky-52); }
+.dg-pill.is-holiday { background: var(--line); color: var(--indigo-51); }
 
 /* The drawer: the shared drawer shell, asset-form-section-title headings,
    float-label fields, rf-note notes and rf-pill tags. */
@@ -72,23 +121,23 @@ p.dg-muted { margin: 0; }
 .dg-drawer .legacy-modal-body { display: flex; flex-direction: column; gap: 14px; }
 .dg-drawer .dg-block-title { margin: 10px 0 0; }
 .dg-drawer .dg-block-title:first-of-type { margin-top: 0; }
-.dg-drawer .dg-check { display: flex; gap: 10px; align-items: flex-start; margin: 0; font-size: 14px; font-weight: 600; color: #1e293b; cursor: pointer; }
+.dg-drawer .dg-check { display: flex; gap: 10px; align-items: flex-start; margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .dg-drawer .dg-check input { width: 16px; height: 16px; margin-top: 2px; flex: none; }
-.dg-drawer .dg-check small { display: block; font-size: 12px; font-weight: 400; color: #64748b; }
+.dg-drawer .dg-check small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 .dg-drawer .dg-check.is-compact { font-weight: 400; }
 .dg-drawer .dg-section-toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px; }
-.dg-drawer .field-hint { display: block; margin-top: 4px; font-size: 12px; color: #64748b; }
+.dg-drawer .field-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .dg-drawer .dg-recipients { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.dg-drawer .dg-recipients li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
-.dg-drawer .dg-recipients li.has-problem { border-color: #f0d9a8; background: #fffaf0; }
-.dg-drawer .dg-recipients li.field-static-label { margin: 0; border-style: dashed; color: #64748b; font-weight: 400; }
+.dg-drawer .dg-recipients li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.dg-drawer .dg-recipients li.has-problem { border-color: var(--orange-91); background: var(--surface-sunken); }
+.dg-drawer .dg-recipients li.field-static-label { margin: 0; border-style: dashed; color: var(--muted); font-weight: 400; }
 .dg-drawer .dg-recipient-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-.dg-drawer .dg-recipient-main strong { font-size: 14px; color: #1e293b; }
-.dg-drawer .dg-recipient-main small { font-size: 12px; color: #64748b; overflow-wrap: anywhere; }
-.dg-drawer .dg-recipient-main small.dg-warn { color: #7a4a00; }
+.dg-drawer .dg-recipient-main strong { font-size: 14px; color: var(--ink); }
+.dg-drawer .dg-recipient-main small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.dg-drawer .dg-recipient-main small.dg-warn { color: var(--warning); }
 .dg-drawer .dg-recipient-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .dg-drawer .dg-recipient-tags .rf-pill { display: inline-block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-.dg-drawer .dg-add { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+.dg-drawer .dg-add { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-sunken); }
 .dg-drawer .dg-add .asset-form-grid { width: 100%; }
 .dg-drawer .dg-span { grid-column: 1 / -1; }
 
@@ -99,13 +148,14 @@ p.dg-muted { margin: 0; }
 .dg-glance-open { display: inline-flex; align-items: center; gap: 8px; color: var(--h-teal, #005f73); font-size: 13.5px; font-weight: 600; text-decoration: none; transition: gap 0.2s ease; }
 .dg-glance-open:hover, .dg-glance-open:focus-visible { gap: 12px; outline: none; }
 .dg-glance-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 12px; }
-.dg-glance-items a { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 14px 16px; border-radius: 16px; background: #f8f8f5; text-decoration: none; transition: background 0.15s ease, box-shadow 0.2s ease; }
+.dg-glance-items a { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 14px 16px; border-radius: 16px; background: var(--surface-sunken); text-decoration: none; transition: background 0.15s ease, box-shadow 0.2s ease; }
 .dg-glance-items a:hover, .dg-glance-items a:focus-visible { background: var(--h-chip, #f3f3ef); box-shadow: 0 0 0 2px rgba(0, 96, 115, 0.18); outline: none; }
 .dg-glance-items span { font-size: 13px; color: var(--h-muted, #7b858c); }
 .dg-glance-items strong { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -0.2px; color: var(--h-ink, #17232b); font-variant-numeric: tabular-nums; }
 .dg-glance-items small { font-size: 12.5px; color: var(--h-muted, #7b858c); }
 
 @media (max-width: 720px) {
+  .dg-overview { padding: 14px; }
   .daily-digest-page .crp-result-header.dg-section-head { padding: 12px 14px; }
   .daily-digest-page .orders-stats-row.dg-figures { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 }

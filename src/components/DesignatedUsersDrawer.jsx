@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
+import SearchBar from './SearchBar';
 import { apiError } from '../lib/api';
 import { getRefundApprovers, setRefundApprovers } from '../lib/refundsApi';
 import { getPayoutApprovers, setPayoutApprovers } from '../lib/instructorPayoutsApi';
@@ -144,10 +145,7 @@ function DesignatedList({ kind, onClose, showToast, onDirty }) {
 
           {data ? (
             <>
-              <div className="search-wrapper" style={{ maxWidth: 'none' }}>
-                <Icon className={`ti ${query ? 'ti-close' : 'ti-search'}`} onClick={() => setQuery('')} />
-                <input aria-label="Search users by name, email or role" type="text" className="search-input" placeholder="Search users by name, email or role..." value={query} maxLength={80} onChange={(event) => setQuery(event.target.value)} />
-              </div>
+              <SearchBar style={{ maxWidth: 'none' }} value={query} onChange={setQuery} placeholder="Search users by name, email or role..." maxLength={80} />
               <ul className="rf-users" data-testid="designated-users-list">
                 {users.map((user) => {
                   const on = chosen.has(user.id);

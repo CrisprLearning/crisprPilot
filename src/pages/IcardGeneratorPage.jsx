@@ -24,11 +24,15 @@ import {
   wrapForFrame,
 } from '../lib/icardTemplate';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import { alertDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatInstitute } from '../lib/instituteTime';
 import { formatPhone } from '../lib/phone';
 import { useToast } from '../lib/toast';
+import { batchLabelWithJourney } from '../lib/prepJourneys';
+import { cachedPhotoUrl, cachedPhotoUrls, readyPhotoUrl } from '../lib/photoCache';
 
 const TEMPLATE_ROOT = '/templates/id-card-student';
 
@@ -190,6 +194,46 @@ function valuesForStudent(student, mapping, defaults, metadata) {
     out.PRINT_QR = qrValue ? buildQrImageTag(qrValue) : '';
   }
   return out;
+}
+
+// ── Photos on the cards ──
+// A card's photo is drawn from the copy this browser keeps (photoCache.js).
+
+function photoAddresses(values) {
+  return Object.keys(values).filter((p) => isPhotoField(p) && typeof values[p] === 'string' && values[p]).map((p) => values[p]);
+}
+
+// `values` with every photo address replaced by what `addressOf` gives for it.
+function withPhotos(values, addressOf) {
+  const out = { ...values };
+  Object.keys(out).forEach((p) => {
+    if (isPhotoField(p) && typeof out[p] === 'string' && out[p]) out[p] = addressOf(out[p]) || '';
+  });
+  return out;
+}
+
+// For the on-screen previews: a photo still being read is left empty for that
+// moment, so the preview never asks the CDN for it itself.
+function useLocalPhotos(values) {
+  const [loaded, setLoaded] = useState({});
+  useEffect(() => {
+    let cancelled = false;
+    photoAddresses(values).filter((url) => !readyPhotoUrl(url)).forEach((url) => {
+      cachedPhotoUrl(url).then((src) => { if (!cancelled) setLoaded((cur) => ({ ...cur, [url]: src })); });
+    });
+    return () => { cancelled = true; };
+  }, [values]);
+  return useMemo(() => withPhotos(values, (url) => readyPhotoUrl(url) || loaded[url]), [values, loaded]);
+}
+
+// For the print page: each student's values with their photo's local copy. A
+// photo that is not here within a moment keeps its own address, so the new tab
+// still opens while the browser counts it as the user's click.
+async function printValues(students, valuesFor) {
+  const values = students.map(valuesFor);
+  const local = await cachedPhotoUrls(values.flatMap(photoAddresses), 2000);
+  const byStudent = new Map(students.map((s, i) => [s, withPhotos(values[i], (url) => local.get(url) || url)]));
+  return (student) => byStudent.get(student);
 }
 
 function openInNewTab(html) {
@@ -369,13 +413,14 @@ export default function IcardGeneratorPage() {
     return valuesForStudent(previewStudent || sampleProfile || {}, mapping, template.metadata.placeholders, template.metadata);
   }, [template, mapping, sampleProfile, previewStudent]);
 
+  const shownPreviewValues = useLocalPhotos(previewValues);
   const previewFront = useMemo(
-    () => (template ? absolutifyAssets(renderTemplate(template.front, previewValues), template.baseHref) : ''),
-    [template, previewValues]
+    () => (template ? absolutifyAssets(renderTemplate(template.front, shownPreviewValues), template.baseHref) : ''),
+    [template, shownPreviewValues]
   );
   const previewBack = useMemo(
-    () => (template ? absolutifyAssets(renderTemplate(template.back, previewValues), template.baseHref) : ''),
-    [template, previewValues]
+    () => (template ? absolutifyAssets(renderTemplate(template.back, shownPreviewValues), template.baseHref) : ''),
+    [template, shownPreviewValues]
   );
 
   // ── Individual student picker ─────────────────────────────────────────
@@ -517,7 +562,7 @@ export default function IcardGeneratorPage() {
       const html = buildPrintDocument({
         template,
         students,
-        valuesFor: (s) => valuesForStudent(s, mapping, template.metadata.placeholders, template.metadata),
+        valuesFor: await printValues(students, (s) => valuesForStudent(s, mapping, template.metadata.placeholders, template.metadata)),
         title: 'Student ID Cards',
       });
       if (openInNewTab(html)) {
@@ -580,13 +625,14 @@ export default function IcardGeneratorPage() {
     return out;
   }, [template, singleEditValues]);
 
+  const singleEditShownValues = useLocalPhotos(singleEditEffectiveValues);
   const singleEditPreviewFront = useMemo(
-    () => (template ? absolutifyAssets(renderTemplate(template.front, singleEditEffectiveValues), template.baseHref) : ''),
-    [template, singleEditEffectiveValues]
+    () => (template ? absolutifyAssets(renderTemplate(template.front, singleEditShownValues), template.baseHref) : ''),
+    [template, singleEditShownValues]
   );
   const singleEditPreviewBack = useMemo(
-    () => (template ? absolutifyAssets(renderTemplate(template.back, singleEditEffectiveValues), template.baseHref) : ''),
-    [template, singleEditEffectiveValues]
+    () => (template ? absolutifyAssets(renderTemplate(template.back, singleEditShownValues), template.baseHref) : ''),
+    [template, singleEditShownValues]
   );
 
   const handleConfirmSingleEdit = useCallback(() => {
@@ -597,7 +643,7 @@ export default function IcardGeneratorPage() {
         template,
         students: [singleEditStudent],
         // Use the edited values verbatim for this single card.
-        valuesFor: () => singleEditEffectiveValues,
+        valuesFor: () => withPhotos(singleEditEffectiveValues, (url) => readyPhotoUrl(url) || url),
         title: 'Student ID Card',
       });
       if (openInNewTab(html)) {
@@ -701,7 +747,7 @@ export default function IcardGeneratorPage() {
       const html = buildPrintDocument({
         template,
         students,
-        valuesFor: (s) => valuesForStudent(s, mapping, template.metadata.placeholders, template.metadata),
+        valuesFor: await printValues(students, (s) => valuesForStudent(s, mapping, template.metadata.placeholders, template.metadata)),
         title: 'Student ID Cards',
       });
       if (openInNewTab(html)) {
@@ -757,7 +803,7 @@ export default function IcardGeneratorPage() {
 
       {!template && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-          <label htmlFor="icard-template-select" style={{ fontSize: 12, color: '#334155', fontWeight: 600 }}>
+          <label htmlFor="icard-template-select" style={{ fontSize: 12, color: 'var(--ink-2)', fontWeight: 600 }}>
             Template:
           </label>
           <Select
@@ -765,24 +811,24 @@ export default function IcardGeneratorPage() {
             value={selectedTemplatePath || ''}
             onChange={(e) => setSelectedTemplatePath(e.target.value)}
             disabled={templates.length === 0}
-            style={{ padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 13, minWidth: 240 }}
+            style={{ padding: '6px 10px', border: '1px solid var(--blue-87)', borderRadius: 6, fontSize: 13, minWidth: 240 }}
           >
             {templates.length === 0 && <option value="">No templates available</option>}
             {templates.map((t) => (
               <option key={t.path} value={t.path}>{t.reference}</option>
             ))}
           </Select>
-          <span style={{ fontSize: 12, color: '#64748b' }}>
+          <span style={{ fontSize: 12, color: 'var(--muted)' }}>
             {templatesError ? '' : 'loading…'}
           </span>
           {templatesError && (
-            <div style={{ fontSize: 12, color: '#b0123f' }}>{templatesError}</div>
+            <div style={{ fontSize: 12, color: 'var(--danger)' }}>{templatesError}</div>
           )}
         </div>
       )}
 
       {templateError && (
-        <div style={{ padding: 12, background: '#ffe3ea', color: '#b0123f', borderRadius: 6, marginBottom: 16 }}>
+        <div style={{ padding: 12, background: 'var(--rose-94)', color: 'var(--danger)', borderRadius: 6, marginBottom: 16 }}>
           Couldn’t load template at <code>{selectedTemplatePath}</code>: {templateError}
         </div>
       )}
@@ -802,7 +848,7 @@ export default function IcardGeneratorPage() {
                   value={selectedTemplatePath || ''}
                   onChange={(e) => setSelectedTemplatePath(e.target.value)}
                   disabled={templates.length === 0}
-                  style={{ padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 13, minWidth: 220, fontWeight: 400 }}
+                  style={{ padding: '6px 10px', border: '1px solid var(--blue-87)', borderRadius: 6, fontSize: 13, minWidth: 220, fontWeight: 400 }}
                 >
                   {templates.length === 0 && <option value="">No templates available</option>}
                   {templates.map((t) => (
@@ -813,7 +859,7 @@ export default function IcardGeneratorPage() {
               <button
                 type="button"
                 onClick={openPreviewPicker}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid #005f73', borderRadius: 6, padding: '6px 14px', background: '#fff', color: '#005f73', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--brand-ink)', borderRadius: 6, padding: '6px 14px', background: 'var(--panel)', color: 'var(--brand-ink)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
               >
                 <Icon className="fa fa-user" />
                 Preview for a Student
@@ -822,13 +868,13 @@ export default function IcardGeneratorPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 380px) 1fr', gap: 18, padding: 16 }}>
               {/* Mapping table */}
               <div>
-                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
                   Map each placeholder to one or more data fields. Several fields are joined with a comma in the order you pick them. Defaults from pre-configured metadata are used when a student value is empty.
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {template.placeholders.map((p) => (
                     <div key={p} className="icard-map-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, alignItems: 'center' }}>
-                      <code style={{ fontSize: 12, background: '#f1f5f9', padding: '4px 8px', borderRadius: 4, overflowWrap: 'anywhere' }}>
+                      <code style={{ fontSize: 12, background: 'var(--panel-soft)', padding: '4px 8px', borderRadius: 4, overflowWrap: 'anywhere' }}>
                         {p}
                       </code>
                       <MultiSelectDropdown
@@ -846,14 +892,14 @@ export default function IcardGeneratorPage() {
                     </div>
                   ))}
                   {studentFields.length === 0 && (
-                    <div style={{ fontSize: 12, color: '#a16207', background: '#fef9c3', padding: 8, borderRadius: 4 }}>
+                    <div style={{ fontSize: 12, color: 'var(--orange-55)', background: 'var(--amber-97b)', padding: 8, borderRadius: 4 }}>
                       Couldn't load the candidate schema{profileError ? `: ${profileError}` : ''}. Dropdown options will appear once a sample profile loads.
                     </div>
                   )}
                 </div>
                 <details style={{ marginTop: 10 }}>
-                  <summary style={{ fontSize: 12, color: '#64748b', cursor: 'pointer' }}>See defaults from pre-configured metadata</summary>
-                  <pre style={{ fontSize: 11, background: '#f8fafc', padding: 8, borderRadius: 4, marginTop: 6, overflowX: 'auto' }}>
+                  <summary style={{ fontSize: 12, color: 'var(--muted)', cursor: 'pointer' }}>See defaults from pre-configured metadata</summary>
+                  <pre style={{ fontSize: 11, background: 'var(--surface-sunken)', padding: 8, borderRadius: 4, marginTop: 6, overflowX: 'auto' }}>
 {Object.entries(template.metadata.placeholders)
   .map(([k, v]) => `${k} = ${v || '(empty)'}`)
   .join('\n')}
@@ -864,9 +910,9 @@ export default function IcardGeneratorPage() {
               {/* Preview pane */}
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>LIVE PREVIEW</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>LIVE PREVIEW</div>
                   {previewStudent ? (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#005f73', background: '#e6f6f9', border: '1px solid #bfe9f2', borderRadius: 20, padding: '3px 10px', fontWeight: 600 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--brand-ink)', background: 'var(--brand-50)', border: '1px solid var(--teal-90)', borderRadius: 20, padding: '3px 10px', fontWeight: 600 }}>
                       <Icon className="fa fa-user" />
                       {previewStudentLabel}
                       <Icon
@@ -882,7 +928,7 @@ export default function IcardGeneratorPage() {
                     <span style={{ fontSize: 12, color: '#94a3b8' }}>Sample profile</span>
                   )}
                 </div>
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', background: '#f8fafc', padding: 14, borderRadius: 6 }}>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', background: 'var(--surface-sunken)', padding: 14, borderRadius: 6 }}>
                   <PreviewFrame
                     html={previewFront} width={cardW} height={cardH}
                     canvasW={template.metadata.canvasWidth} canvasH={template.metadata.canvasHeight}
@@ -912,16 +958,7 @@ export default function IcardGeneratorPage() {
             </div>
             <div className="legacy-modal-body">
               <div className="filter-bar">
-                <div className="search-wrapper">
-                  <Icon className={`ti ${auditSearch ? 'ti-close' : 'ti-search'}`} onClick={() => setAuditSearch('')} aria-hidden="true" />
-                  <input aria-label="Search by student, admin, type"
-                    type="text"
-                    className="search-input"
-                    value={auditSearch}
-                    onChange={(e) => setAuditSearch(e.target.value)}
-                    placeholder="Search by student, admin, type…"
-                  />
-                </div>
+                <SearchBar value={auditSearch} onChange={setAuditSearch} placeholder="Search by student, admin, type…" />
               </div>
               <div className="students-table-container">
                 <table className={`students-table ${auditLoading ? 'thead-loading' : ''}`}>
@@ -949,10 +986,10 @@ export default function IcardGeneratorPage() {
                   <tbody>
                     {audit.length === 0 && (
                       <tr>
-                        <td colSpan={6} style={{ color: '#64748b', textAlign: 'center', padding: 32 }}>
+                        <td colSpan={6}>
                           {auditError
-                            ? `No audit log available (${auditError}).`
-                            : debouncedAuditSearch.trim() ? `No printed ID cards match "${debouncedAuditSearch.trim()}".` : 'No ID cards have been printed yet.'}
+                            ? <StateBlock error title="Could not load the print log">{auditError}</StateBlock>
+                            : <StateBlock icon="ti-id-badge" title="No printed ID cards">{debouncedAuditSearch.trim() ? `Nothing matches "${debouncedAuditSearch.trim()}".` : 'No ID cards have been printed yet.'}</StateBlock>}
                         </td>
                       </tr>
                     )}
@@ -975,8 +1012,8 @@ export default function IcardGeneratorPage() {
                           <td>{name}</td>
                           <td>
                             <span className="status-pill" style={{
-                              background: type === 'Individual' ? '#fff1c9' : '#dbeafe',
-                              color: type === 'Individual' ? '#7a4a00' : '#1d4ed8',
+                              background: type === 'Individual' ? 'var(--warning-bg)' : 'var(--blue-93)',
+                              color: type === 'Individual' ? 'var(--warning)' : 'var(--blue-49)',
                             }}>
                               {type}
                             </span>
@@ -1055,35 +1092,29 @@ export default function IcardGeneratorPage() {
               </button>
             </div>
             <div className="legacy-modal-body">
-              <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 13 }}>
+              <p style={{ margin: '0 0 12px', color: 'var(--muted)', fontSize: 13 }}>
                 Pick one or more batches. A print page opens in a new tab with each student’s front and back on separate pages; print it or save it as a PDF from the browser.
               </p>
-              <input
-                type="search"
-                placeholder="Search batches…"
-                value={batchSearch}
-                onChange={(e) => setBatchSearch(e.target.value)}
-                style={{ width: '100%', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 6, marginBottom: 10, fontSize: 13 }}
-              />
-              <div style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 6 }}>
-                {batchesLoading && <div style={{ padding: 14, color: '#64748b' }}>Loading batches…</div>}
+              <SearchBar style={{ marginBottom: 10 }} value={batchSearch} onChange={setBatchSearch} placeholder="Search batches…" />
+              <div style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}>
+                {batchesLoading && <div style={{ padding: 14, color: 'var(--muted)' }}>Loading batches…</div>}
                 {!batchesLoading && filteredBatches.length === 0 && (
-                  <div style={{ padding: 14, color: '#64748b' }}>No batches found.</div>
+                  <div style={{ padding: 14, color: 'var(--muted)' }}>No batches found.</div>
                 )}
                 {!batchesLoading && filteredBatches.map((b) => {
                   const checked = selectedBatchIds.includes(b.id);
                   return (
                     <label key={b.id} style={{
                       display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
-                      borderBottom: '1px solid #f1f4f9', cursor: 'pointer',
-                      background: checked ? '#eff6ff' : 'transparent',
+                      borderBottom: '1px solid var(--surface-sunken)', cursor: 'pointer',
+                      background: checked ? 'var(--panel-soft)' : 'transparent',
                     }}>
                       <input type="checkbox" checked={checked} onChange={() => toggleBatch(b.id)} />
                       <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>{b.name || b.id}</div>
-                        {b.description && <div style={{ fontSize: 11, color: '#64748b' }}>{b.description}</div>}
+                        <div style={{ fontWeight: 600, fontSize: 13 }}>{batchLabelWithJourney(b.name || b.id, b)}</div>
+                        {b.description && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{b.description}</div>}
                       </div>
-                      <span style={{ fontSize: 11, color: '#64748b' }}>
+                      <span style={{ fontSize: 11, color: 'var(--muted)' }}>
                         {b.totalStudents ?? b.studentCount ?? ''}
                       </span>
                     </label>
@@ -1092,7 +1123,7 @@ export default function IcardGeneratorPage() {
               </div>
             </div>
             <div className="legacy-modal-footer">
-              <span style={{ fontSize: 12, color: '#64748b', marginRight: 'auto' }}>{selectedBatchIds.length} batch(es) selected</span>
+              <span style={{ fontSize: 12, color: 'var(--muted)', marginRight: 'auto' }}>{selectedBatchIds.length} batch(es) selected</span>
               <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setModalOpen(false)} disabled={generating}>Cancel</button>
               <button type="button" className="legacy-btn legacy-btn-success" onClick={handleGenerateForAll} disabled={generating || selectedBatchIds.length === 0}>
                 {generating ? 'Generating…' : 'Generate for All'}
@@ -1113,34 +1144,27 @@ export default function IcardGeneratorPage() {
               </button>
             </div>
             <div className="legacy-modal-body">
-            <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 13 }}>
+            <p style={{ margin: '0 0 12px', color: 'var(--muted)', fontSize: 13 }}>
               Search and pick one or more students. A print page opens in a new tab with each student’s front and back on separate pages; print it or save it as a PDF from the browser.
             </p>
             {Object.keys(selectedCandidates).length > 0 && (
-              <div style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: 4, fontSize: 12, marginBottom: 10 }}>
+              <div style={{ background: 'var(--panel-soft)', color: 'var(--blue-49)', padding: '6px 10px', borderRadius: 4, fontSize: 12, marginBottom: 10 }}>
                 <Icon className="fa fa-check" style={{ marginRight: 6 }} />
                 {Object.keys(selectedCandidates).length} student(s) selected
               </div>
             )}
-            <input
-              type="search"
-              placeholder="Search by name, email, or phone…"
-              value={studentSearch}
-              onChange={(e) => setStudentSearch(e.target.value)}
-              style={{ width: '100%', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 6, marginBottom: 10, fontSize: 13 }}
-              autoFocus
-            />
-            <div style={{ maxHeight: 380, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 6 }}>
-              {candidatesLoading && <div style={{ padding: 14, color: '#64748b' }}>Loading students…</div>}
+            <SearchBar style={{ marginBottom: 10 }} value={studentSearch} onChange={setStudentSearch} placeholder="Search by name, email, or phone…" autoFocus />
+            <div style={{ maxHeight: 380, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}>
+              {candidatesLoading && <div style={{ padding: 14, color: 'var(--muted)' }}>Loading students…</div>}
               {!candidatesLoading && candidates.length === 0 && (
-                <div style={{ padding: 14, color: '#64748b', textAlign: 'center' }}>
+                <div style={{ padding: 14, color: 'var(--muted)', textAlign: 'center' }}>
                   {studentSearch ? 'No students match your search.' : 'No students found.'}
                 </div>
               )}
               {!candidatesLoading && candidates.length > 0 && (
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
-                    <tr style={{ textAlign: 'left', background: '#f8fafc', color: '#64748b' }}>
+                    <tr style={{ textAlign: 'left', background: 'var(--surface-sunken)', color: 'var(--muted)' }}>
                       <th style={{ ...th, width: 38 }}>
                         <input
                           type="checkbox"
@@ -1177,9 +1201,9 @@ export default function IcardGeneratorPage() {
                           key={id}
                           onClick={() => toggleCandidate(c)}
                           style={{
-                            borderTop: '1px solid #f1f4f9',
+                            borderTop: '1px solid var(--surface-sunken)',
                             cursor: 'pointer',
-                            background: isSelected ? '#eff6ff' : 'transparent',
+                            background: isSelected ? 'var(--panel-soft)' : 'transparent',
                           }}
                         >
                           <td style={{ ...td, width: 38 }} onClick={(e) => e.stopPropagation()}>
@@ -1187,10 +1211,10 @@ export default function IcardGeneratorPage() {
                           </td>
                           <td style={td}>
                             <div style={{ fontWeight: 600 }}>{c.name || 'Unknown'}</div>
-                            <div style={{ fontSize: 11, color: '#64748b' }}>ID: {id}</div>
+                            <div style={{ fontSize: 11, color: 'var(--muted)' }}>ID: {id}</div>
                           </td>
-                          <td style={{ ...td, color: '#334155' }}>{c.email || '—'}</td>
-                          <td style={{ ...td, color: '#334155' }}>{formatPhone(c, 'mobile') || formatPhone(c, 'registeredMobile') || '—'}</td>
+                          <td style={{ ...td, color: 'var(--ink-2)' }}>{c.email || '—'}</td>
+                          <td style={{ ...td, color: 'var(--ink-2)' }}>{formatPhone(c, 'mobile') || formatPhone(c, 'registeredMobile') || '—'}</td>
                         </tr>
                       );
                     })}
@@ -1200,7 +1224,7 @@ export default function IcardGeneratorPage() {
             </div>
             </div>
             <div className="legacy-modal-footer">
-              <span style={{ fontSize: 12, color: '#64748b', marginRight: 'auto' }}>{Object.keys(selectedCandidates).length} student(s) selected</span>
+              <span style={{ fontSize: 12, color: 'var(--muted)', marginRight: 'auto' }}>{Object.keys(selectedCandidates).length} student(s) selected</span>
               <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setStudentsModalOpen(false)} disabled={generating}>Cancel</button>
               <button type="button" className="legacy-btn legacy-btn-success" onClick={handleGenerateForSelected} disabled={generating || Object.keys(selectedCandidates).length === 0}>
                 {generating ? 'Generating…' : `Generate (${Object.keys(selectedCandidates).length})`}
@@ -1221,28 +1245,21 @@ export default function IcardGeneratorPage() {
               </button>
             </div>
             <div className="legacy-modal-body">
-              <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 13 }}>
+              <p style={{ margin: '0 0 12px', color: 'var(--muted)', fontSize: 13 }}>
                 Search and select a registered student to see how their ID card will look with the current placeholder mapping.
               </p>
-              <input
-                type="search"
-                placeholder="Search by name, email, or phone…"
-                value={previewSearch}
-                onChange={(e) => setPreviewSearch(e.target.value)}
-                style={{ width: '100%', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 6, marginBottom: 10, fontSize: 13 }}
-                autoFocus
-              />
-              <div style={{ maxHeight: 380, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 6 }}>
-                {previewCandidatesLoading && <div style={{ padding: 14, color: '#64748b' }}>Loading students…</div>}
+              <SearchBar style={{ marginBottom: 10 }} value={previewSearch} onChange={setPreviewSearch} placeholder="Search by name, email, or phone…" autoFocus />
+              <div style={{ maxHeight: 380, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 6 }}>
+                {previewCandidatesLoading && <div style={{ padding: 14, color: 'var(--muted)' }}>Loading students…</div>}
                 {!previewCandidatesLoading && previewCandidates.length === 0 && (
-                  <div style={{ padding: 14, color: '#64748b', textAlign: 'center' }}>
+                  <div style={{ padding: 14, color: 'var(--muted)', textAlign: 'center' }}>
                     {previewSearch ? 'No students match your search.' : 'No students found.'}
                   </div>
                 )}
                 {!previewCandidatesLoading && previewCandidates.length > 0 && (
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                     <thead>
-                      <tr style={{ textAlign: 'left', background: '#f8fafc', color: '#64748b' }}>
+                      <tr style={{ textAlign: 'left', background: 'var(--surface-sunken)', color: 'var(--muted)' }}>
                         <th style={th}>Student</th>
                         <th style={th}>Email</th>
                         <th style={th}>Phone</th>
@@ -1257,16 +1274,16 @@ export default function IcardGeneratorPage() {
                           <tr
                             key={id}
                             onClick={() => !previewLoadingId && choosePreviewStudent(c)}
-                            style={{ borderTop: '1px solid #f1f4f9', cursor: previewLoadingId ? 'default' : 'pointer' }}
+                            style={{ borderTop: '1px solid var(--surface-sunken)', cursor: previewLoadingId ? 'default' : 'pointer' }}
                           >
                             <td style={td}>
                               <div style={{ fontWeight: 600 }}>{c.name || 'Unknown'}</div>
-                              <div style={{ fontSize: 11, color: '#64748b' }}>ID: {id}</div>
+                              <div style={{ fontSize: 11, color: 'var(--muted)' }}>ID: {id}</div>
                             </td>
-                            <td style={{ ...td, color: '#334155' }}>{c.email || '—'}</td>
-                            <td style={{ ...td, color: '#334155' }}>{formatPhone(c, 'mobile') || formatPhone(c, 'registeredMobile') || '—'}</td>
+                            <td style={{ ...td, color: 'var(--ink-2)' }}>{c.email || '—'}</td>
+                            <td style={{ ...td, color: 'var(--ink-2)' }}>{formatPhone(c, 'mobile') || formatPhone(c, 'registeredMobile') || '—'}</td>
                             <td style={{ ...td, textAlign: 'right' }}>
-                              <span style={{ color: '#005f73', fontWeight: 600 }}>
+                              <span style={{ color: 'var(--brand-ink)', fontWeight: 600 }}>
                                 {loading ? 'Loading…' : 'Preview →'}
                               </span>
                             </td>
@@ -1313,7 +1330,7 @@ export default function IcardGeneratorPage() {
                       type="text"
                       value={singleEditValues[template.metadata.printQRId] || ''}
                       readOnly
-                      style={{ ...editInput, background: '#f1f5f9', color: '#64748b' }}
+                      style={{ ...editInput, background: 'var(--panel-soft)', color: 'var(--muted)' }}
                     />
                   </div>
                 )}
@@ -1344,8 +1361,8 @@ export default function IcardGeneratorPage() {
                       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                         {isPhoto && (
                           <div style={{
-                            width: 44, height: 44, borderRadius: 4, border: '1px solid #e2e8f0',
-                            background: value ? `url(${JSON.stringify(value)}) center/cover no-repeat` : '#f1f5f9',
+                            width: 44, height: 44, borderRadius: 4, border: '1px solid var(--line)',
+                            background: singleEditShownValues[p] ? `url(${JSON.stringify(singleEditShownValues[p])}) center/cover no-repeat` : '#f1f5f9',
                             flexShrink: 0,
                           }} />
                         )}
@@ -1366,8 +1383,8 @@ export default function IcardGeneratorPage() {
 
               {/* Live preview */}
               <div>
-                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>Live preview</div>
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', background: '#f8fafc', padding: 14, borderRadius: 6 }}>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Live preview</div>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', background: 'var(--surface-sunken)', padding: 14, borderRadius: 6 }}>
                   <PreviewFrame
                     html={singleEditPreviewFront} width={cardW} height={cardH}
                     canvasW={template.metadata.canvasWidth} canvasH={template.metadata.canvasHeight}
@@ -1402,8 +1419,8 @@ export default function IcardGeneratorPage() {
   );
 }
 
-const editLabel = { display: 'block', fontSize: 11, fontWeight: 600, color: '#334155', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 4 };
-const editInput = { flex: 1, width: '100%', padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: 13, boxSizing: 'border-box' };
+const editLabel = { display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--ink-2)', textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 4 };
+const editInput = { flex: 1, width: '100%', padding: '6px 10px', border: '1px solid var(--blue-87)', borderRadius: 4, fontSize: 13, boxSizing: 'border-box' };
 
 function PreviewFrame({ html, width, height, canvasW, canvasH, label }) {
   // The preview box is sized to the EXACT physical card dimensions from
@@ -1416,8 +1433,8 @@ function PreviewFrame({ html, width, height, canvasW, canvasH, label }) {
   const wrapperStyle = {
     width, height,
     position: 'relative', overflow: 'hidden',
-    background: '#fff',
-    border: '1px solid #c5cad3', borderRadius: 4,
+    background: 'var(--panel)',
+    border: '1px solid var(--sky-84)', borderRadius: 4,
     boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
   };
   const innerStyle = hasCanvas
@@ -1432,11 +1449,12 @@ function PreviewFrame({ html, width, height, canvasW, canvasH, label }) {
       <div style={wrapperStyle}>
         <div
           title={label}
+          data-theme="light"
           style={innerStyle}
           dangerouslySetInnerHTML={{ __html: html }}
         />
       </div>
-      <span style={{ fontSize: 10, color: '#64748b', letterSpacing: 0.5 }}>
+      <span style={{ fontSize: 10, color: 'var(--muted)', letterSpacing: 0.5 }}>
         {label} · {width} × {height}{hasCanvas ? ` (canvas ${canvasW} × ${canvasH})` : ''}
       </span>
     </div>
@@ -1444,7 +1462,7 @@ function PreviewFrame({ html, width, height, canvasW, canvasH, label }) {
 }
 
 // ── Styles ─────────────────────────────────────────────────────────────
-const card = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' };
-const cardHead = { padding: '10px 14px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', fontSize: 13, fontWeight: 600, color: '#334155' };
+const card = { background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' };
+const cardHead = { padding: '10px 14px', borderBottom: '1px solid var(--line)', background: 'var(--surface-sunken)', fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' };
 const th = { padding: '10px 14px', fontWeight: 600, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.3 };
 const td = { padding: '10px 14px', verticalAlign: 'middle' };

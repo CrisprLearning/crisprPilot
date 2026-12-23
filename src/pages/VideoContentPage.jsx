@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import { apiErrorMessage } from '../lib/api';
 import { listInstructorOptions } from '../lib/courseApi';
 import { addVideos, deleteVideo, getVideoFilters, listVideos, updateVideo } from '../lib/videoLibraryApi';
@@ -386,7 +388,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
                 <div
                   key={index}
                   style={{
-                    borderBottom: index < videoItems.length - 1 ? '1px dashed #eee' : 'none',
+                    borderBottom: index < videoItems.length - 1 ? '1px dashed var(--line-soft)' : 'none',
                     marginBottom: 12,
                     paddingBottom: index < videoItems.length - 1 ? 12 : 0,
                   }}
@@ -463,7 +465,7 @@ function LinkVideoModal({ filters, instructors, instructorsState, onRetryInstruc
                     </div>
                   </div>
                   {rowErrors[index] && (
-                    <div className="profile-subtext" role="alert" style={{ color: '#d1174a', marginTop: 6, whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', maxWidth: 'none' }}>{rowErrors[index]}</div>
+                    <div className="profile-subtext" role="alert" style={{ color: 'var(--rose-55)', marginTop: 6, whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', maxWidth: 'none' }}>{rowErrors[index]}</div>
                   )}
                 </div>
               ))}
@@ -751,19 +753,7 @@ export default function VideoContentPage() {
 
       {/* Filter Bar */}
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon
-            className={`ti ${searchText ? 'ti-close' : 'ti-search'}`}
-            onClick={() => { setSearchText(''); setCurrentPage(1); }}
-            style={{ cursor: searchText ? 'pointer' : 'default' }} />
-          <input aria-label="Search videos"
-            type="text"
-            className="search-input"
-            placeholder="Search videos..."
-            value={searchText}
-            onChange={(e) => { setSearchText(e.target.value); setCurrentPage(1); }}
-          />
-        </div>
+        <SearchBar value={searchText} onChange={(text) => { setSearchText(text); setCurrentPage(1); }} placeholder="Search videos..." />
         <FilterDropdown
           label="All Subjects"
           options={subjectOptions}
@@ -798,7 +788,7 @@ export default function VideoContentPage() {
               </th>
               <th>Classification</th>
               <th>Status</th>
-              <th>Actions</th>
+              <th aria-label="Actions" />
             </tr>
           </thead>
 
@@ -832,19 +822,16 @@ export default function VideoContentPage() {
             <tbody>
               {loadError ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }} role="alert">
-                    <div style={{ marginBottom: 12 }}>{loadError}</div>
-                    <button type="button" className="legacy-btn legacy-btn-default" onClick={refresh}>
-                      <Icon className="ti ti-reload" /> Retry
-                    </button>
-                  </td>
+                  <td colSpan={6}><StateBlock error title="Could not load videos" onRetry={refresh}>{loadError}</StateBlock></td>
                 </tr>
               ) : paginatedVideos.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 30, color: '#94a3b8' }}>
-                    {searchKey || filterSubject || filterChapter || filterInstructor
-                      ? 'No videos found matching your filters.'
-                      : 'The video library is empty.'}
+                  <td colSpan={6}>
+                    <StateBlock icon="ti-video-camera" title="No videos found">
+                      {searchKey || filterSubject || filterChapter || filterInstructor
+                        ? 'No video matches the search and filters.'
+                        : 'The video library is empty.'}
+                    </StateBlock>
                   </td>
                 </tr>
               ) : (

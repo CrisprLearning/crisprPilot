@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, apiError, apiErrorMessage } from '../lib/api';
 import { getStudent360, getStudentCourses, getStudentProfile } from '../lib/studentViewApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import StudentParentLinks from '../components/StudentParentLinks';
 import AddFollowUpTaskButton from '../components/tasks/AddFollowUpTaskButton';
 import AtRiskLine from '../components/atrisk/AtRiskLine';
@@ -12,8 +15,10 @@ import { formatPhone } from '../lib/phone';
 import { useToast } from '../lib/toast';
 import { loadDisplayFont } from '../lib/displayFont';
 import StudentEngagement from '../components/engagement/StudentEngagement';
+import DppPractice from '../components/engagement/DppPractice';
 import { AttendanceCalendar, LecturesWatchedCard, ProgressReportsCard, RecentScoresCard } from '../components/engagement/Student360Extras';
 import StudentProgressReports from '../components/progressReports/StudentProgressReports';
+import CachedPhoto from '../components/CachedPhoto';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 
@@ -98,7 +103,7 @@ function Donut({ value, size = 150, stroke = 14, label, sub }) {
           <defs>
             <linearGradient id="s360grad" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#2e9da1" />
-              <stop offset="100%" stopColor="#005f73" />
+              <stop offset="100%" stopColor="var(--brand-ink)" />
             </linearGradient>
           </defs>
         </svg>
@@ -169,10 +174,10 @@ function LineChart({ points, height = 180, width = 460 }) {
         </linearGradient>
       </defs>
       <path className="s360-line-area" d={area} fill="url(#s360area)" />
-      <path className="s360-line-path" d={path} pathLength="1" fill="none" stroke="#005f73" strokeWidth="2.5" strokeLinejoin="round" />
+      <path className="s360-line-path" d={path} pathLength="1" fill="none" stroke="var(--brand-ink)" strokeWidth="2.5" strokeLinejoin="round" />
       {coords.map((c, i) => (
         <g className="s360-line-pt" style={{ animationDelay: `${0.55 + i * 0.08}s` }} key={i}>
-          <circle cx={c[0]} cy={c[1]} r="4.5" fill="#fff" stroke="#005f73" strokeWidth="2.5" />
+          <circle cx={c[0]} cy={c[1]} r="4.5" fill="#fff" stroke="var(--brand-ink)" strokeWidth="2.5" />
           <text x={c[0]} y={c[1] - 12} textAnchor="middle" className="s360-line-val">
             {points[i].percentile}
           </text>
@@ -254,21 +259,14 @@ function StudentSearch({ onSelect }) {
 
   return (
     <div className="s360-search" ref={boxRef}>
-      <Icon className="fa fa-search s360-search-icon" />
-      <input aria-label="Search a student by name, email or phone"
-        type="text"
-        className="s360-search-input"
-        placeholder="Search a student by name, email or phone…"
+      <SearchBar
         value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onChange={(text) => { setQuery(text); setOpen(true); }}
+        onClear={() => { setQuery(''); setResults([]); }}
+        placeholder="Search a student by name, email or phone…"
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
       />
-      {query && (
-        <button type="button" className="s360-search-clear" onClick={() => { setQuery(''); setResults([]); }}>
-          <Icon className="fa fa-times" />
-        </button>
-      )}
       {showDropdown && (
         <div className="s360-search-menu">
           {loading && <div className="s360-search-state"><Icon className="fa fa-spinner fa-spin" /> Searching…</div>}
@@ -284,9 +282,11 @@ function StudentSearch({ onSelect }) {
               onMouseEnter={() => setHighlight(i)}
               onClick={() => pick(r)}
             >
-              {r.avatar
-                ? <img src={r.avatar} alt="" className="s360-search-avatar" />
-                : <span className="s360-search-avatar s360-search-avatar-fallback">{(r.name || '?').charAt(0).toUpperCase()}</span>}
+              <CachedPhoto
+                src={r.avatar}
+                className="s360-search-avatar"
+                fallback={<span className="s360-search-avatar s360-search-avatar-fallback">{(r.name || '?').charAt(0).toUpperCase()}</span>}
+              />
               <span className="s360-search-meta">
                 <strong>{r.name || 'Unnamed'}</strong>
                 <small>{r.email || r.phone || r.key || r.id}</small>
@@ -482,18 +482,14 @@ export default function Student360Page() {
 
       {!rawId && (
         <Card>
-          <div className="s360-search-state" style={{ padding: '48px 16px', textAlign: 'center' }}>
-            <Icon className="fa fa-search" /> Search for a student above to see their Student 360.
-          </div>
+          <div className="is-plain"><StateBlock icon="ti-search" title="No student selected">Search for a student above to see their Student 360.</StateBlock></div>
         </Card>
       )}
 
       {rawId && missing === rawId && (
         <Card>
-          <div className="s360-search-state" role="alert" style={{ padding: '48px 16px', textAlign: 'center' }}>
-            <p><Icon className="fa fa-user" /> <strong>Student not found.</strong></p>
-            <p>No student has the {selectedId ? 'ID' : 'ID or candidate key'} “{rawId}”. The link may be out of date, or the student may not be among those you can see.</p>
-            <p>Search by name, email or phone above to open a student.</p>
+          <div className="is-plain">
+            <StateBlock error title="Student not found">No student has the {selectedId ? 'ID' : 'ID or candidate key'} “{rawId}”. The link may be out of date, or the student may not be among those you can see. Search by name, email or phone above to open a student.</StateBlock>
           </div>
         </Card>
       )}
@@ -508,15 +504,11 @@ export default function Student360Page() {
 
       {lookupKey && lookupFailed && (
         <Card>
-          <div className="s360-search-state" role="alert" style={{ padding: '48px 16px', textAlign: 'center' }}>
-            <p>{lookupFailed}</p>
-            <button type="button" className="s360-btn-ghost" onClick={() => setAttempt((n) => n + 1)}>
-              <Icon className="fa fa-refresh" /> Retry
-            </button>
-          </div>
+          <div className="is-plain"><StateBlock error title="Could not load the student" onRetry={() => setAttempt((n) => n + 1)}>{lookupFailed}</StateBlock></div>
         </Card>
       )}
 
+      {selectedId && loading && <TileSkeletons count={5} />}
       {selectedId && loading && (
         <Card>
           <div className="s360-search-state" style={{ padding: '48px 16px', textAlign: 'center' }}>
@@ -527,12 +519,7 @@ export default function Student360Page() {
 
       {selectedId && !loading && error && (
         <Card>
-          <div className="s360-search-state" style={{ padding: '48px 16px', textAlign: 'center' }}>
-            <p>{error}</p>
-            <button type="button" className="s360-btn-ghost" onClick={() => setAttempt((n) => n + 1)}>
-              <Icon className="fa fa-refresh" /> Retry
-            </button>
-          </div>
+          <div className="is-plain"><StateBlock error title="Could not load the student" onRetry={() => setAttempt((n) => n + 1)}>{error}</StateBlock></div>
         </Card>
       )}
 
@@ -550,14 +537,21 @@ export default function Student360Page() {
                     title="View photo"
                     aria-label={`View ${name}'s photo`}
                   >
-                    <img className="s360-avatar" src={profile.photo} alt={name} />
+                    <CachedPhoto
+                      className="s360-avatar"
+                      src={profile.photo}
+                      alt={name}
+                      fallback={<span className="s360-avatar s360-avatar-empty">{name.charAt(0).toUpperCase()}</span>}
+                    />
                     <span className="s360-avatar-zoom"><Icon className="fa fa-search-plus" /></span>
                   </button>
                 ) : (
                   <span className="s360-avatar s360-avatar-empty">{name.charAt(0).toUpperCase()}</span>
                 )}
                 <div className="s360-hero-id">
-                  <h3>{name}</h3>
+                  <h3>
+                    <Link className="s360-name-link" to={`/candidate-detail?id=${encodeURIComponent(profile.id || selectedId)}`} title="Open the candidate's details">{name}</Link>
+                  </h3>
                   <span className="s360-id-chip">{profile.candidateKey || profile.id}</span>
                   <ul className="s360-contact">
                     <li><Icon className="fa fa-phone" /> {phone || '—'}</li>
@@ -636,6 +630,9 @@ export default function Student360Page() {
 
           {/* What the student sees in the mobile app */}
           <StudentEngagement candidateId={Number(selectedId)} firstName={name.split(' ')[0] || 'The student'} onLoaded={(e) => { engagementRef.current = e; }} />
+
+          {/* Daily practice (DPP) chapters, as in the app's Practice tab */}
+          <DppPractice key={`dpp-${selectedId}`} candidateId={Number(selectedId)} studentName={name} />
 
           <div className="se-section">
             <div>
@@ -805,7 +802,7 @@ function PhotoLightbox({ src, name, onClose }) {
         <Icon className="fa fa-times" />
       </button>
       <figure className="s360-lightbox-figure" onClick={(e) => e.stopPropagation()}>
-        <img src={src} alt={name} />
+        <CachedPhoto src={src} alt={name} />
         {name && <figcaption>{name}</figcaption>}
       </figure>
     </div>

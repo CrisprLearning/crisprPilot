@@ -6,27 +6,27 @@
 .bc-legend { margin-top: 12px; }
 .bc-pts { font-size: 13px; font-weight: 700; color: var(--bp-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bc-pts i { color: #ffb805; font-size: 12px; }
-.bc-more { margin-top: 10px; border: 0; background: transparent; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: #005f73; cursor: pointer; }
+.bc-more { margin-top: 10px; border: 0; background: transparent; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--brand-ink); cursor: pointer; }
 .bc-more:hover { text-decoration: underline; }
 
 /* A student in a list */
 .bc-rows { list-style: none; margin: 6px -8px 0; padding: 0; }
 .bc-person { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; font: inherit; color: var(--bp-text); cursor: pointer; text-align: left; }
-.bc-person:hover { background: #f3f8f9; }
-.bc-person:focus-visible, .bc-badge:focus-visible, .bc-podium-step:focus-visible, .bc-online button:focus-visible { outline: 2px solid #005f73; outline-offset: 1px; }
+.bc-person:hover { background: var(--bg); }
+.bc-person:focus-visible, .bc-badge:focus-visible, .bc-podium-step:focus-visible, .bc-online button:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 1px; }
 .bc-pos { width: 20px; font-size: 12px; font-weight: 700; color: var(--bp-muted); text-align: center; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .bc-person-name { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--bp-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-avatar { position: relative; display: inline-flex; flex-shrink: 0; }
 .bc-avatar.is-online::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: #2fb344; border: 2px solid #fff; }
-.bc-badge-count { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: #a86a00; }
+.bc-badge-count { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: var(--orange-58); }
 .bc-dots { display: inline-flex; align-items: center; gap: 7px; }
 .bc-dots small { font-size: 11.5px; color: var(--bp-muted); }
-.bc-dots .eg-badge-dot { width: 24px; height: 24px; font-size: 12px; }
+.bc-dots .eg-badge-dot { width: 28px; height: 28px; font-size: 12px; }
 
 /* Podium */
 .bc-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; margin: 4px 0 6px; }
-.bc-podium-step { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 12px 6px 10px; border: 0; border-radius: 10px; background: #f3f8f9; font: inherit; cursor: pointer; min-width: 0; }
-.bc-podium-step.is-1 { background: #fff6dc; padding-top: 18px; padding-bottom: 16px; }
+.bc-podium-step { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 12px 6px 10px; border: 0; border-radius: 10px; background: var(--bg); font: inherit; cursor: pointer; min-width: 0; }
+.bc-podium-step.is-1 { background: var(--warning-bg); padding-top: 18px; padding-bottom: 16px; }
 .bc-podium-step:hover { filter: brightness(.97); }
 .bc-podium-avatar { position: relative; display: inline-flex; }
 .bc-podium-avatar b { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #6c7a86; color: #fff; font-size: 11px; line-height: 20px; text-align: center; border: 2px solid #fff; box-sizing: content-box; }
@@ -37,10 +37,10 @@
 /* Hall of Fame */
 .bc-badges { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .bc-badge { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
-.bc-badge:hover:not(:disabled) { background: #f3f8f9; }
-.bc-badge.is-open { border-color: #b9d7dd; background: #f3f8f9; }
+.bc-badge:hover:not(:disabled) { background: var(--bg); }
+.bc-badge.is-open { border-color: var(--info-line); background: var(--bg); }
 .bc-badge.is-none { opacity: .5; filter: grayscale(1); cursor: default; }
-.bc-badge .eg-badge-dot { width: 30px; height: 30px; font-size: 14px; }
+.bc-badge .eg-badge-dot { width: 40px; height: 40px; font-size: 14px; }
 .bc-badge span { min-width: 0; }
 .bc-badge strong { display: block; font-size: 13px; font-weight: 600; color: var(--bp-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bc-badge small { display: block; font-size: 11.5px; color: var(--bp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -52,7 +52,7 @@
 .bc-today-l { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--bp-muted); margin-top: 2px; }
 .bc-online { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .bc-online button { position: relative; border: 0; background: transparent; padding: 0; border-radius: 50%; cursor: pointer; display: inline-flex; }
-.bc-online button b { position: absolute; right: -4px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; font-size: 9.5px; line-height: 16px; text-align: center; color: #fff; border: 2px solid #fff; box-sizing: content-box; }
+.bc-online button b { position: absolute; right: -4px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; font-size: 9.5px; line-height: 16px; text-align: center; color: #fff; border: 2px solid var(--panel); box-sizing: content-box; }
 .bc-online button b.is-learning { background: #00788f; }
 .bc-online button b.is-practicing { background: #e09900; }
 .bc-online-more { font-size: 12.5px; color: var(--bp-muted); font-weight: 600; }

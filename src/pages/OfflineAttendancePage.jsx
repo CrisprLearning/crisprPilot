@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import HeaderActions from '../components/HeaderActions';
@@ -9,10 +10,14 @@ import { fetchHolidays, holidayFor } from '../lib/holidaysApi';
 import { usePermission } from '../lib/userStore';
 import { listCandidates, listBatches, listCandidatesInBatches } from '../lib/icardApi';
 import { searchInstructors } from '../lib/instructorsApi';
+import { batchLabelWithJourney } from '../lib/prepJourneys';
 import { listUsers } from '../lib/userAccountsApi';
 import { listDefaultLocations } from '../lib/attendanceDefaultLocationApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField } from '../components/MoreFilters';
 import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
@@ -227,22 +232,22 @@ function BatchMultiSelect({ batches, selectedIds, onChange, placeholder = 'All b
     <div className="bms" ref={boxRef}>
       <style>{`
         .bms { position: relative; }
-        .bms-control { display:flex; gap:8px; align-items:center; min-height:40px; padding:8px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; cursor:pointer; }
+        .bms-control { display:flex; gap:8px; align-items:center; min-height:40px; padding:8px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:var(--panel); cursor:pointer; }
         .bms-control .bms-label { flex:1; font-size:13px; color:var(--ink,#1e293b); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .bms-control .bms-label.placeholder { color:#94a3b8; }
-        .bms-control .bms-caret { color:#64748b; font-size:14px; transition:transform .15s; }
+        .bms-control .bms-caret { color:var(--muted); font-size:14px; transition:transform .15s; }
         .bms-control.open .bms-caret { transform:rotate(180deg); }
         .bms-control .bms-clear { border:none; background:none; color:#94a3b8; cursor:pointer; padding:0; display:flex; font-size:15px; line-height:1; }
-        .bms-control .bms-clear:hover { color:#d1174a; }
-        .bms-menu { position:absolute; top:calc(100% + 4px); left:0; right:0; background:#fff; border:1px solid var(--line,#e2e8f0); border-radius:8px; box-shadow:0 14px 38px rgba(0,0,0,0.12); z-index:60; overflow:hidden; }
+        .bms-control .bms-clear:hover { color:var(--rose-55); }
+        .bms-menu { position:absolute; top:calc(100% + 4px); left:0; right:0; background:var(--panel); border:1px solid var(--line,#e2e8f0); border-radius:8px; box-shadow:0 14px 38px rgba(0,0,0,0.12); z-index:60; overflow:hidden; }
         .bms-search { padding:8px; border-bottom:1px solid var(--line,#f0f5fa); }
         .bms-search input { width:100%; border:1px solid var(--line,#e2e8f0); border-radius:6px; padding:7px 10px; font-size:13px; outline:none; color:var(--ink,#1e293b); }
         .bms-list { max-height:220px; overflow:auto; }
         .bms-opt { padding:9px 12px; font-size:13px; color:var(--ink,#1e293b); cursor:pointer; display:flex; align-items:center; gap:9px; }
-        .bms-opt:hover { background:#f3f8f9; }
-        .bms-opt .bms-check { width:16px; height:16px; border:1.5px solid #cbd5e1; border-radius:4px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; flex-shrink:0; }
+        .bms-opt:hover { background:var(--bg); }
+        .bms-opt .bms-check { width:16px; height:16px; border:1.5px solid var(--blue-87); border-radius:4px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; flex-shrink:0; }
         .bms-opt.sel .bms-check { background:#005f73; border-color:#005f73; }
-        .bms-empty { padding:12px; font-size:13px; color:#64748b; text-align:center; }
+        .bms-empty { padding:12px; font-size:13px; color:var(--muted); text-align:center; }
       `}</style>
       <div className={`bms-control${open ? ' open' : ''}`} onClick={() => setOpen((o) => !o)}>
         <span className={`bms-label${isPlaceholder ? ' placeholder' : ''}`}>{summary}</span>
@@ -272,7 +277,7 @@ function BatchMultiSelect({ batches, selectedIds, onChange, placeholder = 'All b
               return (
                 <div key={b.id} className={`bms-opt${sel ? ' sel' : ''}`} onClick={() => toggle(b.id)}>
                   <span className="bms-check">{sel && <Icon className="ti ti-check" />}</span>
-                  {b.name || `Batch ${b.id}`}
+                  {batchLabelWithJourney(b.name || `Batch ${b.id}`, b)}
                 </div>
               );
             })}
@@ -341,6 +346,7 @@ export default function OfflineAttendancePage() {
   const [holidays, setHolidays] = useState([]);
   // The offline batches in the list and whether each has timings: [{ batchId, batchName, set, attendanceCutoff }].
   const [batchTimings, setBatchTimings] = useState([]);
+  const [showCutoffs, setShowCutoffs] = useState(false);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
@@ -518,11 +524,10 @@ export default function OfflineAttendancePage() {
   // The date defaults to today; only count it as a filter when changed.
   const dateIsDefault = dateFrom === todayStr() && dateTo === todayStr();
   const activeFilterCount = (dateIsDefault ? 0 : 1) + (batchFilterIds.length ? 1 : 0) + (locationId ? 1 : 0)
-    + (statusFilter ? 1 : 0) + (userTypeFilter ? 1 : 0) + (search ? 1 : 0);
+    + (statusFilter ? 1 : 0) + (userTypeFilter ? 1 : 0);
   const hasActiveFilters = activeFilterCount > 0;
 
   function clearFilters() {
-    setSearch('');
     setDateFrom(todayStr());
     setDateTo(todayStr());
     setUserTypeFilter('');
@@ -689,47 +694,52 @@ export default function OfflineAttendancePage() {
     <div className="quiz-attempt-report-page data-table-page">
       <style>{`
         .att-export-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
-          background:#fff;border:none;cursor:pointer;padding:11px 14px;font-size:13px;color:var(--ink);
-          border-top:1px solid #f3f5f6;}
+          background:var(--panel);border:none;cursor:pointer;padding:11px 14px;font-size:13px;color:var(--ink);
+          border-top:1px solid var(--bg);}
         .att-export-item:first-child{border-top:none;}
-        .att-export-item:hover{background:#eaf3f5;}
+        .att-export-item:hover{background:var(--info-bg);}
         .att-export-item i{color:var(--muted);font-size:15px;width:18px;text-align:center;}
         .att-counts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;}
-        .att-count{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line,#e2e8f0);background:#fff;color:var(--ink,#1e293b);cursor:pointer;}
-        .att-count.on{border-color:#005f73;background:#eaf3f5;}
+        .att-count{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line,#e2e8f0);background:var(--panel);color:var(--ink,#1e293b);cursor:pointer;}
+        .att-count.on{border-color:var(--brand-ink);background:var(--info-bg);}
         .att-count .dot{width:8px;height:8px;border-radius:50%;}
         .att-count .dot.present{background:#146a62;}
         .att-count .dot.absent{background:#d1174a;}
         .att-count .dot.not_punched{background:#94a3b8;}
         .att-count small{font-weight:500;opacity:.8;}
-        .status-pill.status-waiting{background:#eef2f6;color:#475467;}
-        .att-late{display:block;margin-top:3px;font-size:11.5px;color:#b0123f;}
-        .att-waiting{display:block;margin-top:3px;font-size:11.5px;color:#667085;}
-        .att-timings{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 14px;border:1px solid #b9dbe3;border-radius:10px;background:#f0f8fa;color:#0b4a57;font-size:13px;line-height:1.5;}
-        .att-timings.warn{border-color:#f5d48a;background:#fffaeb;color:#7a4b00;}
-        .att-timings > i,.att-timings > svg{flex-shrink:0;margin-top:2px;}
-        .att-holidays{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 14px;border:1px solid #f0c356;border-radius:10px;background:#fff4d6;color:#7a4b00;font-size:13px;line-height:1.45;}
+        .status-pill.status-waiting{background:var(--panel-soft);color:var(--blue-45);}
+        .att-late{display:block;margin-top:3px;font-size:11.5px;color:var(--danger);}
+        .att-waiting{display:block;margin-top:3px;font-size:11.5px;color:var(--muted);}
+        .att-cutoffs{display:grid;gap:14px;}
+        .att-cutoffs section{padding:14px 16px;border:1px solid var(--teal-87);border-radius:10px;background:var(--brand-50);color:var(--brand-ink-deep);}
+        .att-cutoffs section.warn{border-color:var(--amber-87);background:var(--amber-98);color:var(--warning);}
+        .att-cutoffs h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:14px;font-weight:700;color:inherit;}
+        .att-cutoffs p{margin:0 0 10px;font-size:13px;line-height:1.5;}
+        .att-cutoffs ul{display:grid;gap:8px;margin:0;padding:0;list-style:none;max-height:260px;overflow-y:auto;}
+        .att-cutoffs li{display:flex;gap:12px;align-items:baseline;font-size:13px;line-height:1.5;}
+        .att-cutoffs li b{flex:none;min-width:72px;font-variant-numeric:tabular-nums;}
+        .att-holidays{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 14px;border:1px solid #f0c356;border-radius:10px;background:var(--amber-97);color:var(--warning);font-size:13px;line-height:1.45;}
         .att-holidays > i,.att-holidays > svg{flex-shrink:0;margin-top:2px;}
         .att-holidays ul{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 0;padding:0;list-style:none;}
         .att-holidays li small{opacity:.85;}
-        .att-holiday-tag{display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid #f0c356;border-radius:999px;background:#fff4d6;color:#7a4b00;font-size:11px;font-weight:700;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;}
+        .att-holiday-tag{display:inline-block;margin-left:6px;padding:2px 8px;border:1px solid #f0c356;border-radius:999px;background:var(--amber-97);color:var(--warning);font-size:11px;font-weight:700;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;}
         .att-pick{width:16px;height:16px;cursor:pointer;accent-color:#005f73;}
         .att-pick-col{width:36px;}
-        .att-notified{display:block;margin-top:4px;font-size:11px;color:#146a62;white-space:nowrap;}
+        .att-notified{display:block;margin-top:4px;font-size:11px;color:var(--success);white-space:nowrap;}
         .att-notified i{margin-right:3px;}
         .att-notified{white-space:normal;}
-        .att-noparent{display:block;margin-top:4px;font-size:11px;color:#b45309;}
+        .att-noparent{display:block;margin-top:4px;font-size:11px;color:var(--orange-56);}
         .att-noparent i{margin-right:3px;}
-        .att-noparent a{color:#005f73;font-weight:600;text-decoration:underline;}
-        .att-confirm-skip{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#fff7e6;color:#7a4a00;font-size:13px;line-height:1.45;}
-        .att-confirm-skipped strong{color:#7a4a00;}
-        .att-confirm-skipped span{color:#b45309;}
-        .att-notify-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid #f5c2c7;background:#fff5f5;border-radius:10px;font-size:13px;color:#b0123f;}
+        .att-noparent a{color:var(--brand-ink);font-weight:600;text-decoration:underline;}
+        .att-confirm-skip{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--amber-98);color:var(--warning);font-size:13px;line-height:1.45;}
+        .att-confirm-skipped strong{color:var(--warning);}
+        .att-confirm-skipped span{color:var(--orange-56);}
+        .att-notify-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid var(--rose-86b);background:var(--danger-bg);border-radius:10px;font-size:13px;color:var(--danger);}
         .att-notify-bar .grow{flex:1;min-width:200px;}
         .att-confirm-list{max-height:240px;overflow:auto;border:1px solid var(--line,#e2e8f0);border-radius:8px;margin-top:10px;}
-        .att-confirm-list div{padding:7px 12px;border-top:1px solid #f1f5f8;font-size:13px;display:flex;justify-content:space-between;gap:10px;}
+        .att-confirm-list div{padding:7px 12px;border-top:1px solid var(--panel-soft);font-size:13px;display:flex;justify-content:space-between;gap:10px;}
         .att-confirm-list div:first-child{border-top:none;}
-        .att-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#f3f6f7;border-radius:5px;padding:2px 6px;}
+        .att-key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:var(--bg);border-radius:5px;padding:2px 6px;}
       `}</style>
 
       {/* ── Standard Page Header ── */}
@@ -747,6 +757,7 @@ export default function OfflineAttendancePage() {
             canSeeLog && { key: 'log', icon: 'ti-history', label: 'Notification Log', onSelect: () => setShowLog(true) },
             seesAll && { key: 'report', icon: 'ti-download', label: 'Download Monthly Report', onSelect: () => setShowMonthlyReport(true) },
             seesAll && { key: 'calendar', icon: 'ti-calendar', label: 'Calendar View', onSelect: () => setShowCalendar(true) },
+            batchTimings.length > 0 && { key: 'cutoffs', icon: 'ti-alarm-clock', label: 'Cutoff Timings', note: batchTimings.some((t) => !t.set) ? `Not set for ${batchTimings.filter((t) => !t.set).length} of ${batchTimings.length} batches` : 'When a student without a punch turns Absent', onSelect: () => setShowCutoffs(true) },
             seesAll && { key: 'mapping', icon: 'ti-settings', label: 'Attendance Mapping', onSelect: () => navigate('/attendance-mapping') },
             can('attendance.mapping.view') && { key: 'unmapped', icon: 'ti-help-alt', label: 'Unmapped Punches', onSelect: () => navigate('/attendance-mapping?view=unmapped') },
             seesAll && { key: 'locations', icon: 'ti-location-pin', label: 'Attendance Capture Locations', onSelect: () => navigate('/attendance-capture-location') },
@@ -754,6 +765,9 @@ export default function OfflineAttendancePage() {
         />
       </div>
 
+      {showCutoffs && (
+        <CutoffTimingsModal timings={batchTimings} onClose={() => setShowCutoffs(false)} />
+      )}
       {showCalendar && (
         <CalendarViewModal onClose={() => setShowCalendar(false)} showToast={showToast} />
       )}
@@ -818,30 +832,20 @@ export default function OfflineAttendancePage() {
       <div className="filter-bar" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
         <style>{`
           .fb-date-menu { position:relative; }
-          .fb-date-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:150px; padding:9px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; font-size:13px; font-weight:600; color:var(--ink,#1e293b); cursor:pointer; outline:none; }
-          .fb-date-btn.active { border-color:#005f73; }
+          .fb-date-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:150px; padding:9px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:var(--panel); font-size:13px; font-weight:600; color:var(--ink,#1e293b); cursor:pointer; outline:none; }
+          .fb-date-btn.active { border-color:var(--brand-ink); }
           .fb-date-lbl { display:flex; align-items:center; gap:6px; }
-          .fb-date-lbl i { color:#64748b; font-size:14px; }
-          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:200px; background:#fff; border:1px solid var(--line,#e2e8f0); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
-          .fb-date-opt { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 14px; border:none; background:#fff; color:#334155; font-size:13px; text-align:left; cursor:pointer; }
-          .fb-date-opt:hover { background:#f3f8f9; }
-          .fb-date-opt.on { background:#e0f2f1; font-weight:600; }
-          .fb-date-opt.on i { color:#005f73; font-size:12px; }
-          .fb-date-opt-custom { border-top:1px solid #f1f5f9; }
+          .fb-date-lbl i { color:var(--muted); font-size:14px; }
+          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:200px; background:var(--panel); border:1px solid var(--line,#e2e8f0); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
+          .fb-date-opt { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 14px; border:none; background:var(--panel); color:var(--ink-2); font-size:13px; text-align:left; cursor:pointer; }
+          .fb-date-opt:hover { background:var(--bg); }
+          .fb-date-opt.on { background:var(--brand-100); font-weight:600; }
+          .fb-date-opt.on i { color:var(--brand-ink); font-size:12px; }
+          .fb-date-opt-custom { border-top:1px solid var(--panel-soft); }
           .fb-batch { width:240px; max-width:100%; }
           .fb-select { min-width:150px; }
         `}</style>
-        <div className="search-wrapper" style={{ width: 260, maxWidth: '100%' }}>
-          <Icon className="ti ti-search search-icon" />
-          <input
-            type="text"
-            className="search-input"
-            placeholder="Search name, ID or biometric ID…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search attendance"
-          />
-        </div>
+        <SearchBar style={{ width: 260, maxWidth: '100%' }} value={search} onChange={setSearch} placeholder="Search name, ID or biometric ID…" aria-label="Search attendance" />
         <div ref={dateMenuRef} className="fb-date-menu">
           <button type="button" className={`fb-date-btn${dateIsDefault ? '' : ' active'}`} onClick={() => setDateMenuOpen((o) => !o)}>
             <span className="fb-date-lbl"><Icon className="ti ti-calendar" /> {dateLabel}</span>
@@ -863,9 +867,9 @@ export default function OfflineAttendancePage() {
                 {isCustomRange && <Icon className="ti ti-check" />}
               </button>
               {(pickingDate || isCustomRange) && (
-                <div style={{ padding: '10px 14px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>From
-                    <input
+                <div style={{ padding: '10px 14px', borderTop: '1px solid var(--panel-soft)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>From
+                    <DateInput
                       type="date"
                       value={dateFrom}
                       max={todayStr()}
@@ -877,11 +881,11 @@ export default function OfflineAttendancePage() {
                         else if (limit && dateTo > limit) { setDateTo(limit); setRangeClamped(true); }
                         else setRangeClamped(false);
                       }}
-                      style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, color: '#334155', cursor: 'pointer' }}
+                      style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--blue-87)', fontSize: 13, color: 'var(--ink-2)', cursor: 'pointer' }}
                     />
                   </label>
-                  <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>To
-                    <input
+                  <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>To
+                    <DateInput
                       type="date"
                       value={dateTo}
                       min={dateFrom || undefined}
@@ -892,11 +896,11 @@ export default function OfflineAttendancePage() {
                         if (v && limit && v > limit) { setDateTo(limit); setRangeClamped(true); }
                         else { setDateTo(v); setRangeClamped(false); }
                       }}
-                      style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, color: '#334155', cursor: 'pointer' }}
+                      style={{ width: '100%', marginTop: 3, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--blue-87)', fontSize: 13, color: 'var(--ink-2)', cursor: 'pointer' }}
                     />
                   </label>
                   {rangeClamped
-                    ? <span role="status" style={{ fontSize: 11, color: '#b45309', fontWeight: 600 }}>A range can be at most {MAX_RANGE_DAYS} days, so To was moved to {formatDateLabel(maxRangeEnd(dateFrom))}.</span>
+                    ? <span role="status" style={{ fontSize: 11, color: 'var(--orange-56)', fontWeight: 600 }}>A range can be at most {MAX_RANGE_DAYS} days, so To was moved to {formatDateLabel(maxRangeEnd(dateFrom))}.</span>
                     : <span style={{ fontSize: 11, color: '#94a3b8' }}>Up to {MAX_RANGE_DAYS} days. Same From and To = a single date.</span>}
                   <button
                     type="button"
@@ -916,28 +920,36 @@ export default function OfflineAttendancePage() {
             <BatchMultiSelect batches={batches} selectedIds={batchFilterIds} onChange={setBatchFilterIds} placeholder="All batches" />
           </div>
         )}
-        {seesAll && (
-        <Select className="fb-select" value={locationId} onChange={(e) => setLocationId(e.target.value)} aria-label="Location">
-          <option value="">All locations</option>
-          {locationOptions.map((l) => (
-            <option key={l.id} value={String(l.id)}>{l.centerName ? `${l.name} (${l.centerName})` : l.name}</option>
-          ))}
-        </Select>
-        )}
-        <Select className="fb-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status">
-          <option value="">All statuses</option>
-          <option value="present">Present</option>
-          <option value="not_punched">Not punched in yet</option>
-          <option value="absent">Absent</option>
-        </Select>
-{seesAll && (
-                <Select className="fb-select" value={userTypeFilter} onChange={(e) => setUserTypeFilter(e.target.value)} aria-label="User type">
-          <option value="">All user types</option>
-          {Object.entries(USER_TYPES).map(([val, label]) => (
-            <option key={val} value={val}>{label}s</option>
-          ))}
-        </Select>
-        )}
+        <MoreFilters active={[seesAll && locationId, statusFilter, seesAll && userTypeFilter]} onClear={clearFilters}>
+          <FilterField label="Status">
+            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Status">
+              <option value="">All statuses</option>
+              <option value="present">Present</option>
+              <option value="not_punched">Not punched in yet</option>
+              <option value="absent">Absent</option>
+            </Select>
+          </FilterField>
+          {seesAll && (
+            <FilterField label="User type">
+              <Select value={userTypeFilter} onChange={(e) => setUserTypeFilter(e.target.value)} aria-label="User type">
+                <option value="">All user types</option>
+                {Object.entries(USER_TYPES).map(([val, label]) => (
+                  <option key={val} value={val}>{label}s</option>
+                ))}
+              </Select>
+            </FilterField>
+          )}
+          {seesAll && (
+            <FilterField label="Location">
+              <Select value={locationId} onChange={(e) => setLocationId(e.target.value)} aria-label="Location">
+                <option value="">All locations</option>
+                {locationOptions.map((l) => (
+                  <option key={l.id} value={String(l.id)}>{l.centerName ? `${l.name} (${l.centerName})` : l.name}</option>
+                ))}
+              </Select>
+            </FilterField>
+          )}
+        </MoreFilters>
         {hasActiveFilters && (
           <button type="button" className="filter-clear-btn" onClick={clearFilters}>
             <Icon className="ti ti-reload" /> Clear
@@ -956,7 +968,7 @@ export default function OfflineAttendancePage() {
             {showExportMenu && (
               <div style={{
                 position: 'absolute', top: 'calc(100% + 6px)', right: 0, minWidth: 220,
-                background: '#fff', border: '1px solid var(--line)', borderRadius: 8,
+                background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8,
                 boxShadow: '0 14px 38px rgba(0,0,0,0.12)', zIndex: 50, overflow: 'hidden',
               }}>
                 <button type="button" className="att-export-item" onClick={() => exportRows('pdf')}>
@@ -988,29 +1000,6 @@ export default function OfflineAttendancePage() {
             <span className="dot absent" /> Absent {statusFilter && statusFilter !== 'absent' ? '–' : counts.absent}
             {(!statusFilter || statusFilter === 'absent') && counts.late > 0 ? <small> ({counts.late} punched in late)</small> : null}
           </button>
-        </div>
-      )}
-
-      {!loadError && batchTimings.some((t) => t.set) && (
-        <div className="att-timings" role="note" aria-label="Attendance notifying time">
-          <Icon className="ti ti-alarm-clock" />
-          <div>
-            <strong>Punch-in cutoff (attendance notifying time):</strong>{' '}
-            {cutoffGroups(batchTimings).map(([cutoff, names], i) => (
-              <span key={cutoff}>{i > 0 ? '; ' : ''}<b>{formatClock(cutoff)}</b> — {names.slice(0, 4).join(', ')}{names.length > 4 ? ` and ${names.length - 4} more` : ''}</span>
-            ))}.
-            {' '}On a class day a student who has not punched in by then is Absent, and a punch after it still counts as absent. Until the cutoff, students without a punch show as “Not punched in yet”.
-          </div>
-        </div>
-      )}
-      {!loadError && batchTimings.some((t) => !t.set) && (
-        <div className="att-timings warn" role="note" aria-label="Batches without timings">
-          <Icon className="ti ti-alert" />
-          <div>
-            <strong>Timings are not set for {batchTimings.filter((t) => !t.set).length === 1 ? 'this batch' : `${batchTimings.filter((t) => !t.set).length} batches`}:</strong>{' '}
-            {batchTimings.filter((t) => !t.set).slice(0, 6).map((t) => t.batchName).join(', ')}{batchTimings.filter((t) => !t.set).length > 6 ? ` and ${batchTimings.filter((t) => !t.set).length - 6} more` : ''}.
-            {' '}There, a day counts as a class day once the first student punches in, everyone else is Absent from that moment, and there is no cutoff. Set them under Batches → Batch Timings.
-          </div>
         </div>
       )}
 
@@ -1180,9 +1169,9 @@ export default function OfflineAttendancePage() {
           </div>
         </div>
       ) : loadError ? (
-        <div className="qar-empty-state">
+        <div className="qar-empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Unable to load attendance</h4>
+          <h4>Could not load attendance</h4>
           <p>{loadError}</p>
           <button type="button" className="qar-btn-export" style={{ marginTop: 12 }} onClick={() => loadRecords()}>
             <Icon className="ti ti-reload" /> Retry
@@ -1192,8 +1181,8 @@ export default function OfflineAttendancePage() {
         <div className="qar-empty-state">
           <Icon className="ti ti-search" />
           <h4>No attendance for {dateLabel.toLowerCase() === 'today' ? 'today' : dateLabel}</h4>
-          {hasActiveFilters
-            ? <p>Try adjusting your filters.</p>
+          {hasActiveFilters || search
+            ? <NoMatches what="attendance records" search={search} filtered={hasActiveFilters} onClearSearch={() => setSearch('')} onClearFilters={clearFilters} />
             : <p>Nobody has punched in at a biometric device yet. Students in offline batches show as absent once anyone in their batch is present.</p>}
         </div>
       )}
@@ -1283,16 +1272,16 @@ function NotificationLogDrawer({ onClose, batches, initialBatchIds }) {
     <div className="legacy-modal-backdrop active is-drawer drawer-wide" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .anl-filters { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:14px; }
-        .anl-filters label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:600; color:#64748b; }
-        .anl-filters input[type=date] { padding:8px 10px; border-radius:8px; border:1px solid var(--line,#e2e8f0); font-size:13px; color:#334155; }
+        .anl-filters label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:600; color:var(--muted); }
+        .anl-filters input[type=date] { padding:8px 10px; border-radius:8px; border:1px solid var(--line,#e2e8f0); font-size:13px; color:var(--ink-2); }
         .anl-table { width:100%; border-collapse:collapse; font-size:13px; }
-        .anl-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:8px 10px; border-bottom:1px solid var(--line,#e2e8f0); background:#f8fbfc; position:sticky; top:0; }
-        .anl-table td { padding:9px 10px; border-bottom:1px solid #eef3f5; vertical-align:top; color:#1e293b; }
-        .anl-sub { display:block; font-size:11px; color:#64748b; }
-        .anl-route { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:#eaf3f5; color:#005f73; }
-        .anl-route.automated { background:#f1f5f9; color:#334155; }
-        .anl-empty { padding:28px 10px; text-align:center; color:#64748b; font-size:13px; }
-        .anl-pager { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:12px; color:#64748b; }
+        .anl-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); padding:8px 10px; border-bottom:1px solid var(--line,#e2e8f0); background:var(--surface-sunken); position:sticky; top:0; }
+        .anl-table td { padding:9px 10px; border-bottom:1px solid var(--panel-soft); vertical-align:top; color:var(--ink); }
+        .anl-sub { display:block; font-size:11px; color:var(--muted); }
+        .anl-route { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--info-bg); color:var(--brand-ink); }
+        .anl-route.automated { background:var(--panel-soft); color:var(--ink-2); }
+        .anl-empty { padding:28px 10px; text-align:center; color:var(--muted); font-size:13px; }
+        .anl-pager { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:12px; color:var(--muted); }
       `}</style>
       <div className="legacy-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="anl-title">
         <div className="legacy-modal-header">
@@ -1300,23 +1289,20 @@ function NotificationLogDrawer({ onClose, batches, initialBatchIds }) {
           <button type="button" className="legacy-modal-close" onClick={onClose} aria-label="Close"><Icon className="ti ti-close" /></button>
         </div>
         <div className="legacy-modal-body">
-          <p style={{ margin: '0 0 12px', fontSize: 13, color: '#64748b' }}>
+          <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--muted)' }}>
             Students whose parents were told about an absence: the day, who sent it and when.
           </p>
           <div className="anl-filters">
             <label>Absent from
-              <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} />
+              <DateInput type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} />
             </label>
             <label>To
-              <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} />
+              <DateInput type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} />
             </label>
             <div style={{ width: 220 }}>
               <BatchMultiSelect batches={batches} selectedIds={batchIds} onChange={setBatchIds} placeholder="All batches" />
             </div>
-            <div className="search-wrapper" style={{ width: 200 }}>
-              <Icon className="ti ti-search search-icon" />
-              <input type="text" className="search-input" placeholder="Student name or ID…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search students" />
-            </div>
+            <SearchBar style={{ width: 200 }} value={search} onChange={setSearch} placeholder="Student name or ID…" aria-label="Search students" />
           </div>
 
           {error ? (
@@ -1389,6 +1375,51 @@ function cutoffGroups(timings) {
   const groups = new Map();
   timings.filter((t) => t.set).forEach((t) => groups.set(t.attendanceCutoff, [...(groups.get(t.attendanceCutoff) || []), t.batchName]));
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+// Header menu → Cutoff Timings: the punch-in cutoff of each batch in view, and
+// the batches that have no timings yet.
+function CutoffTimingsModal({ timings, onClose }) {
+  const groups = cutoffGroups(timings);
+  const unset = timings.filter((t) => !t.set);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="legacy-modal-backdrop active" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="legacy-modal-dialog" style={{ maxWidth: 560 }} role="dialog" aria-modal="true" aria-labelledby="att-cutoffs-title" data-testid="att-cutoffs">
+        <div className="legacy-modal-header">
+          <h3 id="att-cutoffs-title"><Icon className="ti ti-alarm-clock" /> Cutoff Timings</h3>
+          <button type="button" className="legacy-modal-close" aria-label="Close" onClick={onClose}><Icon className="ti ti-close" /></button>
+        </div>
+        <div className="legacy-modal-body att-cutoffs">
+          {groups.length > 0 ? (
+            <section>
+              <h4>Punch-in cutoff (attendance notifying time)</h4>
+              <p>On a class day a student who has not punched in by the cutoff is Absent, and a punch after it still counts as absent. Until the cutoff, students without a punch show as “Not punched in yet”.</p>
+              <ul>
+                {groups.map(([cutoff, names]) => <li key={cutoff}><b>{formatClock(cutoff)}</b><span>{names.join(', ')}</span></li>)}
+              </ul>
+            </section>
+          ) : null}
+          {unset.length > 0 ? (
+            <section className="warn">
+              <h4><Icon className="ti ti-alert" /> Timings are not set for {unset.length === 1 ? 'this batch' : `${unset.length} batches`}</h4>
+              <p>There, a day counts as a class day once the first student punches in, everyone else is Absent from that moment, and there is no cutoff. Set them under Batches → Batch Timings.</p>
+              <ul>
+                <li><span>{unset.map((t) => t.batchName).join(', ')}</span></li>
+              </ul>
+            </section>
+          ) : null}
+        </div>
+        <div className="legacy-modal-footer">
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function formatTime(value) {
@@ -1602,45 +1633,45 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
     <div className="legacy-modal-backdrop active is-drawer drawer-xl" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .att-cal-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
-        .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#1e293b); }
+        .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:var(--panel); cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#1e293b); }
         .att-cal-tab.active { background:var(--brand,#005f73); border-color:var(--brand,#005f73); color:#fff; }
-        .att-cal-list { max-height:280px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:10px; }
-        .att-cal-person { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid #f1f5f8; cursor:pointer; }
+        .att-cal-list { max-height:280px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; }
+        .att-cal-person { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid var(--panel-soft); cursor:pointer; }
         .att-cal-person:last-child { border-bottom:none; }
-        .att-cal-person:hover { background:#f8fafc; }
-        .att-cal-check { width:18px; height:18px; border:1.5px solid #cbd5e1; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
+        .att-cal-person:hover { background:var(--surface-sunken); }
+        .att-cal-check { width:18px; height:18px; border:1.5px solid var(--blue-87); border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
         .att-cal-check.on { background:#005f73; border-color:#005f73; }
-        .att-cal-name { font-weight:600; font-size:14px; color:#1e293b; }
-        .att-cal-detail { font-size:12px; color:#64748b; }
+        .att-cal-name { font-weight:600; font-size:14px; color:var(--ink); }
+        .att-cal-detail { font-size:12px; color:var(--muted); }
         .att-cal-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
-        .att-cal-chip { display:inline-flex; align-items:center; gap:6px; background:#f0f5fa; border-radius:14px; padding:4px 10px; font-size:12px; color:#1e293b; }
-        .att-cal-chip i { cursor:pointer; color:#64748b; }
+        .att-cal-chip { display:inline-flex; align-items:center; gap:6px; background:var(--panel-soft); border-radius:14px; padding:4px 10px; font-size:12px; color:var(--ink); }
+        .att-cal-chip i { cursor:pointer; color:var(--muted); }
         .att-cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
-        .att-cal-dow { text-align:center; font-weight:700; font-size:11px; color:#64748b; text-transform:uppercase; padding:4px 0; }
-        .att-cal-day { border:1px solid var(--line,#e2e8f0); border-radius:8px; min-height:84px; padding:6px; background:#fff; display:flex; flex-direction:column; gap:3px; }
+        .att-cal-dow { text-align:center; font-weight:700; font-size:11px; color:var(--muted); text-transform:uppercase; padding:4px 0; }
+        .att-cal-day { border:1px solid var(--line,#e2e8f0); border-radius:8px; min-height:84px; padding:6px; background:var(--panel); display:flex; flex-direction:column; gap:3px; }
         .att-cal-day.empty { border:none; background:transparent; }
-        .att-cal-daynum { font-weight:700; font-size:12px; color:#1e293b; }
-        .att-cal-row { display:flex; align-items:center; gap:5px; font-size:11px; color:#1e293b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+        .att-cal-daynum { font-weight:700; font-size:12px; color:var(--ink); }
+        .att-cal-row { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
         .att-cal-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
         .att-cal-dot.present { background:#146a62; }
         .att-cal-dot.absent { background:#d1174a; }
-        .att-cal-dot.not_punched { background:#fff; border:1.5px solid #94a3b8; box-sizing:border-box; }
-        .att-cal-dot.off { background:#cbd5e1; }
-        .att-cal-dot.not_in_batch { background:#fff; border:1.5px dashed #cbd5e1; box-sizing:border-box; }
+        .att-cal-dot.not_punched { background:var(--panel); border:1.5px solid #94a3b8; box-sizing:border-box; }
+        .att-cal-dot.off { background:var(--blue-87); }
+        .att-cal-dot.not_in_batch { background:var(--panel); border:1.5px dashed var(--blue-87); box-sizing:border-box; }
         .att-cal-dot.holiday { background:#f59e0b; border-radius:2px; }
-        .att-cal-day.is-holiday { background:#fff4d6; border-color:#f0c356; }
+        .att-cal-day.is-holiday { background:var(--amber-97); border-color:#f0c356; }
         .att-cal-day.is-holiday:disabled { opacity:1; }
-        .att-cal-holiday { font-size:11px; font-weight:700; line-height:1.2; color:#7a4b00; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-        .att-cal-holiday-pill { background:#fff4d6; color:#7a4b00; border:1px solid #f0c356; }
+        .att-cal-holiday { font-size:11px; font-weight:700; line-height:1.2; color:var(--warning); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+        .att-cal-holiday-pill { background:var(--amber-97); color:var(--warning); border:1px solid #f0c356; }
         button.att-cal-day { cursor:pointer; text-align:left; font:inherit; }
-        button.att-cal-day:hover { border-color:#005f73; }
-        .att-cal-day.open { border-color:#005f73; box-shadow:0 0 0 2px rgba(0,96,115,.15); }
-        .att-cal-detail-card { margin-top:14px; border:1px solid var(--line,#e2e8f0); border-radius:10px; padding:12px 14px; background:#f8fbfc; }
-        .att-cal-detail-card h4 { margin:0 0 8px; font-size:14px; color:#1e293b; }
-        .att-cal-detail-row { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:12px; color:#1e293b; padding:6px 0; border-top:1px solid #e8eff1; }
+        button.att-cal-day:hover { border-color:var(--brand-ink); }
+        .att-cal-day.open { border-color:var(--brand-ink); box-shadow:0 0 0 2px rgba(0,96,115,.15); }
+        .att-cal-detail-card { margin-top:14px; border:1px solid var(--line,#e2e8f0); border-radius:10px; padding:12px 14px; background:var(--surface-sunken); }
+        .att-cal-detail-card h4 { margin:0 0 8px; font-size:14px; color:var(--ink); }
+        .att-cal-detail-row { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:12px; color:var(--ink); padding:6px 0; border-top:1px solid var(--line-soft); }
         .att-cal-detail-row:first-of-type { border-top:none; }
         .att-cal-detail-row strong { min-width:120px; }
-        .att-cal-legend { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:12px; color:#64748b; margin-bottom:12px; }
+        .att-cal-legend { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:12px; color:var(--muted); margin-bottom:12px; }
       `}</style>
       <div className="legacy-modal-dialog" style={{ maxWidth: view === 'calendar' ? 920 : 560 }} role="dialog" aria-modal="true">
         <div className="legacy-modal-header">
@@ -1659,7 +1690,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
                 <div className="asset-form-grid">
                   <label className="field-cell full-span">
                     <div className="float-field float-always">
-                      <input
+                      <DateInput
                         type="month"
                         className="float-control"
                         value={monthDate}
@@ -1687,22 +1718,13 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
                   ))}
                 </div>
 
-                <div className="search-wrapper" style={{ marginBottom: 12 }}>
-                  <Icon className="ti ti-search search-icon" />
-                  <input aria-label="Search"
-                    type="text"
-                    className="search-input"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={`Search ${AUDIENCES.find((a) => a.key === audience)?.label.toLowerCase()}…`}
-                  />
-                </div>
+                <SearchBar style={{ marginBottom: 12 }} value={search} onChange={setSearch} aria-label="Search" placeholder={`Search ${AUDIENCES.find((a) => a.key === audience)?.label.toLowerCase()}…`} />
 
                 <div className="att-cal-list">
                   {searching ? (
-                    <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>Searching…</div>
+                    <div style={{ padding: '14px', color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}>Searching…</div>
                   ) : results.length === 0 ? (
-                    <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>No people found.</div>
+                    <div style={{ padding: '14px', color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}>No people found.</div>
                   ) : results.map((p) => {
                     const uid = `${userTypeFor(audience)}:${p.id}`;
                     const checked = selectedUids.has(uid);
@@ -1731,7 +1753,7 @@ function CalendarViewModal({ onClose, showToast, locationName }) {
               </div>
             </div>
             <div className="legacy-modal-footer">
-              <span style={{ marginRight: 'auto', fontSize: 13, color: '#64748b', fontWeight: 600 }}>
+              <span style={{ marginRight: 'auto', fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>
                 {selected.length}/{MAX_CALENDAR_PEOPLE} selected
               </span>
               <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Cancel</button>
@@ -2175,23 +2197,23 @@ function MonthlyReportModal({ onClose, showToast }) {
     <div className="legacy-modal-backdrop active is-drawer" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
         .att-cal-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
-        .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#1e293b); }
+        .att-cal-tab { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:var(--panel); cursor:pointer; font-size:12px; font-weight:600; color:var(--ink,#1e293b); }
         .att-cal-tab.active { background:var(--brand,#005f73); border-color:var(--brand,#005f73); color:#fff; }
-        .att-cal-list { max-height:260px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:10px; }
-        .att-cal-person { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid #f1f5f8; cursor:pointer; }
+        .att-cal-list { max-height:260px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; }
+        .att-cal-person { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid var(--panel-soft); cursor:pointer; }
         .att-cal-person:last-child { border-bottom:none; }
-        .att-cal-person:hover { background:#f8fafc; }
-        .att-cal-check { width:18px; height:18px; border:1.5px solid #cbd5e1; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
+        .att-cal-person:hover { background:var(--surface-sunken); }
+        .att-cal-check { width:18px; height:18px; border:1.5px solid var(--blue-87); border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
         .att-cal-check.on { background:#005f73; border-color:#005f73; }
-        .att-cal-name { font-weight:600; font-size:14px; color:#1e293b; }
-        .att-cal-detail { font-size:12px; color:#64748b; }
+        .att-cal-name { font-weight:600; font-size:14px; color:var(--ink); }
+        .att-cal-detail { font-size:12px; color:var(--muted); }
         .att-cal-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
-        .att-cal-chip { display:inline-flex; align-items:center; gap:6px; background:#f0f5fa; border-radius:14px; padding:4px 10px; font-size:12px; color:#1e293b; }
-        .att-cal-chip i { cursor:pointer; color:#64748b; }
+        .att-cal-chip { display:inline-flex; align-items:center; gap:6px; background:var(--panel-soft); border-radius:14px; padding:4px 10px; font-size:12px; color:var(--ink); }
+        .att-cal-chip i { cursor:pointer; color:var(--muted); }
         .att-criteria-radios { display:flex; gap:10px; }
         .att-criteria-radio { display:inline-flex; align-items:center; gap:8px; padding:9px 14px; border:1px solid var(--line,#e2e8f0); border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; color:var(--ink,#1e293b); flex:1; }
-        .att-criteria-radio.active { border-color:var(--brand,#005f73); background:#f1f8f9; }
-        .att-selectall-link { display:inline-flex; align-items:center; gap:5px; border:none; background:none; padding:0; cursor:pointer; font-size:12px; font-weight:600; color:#005f73; }
+        .att-criteria-radio.active { border-color:var(--brand-ink,#005f73); background:var(--bg); }
+        .att-selectall-link { display:inline-flex; align-items:center; gap:5px; border:none; background:none; padding:0; cursor:pointer; font-size:12px; font-weight:600; color:var(--brand-ink); }
         .att-selectall-link:hover { text-decoration:underline; }
         .att-selectall-link i { font-size:14px; }
       `}</style>
@@ -2208,7 +2230,7 @@ function MonthlyReportModal({ onClose, showToast }) {
               <div className="asset-form-grid">
                 <label className="field-cell full-span">
                   <div className="float-field float-always">
-                    <input
+                    <DateInput
                       type="month"
                       className="float-control"
                       value={monthValue}
@@ -2245,28 +2267,19 @@ function MonthlyReportModal({ onClose, showToast }) {
 
               {needBatches && (
                 <>
-                  <div className="search-wrapper" style={{ margin: '12px 0' }}>
-                    <Icon className="ti ti-search search-icon" />
-                    <input aria-label="Search batches"
-                      type="text"
-                      className="search-input"
-                      value={batchSearch}
-                      onChange={(e) => setBatchSearch(e.target.value)}
-                      placeholder="Search batches…"
-                    />
-                  </div>
+                  <SearchBar style={{ margin: '12px 0' }} value={batchSearch} onChange={setBatchSearch} placeholder="Search batches…" />
                   <div className="att-cal-list">
                     {loadingBatches ? (
-                      <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>Loading batches…</div>
+                      <div style={{ padding: '14px', color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}>Loading batches…</div>
                     ) : filteredBatches.length === 0 ? (
-                      <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>No batches found.</div>
+                      <div style={{ padding: '14px', color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}>No batches found.</div>
                     ) : filteredBatches.map((b) => {
                       const checked = batchIds.includes(b.id);
                       return (
                         <div key={b.id} className="att-cal-person" onClick={() => toggleBatch(b.id)}>
                           <span className={`att-cal-check${checked ? ' on' : ''}`}>{checked && <Icon className="ti ti-check" />}</span>
                           <div>
-                            <div className="att-cal-name">{b.name || 'Unnamed batch'}</div>
+                            <div className="att-cal-name">{batchLabelWithJourney(b.name || 'Unnamed batch', b)}</div>
                             {b.description ? <div className="att-cal-detail">{b.description}</div> : null}
                           </div>
                         </div>
@@ -2279,7 +2292,7 @@ function MonthlyReportModal({ onClose, showToast }) {
 
           </div>
           <div className="legacy-modal-footer">
-            <span style={{ marginRight: 'auto', fontSize: 13, color: '#64748b', fontWeight: 600 }}>
+            <span style={{ marginRight: 'auto', fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>
               {needBatches
                 ? `${batchIds.length} batch${batchIds.length === 1 ? '' : 'es'} selected`
                 : REPORT_CRITERIA.find((c) => c.value === criteria)?.label}
@@ -2471,29 +2484,29 @@ function NotifyParentsModal({ onClose, showToast }) {
   return (
     <div className="legacy-modal-backdrop active is-drawer drawer-wide" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{`
-        .np-selectall { background:none; border:none; color:#005f73; font-size:12px; font-weight:700; cursor:pointer; padding:0; }
+        .np-selectall { background:none; border:none; color:var(--brand-ink); font-size:12px; font-weight:700; cursor:pointer; padding:0; }
         .np-selectall:disabled { color:#94a3b8; cursor:default; }
         .np-bsearch { margin-bottom: 10px; }
-        .np-blist { max-height: 200px; overflow-y: auto; border:1px solid #e2e8f0; border-radius:10px; }
-        .np-bcheck { display:flex; align-items:center; gap:12px; padding:9px 14px; border-bottom:1px solid #f1f5f8; cursor:pointer; }
+        .np-blist { max-height: 200px; overflow-y: auto; border:1px solid var(--line); border-radius:10px; }
+        .np-bcheck { display:flex; align-items:center; gap:12px; padding:9px 14px; border-bottom:1px solid var(--panel-soft); cursor:pointer; }
         .np-bcheck:last-child { border-bottom:none; }
-        .np-bcheck:hover { background:#f8fafc; }
-        .np-check { width:18px; height:18px; border:1.5px solid #cbd5e1; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
+        .np-bcheck:hover { background:var(--surface-sunken); }
+        .np-check { width:18px; height:18px; border:1.5px solid var(--blue-87); border-radius:5px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; color:#fff; font-size:11px; }
         .np-check.on { background:#005f73; border-color:#005f73; }
-        .np-bname { font-weight:600; font-size:14px; color:#1e293b; }
-        .np-bdesc { font-size:12px; color:#64748b; }
-        .np-preview { margin-top:16px; border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fbfdfd; }
-        .np-preview-head { font-size:13px; font-weight:700; color:#1e293b; margin-bottom:10px; display:flex; align-items:center; gap:8px; }
+        .np-bname { font-weight:600; font-size:14px; color:var(--ink); }
+        .np-bdesc { font-size:12px; color:var(--muted); }
+        .np-preview { margin-top:16px; border:1px solid var(--line); border-radius:10px; padding:14px; background:var(--panel); }
+        .np-preview-head { font-size:13px; font-weight:700; color:var(--ink); margin-bottom:10px; display:flex; align-items:center; gap:8px; }
         .np-preview-head .np-count { background:#d1174a; color:#fff; border-radius:12px; padding:1px 9px; font-size:12px; }
         .np-grp { margin-bottom:10px; }
         .np-grp:last-child { margin-bottom:0; }
-        .np-grp-name { font-size:12px; font-weight:700; color:#005f73; margin-bottom:3px; }
-        .np-grp-students { font-size:13px; color:#1e293b; line-height:1.5; }
-        .np-grp-student { padding:3px 0; border-bottom:1px solid #f0f5fa; }
+        .np-grp-name { font-size:12px; font-weight:700; color:var(--brand-ink); margin-bottom:3px; }
+        .np-grp-students { font-size:13px; color:var(--ink); line-height:1.5; }
+        .np-grp-student { padding:3px 0; border-bottom:1px solid var(--panel-soft); }
         .np-grp-student:last-child { border-bottom:none; }
-        .np-grp-id { display:inline-block; min-width:48px; font-weight:600; color:#64748b; }
-        .np-empty { font-size:13px; color:#146a62; font-weight:600; }
-        .np-left-out { font-size:12px; color:#64748b; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+        .np-grp-id { display:inline-block; min-width:48px; font-weight:600; color:var(--muted); }
+        .np-empty { font-size:13px; color:var(--success); font-weight:600; }
+        .np-left-out { font-size:12px; color:var(--muted); margin-bottom:10px; display:flex; align-items:center; gap:6px; }
       `}</style>
       <div className="legacy-modal-dialog" style={{ maxWidth: 560 }} role="dialog" aria-modal="true">
         <div className="legacy-modal-header">
@@ -2508,7 +2521,7 @@ function NotifyParentsModal({ onClose, showToast }) {
               <div className="asset-form-grid">
                 <label className="field-cell full-span">
                   <div className="float-field float-always date-custom">
-                    <input
+                    <DateInput
                       type="date"
                       className="float-control"
                       value={dateValue}
@@ -2537,21 +2550,12 @@ function NotifyParentsModal({ onClose, showToast }) {
                   {allFilteredSelected ? 'Clear All' : 'Select All'}
                 </button>
               </div>
-              <div className="search-wrapper np-bsearch">
-                <Icon className="ti ti-search search-icon" />
-                <input aria-label="Search batches"
-                  type="text"
-                  className="search-input"
-                  value={batchSearch}
-                  onChange={(e) => setBatchSearch(e.target.value)}
-                  placeholder="Search batches…"
-                />
-              </div>
+              <SearchBar className="np-bsearch" value={batchSearch} onChange={setBatchSearch} placeholder="Search batches…" />
               <div className="np-blist">
                 {loadingBatches ? (
-                  <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>Loading batches…</div>
+                  <div style={{ padding: '14px', color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}>Loading batches…</div>
                 ) : filteredBatches.length === 0 ? (
-                  <div style={{ padding: '14px', color: '#64748b', fontSize: 13, textAlign: 'center' }}>No batches found.</div>
+                  <div style={{ padding: '14px', color: 'var(--muted)', fontSize: 13, textAlign: 'center' }}>No batches found.</div>
                 ) : filteredBatches.map((b) => {
                   const checked = selectedBatchIds.includes(String(b.id));
                   return (
@@ -2598,7 +2602,7 @@ function NotifyParentsModal({ onClose, showToast }) {
 
           </div>
           <div className="legacy-modal-footer">
-            <span style={{ marginRight: 'auto', fontSize: 13, color: '#64748b', fontWeight: 600 }}>
+            <span style={{ marginRight: 'auto', fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>
               {selectedBatchIds.length} {selectedBatchIds.length === 1 ? 'batch' : 'batches'} selected
             </span>
             <button type="button" className="legacy-btn legacy-btn-default" onClick={onClose}>Cancel</button>

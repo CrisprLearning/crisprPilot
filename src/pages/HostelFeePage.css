@@ -2,15 +2,15 @@
    month), the invoice dialog and the issue-invoices dialog. */
 
 .hostel-fee-page {
-  --hf-paid: #0d3b2f;
-  --hf-paid-bg: #e3f5ea;
-  --hf-paid-line: #c9ecd2;
-  --hf-pending: #854d0e;
-  --hf-pending-bg: #fef9c3;
-  --hf-pending-line: #ffe9a8;
-  --hf-overdue: #b0123f;
-  --hf-overdue-bg: #ffe3ea;
-  --hf-overdue-line: #ffd6df;
+  --hf-paid: var(--teal-32);
+  --hf-paid-bg: var(--success-bg);
+  --hf-paid-line: var(--success-line);
+  --hf-pending: var(--warning);
+  --hf-pending-bg: var(--warning-bg);
+  --hf-pending-line: var(--warning-line);
+  --hf-overdue: var(--danger);
+  --hf-overdue-bg: var(--danger-bg);
+  --hf-overdue-line: var(--danger-line);
   padding-bottom: 32px;
 }
 
@@ -34,9 +34,9 @@
   gap: 16px;
   min-width: 0;
   padding: 18px 20px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--panel);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -45,8 +45,8 @@
 }
 
 .hf-card:hover { transform: translateY(-3px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1); }
-.hf-card:focus-visible { outline: 2px solid var(--brand, #005f73); outline-offset: 2px; }
-.hf-card.selected { border-color: var(--brand, #005f73); box-shadow: inset 0 0 0 1px var(--brand, #005f73), 0 4px 14px rgba(0, 0, 0, 0.08); }
+.hf-card:focus-visible { outline: 2px solid var(--brand-ink, #005f73); outline-offset: 2px; }
+.hf-card.selected { border-color: var(--brand-ink, #005f73); box-shadow: inset 0 0 0 1px var(--brand, #005f73), 0 4px 14px rgba(0, 0, 0, 0.08); }
 
 .hf-card .stat-icon {
   width: 46px;
@@ -58,14 +58,14 @@
   font-size: 20px;
   flex-shrink: 0;
 }
-.hf-card .stat-icon.indigo { background: #e7e9fd; color: #4f46e5; }
-.hf-card .stat-icon.green { background: #e3f5ea; color: #0d3b2f; }
-.hf-card .stat-icon.orange { background: #fff1c9; color: #7a4a00; }
-.hf-card .stat-icon.red { background: #ffe3ea; color: #b0123f; }
+.hf-card .stat-icon.indigo { background: var(--line); color: var(--indigo-51); }
+.hf-card .stat-icon.green { background: var(--success-bg); color: var(--teal-32); }
+.hf-card .stat-icon.orange { background: var(--warning-bg); color: var(--warning); }
+.hf-card .stat-icon.red { background: var(--danger-bg); color: var(--danger); }
 
 .hf-card .stat-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.hf-card-value { color: #1e293b; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-.hf-card-label { margin-top: 4px; color: #64748b; font-size: 12px; }
+.hf-card-value { color: var(--ink); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.hf-card-label { margin-top: 4px; color: var(--muted); font-size: 12px; }
 .hf-card-sub { margin-top: 2px; color: #94a3b8; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Filters ───────────────────────────────────────────────────────── */
@@ -82,7 +82,7 @@
 .hostel-fee-page.data-table-page .hf-table-wrap { overflow: auto; max-height: calc(100vh - 150px); }
 .hostel-fee-page .hf-table { min-width: max-content; }
 
-.hostel-fee-page .hf-table thead th { position: sticky; top: 0; z-index: 3; background: #00566a; }
+.hostel-fee-page .hf-table thead th { position: sticky; top: 0; z-index: 4; background: #00566a; }
 .hostel-fee-page .hf-table th.hf-num,
 .hostel-fee-page .hf-table td.hf-num { text-align: right; }
 .hostel-fee-page .hf-table th.hf-num.sortable { padding-right: 30px; }
@@ -90,7 +90,7 @@
 
 .hostel-fee-page .hf-table td {
   padding: 9px 15px;
-  border-bottom: 1px solid #edf2f4;
+  border-bottom: 1px solid var(--panel-soft);
   color: var(--ink, #1e293b);
   font-size: 13.5px;
   white-space: nowrap;
@@ -99,16 +99,18 @@
 
 /* The student column stays put while the months scroll. */
 .hostel-fee-page .hf-table .hf-col-name { position: sticky; left: 0; z-index: 2; min-width: 200px; max-width: 260px; }
-.hostel-fee-page .hf-table thead .hf-col-name { z-index: 4; }
-.hostel-fee-page .hf-table tbody .hf-col-name { background: #fff; box-shadow: 1px 0 0 #edf2f4; white-space: normal; }
-.hostel-fee-page .hf-table tbody tr:hover td { background: #f8fafc; }
+.hostel-fee-page .hf-table thead .hf-col-name { z-index: 5; }
+.hostel-fee-page .hf-table tbody .hf-col-name { background: var(--panel); box-shadow: 1px 0 0 #edf2f4; white-space: normal; }
+.hostel-fee-page .hf-table tbody tr:hover td { background: var(--surface-sunken); }
 
-.hf-name { color: #1e293b; font-weight: 600; overflow-wrap: anywhere; }
+.hf-name { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .hf-sub { color: var(--muted, #64748b); font-size: 12px; font-weight: 400; }
 
-.hostel-fee-page .hf-table tr.hf-group td { padding: 8px 15px; border-bottom: 1px solid #e2e8f0; background: #f0f5fa; }
-.hostel-fee-page .hf-table tbody tr.hf-group:hover td { background: #f0f5fa; }
-.hf-group-label { position: sticky; left: 15px; display: inline-flex; align-items: center; gap: 8px; color: var(--brand-deep, #004a5a); font-size: 13px; font-weight: 700; }
+/* A hostel's heading stays under the column headings while its students scroll,
+   and leaves with the last of them (each hostel is a tbody of its own). */
+.hostel-fee-page .hf-table tr.hf-group td { position: sticky; top: var(--hf-head-h, 44px); z-index: 3; padding: 8px 15px; border-bottom: 1px solid var(--line); background: var(--panel-soft); box-shadow: 0 1px 0 #e2e8f0; }
+.hostel-fee-page .hf-table tbody tr.hf-group:hover td { background: var(--panel-soft); }
+.hf-group-label { position: sticky; left: 15px; display: inline-flex; align-items: center; gap: 8px; color: var(--brand-ink-deep, #004a5a); font-size: 13px; font-weight: 700; }
 .hf-group-meta { color: var(--muted, #64748b); font-weight: 500; }
 
 .hostel-fee-page .hf-table td.hf-cell { padding: 6px 8px; text-align: right; }
@@ -132,7 +134,7 @@
 
 .hf-amt > i:first-child { margin-right: auto; font-size: 12px; }
 .hf-amt:hover { filter: brightness(0.97); }
-.hf-amt:focus-visible { outline: 2px solid var(--brand, #005f73); outline-offset: 1px; }
+.hf-amt:focus-visible { outline: 2px solid var(--brand-ink, #005f73); outline-offset: 1px; }
 .hf-amt.hf-st-paid { border-color: var(--hf-paid-line); background: var(--hf-paid-bg); color: var(--hf-paid); }
 .hf-amt.hf-st-pending { border-color: var(--hf-pending-line); background: var(--hf-pending-bg); color: var(--hf-pending); }
 .hf-amt.hf-st-overdue { border-color: var(--hf-overdue-line); background: var(--hf-overdue-bg); color: var(--hf-overdue); }
@@ -142,7 +144,7 @@
   min-width: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.12);
+  background: rgba(var(--tint-ink), 0.12);
   font-size: 10.5px;
   line-height: 16px;
   text-align: center;
@@ -155,25 +157,26 @@
 .hostel-fee-page .hf-table tfoot td {
   position: sticky;
   bottom: 0;
-  z-index: 2;
-  border-top: 2px solid #e2e8f0;
+  z-index: 4; /* over the sticky hostel headings */
+  border-top: 2px solid var(--line);
   border-bottom: 0;
-  background: #f4f8f9;
+  background: var(--bg);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.hostel-fee-page .hf-table tfoot td.hf-col-name { z-index: 5; }
 
-.hostel-fee-page .hf-table tfoot .hf-col-name { z-index: 3; background: #f4f8f9; }
-.hf-progress { height: 4px; margin-top: 4px; border-radius: 2px; background: #dbe5e8; overflow: hidden; }
+.hostel-fee-page .hf-table tfoot .hf-col-name { z-index: 3; background: var(--bg); }
+.hf-progress { height: 4px; margin-top: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .hf-progress > div { height: 100%; border-radius: 2px; background: #146a62; }
 
 .hostel-fee-page .hf-table td.hf-no-match { padding: 48px 20px; text-align: center; white-space: normal; }
 .hf-no-match > i { display: block; margin-bottom: 12px; color: #c3cfd3; font-size: 40px; }
-.hf-no-match h3 { margin: 0 0 14px; color: #64748b; font-size: 16px; }
+.hf-no-match h3 { margin: 0 0 14px; color: var(--muted); font-size: 16px; }
 
 .hf-loading { padding: 8px 20px; }
 .hf-skeleton-row { display: flex; align-items: center; gap: 40px; padding: 14px 0; }
-.hf-skeleton-row + .hf-skeleton-row { border-top: 1px solid #edf2f4; }
+.hf-skeleton-row + .hf-skeleton-row { border-top: 1px solid var(--panel-soft); }
 
 /* ── Dialogs ───────────────────────────────────────────────────────── */
 
@@ -197,15 +200,15 @@
 .hf-badge.hf-st-pending { background: var(--hf-pending-bg); color: var(--hf-pending); }
 .hf-badge.hf-st-overdue { background: var(--hf-overdue-bg); color: var(--hf-overdue); }
 
-.hf-invoice { padding: 14px; border: 1px solid var(--line, #e2e8f0); border-left: 4px solid #cbd5e1; border-radius: 8px; background: #fff; }
+.hf-invoice { padding: 14px; border: 1px solid var(--line, #e2e8f0); border-left: 4px solid var(--info-line); border-radius: 8px; background: var(--panel); }
 .hf-invoice + .hf-invoice { margin-top: 12px; }
-.hf-invoice.hf-st-paid { border-left-color: #146a62; }
+.hf-invoice.hf-st-paid { border-left-color: var(--success); }
 .hf-invoice.hf-st-pending { border-left-color: #eab308; }
-.hf-invoice.hf-st-overdue { border-left-color: #d1174a; }
+.hf-invoice.hf-st-overdue { border-left-color: var(--rose-55); }
 
 .hf-invoice-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .hf-invoice-type { color: var(--muted, #64748b); font-size: 12.5px; font-weight: 600; }
-.hf-invoice-amt { color: #1e293b; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hf-invoice-amt { color: var(--ink); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .hf-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 12px 0 0; }
 .hf-kv dt { color: var(--muted, #64748b); font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px; text-transform: uppercase; }
@@ -218,8 +221,8 @@
 .hf-pay-form { margin-top: 14px; padding-top: 16px; border-top: 1px dashed var(--line, #e2e8f0); }
 .hf-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
 .hf-pay-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.hf-req { color: #d1174a; }
-.hf-field-error { color: #d1174a; font-size: 12px; font-weight: 500; }
+.hf-req { color: var(--rose-55); }
+.hf-field-error { color: var(--rose-55); font-size: 12px; font-weight: 500; }
 .hf-hint { color: var(--muted, #64748b); font-size: 12px; }
 .hf-form-error { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--hf-overdue-bg); color: var(--hf-overdue); font-size: 13px; font-weight: 500; }
 
@@ -228,7 +231,7 @@
 .hf-panel-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 10070; /* above .spotlight-fab, which would cover the panel's buttons; below the dropdown menus */
+  z-index: 10070; /* below the dropdown menus */
   display: flex;
   justify-content: flex-end;
   background: rgba(0, 40, 50, 0.45);
@@ -240,7 +243,7 @@
   flex-direction: column;
   width: min(820px, 100%);
   height: 100%;
-  background: #fff;
+  background: var(--panel);
   box-shadow: -12px 0 40px rgba(0, 0, 0, 0.22);
   animation: hf-slide-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -281,12 +284,12 @@
   gap: 10px;
   padding: 14px 24px;
   border-top: 1px solid var(--line, #e2e8f0);
-  background: #f8fafb;
+  background: var(--surface-sunken);
 }
 
 .hf-issue-total { display: flex; flex-direction: column; margin-right: auto; }
 .hf-issue-total span { color: var(--muted, #64748b); font-size: 12px; }
-.hf-issue-total strong { color: var(--brand-deep, #004a5a); font-size: 18px; font-variant-numeric: tabular-nums; }
+.hf-issue-total strong { color: var(--brand-ink-deep, #004a5a); font-size: 18px; font-variant-numeric: tabular-nums; }
 
 .hf-issue-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px 14px; }
 
@@ -308,40 +311,40 @@
   white-space: nowrap;
 }
 
-.hf-issue-table td { padding: 8px 12px; border-top: 1px solid #edf2f4; color: var(--ink, #1e293b); vertical-align: middle; }
+.hf-issue-table td { padding: 8px 12px; border-top: 1px solid var(--panel-soft); color: var(--ink, #1e293b); vertical-align: middle; }
 .hf-issue-table .hf-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hf-issue-table .hf-check-col { width: 1%; padding-right: 16px; text-align: center; }
 .hf-issue-table .hf-room { font-weight: 600; white-space: nowrap; }
 .hf-issue-table input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--brand, #005f73); cursor: pointer; }
 .hf-issue-table input[type="checkbox"]:disabled { cursor: not-allowed; }
-.hf-issue-table tr.is-invoiced td { background: #f6faf7; color: var(--muted, #64748b); }
+.hf-issue-table tr.is-invoiced td { background: var(--surface-sunken); color: var(--muted, #64748b); }
 .hf-issue-table tr.is-invoiced .hf-name { color: var(--muted, #64748b); }
-.hf-issue-table tr.is-blocked td { background: #fffdf2; }
+.hf-issue-table tr.is-blocked td { background: var(--panel); }
 .hf-issue-table tr.is-off td { color: var(--muted, #64748b); }
 
 .hf-extra {
   width: 96px;
   padding: 6px 8px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--info-line);
   border-radius: 6px;
-  background: #fff;
+  background: var(--panel);
   color: var(--ink, #1e293b);
   font: inherit;
   font-size: 13.5px;
   text-align: right;
 }
 
-.hf-extra:focus { outline: none; border-color: var(--brand, #005f73); }
-.hf-extra:disabled { background: #f3f6f7; color: #9aa9ad; }
-.hf-extra.has-error { border-color: #d1174a; }
+.hf-extra:focus { outline: none; border-color: var(--brand-ink, #005f73); }
+.hf-extra:disabled { background: var(--bg); color: #9aa9ad; }
+.hf-extra.has-error { border-color: var(--rose-55); }
 
-.hf-done { display: inline-flex; color: #146a62; font-size: 18px; opacity: 0.75; cursor: default; }
+.hf-done { display: inline-flex; color: var(--success); font-size: 18px; opacity: 0.75; cursor: default; }
 .hf-no-fee { color: var(--hf-pending); font-weight: 600; }
 .hf-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .hf-issue-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; color: var(--muted, #64748b); font-size: 12px; }
 .hf-issue-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.hf-issue-legend i { color: #146a62; font-size: 14px; }
+.hf-issue-legend i { color: var(--success); font-size: 14px; }
 
 .hf-issue-note { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--panel-soft, #f0f5fa); color: var(--muted, #64748b); font-size: 13px; }
 .hf-issue-note.hf-issue-warn { background: var(--hf-pending-bg); color: var(--hf-pending); font-weight: 500; }
@@ -366,13 +369,13 @@
 }
 
 /* A month's invoice lines (rent and the hostel's set charges). */
-.hf-breakdown { list-style: none; margin: 8px 0 4px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 96, 115, 0.05); font-size: 12.5px; }
+.hf-breakdown { list-style: none; margin: 8px 0 4px; padding: 8px 10px; border-radius: 8px; background: rgba(var(--tint-brand), 0.05); font-size: 12.5px; }
 .hf-breakdown li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
 
 /* The whole cell: its total, and marking every unpaid invoice paid together. */
-.hf-cell-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 10px 12px; margin-bottom: 12px; border: 1px dashed rgba(0, 96, 115, 0.35); border-radius: 10px; font-size: 13px; }
+.hf-cell-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 10px 12px; margin-bottom: 12px; border: 1px dashed rgba(var(--tint-brand), 0.35); border-radius: 10px; font-size: 13px; }
 .hf-cell-total strong { font-size: 16px; margin-left: auto; }
-.hf-cell-pay { margin-bottom: 14px; padding: 12px; border: 1px solid rgba(5, 150, 105, 0.35); border-radius: 10px; background: rgba(5, 150, 105, 0.04); }
+.hf-cell-pay { margin-bottom: 14px; padding: 12px; border: 1px solid rgba(var(--tint-brand), 0.35); border-radius: 10px; background: rgba(var(--tint-brand), 0.04); }
 .hf-cell-pay-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; font-weight: 600; }
 .hf-cell-pay-open { margin: 0 0 14px; }
 .hf-custom-intro { margin: 0 0 16px; font-size: 13px; color: var(--muted, #64748b); }

@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useMemo, useCallback, useEffect, useRef, useState } from 'react';
+import { journeyChoices, journeyCodeForType, journeyYears } from '../lib/prepJourneys';
+import { usePrepJourneys } from '../lib/usePrepJourneys';
 import { apiError } from '../lib/api';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -12,7 +14,6 @@ import {
   POST_TYPE_GENERIC,
   POST_TYPE_JOURNEY,
   PREP_JOURNEYS,
-  PREP_JOURNEY_YEARS,
   SHARE_POSTING,
   audienceLabel,
   createSocialPost,
@@ -29,6 +30,7 @@ import {
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import './SocialPostsPage.css';
 import { useToast } from '../lib/toast';
 
@@ -37,12 +39,21 @@ const SHARE_REFRESH_MS = 5000;
 const YOUTUBE_STUDIO_URL = 'https://studio.youtube.com';
 const LONG_CONTENT_LENGTH = 180;
 
-const AUDIENCE_OPTIONS = [
-  { value: '', label: 'All Audiences' },
-  { value: 'generic', label: 'Everyone' },
-  { value: 'journey', label: 'Any Prep Journey' },
-  ...PREP_JOURNEYS.flatMap((j) => PREP_JOURNEY_YEARS.map((y) => ({ value: `${j.code}:${y}`, label: `${j.label} ${y}` }))),
-];
+// The audience filter: everyone, any journey, then each configured prep
+// journey as "code:year". Without the configured list (a login that cannot
+// read it) every exam is offered for this year and the next two.
+function audienceOptions(master) {
+  const configured = journeyChoices(master).map((j) => ({ value: `${journeyCodeForType(j.type)}:${j.year}`, label: j.label }));
+  const journeys = configured.length
+    ? configured
+    : PREP_JOURNEYS.flatMap((j) => journeyYears(master).map((y) => ({ value: `${j.code}:${y}`, label: `${j.label} ${y}` })));
+  return [
+    { value: '', label: 'All Audiences' },
+    { value: 'generic', label: 'Everyone' },
+    { value: 'journey', label: 'Any Prep Journey' },
+    ...journeys,
+  ];
+}
 
 const EMPTY_FORM = {
   title: '', content: '', targetUrl: '', type: POST_TYPE_GENERIC, prepJourneyCode: '', prepJourneyYear: '',
@@ -263,10 +274,10 @@ function PostFormModal({ post, onClose, onSaved, showToast }) {
   const savedImage = imageRemoved ? null : post?.image || null;
   const shownImage = previewUrl || savedImage;
 
-  // A post saved for a year since dropped from the list must stay selectable.
-  const years = post?.prepJourneyYear && !PREP_JOURNEY_YEARS.includes(Number(post.prepJourneyYear))
-    ? [Number(post.prepJourneyYear), ...PREP_JOURNEY_YEARS]
-    : PREP_JOURNEY_YEARS;
+  // The years of the configured prep journeys; a post saved for a year
+  // since dropped from the list stays selectable.
+  const prepJourneys = usePrepJourneys();
+  const years = journeyYears(prepJourneys, [post?.prepJourneyYear]);
 
   const setField = (key, value) => {
     setForm((cur) => ({ ...cur, [key]: value }));
@@ -493,6 +504,8 @@ function PostFormModal({ post, onClose, onSaved, showToast }) {
 }
 
 export default function SocialPostsPage() {
+  const prepJourneys = usePrepJourneys();
+  const audienceFilterOptions = useMemo(() => audienceOptions(prepJourneys), [prepJourneys]);
   const showToast = useToast();
   const { can } = usePermission();
   const canEdit = can(PERMS.SOCIAL_POSTS_EDIT);
@@ -672,20 +685,11 @@ export default function SocialPostsPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search posts by title or content"
-            type="text"
-            className="search-input"
-            placeholder="Search posts by title or content..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search posts by title or content..." />
         <FilterDropdown
           label="All Audiences"
           value={audience}
-          options={AUDIENCE_OPTIONS}
+          options={audienceFilterOptions}
           maxHeight="280px"
           ariaLabel="Filter by audience"
           onChange={setAudience}
@@ -700,9 +704,9 @@ export default function SocialPostsPage() {
       ) : loadError ? (
         <div className="sp-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h3>Posts could not be loaded</h3>
+          <h3>Could not load posts</h3>
           <p>{loadError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={loadFirstPage}>Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={loadFirstPage}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : posts.length === 0 ? (
         <div className="sp-state">

@@ -3,6 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField, FilterDateRange } from '../components/MoreFilters';
 import { AttentionBadge, OrderDrawer, fmtDay } from '../components/CommerceOrderPanels';
 import OrderDocumentsModal from '../components/OrderDocumentsModal';
 import ManualOrderDrawer from '../components/ManualOrderDrawer';
@@ -220,8 +224,6 @@ export default function OrdersPage() {
   }
 
   function clearAllFilters() {
-    setSearchInput('');
-    setSearchQuery('');
     setFilterStatus('');
     setFilterSource('');
     setFilterItemType('');
@@ -257,15 +259,15 @@ export default function OrdersPage() {
   const total = result?.total || 0;
   const totalPages = Math.max(1, result?.lastPage || 1);
   const startIndex = total === 0 ? 0 : (currentPage - 1) * pageSize;
-  const hasFilters = Boolean(searchQuery || filterStatus || filterSource || filterItemType || filterCourse || filterDelivery || filterAttention || filterOrderStatus || filterMethod || filterBatch || filterCreator || fromDate || toDate);
+  const hasFilters = Boolean(filterStatus || filterSource || filterItemType || filterCourse || filterDelivery || filterAttention || filterOrderStatus || filterMethod || filterBatch || filterCreator || fromDate || toDate);
   const methodOptions = useMemo(() => [
     { value: '', label: 'All Payment Modes' },
     ...[...new Set([...(options.manualMethods || []), ...(options.methods || [])])].map((value) => ({ value, label: methodLabel(value) })),
   ], [options.manualMethods, options.methods]);
   const batchOptions = useMemo(() => [{ value: '', label: 'All Batches' }, ...options.batches.map((batch) => ({ value: String(batch.id), label: batch.name }))], [options.batches]);
-  const creatorOptions = useMemo(() => [{ value: '', label: 'Created By: Anyone' }, ...options.creators.map((creator) => ({ value: String(creator.id), label: creator.name || `Staff #${creator.id}` }))], [options.creators]);
+  const creatorOptions = useMemo(() => [{ value: '', label: 'Anyone' }, ...options.creators.map((creator) => ({ value: String(creator.id), label: creator.name || `Staff #${creator.id}` }))], [options.creators]);
   const firstLoad = isLoading && !result;
-  const stat = (value) => (summary ? value : (summaryError ? '—' : '…'));
+  const stat = (value) => (summary ? value : '—');
   const courseOptions = useMemo(() => [
     { value: '', label: 'All Items' },
     ...options.catalog.map((item) => ({ value: item.code, label: `${item.title} (${item.code})` })),
@@ -287,7 +289,7 @@ export default function OrdersPage() {
         ) : null}
       </div>
 
-      <div className="orders-stats-row has-attention-card" title={summaryError || undefined}>
+      <div className="orders-stats-row has-attention-card" title={summaryError || undefined} {...tilesLoading(!summary && !summaryError)}>
         <StatCard icon="ti-receipt" tone="indigo" value={stat(summary?.orders)} label="Total Orders" />
         <StatCard icon="ti-check" tone="green" value={stat(summary?.paid)} label="Paid" />
         <StatCard icon="ti-time" tone="orange" value={stat((summary?.pending || 0) + (summary?.partial || 0) + (summary?.overdue || 0))} label={summary?.overdue ? `Not fully paid (${summary.overdue} overdue)` : 'Not fully paid'} />
@@ -306,35 +308,38 @@ export default function OrdersPage() {
       </div>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by order ID, customer name, email, phone, or payment reference"
-            type="text"
-            className="search-input"
-            placeholder="Search by order ID, customer name, email, phone, or payment reference..."
-            value={searchInput}
-            maxLength={80}
-            onChange={(event) => setSearchInput(event.target.value)}
-          />
-        </div>
-        <FilterDropdown label="All Sources" value={filterSource} options={SOURCE_OPTIONS} onChange={(value) => { setFilterSource(value); setCurrentPage(1); }} />
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by order ID, customer name, email, phone, or payment reference..." maxLength={80} />
         <FilterDropdown label="All Order Status" value={filterOrderStatus} options={ORDER_STATUS_OPTIONS} onChange={(value) => { setFilterOrderStatus(value); setCurrentPage(1); }} />
         <FilterDropdown label="All Payment Status" value={filterStatus} options={STATUS_OPTIONS} onChange={(value) => { setFilterStatus(value); setCurrentPage(1); }} />
-        <FilterDropdown label="All Payment Modes" value={filterMethod} options={methodOptions} onChange={(value) => { setFilterMethod(value); setCurrentPage(1); }} />
-        <FilterDropdown label="All Item Types" value={filterItemType} options={ITEM_TYPE_OPTIONS} onChange={(value) => { setFilterItemType(value); setCurrentPage(1); }} />
-        <FilterDropdown label="All Items" value={filterCourse} options={courseOptions} maxHeight="280px" onChange={(value) => { setFilterCourse(value); setCurrentPage(1); }} />
-        <FilterDropdown label="All Batches" value={filterBatch} options={batchOptions} maxHeight="280px" onChange={(value) => { setFilterBatch(value); setCurrentPage(1); }} />
-        <FilterDropdown label="Any Attention" value={filterAttention} options={ATTENTION_OPTIONS} onChange={(value) => { setFilterAttention(value); setCurrentPage(1); }} />
-        <FilterDropdown label="All Deliveries" value={filterDelivery} options={DELIVERY_OPTIONS} onChange={(value) => { setFilterDelivery(value); setCurrentPage(1); }} />
-        {options.creators.length > 0 ? (
-          <FilterDropdown label="Created By: Anyone" value={filterCreator} options={creatorOptions} maxHeight="280px" onChange={(value) => { setFilterCreator(value); setCurrentPage(1); }} />
-        ) : null}
-        <label className="co-date-filter">From
-          <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => { setFromDate(event.target.value); setCurrentPage(1); }} aria-label="Ordered from" />
-        </label>
-        <label className="co-date-filter">To
-          <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => { setToDate(event.target.value); setCurrentPage(1); }} aria-label="Ordered until" />
-        </label>
+        <MoreFilters active={[filterSource, filterMethod, filterItemType, filterCourse, filterBatch, filterAttention, filterDelivery, filterCreator, fromDate || toDate]} onClear={clearAllFilters} note={datesValid ? '' : 'The “From” date is after the “To” date.'}>
+          <FilterField label="Source">
+            <FilterDropdown label="All Sources" value={filterSource} options={SOURCE_OPTIONS} onChange={(value) => { setFilterSource(value); setCurrentPage(1); }} />
+          </FilterField>
+          <FilterField label="Payment mode">
+            <FilterDropdown label="All Payment Modes" value={filterMethod} options={methodOptions} onChange={(value) => { setFilterMethod(value); setCurrentPage(1); }} />
+          </FilterField>
+          <FilterField label="Item type">
+            <FilterDropdown label="All Item Types" value={filterItemType} options={ITEM_TYPE_OPTIONS} onChange={(value) => { setFilterItemType(value); setCurrentPage(1); }} />
+          </FilterField>
+          <FilterField label="Item">
+            <FilterDropdown label="All Items" value={filterCourse} options={courseOptions} maxHeight="280px" onChange={(value) => { setFilterCourse(value); setCurrentPage(1); }} />
+          </FilterField>
+          <FilterField label="Batch">
+            <FilterDropdown label="All Batches" value={filterBatch} options={batchOptions} maxHeight="280px" onChange={(value) => { setFilterBatch(value); setCurrentPage(1); }} />
+          </FilterField>
+          <FilterField label="Attention">
+            <FilterDropdown label="Any Attention" value={filterAttention} options={ATTENTION_OPTIONS} onChange={(value) => { setFilterAttention(value); setCurrentPage(1); }} />
+          </FilterField>
+          <FilterField label="Delivery">
+            <FilterDropdown label="All Deliveries" value={filterDelivery} options={DELIVERY_OPTIONS} onChange={(value) => { setFilterDelivery(value); setCurrentPage(1); }} />
+          </FilterField>
+          {options.creators.length > 0 ? (
+            <FilterField label="Created by">
+              <FilterDropdown label="Anyone" value={filterCreator} options={creatorOptions} maxHeight="280px" onChange={(value) => { setFilterCreator(value); setCurrentPage(1); }} />
+            </FilterField>
+          ) : null}
+          <FilterDateRange label="Order date" from={fromDate} to={toDate} onFrom={(value) => { setFromDate(value); setCurrentPage(1); }} onTo={(value) => { setToDate(value); setCurrentPage(1); }} />
+        </MoreFilters>
         {hasFilters ? (
           <button type="button" className="payments-clear-btn" onClick={clearAllFilters}><Icon className="ti ti-close" /> Clear</button>
         ) : null}
@@ -343,7 +348,7 @@ export default function OrdersPage() {
       {!datesValid ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-calendar" />
-          <h4>Check The Dates</h4>
+          <h4>Check the dates</h4>
           <p>“From” ({fmtDay(fromDate)}) is after “To” ({fmtDay(toDate)}), so no order can fall between them. Choose a “To” date on or after “From”, or clear one of the two.</p>
         </div>
       ) : null}
@@ -351,7 +356,7 @@ export default function OrdersPage() {
       {datesValid && !isLoading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Orders</h4>
+          <h4>Could not load orders</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setReloadKey((key) => key + 1)}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -372,7 +377,7 @@ export default function OrdersPage() {
                 <th>Payment</th>
                 <th>Order Status</th>
                 <th>Created By</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {firstLoad ? (
@@ -498,9 +503,9 @@ export default function OrdersPage() {
       {datesValid && !isLoading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-shopping-cart" />
-          <h4>No Orders Found</h4>
-          {hasFilters ? (
-            <p>No orders match your search or filters. <button type="button" onClick={clearAllFilters}>Clear all filters</button> to see all orders.</p>
+          <h4>No orders found</h4>
+          {hasFilters || searchQuery ? (
+            <NoMatches what="orders" search={searchQuery} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearAllFilters} />
           ) : (
             <p>No orders have been placed yet.</p>
           )}

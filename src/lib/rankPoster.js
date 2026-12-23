@@ -21,6 +21,7 @@
 //   shape   { x, y, w, h, fill, radius }                     // decorative band / panel
 import { getInitials } from './userStore';
 import { TEMPLATE_ART } from './posterAssets';
+import { cachedPhotoUrl } from './photoCache';
 
 export const POSTER_W = 1920;
 export const POSTER_H = 1080;
@@ -811,7 +812,9 @@ export function safeFileName(name) {
 
 // Load an image for canvas use. `crossOrigin` keeps the canvas exportable;
 // hosts that don't send CORS headers fail to load and fall back to initials.
-export function loadImage(src) {
+// Student photos come from the copy this browser keeps (photoCache.js).
+export async function loadImage(address) {
+  const src = await cachedPhotoUrl(address);
   return new Promise((resolve) => {
     const img = new Image();
     if (!src.startsWith('data:') && !src.startsWith('blob:')) img.crossOrigin = 'anonymous';

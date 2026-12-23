@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { useSearchParams } from 'react-router-dom';
 import HeaderActions from '../components/HeaderActions';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import SelectDropdown from '../components/SelectDropdown';
 import { confirmDialog } from '../components/DialogHost';
-import { Drawer, Field, FormError, LoadError, Pill, RowMenu, SkeletonRows, StatCard, StatRow, fmtDate, fmtMoment, todayInstitute } from '../components/staff/StaffKit';
+import { Drawer, Field, FormError, LoadError, Pill, SkeletonRows, StatCard, StatRow, fmtDate, fmtMoment, todayInstitute } from '../components/staff/StaffKit';
 import { apiError, apiFieldErrors, newIdempotencyKey } from '../lib/api';
 import {
   ITEM_STATUS, RUN_STATE, TREND_TONE, createReportRun, fmtMarks, monthStart, periodName, deleteReportRun, getReportRun, listReportBatches, listReportRuns, listReportTests,
@@ -101,27 +105,24 @@ function BatchList({ go }) {
         </div>
       </div>
 
-      <StatRow>
-        <StatCard icon="ti-layers" tone="indigo" value={batches ? counts.active : '…'} label="Active batches" />
-        <StatCard icon="ti-user" tone="teal" value={batches ? counts.students : '…'} label="Students in them" />
-        <StatCard icon="ti-file" tone="orange" value={batches ? counts.withReports : '…'} label="With reports" sub="at least one set made" />
-        <StatCard icon="ti-check" tone="green" value={batches ? counts.published : '…'} label="Latest set published" />
+      <StatRow loading={!batches && !error}>
+        <StatCard icon="ti-layers" tone="indigo" value={batches ? counts.active : '—'} label="Active batches" />
+        <StatCard icon="ti-user" tone="teal" value={batches ? counts.students : '—'} label="Students in them" />
+        <StatCard icon="ti-file" tone="orange" value={batches ? counts.withReports : '—'} label="With reports" sub="at least one set made" />
+        <StatCard icon="ti-check" tone="green" value={batches ? counts.published : '—'} label="Latest set published" />
       </StatRow>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input type="text" className="search-input" placeholder="Search by batch or centre..." value={search} maxLength={80} onChange={(event) => setSearch(event.target.value)} aria-label="Search batches" />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by batch or centre..." maxLength={80} aria-label="Search batches" />
         <label className="pr-check"><input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} /> Show frozen and archived batches</label>
       </div>
 
-      {error && !batches ? <LoadError title="Could Not Load the Batches" message={error} onRetry={retry} /> : null}
+      {error && !batches ? <LoadError title="Could not load the batches" message={error} onRetry={retry} /> : null}
       {!error || batches ? (
         rows.length || !batches ? (
           <div className="students-table-container">
             <table className={`students-table ${!batches ? 'thead-loading' : ''}`} data-testid="pr-batches-table">
-              <thead><tr><th>Batch</th><th>Centre</th><th className="stf-num">Students</th><th>Latest Reports</th><th className="actions-column">Actions</th></tr></thead>
+              <thead><tr><th>Batch</th><th>Centre</th><th className="stf-num">Students</th><th>Latest Reports</th><th className="actions-column" aria-label="Actions" /></tr></thead>
               {!batches ? <SkeletonRows columns={5} /> : (
                 <tbody>
                   {rows.map((b) => (
@@ -140,7 +141,9 @@ function BatchList({ go }) {
                           </>
                         ) : <span className="profile-subtext">None yet</span>}
                       </td>
-                      <td className="actions-column"><div className="rf-row-actions"><button type="button" className="legacy-btn legacy-btn-default" onClick={() => go(b.id)}><Icon className="ti ti-eye" /> Open</button></div></td>
+                      <td className="actions-column">
+                        <ActionMenu label="Batch actions" items={[{ icon: 'ti-eye', label: 'Open', onClick: () => go(b.id) }]} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -148,7 +151,7 @@ function BatchList({ go }) {
             </table>
           </div>
         ) : (
-          <div className="empty-state"><Icon className="ti ti-layers" /><h4>No Batches</h4><p>{search ? 'No batch matches the search.' : 'There is no batch you can make reports for.'}</p></div>
+          <div className="empty-state"><Icon className="ti ti-layers" /><h4>No batches</h4><p>{search ? 'No batch matches the search.' : 'There is no batch you can make reports for.'}</p></div>
         )
       ) : null}
     </>
@@ -204,12 +207,12 @@ function BatchView({ batchId, go, toast }) {
         </div>
       </div>
 
-      {error && !data ? <LoadError title="Could Not Load the Reports" message={error} onRetry={() => setReload((n) => n + 1)} /> : null}
+      {error && !data ? <LoadError title="Could not load the reports" message={error} onRetry={() => setReload((n) => n + 1)} /> : null}
       {!data && !error ? <div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Loading…</div> : null}
       {data && runs.length ? (
         <div className="students-table-container">
           <table className="students-table" data-testid="pr-runs-table">
-            <thead><tr><th>Report</th><th>Period</th><th className="stf-num">Tests</th><th className="stf-num">Students</th><th>Status</th><th>Made</th><th className="actions-column">Actions</th></tr></thead>
+            <thead><tr><th>Report</th><th>Period</th><th className="stf-num">Tests</th><th className="stf-num">Students</th><th>Status</th><th>Made</th><th className="actions-column" aria-label="Actions" /></tr></thead>
             <tbody>
               {runs.map((run) => (
                 <tr key={run.id} data-testid={`pr-run-${run.id}`}>
@@ -223,7 +226,9 @@ function BatchView({ batchId, go, toast }) {
                   <td className="stf-num">{run.counts.total}{run.counts.failed ? <div className="profile-subtext stf-bad">{run.counts.failed} failed</div> : null}</td>
                   <td><Pill meta={RUN_STATE[run.state]}>{run.state === 'partly_published' ? `${run.counts.published} of ${run.counts.generated} published` : null}</Pill></td>
                   <td>{fmtMoment(run.createdAt)}<div className="profile-subtext">{run.createdBy ? `by ${run.createdBy}` : ''}</div></td>
-                  <td className="actions-column"><div className="rf-row-actions"><button type="button" className="legacy-btn legacy-btn-default" onClick={() => go(batchId, run.id)}><Icon className="ti ti-eye" /> Open</button></div></td>
+                  <td className="actions-column">
+                    <ActionMenu label="Report actions" items={[{ icon: 'ti-eye', label: 'Open', onClick: () => go(batchId, run.id) }]} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -233,7 +238,7 @@ function BatchView({ batchId, go, toast }) {
       {data && !runs.length ? (
         <div className="empty-state">
           <Icon className="ti ti-bar-chart" />
-          <h4>No Progress Reports Yet</h4>
+          <h4>No progress reports yet</h4>
           <p>Make a report for every student of the batch from the tests and attendance of a period.</p>
           {data.canManage ? <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setCreating(true)}>Generate Reports</button> : null}
         </div>
@@ -316,8 +321,8 @@ function NewRunDrawer({ batch, batchId, onClose, onSaved }) {
         </>
       )}>
       <div className="pr-form-row">
-        <Field label="From" required error={errors.periodFrom}><input type="date" className="float-control" value={from} max={today} disabled={saving} onChange={(event) => setFrom(event.target.value)} data-testid="pr-new-from" /></Field>
-        <Field label="To" required error={errors.periodTo || periodError}><input type="date" className="float-control" value={to} max={today} disabled={saving} onChange={(event) => setTo(event.target.value)} data-testid="pr-new-to" /></Field>
+        <Field label="From" required error={errors.periodFrom}><DateInput type="date" className="float-control" value={from} max={today} disabled={saving} onChange={(event) => setFrom(event.target.value)} data-testid="pr-new-from" /></Field>
+        <Field label="To" required error={errors.periodTo || periodError}><DateInput type="date" className="float-control" value={to} max={today} disabled={saving} onChange={(event) => setTo(event.target.value)} data-testid="pr-new-to" /></Field>
       </div>
       <Field label="Title" required error={errors.title} hint="Students and parents see this title."><input type="text" className="float-control" value={title} maxLength={120} disabled={saving} onChange={(event) => { setTitle(event.target.value); setTitleTouched(true); }} data-testid="pr-new-title" /></Field>
 
@@ -453,11 +458,11 @@ function RunView({ batchId, runId, go, toast }) {
     return (
       <>
         <div className="stf-back-row"><button type="button" className="payments-clear-btn" onClick={() => go(batchId)}><Icon className="ti ti-arrow-left" /> All reports of the batch</button></div>
-        <LoadError title="Could Not Load the Reports" message={error} onRetry={load} />
+        <LoadError title="Could not load the reports" message={error} onRetry={load} />
       </>
     );
   }
-  if (!run) return <div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Loading the reports…</div>;
+  if (!run) return <><TileSkeletons /><div className="co-drawer-state"><Icon className="ti ti-reload co-spin" /> Loading the reports…</div></>;
 
   const c = run.counts;
   const picked = items.filter((item) => selected.has(item.id));
@@ -604,7 +609,7 @@ function RunView({ batchId, runId, go, toast }) {
             <thead>
               <tr>
                 {canManage ? <th className="pr-check-col"><input type="checkbox" checked={allShownSelected} onChange={toggleAll} aria-label="Select all shown" /></th> : null}
-                <th>Student</th><th className="stf-num">Tests</th><th className="stf-num">Latest Score</th><th className="stf-num">Rank</th><th>Trend</th><th className="stf-num">Attendance</th><th>Report</th><th className="actions-column">Actions</th>
+                <th>Student</th><th className="stf-num">Tests</th><th className="stf-num">Latest Score</th><th className="stf-num">Rank</th><th>Trend</th><th className="stf-num">Attendance</th><th>Report</th><th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -629,16 +634,12 @@ function RunView({ batchId, runId, go, toast }) {
                       {item.generatedAt && item.status === 'generated' ? <div className="profile-subtext">{fmtMoment(item.generatedAt)}</div> : null}
                     </td>
                     <td className="actions-column">
-                      <div className="rf-row-actions">
-                        {item.url ? <a className="legacy-btn legacy-btn-default" href={item.url} target="_blank" rel="noopener noreferrer" data-testid={`pr-open-${item.candidateId}`}><Icon className="ti ti-file" /> PDF</a> : null}
-                        {canManage ? (
-                          <RowMenu label={`Actions for ${item.name}`}>
-                            {item.status === 'generated' && !item.published ? <button type="button" role="menuitem" className="kebab-dropdown-item edit-action" disabled={Boolean(busy) || generating} onClick={() => publish([item])}><Icon className="ti ti-check" /> Publish</button> : null}
-                            {item.published ? <button type="button" role="menuitem" className="kebab-dropdown-item view-profile" disabled={Boolean(busy)} onClick={() => unpublish([item])}><Icon className="ti ti-back-left" /> Take Back</button> : null}
-                            {item.status === 'generated' || item.status === 'failed' ? <button type="button" role="menuitem" className="kebab-dropdown-item view-profile" disabled={Boolean(busy)} onClick={() => regenerate([item])}><Icon className="ti ti-reload" /> Make Again</button> : null}
-                          </RowMenu>
-                        ) : null}
-                      </div>
+                      <ActionMenu label={`Actions for ${item.name}`} items={[
+                        item.url && { icon: 'ti-file', label: 'Open PDF', href: item.url, testId: `pr-open-${item.candidateId}` },
+                        canManage && item.status === 'generated' && !item.published && { icon: 'ti-check', label: 'Publish', disabled: Boolean(busy) || generating, onClick: () => publish([item]) },
+                        canManage && item.published && { icon: 'ti-back-left', label: 'Take Back', disabled: Boolean(busy), onClick: () => unpublish([item]) },
+                        canManage && (item.status === 'generated' || item.status === 'failed') && { icon: 'ti-reload', label: 'Make Again', disabled: Boolean(busy), onClick: () => regenerate([item]) },
+                      ]} />
                     </td>
                   </tr>
                 );
@@ -647,7 +648,7 @@ function RunView({ batchId, runId, go, toast }) {
           </table>
         </div>
       ) : (
-        <div className="empty-state"><Icon className="ti ti-file" /><h4>Nothing Here</h4><p>No report matches this filter.</p></div>
+        <div className="empty-state"><Icon className="ti ti-file" /><h4>Nothing here</h4><p>No report matches this filter.</p></div>
       )}
     </>
   );

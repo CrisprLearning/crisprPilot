@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import { confirmDialog } from './DialogHost';
 import { apiError, apiFieldErrors } from '../lib/api';
-import { formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
+import { currencySymbol, formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 import {
   MENU_ITEMS_MAX, MENU_NAME_MAX, MENU_PRICE_MIN,
   deleteMenuItem, listMenu, reorderMenu, saveMenuItem, setMenuItemActive,
@@ -12,7 +12,7 @@ import './StationMenuEditor.css';
 // Names to start a menu from, by station type; the admin types the price.
 const SUGGESTIONS = {
   CAFE: ['Tea', 'Coffee', 'Snacks', 'Biscuit', 'Juice', 'Water bottle'],
-  STATIONERY: ['Pen (5 Rs)', 'Pen (10 Rs)', 'Pencil', 'Eraser', 'Notebook', 'Record book'],
+  STATIONERY: ['Pen', 'Pencil', 'Eraser', 'Notebook', 'Record book'],
   OTHERS: ['Water bottle', 'Snacks'],
 };
 
@@ -200,11 +200,11 @@ export default function StationMenuEditor({ stationId, stationType, onChanged })
                       />
                     </label>
                     <label className="smenu-field price">
-                      <span>₹</span>
+                      <span>{currencySymbol()}</span>
                       <input
                         type="text"
                         inputMode="decimal"
-                        aria-label="Price in rupees"
+                        aria-label={`Price in ${currencySymbol()}`}
                         maxLength={8}
                         value={editing.price}
                         className={editing.errors.price ? 'has-error' : ''}
@@ -275,13 +275,13 @@ export default function StationMenuEditor({ stationId, stationType, onChanged })
               />
             </label>
             <label className="smenu-field price">
-              <span>₹</span>
+              <span>{currencySymbol()}</span>
               <input
                 ref={priceRef}
                 type="text"
                 inputMode="decimal"
                 placeholder="Price"
-                aria-label="New item price in rupees"
+                aria-label={`New item price in ${currencySymbol()}`}
                 maxLength={8}
                 value={draft.price}
                 className={draftErrors.price ? 'has-error' : ''}

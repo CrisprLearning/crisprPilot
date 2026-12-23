@@ -16,11 +16,17 @@
 // No imports, so node --test can load it (src/lib/__tests__/apiError.test.mjs).
 
 const NETWORK_MESSAGE = 'Network error. Check your connection and try again.';
+const OFFLINE_MESSAGE = 'You are offline. Check your connection and try again.';
 const TIMEOUT_MESSAGE = 'The server took too long to answer. Please try again.';
 const CANCELED_MESSAGE = 'The request was cancelled.';
 
 function isCanceled(err) {
   return err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.__CANCEL__ === true;
+}
+
+/** Did the request never reach the server? Many can fail at once this way. */
+export function isConnectionMessage(message) {
+  return message === NETWORK_MESSAGE || message === OFFLINE_MESSAGE;
 }
 
 export function apiError(err, fallback = 'Something went wrong. Please try again.') {
@@ -46,10 +52,11 @@ export function apiError(err, fallback = 'Something went wrong. Please try again
     }
     if (err?.isAxiosError) {
       const timedOut = err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT';
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
       return {
         status: 0,
         code: timedOut ? 'timeout' : 'network_error',
-        message: timedOut ? TIMEOUT_MESSAGE : NETWORK_MESSAGE,
+        message: offline ? OFFLINE_MESSAGE : timedOut ? TIMEOUT_MESSAGE : NETWORK_MESSAGE,
         fields: null,
         extra: {},
       };

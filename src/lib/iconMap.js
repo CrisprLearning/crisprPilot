@@ -152,6 +152,11 @@ import {
   Quote,
   Radio,
   Receipt,
+  ReceiptEuro,
+  ReceiptIndianRupee,
+  ReceiptJapaneseYen,
+  ReceiptPoundSterling,
+  ReceiptText,
   Redo2,
   RefreshCw,
   Repeat,
@@ -471,7 +476,8 @@ export const ICON_MAP = {
   'ti-clip': { icon: PaperclipIcon },
   'ti-quote': { icon: Quote },
   'ti-radio': { icon: Radio },
-  'ti-receipt': { icon: Receipt },
+  // Drawn with the institute's currency symbol: see RECEIPT_ICONS.
+  'ti-receipt': { icon: ReceiptText, byCurrency: true },
   'ti-refresh': { icon: RefreshCw },
   'ti-reload': { icon: RotateCw },
   'ti-repeat': { icon: Repeat },
@@ -529,3 +535,23 @@ export const ICON_MAP = {
   'ti-x': { icon: X },
   'ti-zoom-in': { icon: ZoomIn },
 };
+
+// A receipt drawn with a currency's symbol, by the currency of Settings →
+// Localisation (INR until it is changed). A currency that is not here gets the
+// plain receipt with lines of text, never another currency's symbol. Do not
+// add an icon with a currency symbol to ICON_MAP itself.
+const RECEIPT_ICONS = {
+  INR: ReceiptIndianRupee,
+  EUR: ReceiptEuro,
+  GBP: ReceiptPoundSterling,
+  JPY: ReceiptJapaneseYen,
+  USD: Receipt,
+  SGD: Receipt,
+  AUD: Receipt,
+  CAD: Receipt,
+};
+
+/** The receipt icon of a currency code ("INR"). */
+export function receiptIcon(currency) {
+  return RECEIPT_ICONS[currency] || ReceiptText;
+}

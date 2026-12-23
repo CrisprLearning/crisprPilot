@@ -5,15 +5,15 @@
   margin-bottom: 10px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .courier-field > span:first-child { display: block; margin-bottom: 4px; }
 .courier-field .ui-select { width: 100%; }
-.courier-field.has-error .ui-select { border-color: #d1174a; }
+.courier-field.has-error .ui-select { border-color: var(--rose-55); }
 .courier-field .co-field-error { display: block; margin-top: 4px; font-weight: 400; }
 
-.courier-optional { font-weight: 400; color: #6b7f84; }
+.courier-optional { font-weight: 400; color: var(--teal-60); }
 
 /* In the order drawer's compact dispatch form. */
 .co-deliver-form .courier-field { margin-bottom: 0; font-size: 12px; }
@@ -26,8 +26,8 @@
   margin: 0 0 10px;
   padding: 9px 12px;
   border-radius: 8px;
-  background: #eef6f8;
-  color: #2f5158;
+  background: var(--brand-50);
+  color: var(--teal-41);
   font-size: 12.5px;
   font-weight: 400;
   line-height: 1.45;

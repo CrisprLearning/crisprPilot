@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import LocationPicker from '../components/LocationPicker';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import '../components/MoreFilters.css';
 import Select from '../components/Select';
 import { confirmDialog } from '../components/DialogHost';
 import HeaderActions from '../components/HeaderActions';
@@ -173,11 +178,10 @@ export default function AssetsPage() {
 
   const refresh = useCallback(() => setReload((n) => n + 1), []);
 
-  const moreFilterCount = (filters.location ? 1 : 0) + (filters.valueMin || filters.valueMax ? 1 : 0);
-  const anyFilter = Boolean(search || statusFilter || typeFilter || filters.purchasedFrom || filters.purchasedTo || moreFilterCount);
+  const moreFilterCount = (filters.purchasedFrom || filters.purchasedTo ? 1 : 0) + (filters.location ? 1 : 0) + (filters.valueMin || filters.valueMax ? 1 : 0);
+  const anyFilter = Boolean(statusFilter || typeFilter || moreFilterCount);
 
   function clearAll() {
-    setSearch('');
     setStatusFilter('');
     setTypeFilter('');
     setFilters(EMPTY_FILTERS);
@@ -341,7 +345,7 @@ export default function AssetsPage() {
   const end = Math.min(safePage * pageSize, total);
   const selectedCount = selected.size;
   const colCount = 13;
-  const stat = (value) => (summary ? value : '…');
+  const stat = (value) => (summary ? value : '—');
 
   return (
     <section className="assets-page orders-page data-table-page">
@@ -363,7 +367,7 @@ export default function AssetsPage() {
         />
       </div>
 
-      <div className="orders-stats-row" aria-live="polite">
+      <div className="orders-stats-row" aria-live="polite" {...tilesLoading(loading && !summary)}>
         <StatCard icon="ti-package" tone="indigo" value={stat(summary?.count)} label="Total Assets" />
         <StatCard icon="ti-check" tone="green" value={stat(summary ? `${summary.active} / ${summary.inactive}` : '')} label="Active / Inactive" />
         <StatCard icon="ti-receipt" tone="teal" value={stat(summary ? formatINR(summary.invoiceTotal, { currency: summary.currency }) : '')} label="Total Invoice Amount" />
@@ -371,30 +375,13 @@ export default function AssetsPage() {
       </div>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input
-            type="text"
-            className="search-input"
-            placeholder="Search by name, brand, serial, vendor or Asset ID (A001)..."
-            value={search}
-            maxLength={80}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search assets"
-          />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by name, brand, serial, vendor or Asset ID (A001)..." maxLength={80} aria-label="Search assets" />
         <FilterDropdown label="All Status" ariaLabel="Filter by status" value={statusFilter} options={STATUS_OPTIONS} onChange={setStatusFilter} />
         <FilterDropdown label="All Types" ariaLabel="Filter by type" value={typeFilter} options={TYPE_FILTER_OPTIONS} onChange={setTypeFilter} />
-        <label className="co-date-filter">From
-          <input type="date" value={filters.purchasedFrom} max={filters.purchasedTo || undefined} onChange={(e) => setFilters((cur) => ({ ...cur, purchasedFrom: e.target.value }))} aria-label="Purchased from" />
-        </label>
-        <label className="co-date-filter">To
-          <input type="date" value={filters.purchasedTo} min={filters.purchasedFrom || undefined} onChange={(e) => setFilters((cur) => ({ ...cur, purchasedTo: e.target.value }))} aria-label="Purchased until" />
-        </label>
-        <div className="filter-dropdown">
-          <button type="button" className={`filter-dropdown-btn${moreFilterCount ? ' active' : ''}`} onClick={() => { setFilterDraft(filters); setFilterOpen(true); }}>
-            <span>{moreFilterCount ? `Location & Value (${moreFilterCount})` : 'Location & Value'}</span>
-            <Icon className="ti ti-filter" />
+        <div className="filter-dropdown more-filters">
+          <button type="button" aria-haspopup="dialog" aria-label={moreFilterCount ? `More Filters, ${moreFilterCount} applied` : 'More Filters'} className={`filter-dropdown-btn${moreFilterCount ? ' active' : ''}`} onClick={() => { setFilterDraft(filters); setFilterOpen(true); }}>
+            <span className="filter-dropdown-label">More Filters</span>
+            {moreFilterCount ? <span className="more-filters-count">{moreFilterCount}</span> : <Icon className="ti ti-filter" />}
           </button>
         </div>
         {anyFilter ? <button type="button" className="payments-clear-btn" onClick={clearAll}><Icon className="ti ti-close" /> Clear</button> : null}
@@ -418,7 +405,7 @@ export default function AssetsPage() {
       {!loading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Assets</h4>
+          <h4>Could not load assets</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={refresh}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -427,9 +414,9 @@ export default function AssetsPage() {
       {!loading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-package" />
-          <h4>{anyFilter ? 'No Assets Found' : 'No Assets Yet'}</h4>
-          {anyFilter
-            ? <p>No asset matches your search or filters. <button type="button" onClick={clearAll}>Clear all filters</button></p>
+          <h4>{anyFilter || search ? 'No assets found' : 'No assets yet'}</h4>
+          {anyFilter || search
+            ? <NoMatches what="assets" search={search} filtered={anyFilter} onClearSearch={() => setSearch('')} onClearFilters={clearAll} />
             : <p>Add the first asset to start the register.</p>}
         </div>
       ) : null}
@@ -461,7 +448,7 @@ export default function AssetsPage() {
                   <th className={`sortable as-num ${sortBy === 'valueOriginal' ? 'active' : ''}`} onClick={() => toggleSort('valueOriginal')}>Total Invoice <Icon className={`sort-icon ti ${sortIcon('valueOriginal')}`} /></th>
                   <th className={`sortable as-num ${sortBy === 'currentValue' ? 'active' : ''}`} onClick={() => toggleSort('currentValue')}>Current Value <Icon className={`sort-icon ti ${sortIcon('currentValue')}`} /></th>
                   <th className="center-align">Status</th>
-                  <th className="center-align actions-column">Actions</th>
+                  <th className="center-align actions-column" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -565,13 +552,20 @@ export default function AssetsPage() {
       ) : null}
 
       {filterOpen ? (
-        <div className="legacy-modal-backdrop is-drawer active" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setFilterOpen(false); }}>
-          <div className="legacy-modal-dialog" role="dialog" aria-modal="true" aria-label="Location and value filters">
+        <div className="legacy-modal-backdrop active" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setFilterOpen(false); }}>
+          <div className="legacy-modal-dialog more-filters-dialog" role="dialog" aria-modal="true" aria-label="More Filters">
             <div className="legacy-modal-header">
-              <h3><Icon className="ti ti-filter" /> Location &amp; Value</h3>
+              <h3><Icon className="ti ti-filter" /> More Filters</h3>
               <button type="button" className="legacy-modal-close" onClick={() => setFilterOpen(false)} aria-label="Close"><Icon className="ti ti-close" /></button>
             </div>
             <div className="legacy-modal-body form-modal as-filter-body">
+              <div className="asset-form-section">
+                <div className="asset-form-section-title"><Icon className="ti ti-calendar" /> Purchase Date</div>
+                <div className="more-filters-dates">
+                  <label><span>From</span><DateInput type="date" value={filterDraft.purchasedFrom} max={filterDraft.purchasedTo || undefined} onChange={(e) => setFilterDraft((cur) => ({ ...cur, purchasedFrom: e.target.value }))} aria-label="Purchased from" /></label>
+                  <label><span>To</span><DateInput type="date" value={filterDraft.purchasedTo} min={filterDraft.purchasedFrom || undefined} onChange={(e) => setFilterDraft((cur) => ({ ...cur, purchasedTo: e.target.value }))} aria-label="Purchased until" /></label>
+                </div>
+              </div>
               <div className="asset-form-section">
                 <div className="asset-form-section-title"><Icon className="ti ti-location-pin" /> Location</div>
                 <LocationPicker
@@ -604,7 +598,7 @@ export default function AssetsPage() {
               </div>
             </div>
             <div className="legacy-modal-footer">
-              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setFilterDraft((cur) => ({ ...EMPTY_FILTERS, purchasedFrom: cur.purchasedFrom, purchasedTo: cur.purchasedTo }))}><Icon className="ti ti-reload" /> Reset</button>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setFilterDraft(EMPTY_FILTERS)}><Icon className="ti ti-reload" /> Reset</button>
               <button type="button" className="legacy-btn legacy-btn-success" onClick={applyFilters}><Icon className="ti ti-check" /> Apply Filters</button>
             </div>
           </div>

@@ -24,6 +24,8 @@ import { api, apiErrorMessage } from '../lib/api';
 import { useUser, usePermission } from '../lib/userStore';
 import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import { alertDialog, confirmDialog } from '../components/DialogHost';
 import { useToast } from '../lib/toast';
 import Select from '../components/Select';
@@ -136,7 +138,7 @@ function StudentProfileModal({ thread, onClose }) {
             <div className="profile-subtle-text" style={{ marginTop: '10px' }}>Loading student profile…</div>
           )}
           {!loading && error && (
-            <div className="profile-subtle-text" style={{ marginTop: '10px', color: '#b0123f' }}>
+            <div className="profile-subtle-text" style={{ marginTop: '10px', color: 'var(--danger)' }}>
               {error}{' '}
               <button type="button" className="legacy-btn legacy-btn-default" style={{ marginLeft: '8px' }} onClick={() => setAttempt(n => n + 1)}>
                 Retry
@@ -261,6 +263,7 @@ export default function SupportPage() {
   const setTab = (next) => setSearchParams(prev => {
     const params = new URLSearchParams(prev);
     if (next === 'inbox') params.delete('tab'); else params.set('tab', next);
+    params.delete('ticket');
     return params;
   }, { replace: true });
   // How many tickets are open, for the tab's badge.
@@ -611,7 +614,7 @@ export default function SupportPage() {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       next.set('id', String(chatId));
-      if (showInbox) next.delete('tab');
+      if (showInbox) { next.delete('tab'); next.delete('ticket'); }
       return next;
     }, { replace: true });
     setReplyText('');
@@ -1114,11 +1117,11 @@ export default function SupportPage() {
         </div>
       </div>
 
-      <div className="sup-tabs" role="tablist" aria-label="Support sections">
+      <div className="section-tabs" role="tablist" aria-label="Support sections">
         {TABS.map(t => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`sup-tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
             <Icon className={`ti ${t.icon}`} /> {t.label}
-            {t.id === 'tickets' && openTicketCount !== null ? <span className="sup-tab-count">{openTicketCount}</span> : null}
+            {t.id === 'tickets' && openTicketCount !== null ? <span>{openTicketCount}</span> : null}
           </button>
         ))}
       </div>
@@ -1137,22 +1140,18 @@ export default function SupportPage() {
         {/* Left Panel - Inbox */}
         <div className="support-left-panel">
           <div className="filter-bar support-internal-filters">
-            <div className="search-wrapper" style={{ width: '100%', marginBottom: '10px' }}>
-              <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`}
-                 style={{ cursor: searchInput ? 'pointer' : 'default' }}
-                 onClick={() => { if (searchInput) setSearchInput(''); }} />
-              <input aria-label="Search chats, student names"
-                type="text"
-                className="search-input"
-                placeholder="Search chats, student names..."
-                value={searchInput}
-                onChange={e => setSearchInput(e.target.value)}
-              />
+            <div className="support-filter-row">
+              <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search chats, student names..." />
+              <label className={`support-pending-toggle ${showPendingOnly ? 'is-on' : ''}`} title="Show only the chats that are waiting for a reply">
+                <input type="checkbox" checked={showPendingOnly} onChange={e => setShowPendingOnly(e.target.checked)} />
+                Unread
+              </label>
             </div>
 
             <div className="support-filter-row">
               <Select
                 className="legacy-select support-filter-select"
+                aria-label="Assignee"
                 value={assigneeFilter}
                 onChange={e => setAssigneeFilter(e.target.value)}
               >
@@ -1171,31 +1170,18 @@ export default function SupportPage() {
                 <option value="Re-opened">Re-opened</option>
                 <option value="Closed">Closed</option>
               </Select>
-
-              <label className="support-toggle-label">
-                <input
-                  type="checkbox"
-                  checked={showPendingOnly}
-                  onChange={e => setShowPendingOnly(e.target.checked)}
-                />
-                Show Pending Only
-              </label>
             </div>
           </div>
 
           <div className="support-chat-list">
             {threadsError ? (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#b32f2f', fontSize: '13px' }}>
-                <Icon className="ti ti-alert" /> {threadsError}
-              </div>
+              <div className="is-plain"><StateBlock compact error title="Could not load chats" onRetry={() => loadThreads()}>{threadsError}</StateBlock></div>
             ) : threadsLoading && threads.length === 0 ? (
               <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '14px' }}>
                 Loading…
               </div>
             ) : threads.length === 0 ? (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '14px' }}>
-                No chats found matching criteria.
-              </div>
+              <div className="is-plain"><StateBlock compact icon="ti-comments" title="No chats found">Nothing matches the search and filters.</StateBlock></div>
             ) : (
               threads.map(chat => {
                 const lastMessage = chat.lastMessage;
@@ -1264,7 +1250,7 @@ export default function SupportPage() {
             >
               <Icon className="ti ti-angle-left" /> Prev
             </button>
-            <span style={{ fontSize: '12px', color: '#64748b' }}>Page {currentPage} of {totalPages}</span>
+            <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Page {currentPage} of {totalPages}</span>
             <button
               className="legacy-btn legacy-btn-default legacy-btn-small"
               disabled={currentPage >= totalPages || threadsLoading}
@@ -1366,7 +1352,7 @@ export default function SupportPage() {
               {/* Chat Thread */}
               <div className="support-thread-messages">
                 {messagesError ? (
-                  <div style={{ textAlign: 'center', color: '#b32f2f', fontSize: '13px', padding: '20px' }}>
+                  <div style={{ textAlign: 'center', color: 'var(--red-51)', fontSize: '13px', padding: '20px' }}>
                     <Icon className="ti ti-alert" /> {messagesError}
                   </div>
                 ) : messagesLoading && localMessages.length === 0 ? (
@@ -1501,7 +1487,7 @@ export default function SupportPage() {
               {showReplyBox ? (
                 <div className="support-thread-reply">
                   <div className="reply-toolbar">
-                    <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#444' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'var(--slate-39)' }}>
                       Reply to {sourceOf(selectedThread) === 'APP' ? 'Student' : 'Lead'}
                     </span>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -1565,7 +1551,7 @@ export default function SupportPage() {
                       </span>
                     )}
                     {sendError && (
-                      <span className="reply-emoji-warning" style={{ background: '#fdecec', borderColor: '#f5c2c2', color: '#b32f2f' }}>
+                      <span className="reply-emoji-warning" style={{ background: 'var(--danger-bg)', borderColor: '#f5c2c2', color: 'var(--red-51)' }}>
                         <Icon className="ti ti-alert" /> {sendError}
                       </span>
                     )}
@@ -1598,7 +1584,7 @@ export default function SupportPage() {
               ) : showViewTicket && activeTicket ? (
                 <div className="support-thread-reply ticket-view-panel">
                   <div className="reply-toolbar">
-                    <span style={{ fontSize: '13px', fontWeight: 'bold', color: '#444' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'var(--slate-39)' }}>
                       <Icon className="ti ti-ticket" style={{ marginRight: '6px' }} />
                       {activeTicket.ticketCode}
                       <span style={{ marginLeft: '10px' }}>
@@ -1606,7 +1592,7 @@ export default function SupportPage() {
                       </span>
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <span style={{ color: '#d1174a', fontWeight: 700, fontSize: '12px', textDecoration: 'underline' }}>
+                      <span style={{ color: 'var(--rose-55)', fontWeight: 700, fontSize: '12px', textDecoration: 'underline' }}>
                         These details are not visible to Customers
                       </span>
                       <button
@@ -1942,7 +1928,7 @@ export default function SupportPage() {
                     <button
                       type="button"
                       className="btn-send"
-                      style={{ background: '#fff4e0', color: '#b07a1f', boxShadow: 'none', border: '1px solid rgba(176,122,31,0.3)' }}
+                      style={{ background: 'var(--amber-98)', color: 'var(--orange-62)', boxShadow: 'none', border: '1px solid rgba(176,122,31,0.3)' }}
                       onClick={toggleDrillNotes}
                     >
                       <Icon className={`ti ${drillNotesVisible ? 'ti-angle-up' : 'ti-angle-down'}`} style={{ marginRight: 4 }} />

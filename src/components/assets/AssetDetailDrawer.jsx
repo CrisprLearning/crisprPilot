@@ -17,7 +17,7 @@ export function AssetQr({ code, size = 168 }) {
     <figure className="as-qr" style={{ width: size }}>
       <svg viewBox={svg.viewBox} width={size} height={size} role="img" aria-label={`QR code for ${code}`} shapeRendering="crispEdges">
         <rect width="100%" height="100%" fill="#fff" />
-        <path d={svg.d} fill="#000" />
+        <path d={svg.d} fill="var(--slate-0)" />
       </svg>
       <figcaption>{code}</figcaption>
     </figure>
@@ -166,9 +166,9 @@ export default function AssetDetailDrawer({ assetId, can, onClose, onEdit, onCha
         </div>
         <div className="legacy-modal-body as-detail">
           {error ? (
-            <div className="empty-state">
+            <div className="empty-state" role="alert">
               <Icon className="ti ti-alert" />
-              <h4>Unable to load this asset</h4>
+              <h4>Could not load this asset</h4>
               <p>{error}</p>
               <button type="button" className="legacy-btn legacy-btn-primary" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
             </div>

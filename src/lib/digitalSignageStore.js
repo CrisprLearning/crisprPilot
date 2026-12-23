@@ -276,12 +276,16 @@ async function ensureLoaded(slice) {
 // A slice that failed to load keeps its error here, so the page can say so
 // instead of showing an empty list.
 let _errors = {};
+const _known = {}; // the slices that have loaded at least once
 function setLoadError(slice, err) {
   _errors = { ..._errors, [slice]: err || undefined };
   notify();
 }
 function load(slice) {
-  return ensureLoaded(slice).then(() => { if (_errors[slice]) setLoadError(slice, null); }, (err) => setLoadError(slice, err));
+  return ensureLoaded(slice).then(() => {
+    if (_loaded[slice]) _known[slice] = true;
+    if (_errors[slice]) setLoadError(slice, null); else notify();
+  }, (err) => setLoadError(slice, err));
 }
 
 function useSlice(slice, selector) {
@@ -298,6 +302,13 @@ export function useLoadErrors() {
   const [errors, setErrors] = useState(_errors);
   useEffect(() => subscribe(() => setErrors(_errors)), []);
   return Object.entries(errors).filter(([, err]) => err).map(([slice, err]) => ({ slice, message: err.message || 'Could not load' }));
+}
+/** True until a slice has loaded, or failed to, for the first time. */
+export function useSliceLoading(slice) {
+  const waiting = () => !_known[slice] && !_errors[slice];
+  const [loading, setLoading] = useState(waiting);
+  useEffect(() => { setLoading(waiting()); return subscribe(() => setLoading(waiting())); }, [slice]); // eslint-disable-line react-hooks/exhaustive-deps
+  return loading;
 }
 /** Try again every slice that failed. */
 export function retryFailedLoads() {

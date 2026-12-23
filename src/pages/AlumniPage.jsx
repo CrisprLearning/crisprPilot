@@ -8,11 +8,13 @@ import Avatar from '../components/Avatar';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import './AlumniPage.css';
 import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute } from '../lib/instituteTime';
 import { useToast } from '../lib/toast';
+import { JOURNEY_CODES } from '../lib/prepJourneys';
 
 const BASE = '/admin/people/candidate/alumni';
 const COLUMN_COUNT = 6;
@@ -21,10 +23,7 @@ const MAX_RANK = 9999999;
 const RESULT_YEARS_SHOWN = 15;
 const ANY_RESULT = 'any';
 
-const EXAMS = [
-  { value: '1', label: 'IAT' },
-  { value: '2', label: 'NEST' },
-];
+const EXAMS = Object.entries(JOURNEY_CODES).map(([label, code]) => ({ value: String(code), label }));
 
 const EMPTY_RESULT_FORM = { id: null, code: '', year: '', rank: '' };
 
@@ -353,16 +352,7 @@ export default function AlumniPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input aria-label="Search by name, email or mobile number"
-            type="text"
-            className="search-input"
-            placeholder="Search by name, email or mobile number..."
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by name, email or mobile number..." />
         <FilterDropdown
           label="All Alumni"
           value={resultFilter}
@@ -412,9 +402,9 @@ export default function AlumniPage() {
                 <td colSpan={COLUMN_COUNT}>
                   <div className="empty-state" role="alert">
                     <Icon className="ti ti-alert" />
-                    <h3>Alumni could not be loaded</h3>
+                    <h3>Could not load alumni</h3>
                     <p>{loadError}</p>
-                    <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+                    <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
                   </div>
                 </td>
               </tr>
@@ -423,7 +413,7 @@ export default function AlumniPage() {
                 <td colSpan={COLUMN_COUNT}>
                   <div className="empty-state">
                     <Icon className="ti ti-medal" />
-                    <h3>No Alumni Found</h3>
+                    <h3>No alumni found</h3>
                     <p>
                       {searchKey || resultFilter
                         ? 'No alumni match your search or filter.'
@@ -433,7 +423,6 @@ export default function AlumniPage() {
                 </td>
               </tr>
             ) : rows.map((student) => {
-              const key = student.candidateKey || student.id;
               const status = student.statusText || 'Inactive';
               return (
                 <tr key={student.id}>
@@ -447,13 +436,13 @@ export default function AlumniPage() {
                       />
                       <div>
                         {canOpenStudent ? (
-                          <Link className="student-name name-link" to={`/student-360?id=${encodeURIComponent(student.id ?? key)}`}>
+                          <Link className="student-name name-link" to={`/student-360?id=${encodeURIComponent(student.id)}`}>
                             {student.name || 'Unknown'}
                           </Link>
                         ) : (
                           <div className="student-name">{student.name || 'Unknown'}</div>
                         )}
-                        <div className="student-id">ID: {key}</div>
+                        <div className="student-id">ID: {student.id}</div>
                       </div>
                     </div>
                   </td>

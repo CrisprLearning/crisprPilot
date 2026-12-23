@@ -4,6 +4,10 @@ import { useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField } from '../components/MoreFilters';
+import StateBlock from '../components/StateBlock';
 import AtRiskStudentDrawer from '../components/atrisk/AtRiskStudentDrawer';
 import AtRiskSettingsDrawer from '../components/atrisk/AtRiskSettingsDrawer';
 import { apiError } from '../lib/api';
@@ -95,11 +99,13 @@ export default function AtRiskRadarPage() {
     return data;
   }), []);
 
+  const [optionsKey, setOptionsKey] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    setOptionsError('');
     loadOptions(controller.signal).catch((err) => { if (!controller.signal.aborted) setOptionsError(apiError(err, 'Could not load the radar.').message); });
     return () => controller.abort();
-  }, [loadOptions]);
+  }, [loadOptions, optionsKey]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setQuery(searchInput.trim()); setPage(1); }, 300);
@@ -137,7 +143,7 @@ export default function AtRiskRadarPage() {
   const totalPages = Math.max(1, Number(meta.last_page) || Math.ceil(total / PAGE_SIZE) || 1);
   const lastRun = meta.lastRun || options?.lastRun || null;
   const today = options?.today || '';
-  const hasFilters = Boolean(query || centreId || batchId || courseId || ownerId || signal || level || status || trend);
+  const hasFilters = Boolean(centreId || batchId || courseId || ownerId || signal || level || status || trend);
 
   const tabs = useMemo(() => (viewer.seesAll
     ? [{ value: 'all', label: 'Everyone' }, { value: 'mine', label: 'My Flags' }]
@@ -159,7 +165,7 @@ export default function AtRiskRadarPage() {
   const set = (setter) => (value) => { setter(value); setPage(1); };
 
   function clearFilters() {
-    setSearchInput(''); setQuery(''); setCentreId(''); setBatchId(''); setCourseId(''); setOwnerId(''); setSignal(''); setLevel(''); setStatus(''); setTrend(''); setPage(1);
+    setCentreId(''); setBatchId(''); setCourseId(''); setOwnerId(''); setSignal(''); setLevel(''); setStatus(''); setTrend(''); setPage(1);
   }
 
   // A card keeps the centre, batch and course (its count is within them) and replaces the other filters.
@@ -264,12 +270,13 @@ export default function AtRiskRadarPage() {
         />
       </div>
 
-      {optionsError ? <p className="arr-note is-error" role="alert"><Icon className="ti ti-alert" /> <span>{optionsError}</span></p> : null}
+      {/* Without the options there is no view to list, so the block below says so instead. */}
+      {optionsError && view ? <p className="arr-note is-error" role="alert"><Icon className="ti ti-alert" /> <span>{optionsError}</span></p> : null}
 
-      <div className="arr-tabs-row">
-        <div className="rf-tabs" role="tablist" aria-label="Whose flags">
+      <div className="section-tabs-row">
+        <div className="section-tabs" role="tablist" aria-label="Whose flags">
           {tabs.map((tab) => (
-            <button key={tab.value} type="button" role="tab" aria-selected={view === tab.value} className={`rf-tab ${view === tab.value ? 'is-on' : ''}`} onClick={() => { setView(tab.value); setPage(1); }} data-testid={`at-risk-tab-${tab.value}`}>
+            <button key={tab.value} type="button" role="tab" aria-selected={view === tab.value} onClick={() => { setView(tab.value); setPage(1); }} data-testid={`at-risk-tab-${tab.value}`}>
               {tab.label}{tab.value === 'mine' && summary.mine !== undefined && view !== 'mine' ? <span>{summary.mine}</span> : null}
             </button>
           ))}
@@ -279,12 +286,12 @@ export default function AtRiskRadarPage() {
         </span>
       </div>
 
-      <div className="orders-stats-row arr-stats" data-testid="at-risk-cards">
+      <div className="orders-stats-row arr-stats" data-testid="at-risk-cards" {...tilesLoading(loading && !meta.summary && !loadError && !optionsError)}>
         {cards.map((card) => (
           <button key={card.key} type="button" className={`stat-card arr-stat ${card.on ? 'selected' : ''}`} aria-pressed={card.on} onClick={() => narrow(card.on ? null : card.apply)} data-testid={`at-risk-card-${card.key}`}>
             <span className={`stat-icon ${card.tone}`}><Icon className={`ti ${card.icon}`} /></span>
             <span className="stat-info">
-              <span className="arr-stat-value">{card.value ?? 0}</span>
+              <span className="arr-stat-value">{meta.summary ? card.value ?? 0 : '—'}</span>
               <span className="arr-stat-label">{card.label}</span>
               <span className="arr-stat-sub">{card.hint}</span>
             </span>
@@ -293,27 +300,38 @@ export default function AtRiskRadarPage() {
       </div>
 
       <div className="filter-bar arr-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by student name or mobile…" value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} aria-label="Search students" data-testid="at-risk-search" />
-        </div>
-        <FilterDropdown label="All Centres" value={centreId} options={centreOptions} maxHeight="280px" onChange={(value) => { setCentreId(value); setBatchId(''); setPage(1); }} ariaLabel="Centre" />
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by student name or mobile…" maxLength={80} aria-label="Search students" data-testid="at-risk-search" />
         <FilterDropdown label="All Batches" value={batchId} options={batchOptions} maxHeight="280px" onChange={set(setBatchId)} ariaLabel="Batch" />
-        <FilterDropdown label="All Courses" value={courseId} options={courseOptions} maxHeight="280px" onChange={(value) => { setCourseId(value); setBatchId(''); setPage(1); }} ariaLabel="Course" />
-        {view !== 'mine' ? <FilterDropdown label="Any Owner" value={ownerId} options={ownerOptions} maxHeight="280px" onChange={set(setOwnerId)} ariaLabel="Owner" /> : null}
-        <FilterDropdown label="Any Signal" value={signal} options={SIGNAL_OPTIONS} onChange={set(setSignal)} ariaLabel="Signal" />
         <FilterDropdown label="On the Radar" value={level} options={LEVEL_OPTIONS} onChange={set(setLevel)} ariaLabel="Risk level" />
-        <FilterDropdown label="Any Flag Status" value={status} options={STATUS_OPTIONS} onChange={set(setStatus)} ariaLabel="Flag status" />
-        <FilterDropdown label="Any Trend" value={trend} options={TREND_OPTIONS} onChange={set(setTrend)} ariaLabel="Trend" align="right" />
+        <MoreFilters active={[centreId, courseId, view !== 'mine' && ownerId, signal, status, trend]} onClear={clearFilters}>
+          <FilterField label="Centre">
+            <FilterDropdown label="All Centres" value={centreId} options={centreOptions} maxHeight="280px" onChange={(value) => { setCentreId(value); setBatchId(''); setPage(1); }} ariaLabel="Centre" />
+          </FilterField>
+          <FilterField label="Course">
+            <FilterDropdown label="All Courses" value={courseId} options={courseOptions} maxHeight="280px" onChange={(value) => { setCourseId(value); setBatchId(''); setPage(1); }} ariaLabel="Course" />
+          </FilterField>
+          {view !== 'mine' ? (
+            <FilterField label="Owner">
+              <FilterDropdown label="Any Owner" value={ownerId} options={ownerOptions} maxHeight="280px" onChange={set(setOwnerId)} ariaLabel="Owner" />
+            </FilterField>
+          ) : null}
+          <FilterField label="Signal">
+            <FilterDropdown label="Any Signal" value={signal} options={SIGNAL_OPTIONS} onChange={set(setSignal)} ariaLabel="Signal" />
+          </FilterField>
+          <FilterField label="Flag status">
+            <FilterDropdown label="Any Flag Status" value={status} options={STATUS_OPTIONS} onChange={set(setStatus)} ariaLabel="Flag status" />
+          </FilterField>
+          <FilterField label="Trend">
+            <FilterDropdown label="Any Trend" value={trend} options={TREND_OPTIONS} onChange={set(setTrend)} ariaLabel="Trend" align="right" />
+          </FilterField>
+        </MoreFilters>
         {hasFilters ? <button type="button" className="filter-clear-btn" onClick={clearFilters} data-testid="at-risk-clear"><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
 
-      {loadError ? (
-        <div className="empty-state">
-          <Icon className="ti ti-alert" />
-          <h3>Could Not Load the Radar</h3>
-          <p>{loadError} <button type="button" onClick={reload}>Try again</button></p>
-        </div>
+      {optionsError && !view ? (
+        <StateBlock error title="Could not load the radar" onRetry={() => setOptionsKey((n) => n + 1)}>{optionsError}</StateBlock>
+      ) : loadError ? (
+        <StateBlock error title="Could not load the radar" onRetry={reload}>{loadError}</StateBlock>
       ) : (
         <div className="students-table-container">
           <table className={`students-table arr-table ${loading ? 'thead-loading' : ''}`} data-testid="at-risk-table">
@@ -376,8 +394,8 @@ export default function AtRiskRadarPage() {
           {!loading && rows.length === 0 ? (
             <div className="empty-state">
               <Icon className="ti ti-target" />
-              <h3>{hasFilters ? 'No Students Match' : view === 'mine' ? 'No Flags Are Yours' : 'Nobody Is on the Radar'}</h3>
-              <p>{hasFilters ? 'No students match the search or filters.' : view === 'mine' ? 'No flag is assigned to you right now.' : lastRun ? 'No student is at medium or high risk.' : 'The radar has not been worked out yet. It runs every night.'}</p>
+              <h3>{hasFilters || query ? 'No students match' : view === 'mine' ? 'No flags are yours' : 'Nobody is on the radar'}</h3>
+              <p>{hasFilters || query ? 'No students match the search or filters.' : view === 'mine' ? 'No flag is assigned to you right now.' : lastRun ? 'No student is at medium or high risk.' : 'The radar has not been worked out yet. It runs every night.'}</p>
             </div>
           ) : null}
           {total > 0 ? (

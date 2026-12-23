@@ -13,7 +13,7 @@ const inputStyle = {
   borderRadius: 8,
   fontSize: 13,
   color: 'var(--ink)',
-  background: '#fff',
+  background: 'var(--panel)',
   outline: 'none',
 };
 
@@ -21,7 +21,7 @@ const btnGhost = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 6,
-  background: '#fff',
+  background: 'var(--panel)',
   color: 'var(--ink)',
   border: '1px solid var(--line)',
   padding: '7px 12px',
@@ -110,7 +110,7 @@ function LocationDropdown({ rect, query, setQuery, items, loading, hasMore, load
       top: rect.bottom + 4,
       left: rect.left,
       width: Math.max(260, rect.width),
-      background: '#fff', border: '1px solid var(--line)', borderRadius: 8,
+      background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 8,
       boxShadow: '0 14px 38px rgba(0,0,0,0.12)', zIndex: 12100,
       maxHeight: Math.max(220, window.innerHeight - rect.bottom - 16),
       overflow: 'hidden', display: 'flex', flexDirection: 'column',
@@ -139,12 +139,12 @@ function LocationDropdown({ rect, query, setQuery, items, loading, hasMore, load
               onMouseDown={(e) => { e.preventDefault(); onPick(loc); }}
               style={{
                 display: 'flex', alignItems: 'center', gap: 8,
-                width: '100%', textAlign: 'left', background: sel ? '#eaf3f5' : '#fff',
+                width: '100%', textAlign: 'left', background: sel ? 'var(--info-bg)' : 'var(--panel)',
                 border: 'none', cursor: 'pointer', padding: '9px 12px',
-                borderTop: '1px solid #f3f5f6',
+                borderTop: '1px solid var(--bg)',
               }}
             >
-              <Icon className={`ti ${sel ? 'ti-check' : 'ti-building'}`} style={{ color: sel ? 'var(--brand)' : 'var(--muted)', fontSize: 13 }} />
+              <Icon className={`ti ${sel ? 'ti-check' : 'ti-building'}`} style={{ color: sel ? 'var(--brand-ink)' : 'var(--muted)', fontSize: 13 }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, color: 'var(--ink)', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{loc.name}</div>
                 {loc.address && (
@@ -234,7 +234,7 @@ export default function LocationPicker({ value, initialLabel, onChange, placehol
           cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1,
         }}
       >
-        <Icon className={`ti ${value ? 'ti-map-pin' : 'ti-building'}`} style={{ color: value ? 'var(--brand)' : 'var(--muted)' }} />
+        <Icon className={`ti ${value ? 'ti-map-pin' : 'ti-building'}`} style={{ color: value ? 'var(--brand-ink)' : 'var(--muted)' }} />
         <span style={{ flex: 1, color: label ? 'var(--ink)' : 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {label || (value ? `#${value}` : placeholder)}
         </span>

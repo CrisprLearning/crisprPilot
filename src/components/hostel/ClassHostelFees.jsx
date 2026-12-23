@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../DatePicker';
 import { apiError } from '../../lib/api';
 import { getClassHostelFees } from '../../lib/hostelFeeApi';
 import { formatMoney } from '../../lib/money';
 import FilterDropdown from '../FilterDropdown';
 import Icon from '../Icon';
+import { TileSkeletons } from '../SummaryTile';
+import SearchBar from '../SearchBar';
 import { instituteToday } from '../../lib/instituteTime';
 import './ClassHostelFees.css';
 
@@ -118,13 +121,10 @@ export default function ClassHostelFees() {
         )}
         <div className="chf-month" role="group" aria-label="Fee month">
           <button type="button" className="chf-month-btn" aria-label="Previous month" onClick={() => setMonth((current) => shiftMonth(current, -1))}><Icon className="ti ti-angle-left" /></button>
-          <input type="month" className="search-input" aria-label="Fee month" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} />
+          <DateInput type="month" className="search-input" aria-label="Fee month" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} />
           <button type="button" className="chf-month-btn" aria-label="Next month" onClick={() => setMonth((current) => shiftMonth(current, 1))}><Icon className="ti ti-angle-right" /></button>
         </div>
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} aria-hidden="true" />
-          <input aria-label="Search name or student ID" type="text" className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or student ID" />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search name or student ID" />
         <FilterDropdown
           label="All students"
           ariaLabel="Filter by payment"
@@ -134,7 +134,7 @@ export default function ClassHostelFees() {
         />
       </div>
 
-      {loading && <div className="hr-note" aria-busy="true">Loading the hostel fees of your class…</div>}
+      {loading && <TileSkeletons />}
 
       {!loading && error && (
         <div className="empty-state" role="alert">

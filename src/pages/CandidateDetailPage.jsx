@@ -1,23 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Avatar from '../components/Avatar';
 import OrderPaymentsCard from '../components/OrderPaymentsCard';
 import { formatMoney } from '../lib/money';
-import { formatPhone } from '../lib/phone';
-import { formatInstitute } from '../lib/instituteTime';
+import { journeyOf } from '../lib/prepJourneys';
+import { formatPhone, phoneOf } from '../lib/phone';
+import { formatInstitute, instituteDay, instituteToday } from '../lib/instituteTime';
 import { orderStateMeta, statusMeta, summarizeOrder } from '../lib/paymentsModel';
 import { apiError } from '../lib/api';
 import { usePermission } from '../lib/userStore';
 import {
-  assignStudentMentor, getCandidateEnrollments, getCandidateProfile, getStudent360, getStudentActivity, getStudentCoursePayments,
-  getStudentCourses, getStudentFeedback, getStudentMentor, getStudentProfile, getStudentProgressReports, removeStudentMentor,
+  assignStudentMentor, getCandidateEnrollments, getCandidateProfile, getStudentActivity, getStudentAppSettings, getStudentCoursePayments,
+  getStudentCourses, getStudentFeedback, getStudentMentor, getStudentProfile, removeStudentMentor,
   setCandidateOfflineStudent, toOrdersAndPayments,
 } from '../lib/studentViewApi';
+import { describeDevice } from '../lib/studentDevices';
 import { listMentors } from '../lib/peopleApi';
+import { listStudentTickets } from '../lib/supportApi';
+import { formatDateTime as fmtTicketTime, tagLabel, ticketPath } from '../lib/supportModel';
+import { SourceIcon, StatusChip } from '../components/support/SupportTicketsTab';
 import { confirmDialog } from '../components/DialogHost';
 import Icon from '../components/Icon';
-import StudentParentLinks from '../components/StudentParentLinks';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
+import StudentProfileTab from '../components/student/StudentProfileTab';
 import { useToast } from '../lib/toast';
+import { themedInk } from '../lib/theme';
 
 /* ── Helpers ── */
 function fmtDate(ts) {
@@ -31,23 +39,10 @@ function getValidityStatus(validUntil) {
   if (d <= 30) return 'EXPIRING SOON';
   return 'ACTIVE';
 }
-function getScoreColor(pct) {
-  if (pct >= 75) return '#146a62';
-  if (pct >= 50) return '#ffc107';
-  return '#d1174a';
-}
 
 // Every amount is in the currency's minor unit (src/lib/money.js), in its row's `currency`
 // (a total: the institute's).
 const money = (minor, currency) => formatMoney(minor ?? 0, { currency });
-
-function courseTypeIcon(type) {
-  const t = String(type || '').toLowerCase();
-  if (t.includes('test')) return 'ti-write';
-  if (t.includes('bundle')) return 'ti-package';
-  if (t.includes('live')) return 'ti-video-camera';
-  return 'ti-book';
-}
 
 function validityMeta(validFrom, validUntil) {
   const now = Date.now() / 1000;
@@ -75,20 +70,6 @@ function dateToSec(value) {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
-// The id of the student to show: ?id=, or (for links made before the page
-// took an id) the student the list page left in localStorage.
-function storedStudentId() {
-  try {
-    const stored = window.localStorage.getItem('selectedStudent');
-    if (!stored) return '';
-    window.localStorage.removeItem('selectedStudent');
-    const id = Number(JSON.parse(stored)?.id);
-    return Number.isInteger(id) && id > 0 ? String(id) : '';
-  } catch {
-    return '';
-  }
-}
-
 // Loads one section of the page; `load` is null while the section is not wanted.
 function useSection(load, onError) {
   const [state, setState] = useState({ data: null, loading: !!load, error: '' });
@@ -111,16 +92,12 @@ function useSection(load, onError) {
   return { ...state, reload };
 }
 
-const boxStyle = { background: 'white', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' };
+const boxStyle = { background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: '8px', padding: '20px' };
 
-function SectionNotice({ icon = 'ti-info-alt', children, onRetry }) {
+function SectionNotice({ icon = 'ti-info-alt', title = '', children, onRetry }) {
   return (
-    <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
-      <Icon className={`ti ${icon}`} style={{ fontSize: '48px', opacity: 0.3 }} />
-      <p style={{ marginTop: '15px' }}>{children}</p>
-      {onRetry ? (
-        <button type="button" className="cd-btn cd-btn-ghost" onClick={onRetry}><Icon className="ti ti-reload" /> Retry</button>
-      ) : null}
+    <div className="is-plain">
+      <StateBlock icon={icon} error={Boolean(onRetry)} title={onRetry ? 'Could not load this' : title} onRetry={onRetry}>{children}</StateBlock>
     </div>
   );
 }
@@ -132,6 +109,34 @@ function fmtDateTime(sec) {
 }
 
 const FEEDBACK_TYPE_LABEL = { COURSE: 'Course', LIVE: 'Live class', QUIZ: 'Quiz' };
+// Activity grouped into broad date bands, newest first: Today, Yesterday, This
+// week (from Sunday, as the calendars start), This month, then one per month.
+// Days are the institute's calendar days.
+function groupActivityByDate(items) {
+  const today = instituteToday();
+  const dayMs = 86400000;
+  const noon = (key) => new Date(`${key}T12:00:00Z`);
+  const keyOf = (date) => date.toISOString().slice(0, 10);
+  const yesterday = keyOf(new Date(noon(today).getTime() - dayMs));
+  const weekStart = keyOf(new Date(noon(today).getTime() - noon(today).getUTCDay() * dayMs));
+  const groups = [];
+  const byKey = new Map();
+  items.forEach((item) => {
+    const day = instituteDay(item.at);
+    let key;
+    let label;
+    if (!day) { key = 'undated'; label = 'Undated'; }
+    else if (day >= today) { key = 'today'; label = 'Today'; }
+    else if (day === yesterday) { key = 'yesterday'; label = 'Yesterday'; }
+    else if (day >= weekStart) { key = 'week'; label = 'This week'; }
+    else if (day.slice(0, 7) === today.slice(0, 7)) { key = 'month'; label = 'This month'; }
+    else { key = day.slice(0, 7); label = noon(day).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+    if (!byKey.has(key)) { byKey.set(key, { key, label, items: [] }); groups.push(byKey.get(key)); }
+    byKey.get(key).items.push(item);
+  });
+  return groups;
+}
+
 const ACTIVITY_META = {
   enrollment: { icon: 'ti-book', color: '#005f73' },
   exam: { icon: 'ti-clipboard', color: '#6f42c1' },
@@ -143,7 +148,7 @@ const ACTIVITY_META = {
 // A round avatar of `size` px; also styles the initials shown without a photo.
 const avatarStyle = (size) => ({
   width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  background: '#e3f2f5', color: '#005f73', fontWeight: 600, fontSize: Math.round(size * 0.36),
+  background: 'var(--info-bg)', color: 'var(--brand-ink)', fontWeight: 600, fontSize: Math.round(size * 0.36),
 });
 
 function RatingStars({ value }) {
@@ -158,19 +163,19 @@ function RatingStars({ value }) {
 function MentorCard({ mapping, muted = false }) {
   const mentor = mapping.mentor || {};
   return (
-    <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', background: muted ? '#f8fafc' : 'white', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px', marginBottom: '10px' }}>
+    <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', background: muted ? 'var(--surface-sunken)' : 'var(--panel)', border: '1px solid var(--line)', borderRadius: '8px', padding: '16px', marginBottom: '10px' }}>
       <Avatar src={mentor.photo} name={mentor.name} style={{ ...avatarStyle(muted ? 44 : 64), objectFit: 'cover' }} placeholderStyle={avatarStyle(muted ? 44 : 64)} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: muted ? '14px' : '17px', color: '#1e293b' }}>
+        <div style={{ fontWeight: 600, fontSize: muted ? '14px' : '17px', color: 'var(--ink)' }}>
           {mentor.name}
-          {mentor.active === false ? <small style={{ marginLeft: 8, color: '#b54708', fontWeight: 600 }}>Inactive</small> : null}
+          {mentor.active === false ? <small style={{ marginLeft: 8, color: 'var(--red-54b)', fontWeight: 600 }}>Inactive</small> : null}
         </div>
-        <div style={{ fontSize: '13px', color: '#64748b', marginTop: '2px' }}>
+        <div style={{ fontSize: '13px', color: 'var(--muted)', marginTop: '2px' }}>
           {[mentor.specialisation, mentor.almaMater, mentor.graduationYear].filter(Boolean).join(' · ') || '—'}
         </div>
-        {!muted && mentor.brief ? <p style={{ fontSize: '13px', color: '#334155', margin: '8px 0 0' }}>{mentor.brief}</p> : null}
+        {!muted && mentor.brief ? <p style={{ fontSize: '13px', color: 'var(--ink-2)', margin: '8px 0 0' }}>{mentor.brief}</p> : null}
         {!muted && (mentor.email || mentor.mobile) ? (
-          <div style={{ fontSize: '13px', color: '#334155', marginTop: '8px', display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
+          <div style={{ fontSize: '13px', color: 'var(--ink-2)', marginTop: '8px', display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
             {mentor.email ? <span><Icon className="ti ti-email" /> {mentor.email}</span> : null}
             {mentor.mobile ? <span><Icon className="ti ti-mobile" /> {formatPhone(mentor)}</span> : null}
           </div>
@@ -199,28 +204,28 @@ function MentorPicker({ currentMentorId, busy, onPick, onCancel }) {
   }, [query]);
 
   return (
-    <div style={{ border: '1px solid #cfe0e4', borderRadius: '8px', padding: '16px', marginBottom: '20px', background: '#f8fafc' }}>
+    <div style={{ border: '1px solid var(--brand-200)', borderRadius: '8px', padding: '16px', marginBottom: '20px', background: 'var(--surface-sunken)' }}>
       <div style={{ display: 'flex', gap: '10px', marginBottom: '12px' }}>
-        <input type="search" className="form-control" autoFocus placeholder="Search mentors by name, email or mobile" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <SearchBar style={{ flex: 1 }} autoFocus placeholder="Search mentors by name, email or mobile" value={query} onChange={setQuery} />
         <button type="button" className="cd-btn cd-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
       {state.loading ? (
-        <div style={{ color: '#64748b', fontSize: '13px', padding: '8px 2px' }}>Loading mentors…</div>
+        <div style={{ color: 'var(--muted)', fontSize: '13px', padding: '8px 2px' }}>Loading mentors…</div>
       ) : state.error ? (
-        <div style={{ color: '#d1174a', fontSize: '13px', padding: '8px 2px' }}>{state.error}</div>
+        <div style={{ color: 'var(--rose-55)', fontSize: '13px', padding: '8px 2px' }}>{state.error}</div>
       ) : state.items.length === 0 ? (
-        <div style={{ color: '#64748b', fontSize: '13px', padding: '8px 2px' }}>No active mentors match.</div>
+        <div style={{ color: 'var(--muted)', fontSize: '13px', padding: '8px 2px' }}>No active mentors match.</div>
       ) : (
         <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
           {state.items.map((mentor) => (
-            <div key={mentor.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 4px', borderBottom: '1px solid #e2e8f0' }}>
+            <div key={mentor.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 4px', borderBottom: '1px solid var(--line)' }}>
               <Avatar src={mentor.photo} name={mentor.name} style={{ ...avatarStyle(36), objectFit: 'cover' }} placeholderStyle={avatarStyle(36)} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, color: '#1e293b', fontSize: '14px' }}>{mentor.name}</div>
-                <div style={{ color: '#64748b', fontSize: '12px' }}>{[mentor.specialisation, mentor.almaMater].filter(Boolean).join(' · ')}</div>
+                <div style={{ fontWeight: 600, color: 'var(--ink)', fontSize: '14px' }}>{mentor.name}</div>
+                <div style={{ color: 'var(--muted)', fontSize: '12px' }}>{[mentor.specialisation, mentor.almaMater].filter(Boolean).join(' · ')}</div>
               </div>
               {Number(mentor.id) === Number(currentMentorId) ? (
-                <span style={{ fontSize: '12px', color: '#146a62', fontWeight: 600 }}>Current mentor</span>
+                <span style={{ fontSize: '12px', color: 'var(--success)', fontWeight: 600 }}>Current mentor</span>
               ) : (
                 <button type="button" className="cd-btn cd-btn-primary" disabled={busy} onClick={() => onPick(mentor)}>Assign</button>
               )}
@@ -232,123 +237,201 @@ function MentorPicker({ currentMentorId, busy, onPick, onCancel }) {
   );
 }
 
-function EnrolledCourseCard({ en, order, payments }) {
-  const v = validityMeta(en.validFrom, en.validUntil);
-  const progress = Math.min(100, Math.max(0, Number(en.progress) || 0));
-  const os = order ? summarizeOrder(order, payments) : null;
-  const osMeta = os ? orderStateMeta(os.state) : null;
+// One switch or choice the student made in the app. `on` is null for a choice
+// that is not on or off (the OTP channel).
+function AppSettingRow({ icon, title, description, on = null, value, children }) {
+  const tone = on === false ? { background: 'var(--panel-soft)', color: 'var(--blue-45)' } : { background: 'var(--brand-50)', color: 'var(--success)' };
   return (
-    <div className={`cd-course is-${v.tone}`}>
-      <div className="cd-course-head">
-        <div className="cd-course-badge"><Icon className={`ti ${courseTypeIcon(en.courseType)}`} /></div>
-        <div className="cd-course-title">
-          <h3>{en.courseName}</h3>
-          <div className="cd-course-chips">
-            {en.courseCode ? <span className="cd-chip"><Icon className="ti ti-bookmark" /> {en.courseCode}</span> : null}
-            <span className="cd-chip"><Icon className="ti ti-tag" /> {en.courseType}</span>
-            <span className={`cd-status is-${v.tone}`}>
-              <span className="cd-status-dot" /> {v.status}
-            </span>
-          </div>
-        </div>
+    <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '16px 0', borderTop: '1px solid var(--line)' }}>
+      <span style={{ width: 38, height: 38, borderRadius: '8px', background: 'var(--info-bg)', color: 'var(--brand-ink)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <Icon className={`ti ${icon}`} />
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 600, color: 'var(--ink)', fontSize: '14px' }}>{title}</div>
+        <div style={{ color: 'var(--muted)', fontSize: '13px', marginTop: '2px' }}>{description}</div>
+        {children}
       </div>
+      <span style={{ ...tone, flexShrink: 0, padding: '4px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 600 }}>
+        {value || (on ? 'On' : 'Off')}
+      </span>
+    </div>
+  );
+}
 
-      <div className="cd-course-body">
-        <div className="cd-course-main">
-          {/* Progress */}
-          <div className="cd-block">
-            <div className="cd-block-head">
-              <span className="cd-block-title"><Icon className="ti ti-bar-chart" /> Learning progress</span>
-              <span className="cd-progress-pct">{progress}<small>%</small></span>
-            </div>
-            <div className="cd-progress-track" role="progressbar" aria-valuenow={progress} aria-valuemin="0" aria-valuemax="100">
-              <div className="cd-progress-fill" style={{ width: `${progress}%` }} />
-            </div>
-            <div className="cd-stats">
-              <div className="cd-stat">
-                <Icon className="ti ti-layers" />
-                <div>
-                  <div className="cd-stat-value">{dash(en.done)} <span>/ {dash(en.total)}</span></div>
-                  <div className="cd-stat-label">{en.unitLabel} completed</div>
-                </div>
+// What the student chose under My Profile in the mobile app, in the app's
+// own order and words. Read-only: only the student changes these.
+function AppSettings({ settings }) {
+  const devices = settings.pinLogin?.devices || [];
+  return (
+    <>
+      <AppSettingRow icon="ti-eye-off" title="Don't compare me" on={!!settings.doNotCompare}
+        description="Hides the student from other students in rank lists, toppers and Community: a random name is shown, with no photo.">
+        {settings.doNotCompare ? (
+          <div style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'baseline', marginTop: '10px', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--brand-200)', background: 'var(--surface-sunken)', fontSize: '13px', color: 'var(--muted)' }}>
+            Other students see <strong style={{ color: 'var(--brand-ink)', fontSize: '15px' }}>{settings.compareAlias || 'Hidden Student'}</strong>
+          </div>
+        ) : null}
+      </AppSettingRow>
+      <AppSettingRow icon="ti-bell" title="Notifications" on={!!settings.notifications}
+        description="Class reminders, exam alerts and announcements from the app. Essential messages such as OTPs are always sent." />
+      <AppSettingRow icon="ti-mobile" title="Silence phone while studying" on={!!settings.focusMode}
+        description="Turns on Do Not Disturb on the student's phone. Android only." />
+      <AppSettingRow icon="ti-lock" title="PIN-based Login" on={!!settings.pinLogin?.enabled}
+        description={devices.length
+          ? `On for ${devices.map((d) => d.name || d.platform || 'an unnamed device').join(', ')}`
+          : 'Lets the student sign in with a PIN instead of an OTP on a device.'} />
+      <AppSettingRow icon="ti-key" title="OTP Preference" value={settings.otpMode || 'SMS'}
+        description="Where the student prefers to get sign-in codes." />
+    </>
+  );
+}
+
+// The devices the student signed in on, as the app last described them. `devices` is undefined from
+// an API that does not send them yet: that is not the same as none.
+function SignedInDevices({ devices }) {
+  const chip = (tone) => ({ ...tone, padding: '4px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' });
+  const signedIn = (devices || []).filter((device) => device.signedIn).length;
+  return (
+    <div style={{ ...boxStyle, marginTop: '16px' }}>
+      <h4 style={{ margin: '0 0 4px', color: 'var(--ink)' }}><Icon className="ti ti-mobile" /> Devices</h4>
+      <p style={{ margin: '0 0 16px', fontSize: '13px', color: 'var(--muted)' }}>
+        {signedIn > 0 ? `Signed in on ${signedIn} ${signedIn === 1 ? 'device' : 'devices'} now. ` : ''}
+        {devices?.length ? 'Details are what the app reported when the device was last used.' : 'Where the student signs in to the app.'}
+      </p>
+      {!devices ? (
+        <SectionNotice icon="ti-info-alt">The server does not send device details yet.</SectionNotice>
+      ) : devices.length === 0 ? (
+        <SectionNotice icon="ti-mobile">No devices are on record for this student. One is listed once they sign in to the app on it.</SectionNotice>
+      ) : devices.map((device, index) => {
+        const { title, icon, details } = describeDevice(device);
+        return (
+          <div key={index} style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 14px', alignItems: 'flex-start', padding: '16px 0', borderTop: '1px solid var(--line)' }}>
+            <span style={{ width: 38, height: 38, borderRadius: '8px', background: 'var(--info-bg)', color: 'var(--brand-ink)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Icon className={`ti ${icon}`} />
+            </span>
+            <div style={{ flex: '1 1 200px', minWidth: 0, overflowWrap: 'anywhere' }}>
+              <div style={{ fontWeight: 600, color: 'var(--ink)', fontSize: '14px' }}>{title}</div>
+              {details.length > 0 ? <div style={{ color: 'var(--blue-45)', fontSize: '13px', marginTop: '2px' }}>{details.join(' · ')}</div> : null}
+              <div style={{ color: 'var(--muted)', fontSize: '12px', marginTop: '4px' }}>
+                Last used {fmtDateTime(device.lastActiveAt)} · First signed in {fmtDateTime(device.firstLoginAt)}
               </div>
             </div>
-          </div>
-
-          {/* Validity */}
-          <div className="cd-block">
-            <div className="cd-block-head">
-              <span className="cd-block-title"><Icon className="ti ti-calendar" /> Validity period</span>
-              <span className={`cd-validity-left is-${v.tone}`}>{v.label}</span>
-            </div>
-            <div className="cd-validity-track">
-              <div className="cd-validity-fill" style={{ width: `${v.elapsedPct}%` }} />
-            </div>
-            <div className="cd-validity-dates">
-              <span><small>Starts</small>{fmtDate(en.validFrom)}</span>
-              <span><small>Ends</small>{fmtDate(en.validUntil)}</span>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {device.pinLogin ? <span style={chip({ background: 'var(--info-bg)', color: 'var(--brand-ink)' })}>PIN login</span> : null}
+              <span style={chip(device.signedIn ? { background: 'var(--brand-50)', color: 'var(--success)' } : { background: 'var(--panel-soft)', color: 'var(--blue-45)' })}>
+                {device.signedIn ? 'Signed in' : 'Signed out'}
+              </span>
             </div>
           </div>
-        </div>
-
-        {/* Payment */}
-        {os && (
-          <aside className="cd-course-aside">
-            <div className="cd-pay-head">
-              <span className="cd-block-title"><Icon className="ti ti-credit-card" /> Payment</span>
-              <span className={`cd-pay-method is-${order.paymentMode.toLowerCase()}`}>{order.paymentMode === 'INSTALLMENTS' ? 'Installments' : 'Full'}</span>
-            </div>
-            <div className="cd-pay-amount">
-              <small>Paid so far</small>
-              <strong>{money(os.paid, order.currency)}</strong>
-              <span className={`cd-pay-state is-${osMeta.tone}`}><span className="cd-status-dot" /> {osMeta.label}</span>
-            </div>
-            <div className="cd-pay-track" title={`${os.paidPct}% of order settled`}>
-              <div className={`cd-pay-track-fill is-${osMeta.tone}`} style={{ width: `${os.paidPct}%` }} />
-            </div>
-            <dl className="cd-pay-rows">
-              <div><dt>Order</dt><dd className="is-strong">{order.orderNumber}</dd></div>
-              <div><dt>Order total</dt><dd>{money(os.total, order.currency)}</dd></div>
-              <div><dt>Outstanding</dt><dd className={os.outstanding > 0 ? (os.state === 'overdue' ? 'is-bad' : 'is-warn') : 'is-good'}>{money(os.outstanding, order.currency)}</dd></div>
-              <div className="cd-pay-sep" />
-              {os.nextDue ? (
-                <div>
-                  <dt>{os.nextDue.status === 'overdue' ? 'Overdue' : 'Next due'}</dt>
-                  <dd className={os.nextDue.status === 'overdue' ? 'is-bad' : 'is-strong'}>{fmtDate(os.nextDue.dueDate)} · {money(os.nextDue.amount, order.currency)}</dd>
-                </div>
-              ) : (
-                <div><dt>{order.paymentMode === 'INSTALLMENTS' ? 'Installments' : 'Payments'}</dt><dd className="is-good">{os.rows.filter((p) => p.status === 'paid').length}/{os.rows.length} settled</dd></div>
-              )}
-              {os.overdue.length > 1 ? <div><dt>Overdue items</dt><dd className="is-bad">{os.overdue.length}</dd></div> : null}
-            </dl>
-          </aside>
-        )}
-      </div>
+        );
+      })}
     </div>
+  );
+}
+
+// The enrolled courses as one table, laid out like "Courses Enrolled by…" on
+// the student portal's profile. With `finance`, each course also names the
+// order that paid for it (opens that order on Orders) and how much of it is
+// paid (opens that order's payments on Payments).
+function EnrolledCoursesTable({ name, courses, orderByCatalog, payments, finance, candidateId }) {
+  return (
+    <section className="cd-enrolled">
+      <div className="cd-enrolled-head">
+        <h2>Courses Enrolled by {name}</h2>
+        <span className="cd-pill is-ghost">{courses.length} enrolled</span>
+      </div>
+      <div className="cd-enrolled-wrap">
+        <table className="cd-enrolled-table" style={{ minWidth: finance ? 860 : 620 }}>
+          <thead>
+            <tr>
+              <th>#</th><th>Course</th><th>Type</th><th>Progress</th><th>Access</th><th>Valid Till</th>
+              {finance ? <><th>Order</th><th>Payments</th></> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {courses.map((en, i) => {
+              const v = validityMeta(en.validFrom, en.validUntil);
+              const progress = Math.min(100, Math.max(0, Number(en.progress) || 0));
+              const order = finance ? orderByCatalog[en.catalogId] : null;
+              const os = order ? summarizeOrder(order, payments) : null;
+              const osMeta = os ? orderStateMeta(os.state) : null;
+              return (
+                <tr key={en.key}>
+                  <td className="cd-td-muted">{i + 1}</td>
+                  <td>
+                    <strong>{en.courseName}</strong>
+                    {en.courseCode || en.journeyLabel ? (
+                      <small className="cd-enrolled-sub">{[en.courseCode, en.journeyLabel].filter(Boolean).join(' · ')}</small>
+                    ) : null}
+                  </td>
+                  <td><span className="cd-pill is-ghost is-sm">{en.courseType}</span></td>
+                  <td>
+                    <strong>{progress}%</strong>
+                    <small className="cd-enrolled-sub">{dash(en.done)} / {dash(en.total)} {en.unitLabel.toLowerCase()}</small>
+                  </td>
+                  <td><span className={`cd-status is-${v.tone}`}><span className="cd-status-dot" /> {v.status}</span></td>
+                  <td className="cd-td-muted">
+                    {en.validUntil ? `until ${fmtDate(en.validUntil)}` : 'Unlimited'}
+                    {en.validUntil ? <small className="cd-enrolled-sub">{v.label}</small> : null}
+                  </td>
+                  {finance ? (
+                    <>
+                      <td>
+                        {order ? (
+                          <>
+                            {order.feeOrderId
+                              ? <Link className="cd-enrolled-link" to={`/orders?order=fee:${order.feeOrderId}`} title="Open this order on Orders"><strong>#{order.orderNumber}</strong></Link>
+                              : <strong>#{order.orderNumber}</strong>}
+                            <small className="cd-enrolled-sub">{fmtDate(order.orderDate)} · {order.paymentMode === 'INSTALLMENTS' ? 'Installments' : 'Full'}</small>
+                          </>
+                        ) : <span className="cd-td-muted">-</span>}
+                      </td>
+                      <td>
+                        {os ? (
+                          <>
+                            <Link
+                              className="cd-enrolled-link"
+                              to={`/payments?order=${encodeURIComponent(order.orderNumber)}&student=${candidateId}`}
+                              title="Open this order's payments on Payments"
+                            >
+                              <strong>{money(os.paid, order.currency)}</strong> of {money(os.total, order.currency)}
+                            </Link>
+                            <small className={`cd-enrolled-sub is-${osMeta.tone}`}>
+                              {osMeta.label}{os.nextDue ? ` · ${os.nextDue.status === 'overdue' ? 'was due' : 'next due'} ${fmtDate(os.nextDue.dueDate)}` : ''}
+                            </small>
+                          </>
+                        ) : <span className="cd-td-muted">-</span>}
+                      </td>
+                    </>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {courses.length === 0 ? <p className="cd-enrolled-empty">No active enrollments.</p> : null}
+    </section>
   );
 }
 
 export default function CandidateDetailPage() {
   const showToast = useToast();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const { can } = usePermission();
   const [activeTab, setActiveTab] = useState('profile');
 
   const urlId = (searchParams.get('id') || '').trim();
-  const [legacyId] = useState(() => (urlId ? '' : storedStudentId()));
-  const candidateId = /^\d+$/.test(urlId || legacyId) ? Number(urlId || legacyId) : 0;
-
-  // Old links carried the student in localStorage; put the id in the URL.
-  useEffect(() => {
-    if (!urlId && legacyId) setSearchParams({ id: legacyId }, { replace: true });
-  }, [urlId, legacyId, setSearchParams]);
+  const candidateId = /^\d+$/.test(urlId) ? Number(urlId) : 0;
 
   const toastLoadError = useCallback((message) => showToast('error', 'Load Error', message), [showToast]);
 
   const canFinance = can('studentDetail.finance.view');
   const canEnroll = can('students.enroll');
   const canFeedback = can('feedback.view');
+  const canSupport = can('support.view');
+  const canLoginAttempts = can('loginAttempts.view');
   // Picking a mentor lists the mentor directory, which needs mentors.view.
   const canChangeMentor = can('studentDetail.mentor.edit') && can('mentors.view');
   const canRemoveMentor = can('studentDetail.mentor.edit');
@@ -356,6 +439,7 @@ export default function CandidateDetailPage() {
   const [offlineOverride, setOfflineOverride] = useState(null);
   const [offlineSaving, setOfflineSaving] = useState(false);
   const [feedbackPage, setFeedbackPage] = useState(1);
+  const [ticketPage, setTicketPage] = useState(1);
   const [mentorOverride, setMentorOverride] = useState(null);
   const [mentorPickerOpen, setMentorPickerOpen] = useState(false);
   const [mentorSaving, setMentorSaving] = useState(false);
@@ -370,27 +454,29 @@ export default function CandidateDetailPage() {
         canEnroll ? getCandidateEnrollments(candidateId) : Promise.resolve([]),
       ]).then(([courses, enrollments]) => ({ courses: Array.isArray(courses) ? courses : [], enrollments }))
     : null), [candidateId, canEnroll]);
-  const load360 = useMemo(() => (candidateId ? () => getStudent360(candidateId) : null), [candidateId]);
   const loadPayments = useMemo(() => (candidateId && canFinance ? () => getStudentCoursePayments(candidateId) : null), [candidateId, canFinance]);
-  const loadReports = useMemo(() => (candidateId ? () => getStudentProgressReports(candidateId) : null), [candidateId]);
-  // These three load when their tab is first opened.
+  // These load when their tab is opened.
   const loadFeedback = useMemo(() => (candidateId && canFeedback && activeTab === 'feedbacks'
     ? () => getStudentFeedback(candidateId, { page: feedbackPage, size: 20 }) : null), [candidateId, canFeedback, activeTab, feedbackPage]);
+  const loadTickets = useMemo(() => (candidateId && canSupport && activeTab === 'support'
+    ? () => listStudentTickets(candidateId, { page: ticketPage, size: 20 }) : null), [candidateId, canSupport, activeTab, ticketPage]);
   const loadActivity = useMemo(() => (candidateId && activeTab === 'activity' ? () => getStudentActivity(candidateId, 50) : null), [candidateId, activeTab]);
   const loadMentor = useMemo(() => (candidateId && activeTab === 'mentor' ? () => getStudentMentor(candidateId) : null), [candidateId, activeTab]);
+
+  const loadAppSettings = useMemo(() => (candidateId && activeTab === 'app-settings' ? () => getStudentAppSettings(candidateId) : null), [candidateId, activeTab]);
 
   const profileSection = useSection(loadProfile, toastLoadError);
   const ready = !!profileSection.data;
   const coursesSection = useSection(ready ? loadCourses : null, toastLoadError);
-  const s360Section = useSection(ready ? load360 : null, toastLoadError);
   const paymentsSection = useSection(ready ? loadPayments : null, toastLoadError);
-  const reportsSection = useSection(ready ? loadReports : null, toastLoadError);
   const feedbackSection = useSection(ready ? loadFeedback : null, toastLoadError);
+  const ticketSection = useSection(ready ? loadTickets : null, toastLoadError);
   const activitySection = useSection(ready ? loadActivity : null, toastLoadError);
   const mentorSection = useSection(ready ? loadMentor : null, toastLoadError);
+  const appSettingsSection = useSection(ready ? loadAppSettings : null, toastLoadError);
   // After an assignment the API answers with the student's mentors.
   const mentors = mentorOverride || mentorSection.data;
-  useEffect(() => { setMentorOverride(null); setMentorPickerOpen(false); setFeedbackPage(1); setOfflineOverride(null); }, [candidateId]);
+  useEffect(() => { setMentorOverride(null); setMentorPickerOpen(false); setFeedbackPage(1); setTicketPage(1); setOfflineOverride(null); }, [candidateId]);
   useEffect(() => { if (mentorSection.loading) setMentorOverride(null); }, [mentorSection.loading]);
 
   const assignMentor = useCallback(async (mentor) => {
@@ -451,15 +537,20 @@ export default function CandidateDetailPage() {
   const tabs = [
     { key: 'profile', icon: 'ti-user', label: 'Profile' },
     { key: 'courses', icon: 'ti-book', label: 'Enrolled Courses' },
-    { key: 'performance', icon: 'ti-bar-chart', label: 'Performance' },
     ...(canFeedback ? [{ key: 'feedbacks', icon: 'ti-comments', label: 'Feedbacks' }] : []),
+    ...(canSupport ? [{ key: 'support', icon: 'ti-ticket', label: 'Support Tickets' }] : []),
     { key: 'activity', icon: 'ti-time', label: 'Activity' },
     { key: 'mentor', icon: 'ti-user', label: 'Mentor' },
+    { key: 'app-settings', icon: 'ti-settings', label: 'App Settings' },
   ];
 
   const enrolledCourses = useMemo(() => {
     const codeByCatalog = {};
-    (coursesSection.data?.enrollments || []).forEach((e) => { codeByCatalog[e.courseId] = e.courseCode; });
+    const journeyByCatalog = {};
+    (coursesSection.data?.enrollments || []).forEach((e) => {
+      codeByCatalog[e.courseId] = e.courseCode;
+      journeyByCatalog[e.courseId] = journeyOf(e).label;
+    });
     return (coursesSection.data?.courses || []).map((c) => {
       const isSeries = c.type === 'test-series';
       return {
@@ -467,6 +558,8 @@ export default function CandidateDetailPage() {
         catalogId: c.catalogId,
         courseName: c.name,
         courseCode: codeByCatalog[c.catalogId] || '',
+        // The prep journey of the enrolment ('' when it has none, or for a login without students.enroll).
+        journeyLabel: journeyByCatalog[c.catalogId] || '',
         courseType: isSeries ? 'Test Series' : 'Course',
         validFrom: dateToSec(c.enrolledOn),
         validUntil: dateToSec(c.accessEndsOn),
@@ -498,7 +591,7 @@ export default function CandidateDetailPage() {
   }, [studentOrders, payments]);
 
   const backButton = (
-    <button onClick={() => navigate('/candidate-profile')} style={{ background: 'white', color: '#005f73', border: 'none', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '14px' }}>
+    <button onClick={() => navigate('/candidate-profile')} style={{ background: 'var(--panel)', color: 'var(--brand-ink)', border: 'none', padding: '10px 18px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer', fontSize: '14px' }}>
       <Icon className="ti ti-arrow-left" /> Back
     </button>
   );
@@ -507,12 +600,12 @@ export default function CandidateDetailPage() {
     return (
       <div className="container-fluid" style={{ paddingTop: '1%' }}>
         <div style={{ background: 'linear-gradient(135deg, #005f73 0%, #004a5a 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0, fontSize: '28px', color: 'white' }}>Student Detail</h2>
+          <h2 style={{ margin: 0, fontSize: '28px', fontWeight: 700, color: 'white' }}>Student Detail</h2>
           {backButton}
         </div>
         <div style={boxStyle}>
           {!candidateId ? (
-            <SectionNotice icon="ti-user">No student selected. Open a student from the Students list.</SectionNotice>
+            <SectionNotice icon="ti-user" title="No student selected">Open a student from the Students list.</SectionNotice>
           ) : profileSection.loading ? (
             <SectionNotice icon="ti-reload">Loading student…</SectionNotice>
           ) : (
@@ -526,37 +619,34 @@ export default function CandidateDetailPage() {
   const { row, profile } = profileSection.data;
   const candidate = {
     id: profile.id ?? row.id,
-    key: profile.candidateKey || row.candidateKey || '',
     name: profile.name || row.name || '—',
     email: profile.email || row.email || '',
     // "+91 9876543210": each number with its own country code.
+    mobile: (phoneOf(profile, 'registeredMobile') || phoneOf(row, 'registeredMobile'))?.number || '',
     phone: formatPhone(profile, 'registeredMobile') || formatPhone(row, 'registeredMobile'),
     altPhone: formatPhone(profile, 'communicationMobile') || formatPhone(row, 'communicationMobile'),
     photo: profile.photo || row.photo || null,
   };
   const isOfflineStudent = offlineOverride ?? (Number(row.isOfflineStudent ?? profile.isOfflineStudent) === 1);
-  const s360 = s360Section.data;
-  const lastTests = s360?.lastTests || [];
-  const sectionValue = (section, value) => (section.loading ? '…' : section.error ? '—' : value);
 
   return (
     <div className="container-fluid" style={{ paddingTop: '1%' }}>
 
       {/* ═══ Student Header ═══ */}
-      <div className="cd-hero" style={{ background: 'linear-gradient(135deg, #005f73 0%, #004a5a 100%)', color: 'white', padding: '30px', borderRadius: '8px', marginBottom: '30px' }}>
-        <div className="cd-hero-row" style={{ display: 'flex', alignItems: 'center', gap: '25px' }}>
+      <div className="cd-hero" style={{ background: 'linear-gradient(135deg, #005f73 0%, #004a5a 100%)', color: 'white', padding: '16px 20px', borderRadius: '8px', marginBottom: '16px' }}>
+        <div className="cd-hero-row" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <Avatar
             src={candidate.photo}
             name={candidate.name}
-            style={{ width: '120px', height: '120px', borderRadius: '50%', border: '4px solid white', objectFit: 'cover' }}
-            placeholderStyle={{ width: '120px', height: '120px', borderRadius: '50%', border: '4px solid white', background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '36px', fontWeight: 700, color: 'white', flexShrink: 0 }}
+            style={{ width: '64px', height: '64px', borderRadius: '50%', border: '2px solid var(--panel)', objectFit: 'cover' }}
+            placeholderStyle={{ width: '64px', height: '64px', borderRadius: '50%', border: '2px solid var(--panel)', background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', fontWeight: 700, color: 'white', flexShrink: 0 }}
           />
           <div style={{ flex: 1 }}>
-            <h2 style={{ margin: '0 0 8px 0', fontSize: '28px', color: 'white', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: 'white', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               {candidate.name}
               <span
                 title={isOfflineStudent ? 'Offline student: marks biometric attendance at a centre' : 'Online student'}
-                style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', padding: '3px 10px', borderRadius: '999px', background: isOfflineStudent ? '#fff1c9' : 'rgba(255,255,255,0.18)', color: isOfflineStudent ? '#7a4a00' : 'white' }}
+                style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', padding: '3px 10px', borderRadius: '999px', background: isOfflineStudent ? 'var(--warning-bg)' : 'rgba(255,255,255,0.18)', color: isOfflineStudent ? 'var(--warning)' : 'white' }}
               >
                 {isOfflineStudent ? 'Offline Student' : 'Online Student'}
               </span>
@@ -571,23 +661,10 @@ export default function CandidateDetailPage() {
                 </button>
               )}
             </h2>
-            <div style={{ display: 'flex', gap: '20px', marginTop: '10px', fontSize: '14px' }}>
-              <span><Icon className="ti ti-id-badge" /> {candidate.key || candidate.id}</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px', marginTop: '6px', fontSize: '14px' }}>
+              <span><Icon className="ti ti-id-badge" /> ID: {candidate.id}</span>
               <span><Icon className="ti ti-email" /> {dash(candidate.email)}</span>
               <span><Icon className="ti ti-mobile" /> {dash(candidate.phone)}</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px', marginTop: '20px' }}>
-              {[
-                { val: sectionValue(coursesSection, enrolledCourses.length), lbl: 'Courses' },
-                { val: sectionValue(s360Section, s360?.overall?.testsCounted ? `${s360.overall.performance}%` : '—'), lbl: 'Performance (recent tests)' },
-                { val: sectionValue(s360Section, s360?.attendance?.tracked ? `${s360.attendance.percent}%` : '—'), lbl: 'Attendance' },
-                { val: canFinance ? sectionValue(paymentsSection, money(paymentTotals.paid)) : '—', lbl: 'Total Paid' },
-              ].map(s => (
-                <div key={s.lbl} style={{ background: 'rgba(255,255,255,0.1)', padding: '15px', borderRadius: '8px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '28px', fontWeight: 700 }}>{s.val}</div>
-                  <div style={{ fontSize: '12px', opacity: 0.9 }}>{s.lbl}</div>
-                </div>
-              ))}
             </div>
           </div>
           <div>{backButton}</div>
@@ -595,62 +672,18 @@ export default function CandidateDetailPage() {
       </div>
 
       {/* ═══ Tab Navigation ═══ */}
-      <div className="cd-tabs" style={{ display: 'flex', gap: 0, marginBottom: '25px', borderBottom: '2px solid #e2e8f0' }}>
+      <div className="section-tabs" role="tablist" aria-label="Student sections">
         {tabs.map(t => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)} style={{ padding: '15px 30px', background: 'transparent', border: 'none', borderBottom: `3px solid ${activeTab === t.key ? '#005f73' : 'transparent'}`, cursor: 'pointer', fontSize: '15px', fontWeight: 600, color: activeTab === t.key ? '#005f73' : '#64748b', transition: 'all 0.2s' }}>
-            <Icon className={`ti ${t.icon}`} style={{ marginRight: '6px' }} />{t.label}
+          <button key={t.key} type="button" role="tab" aria-selected={activeTab === t.key} onClick={() => setActiveTab(t.key)}>
+            <Icon className={`ti ${t.icon}`} /> {t.label}
           </button>
         ))}
       </div>
 
       {/* ═══ Profile Tab ═══ */}
       {activeTab === 'profile' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '20px' }}>
-          {[
-            { title: 'Personal Information', icon: 'ti-user', fields: [
-              { label: 'Full Name', value: candidate.name },
-              { label: 'Date of Birth', value: profile.dob },
-              { label: 'Gender', value: profile.gender },
-              { label: 'Place', value: profile.place },
-              { label: 'Joined On', value: profile.joinedOn ? fmtDate(dateToSec(profile.joinedOn)) : null },
-            ]},
-            { title: 'Contact Information', icon: 'ti-email', fields: [
-              { label: 'Email', value: candidate.email },
-              { label: 'Registered Mobile', value: candidate.phone },
-              { label: 'Communication Mobile', value: candidate.altPhone },
-              { label: 'Address', value: profile.address },
-            ]},
-            { title: 'Educational Background', icon: 'ti-book', fields: [
-              { label: 'Current Class', value: profile.classOfStudy },
-              { label: 'School/College', value: profile.lastInstitution },
-              { label: 'Board', value: profile.board },
-              { label: 'Year of Passing', value: profile.yearOfPassing },
-              { label: 'Aspiration', value: profile.aspiration },
-            ]},
-            { title: 'Parent Information', icon: 'ti-user', fields: [
-              { label: "Father's Name", value: profile.fatherName },
-              { label: "Mother's Name", value: profile.motherName },
-            ], extra: (
-              <div>
-                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>Linked Parent Accounts</div>
-                <StudentParentLinks key={candidate.id} candidateId={candidate.id} studentName={candidate.name} parents={profile.parents} notify={showToast} />
-              </div>
-            ) },
-          ].map(card => (
-            <div key={card.title} style={boxStyle}>
-              <h5 style={{ color: '#005f73', margin: '0 0 15px 0', fontSize: '16px', fontWeight: 600, borderBottom: '2px solid #e2e8f0', paddingBottom: '10px' }}>
-                <Icon className={`ti ${card.icon}`} style={{ marginRight: '8px' }} />{card.title}
-              </h5>
-              {card.fields.map(f => (
-                <div key={f.label} style={{ marginBottom: '15px' }}>
-                  <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>{f.label}</div>
-                  <div style={{ fontSize: '14px', color: '#1e293b', marginTop: '4px' }}>{dash(f.value)}</div>
-                </div>
-              ))}
-              {card.extra}
-            </div>
-          ))}
-        </div>
+        <StudentProfileTab candidate={candidate} profile={profile} about={profile.about || row.about}
+          joinedOn={profile.joinedOn ? fmtDate(dateToSec(profile.joinedOn)) : ''} notify={showToast} />
       )}
 
       {/* ═══ Courses Tab ═══ */}
@@ -692,107 +725,27 @@ export default function CandidateDetailPage() {
             </section>
           )}
 
-          <div className="cd-courses-head">
-            <h4><Icon className="ti ti-book" /> Enrolled courses</h4>
-            {!coursesSection.loading && !coursesSection.error ? (
-              <span>{enrolledCourses.length} course{enrolledCourses.length === 1 ? '' : 's'}</span>
-            ) : null}
-          </div>
           {coursesSection.loading ? (
             <div style={boxStyle}><SectionNotice icon="ti-reload">Loading courses…</SectionNotice></div>
           ) : coursesSection.error ? (
             <div style={boxStyle}><SectionNotice icon="ti-alert" onRetry={coursesSection.reload}>{coursesSection.error}</SectionNotice></div>
-          ) : enrolledCourses.length === 0 ? (
-            <div style={boxStyle}><SectionNotice icon="ti-book">No active enrollments.</SectionNotice></div>
-          ) : enrolledCourses.map((en) => (
-            <EnrolledCourseCard
-              key={en.key}
-              en={en}
-              order={canFinance ? orderByCatalog[en.catalogId] : null}
+          ) : (
+            <EnrolledCoursesTable
+              name={candidate.name}
+              courses={enrolledCourses}
+              orderByCatalog={orderByCatalog}
               payments={payments}
+              finance={canFinance}
+              candidateId={candidateId}
             />
-          ))}
+          )}
         </div>
-      )}
-
-      {/* ═══ Performance Tab ═══ */}
-      {activeTab === 'performance' && (
-        <>
-          <div style={{ display: 'flex', gap: '20px' }}>
-            {/* Course Progress */}
-            <div style={{ ...boxStyle, flex: 1, marginBottom: '20px' }}>
-              <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-bar-chart" /> Course Progress</h4>
-              {coursesSection.loading ? (
-                <SectionNotice icon="ti-reload">Loading courses…</SectionNotice>
-              ) : coursesSection.error ? (
-                <SectionNotice icon="ti-alert" onRetry={coursesSection.reload}>{coursesSection.error}</SectionNotice>
-              ) : enrolledCourses.length === 0 ? (
-                <SectionNotice icon="ti-book">No active enrollments.</SectionNotice>
-              ) : enrolledCourses.map(en => (
-                <div key={en.key} style={{ marginBottom: '20px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '8px' }}>
-                    <span>{en.courseName}</span>
-                    <span><strong>{en.progress}%</strong></span>
-                  </div>
-                  <div style={{ height: '12px', background: '#e2e8f0', borderRadius: '6px', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', background: 'linear-gradient(90deg, #005f73 0%, #2e9da1 100%)', borderRadius: '6px', width: `${en.progress}%` }}></div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Exam Results */}
-            <div style={{ ...boxStyle, flex: 1, marginBottom: '20px' }}>
-              <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-clipboard" /> Recent Exam Results</h4>
-              {s360Section.loading ? (
-                <SectionNotice icon="ti-reload">Loading results…</SectionNotice>
-              ) : s360Section.error ? (
-                <SectionNotice icon="ti-alert" onRetry={s360Section.reload}>{s360Section.error}</SectionNotice>
-              ) : lastTests.length === 0 ? (
-                <SectionNotice icon="ti-clipboard">No completed tests yet.</SectionNotice>
-              ) : lastTests.map(r => {
-                const pct = r.max > 0 ? Math.round(Math.max(0, Math.min(100, (r.score / r.max) * 100))) : null;
-                return (
-                  <div key={r.id} style={{ background: '#f8fafc', borderRadius: '6px', padding: '15px', marginBottom: '12px', borderLeft: '4px solid #005f73' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      <div style={{ fontWeight: 600, color: '#1e293b' }}>{r.name}</div>
-                      <div style={{ fontSize: '20px', fontWeight: 700, color: pct == null ? '#64748b' : getScoreColor(pct) }}>{pct == null ? '—' : `${pct}%`}</div>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', fontSize: '12px' }}>
-                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{dash(r.score)}/{dash(r.max)}</span><div style={{ fontSize: '11px', color: '#64748b' }}>Score</div></div>
-                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{r.rank != null ? `${r.rank}${r.batchStrength ? ` / ${r.batchStrength}` : ''}` : '—'}</span><div style={{ fontSize: '11px', color: '#64748b' }}>Rank</div></div>
-                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{dash(r.percentile)}</span><div style={{ fontSize: '11px', color: '#64748b' }}>Percentile</div></div>
-                      <div style={{ textAlign: 'center' }}><span style={{ fontWeight: 600 }}>{r.date ? fmtDate(dateToSec(r.date)) : '—'}</span><div style={{ fontSize: '11px', color: '#64748b' }}>{dash(r.subject)}</div></div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Progress reports issued for the student */}
-          <div style={boxStyle}>
-            <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-files" /> Progress Reports</h4>
-            {reportsSection.loading ? (
-              <SectionNotice icon="ti-reload">Loading reports…</SectionNotice>
-            ) : reportsSection.error ? (
-              <SectionNotice icon="ti-alert" onRetry={reportsSection.reload}>{reportsSection.error}</SectionNotice>
-            ) : (reportsSection.data || []).length === 0 ? (
-              <SectionNotice icon="ti-files">No progress reports issued yet.</SectionNotice>
-            ) : (reportsSection.data || []).map((report) => (
-              <div key={report.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', borderRadius: '6px', padding: '12px 15px', marginBottom: '10px' }}>
-                <span style={{ fontWeight: 600, color: '#1e293b' }}>{report.title} <small style={{ color: '#64748b', fontWeight: 400, textTransform: 'uppercase' }}>{report.fileType}</small></span>
-                <a className="cd-btn cd-btn-ghost" href={report.url} target="_blank" rel="noopener noreferrer"><Icon className="ti ti-eye" /> Open</a>
-              </div>
-            ))}
-          </div>
-        </>
       )}
 
       {/* ═══ Feedbacks Tab ═══ */}
       {activeTab === 'feedbacks' && (
         <div style={boxStyle}>
-          <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-comments" /> Student Feedback History</h4>
+          <h4 style={{ margin: '0 0 20px 0', color: 'var(--ink)' }}><Icon className="ti ti-comments" /> Student Feedback History</h4>
           {feedbackSection.loading ? (
             <SectionNotice icon="ti-reload">Loading feedback…</SectionNotice>
           ) : feedbackSection.error ? (
@@ -802,20 +755,20 @@ export default function CandidateDetailPage() {
           ) : (
             <>
               {feedbackSection.data.items.map((fb) => (
-                <div key={fb.id} style={{ background: '#f8fafc', borderRadius: '6px', padding: '14px 16px', marginBottom: '10px' }}>
+                <div key={fb.id} style={{ background: 'var(--surface-sunken)', borderRadius: '6px', padding: '14px 16px', marginBottom: '10px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'baseline', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 600, color: '#1e293b' }}>
+                    <span style={{ fontWeight: 600, color: 'var(--ink)' }}>
                       {fb.title || 'Untitled item'}
-                      <small style={{ marginLeft: 8, color: '#64748b', fontWeight: 400 }}>{FEEDBACK_TYPE_LABEL[fb.type] || fb.type}</small>
+                      <small style={{ marginLeft: 8, color: 'var(--muted)', fontWeight: 400 }}>{FEEDBACK_TYPE_LABEL[fb.type] || fb.type}</small>
                     </span>
-                    <span style={{ fontSize: '12px', color: '#64748b' }}><RatingStars value={fb.rating} /> · {fmtDateTime(fb.createdAt)}</span>
+                    <span style={{ fontSize: '12px', color: 'var(--muted)' }}><RatingStars value={fb.rating} /> · {fmtDateTime(fb.createdAt)}</span>
                   </div>
-                  {fb.comments ? <p style={{ margin: '8px 0 0', color: '#334155', fontSize: '14px', whiteSpace: 'pre-wrap' }}>{fb.comments}</p> : null}
+                  {fb.comments ? <p style={{ margin: '8px 0 0', color: 'var(--ink-2)', fontSize: '14px', whiteSpace: 'pre-wrap' }}>{fb.comments}</p> : null}
                 </div>
               ))}
               {feedbackSection.data.totalPages > 1 ? (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px' }}>
-                  <span style={{ fontSize: '13px', color: '#64748b' }}>Page {feedbackPage} of {feedbackSection.data.totalPages} · {feedbackSection.data.total} in all</span>
+                  <span style={{ fontSize: '13px', color: 'var(--muted)' }}>Page {feedbackPage} of {feedbackSection.data.totalPages} · {feedbackSection.data.total} in all</span>
                   <span style={{ display: 'flex', gap: '8px' }}>
                     <button type="button" className="cd-btn cd-btn-ghost" disabled={feedbackPage <= 1} onClick={() => setFeedbackPage((n) => Math.max(1, n - 1))}>Previous</button>
                     <button type="button" className="cd-btn cd-btn-ghost" disabled={feedbackPage >= feedbackSection.data.totalPages} onClick={() => setFeedbackPage((n) => n + 1)}>Next</button>
@@ -828,10 +781,58 @@ export default function CandidateDetailPage() {
         </div>
       )}
 
+      {/* ═══ Support Tickets Tab ═══ */}
+      {activeTab === 'support' && (
+        <div style={boxStyle}>
+          <h4 style={{ margin: '0 0 20px 0', color: 'var(--ink)' }}><Icon className="ti ti-ticket" /> Support Tickets</h4>
+          {ticketSection.loading ? (
+            <SectionNotice icon="ti-reload">Loading tickets…</SectionNotice>
+          ) : ticketSection.error ? (
+            <SectionNotice icon="ti-alert" onRetry={ticketSection.reload}>{ticketSection.error}</SectionNotice>
+          ) : (ticketSection.data?.items || []).length === 0 ? (
+            <SectionNotice icon="ti-ticket">This student has not raised any support tickets.</SectionNotice>
+          ) : (
+            <div className="sup-tickets data-table-page">
+              <div className="students-table-container" style={{ overflowX: 'auto' }}>
+                <table className="students-table sup-table">
+                  <thead>
+                    <tr><th>Ticket ID</th><th>Source</th><th>Issue</th><th>Assigned To</th><th>Tag</th><th>Status</th><th>Raised On</th><th>Last Message At</th></tr>
+                  </thead>
+                  <tbody>
+                    {ticketSection.data.items.map((ticket) => (
+                      <tr key={ticket.id}>
+                        <td className="sup-code">{ticket.ticketCode ? <Link to={ticketPath(ticket)} title="Open this ticket in Support">{ticket.ticketCode}</Link> : '—'}</td>
+                        <td><SourceIcon source={ticket.channel} /></td>
+                        <td className="sup-preview"><span title={ticket.title}>{ticket.title}</span></td>
+                        <td>{ticket.assigneeId ? ticket.assigneeName : <span className="sup-muted">Unassigned</span>}</td>
+                        <td>{ticket.tag && ticket.tag !== 'None' ? <span className="sup-tag">{tagLabel(ticket.tag)}</span> : <span className="sup-muted">—</span>}</td>
+                        <td><StatusChip status={ticket.status} reopenedAt={ticket.reopenedAt} /></td>
+                        <td className="sup-nowrap">{fmtTicketTime(ticket.createdAt) || '—'}</td>
+                        <td className="sup-nowrap">{fmtTicketTime(ticket.lastMessageAt || ticket.updatedAt) || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {ticketSection.data.meta.totalPages > 1 ? (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--muted)' }}>Page {ticketPage} of {ticketSection.data.meta.totalPages} · {ticketSection.data.meta.total} in all</span>
+                  <span style={{ display: 'flex', gap: '8px' }}>
+                    <button type="button" className="cd-btn cd-btn-ghost" disabled={ticketPage <= 1} onClick={() => setTicketPage((n) => Math.max(1, n - 1))}>Previous</button>
+                    <button type="button" className="cd-btn cd-btn-ghost" disabled={ticketPage >= ticketSection.data.meta.totalPages} onClick={() => setTicketPage((n) => n + 1)}>Next</button>
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          )}
+          <p style={{ margin: '14px 0 0', fontSize: '12px', color: '#868e96' }}>Tickets a student chose to raise anonymously are not listed here.</p>
+        </div>
+      )}
+
       {/* ═══ Activity Tab ═══ */}
       {activeTab === 'activity' && (
         <div style={boxStyle}>
-          <h4 style={{ margin: '0 0 20px 0', color: '#1e293b' }}><Icon className="ti ti-time" /> Recent Activity</h4>
+          <h4 style={{ margin: '0 0 20px 0', color: 'var(--ink)' }}><Icon className="ti ti-time" /> Recent Activity</h4>
           {activitySection.loading ? (
             <SectionNotice icon="ti-reload">Loading activity…</SectionNotice>
           ) : activitySection.error ? (
@@ -840,21 +841,32 @@ export default function CandidateDetailPage() {
             <SectionNotice icon="ti-time">No activity recorded for this student yet.</SectionNotice>
           ) : (
             <>
-              {(activitySection.data || []).map((item, index) => {
-                const meta = ACTIVITY_META[item.type] || { icon: 'ti-time', color: '#64748b' };
-                return (
-                  <div key={`${item.type}-${item.at}-${index}`} style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid #f1f3f5' }}>
-                    <span style={{ width: 34, height: 34, borderRadius: '50%', background: `${meta.color}1a`, color: meta.color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      <Icon className={`ti ${meta.icon}`} />
-                    </span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, color: '#1e293b', fontSize: '14px' }}>{item.detail}</div>
-                      {item.title ? <div style={{ color: '#64748b', fontSize: '13px' }}>{item.title}</div> : null}
-                    </div>
-                    <span style={{ fontSize: '12px', color: '#868e96', whiteSpace: 'nowrap' }}>{fmtDateTime(item.at)}</span>
-                  </div>
-                );
-              })}
+              {groupActivityByDate(activitySection.data || []).map((group) => (
+                <section key={group.key} data-testid={`activity-group-${group.key}`} style={{ marginBottom: 18 }}>
+                  <h5 style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 2px', padding: '6px 12px', borderRadius: 8, background: 'var(--bg)', color: 'var(--brand-ink-deep)', fontSize: '12.5px', fontWeight: 700, letterSpacing: '0.2px' }}>
+                    {group.label}
+                    <span style={{ color: 'var(--muted)', fontWeight: 500 }}>{group.items.length}</span>
+                  </h5>
+                  {group.items.map((item, index) => {
+                    const meta = ACTIVITY_META[item.type] || { icon: 'ti-time', color: '#64748b' };
+                    const timeOnly = group.key === 'today' || group.key === 'yesterday';
+                    return (
+                      <div key={`${item.type}-${item.at}-${index}`} style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 0', borderBottom: index === group.items.length - 1 ? 0 : '1px solid var(--panel-soft)' }}>
+                        <span style={{ width: 34, height: 34, borderRadius: '50%', background: `${meta.color}1a`, color: themedInk(meta.color), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <Icon className={`ti ${meta.icon}`} />
+                        </span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, color: 'var(--ink)', fontSize: '14px' }}>{item.detail}</div>
+                          {item.title ? <div style={{ color: 'var(--muted)', fontSize: '13px' }}>{item.title}</div> : null}
+                        </div>
+                        <span style={{ fontSize: '12px', color: '#868e96', whiteSpace: 'nowrap' }} title={fmtDateTime(item.at)}>
+                          {timeOnly ? formatInstitute(item.at, { hour: 'numeric', minute: '2-digit' }) : fmtDateTime(item.at)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </section>
+              ))}
               <p style={{ margin: '14px 0 0', fontSize: '12px', color: '#868e96' }}>The latest enrollments, exam and quiz attempts, campus check-ins and feedback on record.</p>
             </>
           )}
@@ -865,7 +877,7 @@ export default function CandidateDetailPage() {
       {activeTab === 'mentor' && (
         <div style={{ ...boxStyle, padding: '25px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '25px' }}>
-            <h4 style={{ margin: 0, color: '#1e293b' }}><Icon className="ti ti-user" /> Assigned Mentor</h4>
+            <h4 style={{ margin: 0, color: 'var(--ink)' }}><Icon className="ti ti-user" /> Assigned Mentor</h4>
             <div style={{ display: 'flex', gap: '8px' }}>
               {canRemoveMentor && mentors?.current ? (
                 <button type="button" className="cd-btn cd-btn-ghost" disabled={mentorSaving} onClick={removeMentor}>
@@ -891,7 +903,7 @@ export default function CandidateDetailPage() {
               {mentors.current ? <MentorCard mapping={mentors.current} /> : <SectionNotice icon="ti-user">No mentor is assigned to this student.</SectionNotice>}
               {mentors.previous.length > 0 ? (
                 <div style={{ marginTop: '22px' }}>
-                  <h5 style={{ color: '#64748b', fontSize: '13px', textTransform: 'uppercase', fontWeight: 600, margin: '0 0 10px' }}>Previous Mentors</h5>
+                  <h5 style={{ color: 'var(--muted)', fontSize: '13px', textTransform: 'uppercase', fontWeight: 600, margin: '0 0 10px' }}>Previous Mentors</h5>
                   {mentors.previous.map((mapping) => <MentorCard key={mapping.mappingId} mapping={mapping} muted />)}
                 </div>
               ) : null}
@@ -899,6 +911,32 @@ export default function CandidateDetailPage() {
           )}
         </div>
       )}
+
+      {/* ═══ App Settings Tab ═══ */}
+      {activeTab === 'app-settings' && (
+        <div style={boxStyle}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px 16px', marginBottom: '16px' }}>
+            <div style={{ flex: '1 1 260px' }}>
+              <h4 style={{ margin: '0 0 4px', color: 'var(--ink)' }}><Icon className="ti ti-settings" /> Student App Settings</h4>
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--muted)' }}>What the student has chosen under My Profile in the mobile app. Only the student can change these.</p>
+            </div>
+            {canLoginAttempts && candidate.mobile ? (
+              <Link className="legacy-btn legacy-btn-default" to={`/login-attempts?search=${encodeURIComponent(candidate.mobile)}`}><Icon className="ti ti-key" /> See Login Attempts</Link>
+            ) : null}
+          </div>
+          {appSettingsSection.error ? (
+            <SectionNotice icon="ti-alert" onRetry={appSettingsSection.reload}>{appSettingsSection.error}</SectionNotice>
+          ) : !appSettingsSection.data ? (
+            <SectionNotice icon="ti-reload">Loading app settings…</SectionNotice>
+          ) : (
+            <>
+              <AppSettings settings={appSettingsSection.data} />
+              <p style={{ margin: 0, padding: '14px 0 0', borderTop: '1px solid var(--line)', fontSize: '12px', color: 'var(--muted)' }}>Dark Mode and Show Focus Timer are saved only on the student's phone, so they can't be shown here.</p>
+            </>
+          )}
+        </div>
+      )}
+      {activeTab === 'app-settings' && !appSettingsSection.error && appSettingsSection.data ? <SignedInDevices devices={appSettingsSection.data.devices} /> : null}
     </div>
   );
 }

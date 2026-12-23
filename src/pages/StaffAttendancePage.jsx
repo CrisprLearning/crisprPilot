@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../components/DatePicker';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
@@ -21,7 +25,7 @@ import { useToast } from '../lib/toast';
 // set a day by hand with a reason (staffAttendance.manage); the mark wins over
 // the punches until it is cleared, and every change is kept in a log.
 
-const VIEWS = [{ value: 'month', label: 'Month Grid', icon: 'ti-calendar-stats' }, { value: 'day', label: 'Day View', icon: 'ti-calendar' }, { value: 'summary', label: 'Monthly Summary', icon: 'ti-receipt' }];
+const VIEWS = [{ value: 'month', label: 'Month Grid', icon: 'ti-calendar-stats' }, { value: 'day', label: 'Day View', icon: 'ti-calendar' }, { value: 'summary', label: 'Monthly Summary', icon: 'ti-clipboard' }];
 
 function cellClass(day) {
   if (!day || !day.s) return '';
@@ -142,30 +146,28 @@ export default function StaffAttendancePage() {
         />
       </div>
 
-      <div className="stf-tabs" role="tablist" aria-label="View">
+      <div className="section-tabs" role="tablist" aria-label="View">
         {VIEWS.map((entry) => (
-          <button key={entry.value} type="button" role="tab" aria-selected={view === entry.value} className={view === entry.value ? 'active' : ''} onClick={() => setView(entry.value)}><Icon className={`ti ${entry.icon}`} /> {entry.label}</button>
+          <button key={entry.value} type="button" role="tab" aria-selected={view === entry.value} onClick={() => setView(entry.value)}><Icon className={`ti ${entry.icon}`} /> {entry.label}</button>
         ))}
       </div>
 
       <div className="filter-bar payments-filter-bar">
         {isDay
-          ? <label className="co-date-filter">Date <input type="date" value={date} max={today} onChange={(event) => { if (event.target.value) setDate(event.target.value); }} aria-label="Date" /></label>
+          ? <label className="co-date-filter">Date <DateInput type="date" value={date} max={today} onChange={(event) => { if (event.target.value) setDate(event.target.value); }} aria-label="Date" /></label>
           : <MonthStepper value={month} max={today.slice(0, 7)} onChange={setMonth} />}
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by name or staff code" type="text" className="search-input" placeholder="Search by name or staff code..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by name or staff code..." maxLength={80} />
         <FilterDropdown label="All Centres" value={locationId} options={centreOptions} maxHeight="280px" onChange={setLocationId} />
         <FilterDropdown label="All Departments" value={department} options={departmentOptions} maxHeight="280px" onChange={setDepartment} />
-        {search || locationId || department ? <button type="button" className="payments-clear-btn" onClick={() => { setSearchInput(''); setSearch(''); setLocationId(''); setDepartment(''); }}><Icon className="ti ti-close" /> Clear</button> : null}
+        {locationId || department ? <button type="button" className="payments-clear-btn" onClick={() => { setLocationId(''); setDepartment(''); }}><Icon className="ti ti-close" /> Clear</button> : null}
         {isDay && canManage && selected.size > 0 ? (
           <button type="button" className="legacy-btn legacy-btn-success" onClick={() => openMark(rows.filter((row) => selected.has(row.staff.id)).map((row) => row.staff), date, null)} data-testid="attendance-mark-selected"><Icon className="ti ti-pencil" /> Mark {selected.size} Selected</button>
         ) : null}
       </div>
 
-      {!loading && loadError ? <LoadError title="Could Not Load Attendance" message={loadError} onRetry={reload} /> : null}
+      {!loading && loadError ? <LoadError title="Could not load attendance" message={loadError} onRetry={reload} /> : null}
 
+      {!isDay && firstLoad ? <TileSkeletons count={5} /> : null}
       {!loadError && !isDay && monthData && rows.length > 0 ? (
         <StatRow data-testid="attendance-month-counts">
           <StatCard icon="ti-users" tone="indigo" value={rows.length} label="Staff" sub={monthLabel(monthData.month)} />
@@ -259,10 +261,10 @@ export default function StaffAttendancePage() {
         </div>
       ) : null}
 
-      {!loadError && isDay && dayData ? (
-        <StatRow data-testid="attendance-day-counts">
+      {!loadError && isDay && (dayData || firstLoad) ? (
+        <StatRow data-testid="attendance-day-counts" loading={!dayData}>
           {[['present', 'Present', 'ti-check', 'green'], ['half_day', 'Half day', 'ti-hourglass', 'teal'], ['absent', 'Absent', 'ti-close', 'red'], ['on_leave', 'On leave', 'ti-calendar-time', 'indigo'], ['late', 'Late', 'ti-time', 'orange'], ['unmarked', 'No punch yet', 'ti-help-alt', 'teal']].map(([key, label, icon, tone]) => (
-            <StatCard key={key} icon={icon} tone={tone} value={dayData.counts[key] || 0} label={label} />
+            <StatCard key={key} icon={icon} tone={tone} value={dayData ? dayData.counts[key] || 0 : '—'} label={label} />
           ))}
         </StatRow>
       ) : null}
@@ -272,7 +274,7 @@ export default function StaffAttendancePage() {
             <thead>
               <tr>
                 {canManage ? <th style={{ width: 36 }}><input type="checkbox" className="stf-pick" aria-label="Select everyone" checked={rows.length > 0 && selected.size === rows.length} onChange={(event) => setSelected(event.target.checked ? new Set(rows.map((row) => row.staff.id)) : new Set())} /></th> : null}
-                <th>Staff</th><th>Centre</th><th>Status</th><th className="stf-num">First In</th><th className="stf-num">Last Out</th><th className="stf-num">Hours</th><th>Note</th>{canManage ? <th className="actions-column">Actions</th> : null}
+                <th>Staff</th><th>Centre</th><th>Status</th><th className="stf-num">First In</th><th className="stf-num">Last Out</th><th className="stf-num">Hours</th><th>Note</th>{canManage ? <th className="actions-column" aria-label="Actions" /> : null}
               </tr>
             </thead>
             {firstLoad ? <SkeletonRows columns={canManage ? 9 : 7} /> : (
@@ -294,7 +296,9 @@ export default function StaffAttendancePage() {
                       {row.leave ? <div>{row.leave.typeName}{row.leave.half ? ' (half day)' : ''}{row.leave.paid ? '' : ', unpaid'}</div> : null}
                       {row.holidayName ? <div>{row.holidayName}</div> : null}
                     </td>
-                    {canManage ? <td className="actions-column"><div className="rf-row-actions"><button type="button" className="legacy-btn legacy-btn-default" onClick={() => openMark([row.staff], date, row.status)}><Icon className="ti ti-pencil" /> Mark</button></div></td> : null}
+                    {canManage ? <td className="actions-column">
+                      <ActionMenu label={`Actions for ${row.staff.name}`} items={[{ icon: 'ti-pencil', label: 'Mark Attendance', onClick: () => openMark([row.staff], date, row.status) }]} />
+                    </td> : null}
                   </tr>
                 ))}
               </tbody>
@@ -308,8 +312,8 @@ export default function StaffAttendancePage() {
       {!loading && !loadError && data && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-calendar-stats" />
-          <h4>No Staff</h4>
-          <p>{search || locationId || department ? 'No staff member matches these filters.' : `Nobody was on the rolls ${isDay ? `on ${fmtDate(date)}` : `in ${monthLabel(month)}`}. Staff are added under People, Staff.`}</p>
+          <h4>No staff</h4>
+          <p>{search || locationId || department ? 'No staff member matches the search and filters.' : `Nobody was on the rolls ${isDay ? `on ${fmtDate(date)}` : `in ${monthLabel(month)}`}. Staff are added under People, Staff.`}</p>
         </div>
       ) : null}
 
@@ -445,7 +449,9 @@ function StaffMonthDrawer({ staff, month, canManage, today, onClose, onChanged, 
                       {day.leave ? <span>{day.leave.typeName}{day.leave.half ? ' (half day)' : ''}{day.leave.paid ? '' : ', unpaid'}</span> : null}
                       {day.holidayName && !day.manual ? <span>{day.holidayName}</span> : null}
                     </td>
-                    {canManage ? <td>{day.manual ? <button type="button" className="stf-link" disabled={busy} onClick={() => clear(day)}>Clear mark</button> : null}</td> : null}
+                    {canManage ? <td>
+                      <ActionMenu label="Day actions" disabled={Boolean(busy)} items={[day.manual && { icon: 'ti-close', label: 'Clear Mark', danger: true, onClick: () => clear(day) }]} />
+                    </td> : null}
                   </tr>
                 ))}
               </tbody>
@@ -512,7 +518,7 @@ function RulesDrawer({ rules, canEdit, onClose, onSaved }) {
         </>
       )}>
       {!canEdit ? <p className="rf-note is-warning"><Icon className="ti ti-lock" /> <span>These rules are settings. Only someone who can edit Settings can change them.</span></p> : null}
-      <Field label="Shift Start" required error={errors.shiftStart} hint="A staff profile can carry its own shift start."><input type="time" className="float-control" value={form.shiftStart} disabled={!canEdit || saving} onChange={(event) => set('shiftStart', event.target.value)} /></Field>
+      <Field label="Shift Start" required error={errors.shiftStart} hint="A staff profile can carry its own shift start."><DateInput type="time" className="float-control" value={form.shiftStart} disabled={!canEdit || saving} onChange={(event) => set('shiftStart', event.target.value)} /></Field>
       <Field label="Late After (minutes of grace)" required error={errors.lateGraceMinutes} hint="A first punch later than the shift start plus this is late."><input type="text" inputMode="numeric" className="float-control" value={form.lateGraceMinutes} disabled={!canEdit || saving} onChange={(event) => set('lateGraceMinutes', event.target.value.replace(/\D/g, ''))} /></Field>
       <Field label="Half Day Below (minutes worked)" required error={errors.halfDayMinutes} hint={`Now ${fmtMinutes(Number(form.halfDayMinutes) || 0)}. Fewer minutes between the first and last punch count as half a day. A single punch counts as present.`}><input type="text" inputMode="numeric" className="float-control" value={form.halfDayMinutes} disabled={!canEdit || saving} onChange={(event) => set('halfDayMinutes', event.target.value.replace(/\D/g, ''))} /></Field>
       <Section icon="ti-calendar" title="Weekly off days">

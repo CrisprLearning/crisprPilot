@@ -1,0 +1,177 @@
+/* DatePicker.jsx: the date, month, time and date-and-time fields, the date
+   range button, and the panel they open. The field keeps the styling of the
+   form it sits in (float-control, search-input, a page's own class); only the
+   mark on its right, the pointer and the panel are set here. */
+
+/* ── The field ── */
+input.dp-input.dp-input {
+  padding-right: 34px !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  background-size: 16px 16px !important;
+  caret-color: transparent;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+input.dp-input-day.dp-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v4M16 2v4'/%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M3 10h18'/%3E%3C/svg%3E") !important;
+}
+input.dp-input-time.dp-input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E") !important;
+}
+input.dp-input:disabled { cursor: not-allowed; opacity: 0.6; }
+input.dp-input[aria-readonly="true"] { cursor: default; }
+input.dp-input::placeholder { color: #94a3b8; font-weight: 400; opacity: 1; }
+
+/* A field with no styling of its own gets the look of the filter buttons.
+   :where keeps this at no weight, so a wrapper that styles its field still wins. */
+:where(input.dp-input-plain) {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+:where(input.dp-input-plain):hover { border-color: var(--brand-ink); }
+:where(input.dp-input-plain):focus-visible,
+:where(input.dp-input-plain).is-open { border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12); }
+
+/* In a floating-label field the label always rides the border, as it did over
+   a native date field, so it never sits on top of "Select date". */
+.form-modal .float-control.dp-input ~ .float-label {
+  top: 0;
+  left: 9px;
+  transform: translateY(-50%);
+  padding: 0 5px;
+  background: var(--panel);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--muted);
+}
+
+/* A field that drew its own date over the native one now shows the picker's. */
+.float-field.date-custom:has(.dp-input) .date-display { display: none; }
+
+/* ── The range button: the Schedule List's date button ── */
+.dp-range-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 170px;
+  max-width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.dp-range-btn:hover { border-color: var(--brand-ink); }
+.dp-range-btn.active { border-color: var(--brand-ink); }
+.dp-range-btn.open, .dp-range-btn:focus-visible { border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12); }
+.dp-range-btn:disabled { cursor: not-allowed; opacity: 0.6; }
+.dp-range-btn.is-block { display: flex; width: 100%; }
+.dp-range-btn:not(.active) .dp-range-label > span { color: var(--muted); font-weight: 400; }
+.dp-range-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.dp-range-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dp-range-label > i { flex: none; color: var(--muted); font-size: 15px; }
+.dp-range-btn > i { flex: none; color: var(--muted); font-size: 12px; }
+
+/* ── The panel ── */
+.dp-pop {
+  position: fixed;
+  z-index: 12200; /* above drawers and dialogs, as the select menus are */
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+}
+.dp-body { display: flex; align-items: stretch; }
+.dp-cal { width: 290px; max-width: 100%; padding: 12px; }
+.dp-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.dp-nav { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--blue-45); font-size: 14px; cursor: pointer; }
+.dp-nav:hover { background: var(--brand-50); color: var(--brand-ink); }
+.dp-title { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.dp-title i { color: var(--muted); font-size: 11px; }
+button.dp-title:hover { background: var(--brand-50); color: var(--brand-ink); }
+.dp-title.is-static { cursor: default; }
+
+.dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; }
+.dp-grid-wide { grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 6px 0; }
+.dp-grid-time { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.dp-dow { margin-bottom: 4px; }
+.dp-dow span { display: flex; align-items: center; justify-content: center; height: 26px; color: #94a3b8; font-size: 11.5px; font-weight: 600; }
+
+.dp-cell { display: flex; align-items: center; justify-content: center; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.dp-day { width: 36px; margin: 0 auto; border-radius: 50%; }
+.dp-cell:hover:not(:disabled) { background: var(--brand-50); }
+.dp-cell.is-out { color: #b3bdc9; }
+.dp-cell.is-today { box-shadow: inset 0 0 0 1.5px #4d9aa9; font-weight: 700; color: var(--brand-ink); }
+.dp-cell.is-cursor { box-shadow: inset 0 0 0 2px #005f73; }
+.dp-cell.in-range { width: 100%; border-radius: 0; background: var(--line-soft); color: var(--brand-ink-deep); }
+.dp-cell.is-on, .dp-cell.is-on:hover:not(:disabled) { background: #005f73; color: #fff; font-weight: 700; box-shadow: none; }
+.dp-day.is-start { width: 100%; border-radius: 18px 0 0 18px; }
+.dp-day.is-end { width: 100%; border-radius: 0 18px 18px 0; }
+.dp-cell:disabled { color: #cbd5e1; cursor: not-allowed; }
+.dp-cell:focus-visible, .dp-nav:focus-visible, .dp-title:focus-visible, .dp-link:focus-visible, .dp-done:focus-visible, .dp-preset:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 1px; }
+
+/* Time of day */
+.dp-time { width: 250px; max-width: 100%; padding: 12px; }
+.dp-pop-datetime-local .dp-time { border-left: 1px solid var(--panel-soft); }
+.dp-time-read { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.dp-time-read input { width: 52px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-sunken); color: var(--ink); font: inherit; font-size: 18px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; outline: none; }
+.dp-time-read input:focus { border-color: var(--brand-ink); background: var(--panel); box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12); }
+.dp-time-read > span { color: var(--muted); font-size: 18px; font-weight: 700; }
+.dp-ampm { display: inline-flex; margin-left: auto; padding: 3px; border-radius: 8px; background: var(--panel-soft); }
+.dp-ampm button { height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.dp-ampm button.is-on { background: var(--panel); color: var(--brand-ink); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
+.dp-time-label { margin: 12px 0 6px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.dp-grid-time .dp-cell { height: 34px; }
+.dp-grid-time .dp-cell:not(.is-on) { background: var(--surface-sunken); }
+.dp-grid-time .dp-cell:not(.is-on):hover { background: var(--brand-50); }
+
+/* Quick choices of a range: the Schedule List's menu rows */
+.dp-presets { display: flex; flex-direction: column; width: 168px; padding: 8px 0; border-right: 1px solid var(--panel-soft); }
+.dp-preset { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 9px 14px; border: 0; background: var(--panel); color: var(--ink-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.dp-preset:hover { background: var(--bg); }
+.dp-preset.is-on { background: var(--brand-100); color: var(--brand-ink-deep); font-weight: 600; }
+.dp-preset i { color: var(--brand-ink); font-size: 12px; }
+
+.dp-foot { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--panel-soft); }
+.dp-foot-note { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 12px; }
+.dp-link { height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--brand-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.dp-link:hover:not(:disabled) { background: var(--brand-50); }
+.dp-link:disabled { color: #cbd5e1; cursor: not-allowed; }
+.dp-link.is-quiet { color: var(--muted); }
+.dp-done { height: 32px; margin-left: auto; padding: 0 14px; border: 0; border-radius: 8px; background: #005f73; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.dp-done:hover { background: #0a4f5e; }
+.dp-foot-note ~ .dp-done { margin-left: 0; }
+
+@media (max-width: 600px) {
+  .dp-pop-datetime-local .dp-body, .dp-pop-range .dp-body { flex-direction: column; }
+  .dp-pop-datetime-local .dp-time { width: 290px; border-left: 0; border-top: 1px solid var(--panel-soft); }
+  .dp-presets { flex-direction: row; flex-wrap: wrap; width: 290px; padding: 8px; gap: 6px; border-right: 0; border-bottom: 1px solid var(--panel-soft); }
+  .dp-preset { width: auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; }
+  .dp-preset i { display: none; }
+}

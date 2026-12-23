@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import './CourseManagementPage.css';
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import SelectDropdown from '../components/SelectDropdown';
 import { confirmDialog } from '../components/DialogHost';
 import { apiErrorMessage } from '../lib/api';
@@ -123,8 +125,6 @@ export default function CourseManagementPage() {
     const [togglingChapterId, setTogglingChapterId] = useState(null);
     // "Add Video Content" opens the video library (search + tiles) in a modal.
     const [showVideoLibraryModal, setShowVideoLibraryModal] = useState(false);
-    const videoSearchRef = useRef(null);
-    const quizSearchRef = useRef(null);
     const [editingChapterData, setEditingChapterData] = useState(null);
     const [originalChapterData, setOriginalChapterData] = useState(null);
 
@@ -1270,7 +1270,7 @@ export default function CourseManagementPage() {
                 <div className="panel panel-default">
                     <div className="panel-body">
                         {[1, 2, 3].map(i => (
-                            <div key={i} className="skeleton" style={{ height: 70, marginBottom: 15, borderRadius: 8, background: '#f0f0f0' }}></div>
+                            <div key={i} className="skeleton" style={{ height: 70, marginBottom: 15, borderRadius: 8, background: 'var(--slate-96)' }}></div>
                         ))}
                     </div>
                 </div>
@@ -1439,9 +1439,7 @@ export default function CourseManagementPage() {
             {!selectedCourseBundle && bundles.length === 0 && (
                 <div className="panel panel-default">
                     <div className="panel-body">
-                        <div className="alert alert-info" style={{ marginBottom: 0 }}>
-                            <Icon className="ti ti-info-alt" /> There are no course bundles yet. Use <strong>New Bundle</strong> to create one from a syllabus.
-                        </div>
+                        <div className="is-plain"><StateBlock icon="ti-package" title="No course bundles yet">Use <strong>New Bundle</strong> to create one from a syllabus.</StateBlock></div>
                     </div>
                 </div>
             )}
@@ -1461,7 +1459,7 @@ export default function CourseManagementPage() {
                             </div>
                         ) : (
                             [1, 2, 3].map(i => (
-                                <div key={i} className="skeleton" style={{ height: 70, marginBottom: 15, borderRadius: 8, background: '#f0f0f0' }}></div>
+                                <div key={i} className="skeleton" style={{ height: 70, marginBottom: 15, borderRadius: 8, background: 'var(--slate-96)' }}></div>
                             ))
                         )}
                     </div>
@@ -1622,11 +1620,7 @@ export default function CourseManagementPage() {
                                             {!selectedModule ? (
                                                 <div className="row">
                                                     <div className="col-md-12">
-                                                        <div style={{ textAlign: 'center', padding: '60px 20px', background: '#f9f9f9', borderRadius: 8, border: '2px dashed #e2e8f0' }}>
-                                                            <Icon className="ti ti-info-alt" style={{ fontSize: 48, color: '#94a3b8', marginBottom: 20 }} />
-                                                            <h4 style={{ color: '#64748b', marginBottom: 10 }}>No Module Selected</h4>
-                                                            <p style={{ color: '#94a3b8' }}>Please select a module from the <strong>Modules</strong> tab to view its chapters.</p>
-                                                        </div>
+                                                        <StateBlock icon="ti-layers" title="No module selected">Select a module from the <strong>Modules</strong> tab to view its chapters.</StateBlock>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -1700,11 +1694,11 @@ export default function CourseManagementPage() {
                                                                                             className="teacher-not-mapped"
                                                                                             title="No instructor is assigned to this chapter"
                                                                                             onClick={e => { e.stopPropagation(); assignInstructorToChapterPicker(chapter); }}
-                                                                                            style={{ cursor: 'pointer', padding: '8px 10px', border: '2px dashed #cbd5e1', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8, background: '#f9f9f9', transition: 'all 0.3s ease' }}
+                                                                                            style={{ cursor: 'pointer', padding: '8px 10px', border: '2px dashed var(--blue-87)', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-sunken)', transition: 'all 0.3s ease' }}
                                                                                         >
                                                                                             <Icon className="ti ti-user" style={{ fontSize: 20, color: '#94a3b8' }} />
                                                                                             <div style={{ textAlign: 'left', flex: 1 }}>
-                                                                                                <div style={{ color: '#64748b', fontSize: 12, fontWeight: 500, lineHeight: 1.2 }}>Instructor</div>
+                                                                                                <div style={{ color: 'var(--muted)', fontSize: 12, fontWeight: 500, lineHeight: 1.2 }}>Instructor</div>
                                                                                                 <div style={{ color: '#94a3b8', fontSize: 10, lineHeight: 1.2 }}>Click to assign</div>
                                                                                             </div>
                                                                                         </div>
@@ -1741,8 +1735,8 @@ export default function CourseManagementPage() {
                                                                                         )}
                                                                                     </div>
                                                                                 ) : getPartsCount(chapter.partsIncluded) > 0 ? (
-                                                                                    <div style={{ padding: 20, background: '#f8fafc' }}>
-                                                                                        <h5 style={{ margin: '0 0 15px 0', color: '#005f73', fontWeight: 600 }}>
+                                                                                    <div style={{ padding: 20, background: 'var(--surface-sunken)' }}>
+                                                                                        <h5 style={{ margin: '0 0 15px 0', color: 'var(--brand-ink)', fontWeight: 600 }}>
                                                                                             <Icon className="ti ti-layers" /> Parts Included in This Chapter ({getPartsCount(chapter.partsIncluded)})
                                                                                         </h5>
                                                                                         <div className="list-group">
@@ -1823,7 +1817,7 @@ export default function CourseManagementPage() {
                                                 </div>
                                             ) : (
                                                 [1, 2, 3].map(i => (
-                                                    <div key={i} className="skeleton" style={{ height: 60, marginBottom: 12, borderRadius: 8, background: '#f0f0f0' }}></div>
+                                                    <div key={i} className="skeleton" style={{ height: 60, marginBottom: 12, borderRadius: 8, background: 'var(--slate-96)' }}></div>
                                                 ))
                                             )}
                                         </div>
@@ -1859,7 +1853,7 @@ export default function CourseManagementPage() {
                                                         <div className="panel-body">
                                                             {/* Selected parts list */}
                                                             <div className="form-group">
-                                                                <label style={{ fontSize: 16, fontWeight: 'bold', color: '#005f73' }}>
+                                                                <label style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--brand-ink)' }}>
                                                                     <Icon className="ti ti-check-box" /> Parts Included in This Chapter ({getSelectedPartsCount()})
                                                                     <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 'normal', marginLeft: 10 }}>
                                                                         <Icon className="ti ti-hand-drag" /> Drag to reorder
@@ -2112,7 +2106,7 @@ export default function CourseManagementPage() {
                                     <Avatar
                                         src={selectedTeacherProfile.photo}
                                         name={selectedTeacherProfile.name}
-                                        style={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid #005f73' }}
+                                        style={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid var(--brand-ink)' }}
                                         placeholderStyle={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '4px solid #005f73', background: 'linear-gradient(135deg, #005f73 0%, #004a5a 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: 40, fontWeight: 700 }}
                                     />
 
@@ -2165,16 +2159,7 @@ export default function CourseManagementPage() {
                                     </div>
                                 )}
                                 <div className="data-table-page" style={{ padding: 0, marginTop: 16 }}>
-                                    <div className="search-wrapper" style={{ marginBottom: 16 }}>
-                                        <Icon className="ti ti-search" />
-                                        <input aria-label="Search instructors by name or subject"
-                                            type="text"
-                                            className="search-input"
-                                            placeholder="Search instructors by name or subject..."
-                                            value={instructorSearchQuery}
-                                            onChange={e => setInstructorSearchQuery(e.target.value)}
-                                        />
-                                    </div>
+                                    <SearchBar style={{ marginBottom: 16 }} value={instructorSearchQuery} onChange={setInstructorSearchQuery} placeholder="Search instructors by name or subject..." />
                                     <div className="cm-instructor-list">
                                         {instructorsState === 'loading' && (
                                             <div className="cm-empty"><p>Loading instructors…</p></div>
@@ -2280,31 +2265,7 @@ export default function CourseManagementPage() {
                             <div className="asset-form-section">
                                 <div className="cm-video-library">
                             <div className="cm-vlib-toolbar">
-                                {/* Search icon turns into a clear (X) button once there is text. */}
-                                <div className={`cm-search${contentLibrarySearch ? ' has-value' : ''}`}>
-                                    {contentLibrarySearch ? (
-                                        <button
-                                            type="button"
-                                            className="cm-search-clear"
-                                            aria-label="Clear search"
-                                            title="Clear search"
-                                            onClick={() => { setContentLibrarySearch(''); if (videoSearchRef.current) videoSearchRef.current.focus(); }}
-                                        >
-                                            <Icon className="ti ti-close" />
-                                        </button>
-                                    ) : (
-                                        <span className="cm-search-icon" aria-hidden="true"><Icon className="ti ti-search" /></span>
-                                    )}
-                                    <input
-                                        ref={videoSearchRef}
-                                        type="text"
-                                        aria-label="Search videos"
-                                        placeholder="Search videos by title or video ID..."
-                                        value={contentLibrarySearch}
-                                        onChange={e => setContentLibrarySearch(e.target.value)}
-                                        onKeyDown={e => { if (e.key === 'Escape' && contentLibrarySearch) { e.stopPropagation(); setContentLibrarySearch(''); } }}
-                                    />
-                                </div>
+                                <SearchBar className="cm-search" value={contentLibrarySearch} onChange={setContentLibrarySearch} aria-label="Search videos" placeholder="Search videos by title or video ID..." onKeyDown={e => { if (e.key === 'Escape' && contentLibrarySearch) { e.stopPropagation(); setContentLibrarySearch(''); } }} />
                                 <span className="cm-vlib-count">
                                     {libraryState === 'ready'
                                         ? (libraryTotal > libraryVideos.length
@@ -2348,7 +2309,7 @@ export default function CourseManagementPage() {
                             </div>
 
                             {libraryState === 'error' && (
-                                <div role="alert" style={{ textAlign: 'center', padding: 40, background: '#f8fafc', borderRadius: 8 }}>
+                                <div role="alert" style={{ textAlign: 'center', padding: 40, background: 'var(--surface-sunken)', borderRadius: 8 }}>
                                     <Icon className="ti ti-alert" style={{ fontSize: 48, color: '#e2e8f0' }} />
                                     <p className="text-muted" style={{ marginTop: 15 }}>{libraryError}</p>
                                     <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setLibraryReload(n => n + 1)}>
@@ -2357,7 +2318,7 @@ export default function CourseManagementPage() {
                                 </div>
                             )}
                             {libraryState === 'ready' && libraryVideos.length === 0 && (
-                                <div style={{ textAlign: 'center', padding: 40, background: '#f8fafc', borderRadius: 8 }}>
+                                <div style={{ textAlign: 'center', padding: 40, background: 'var(--surface-sunken)', borderRadius: 8 }}>
                                     <Icon className="ti ti-video-camera" style={{ fontSize: 48, color: '#e2e8f0' }} />
                                     <p className="text-muted" style={{ marginTop: 15 }}>{contentLibrarySearch ? 'No videos found matching your search.' : 'The video library is empty.'}</p>
                                 </div>
@@ -2435,31 +2396,7 @@ export default function CourseManagementPage() {
                                             </button>
                                         ))}
                                     </div>
-                                    {/* Same search field as Add Video Content: icon turns into a clear (X) button. */}
-                                    <div className={`cm-search${quizSearchQuery ? ' has-value' : ''}`} style={{ marginBottom: 16 }}>
-                                        {quizSearchQuery ? (
-                                            <button
-                                                type="button"
-                                                className="cm-search-clear"
-                                                aria-label="Clear search"
-                                                title="Clear search"
-                                                onClick={() => { setQuizSearchQuery(''); if (quizSearchRef.current) quizSearchRef.current.focus(); }}
-                                            >
-                                                <Icon className="ti ti-close" />
-                                            </button>
-                                        ) : (
-                                            <span className="cm-search-icon" aria-hidden="true"><Icon className="ti ti-search" /></span>
-                                        )}
-                                        <input
-                                            ref={quizSearchRef}
-                                            type="text"
-                                            aria-label={linkQuizKind === 'recap' ? 'Search recap tests' : 'Search quizzes'}
-                                            placeholder={linkQuizKind === 'recap' ? 'Search recap tests by title, brief or code...' : 'Search quizzes by title, description or ID...'}
-                                            value={quizSearchQuery}
-                                            onChange={e => setQuizSearchQuery(e.target.value)}
-                                            onKeyDown={e => { if (e.key === 'Escape' && quizSearchQuery) { e.stopPropagation(); setQuizSearchQuery(''); } }}
-                                        />
-                                    </div>
+                                    <SearchBar style={{ marginBottom: 16, maxWidth: 380 }} value={quizSearchQuery} onChange={setQuizSearchQuery} aria-label={linkQuizKind === 'recap' ? 'Search recap tests' : 'Search quizzes'} placeholder={linkQuizKind === 'recap' ? 'Search recap tests by title, brief or code...' : 'Search quizzes by title, description or ID...'} onKeyDown={e => { if (e.key === 'Escape' && quizSearchQuery) { e.stopPropagation(); setQuizSearchQuery(''); } }} />
                                     <div className="students-table-container">
                                         <table className="students-table">
                                             <thead>

@@ -60,6 +60,7 @@ const ReconciliationPage = React.lazy(() => import('./pages/ReconciliationPage')
 const ScholarshipsPage = React.lazy(() => import('./pages/ScholarshipsPage'));
 const ReferralsPage = React.lazy(() => import('./pages/ReferralsPage'));
 const PyqAppPage = React.lazy(() => import('./pages/PyqAppPage'));
+const PyqStoryAdsPage = React.lazy(() => import('./pages/PyqStoryAdsPage'));
 const StaffPage = React.lazy(() => import('./pages/StaffPage'));
 const StaffAttendancePage = React.lazy(() => import('./pages/StaffAttendancePage'));
 const StaffLeavePage = React.lazy(() => import('./pages/StaffLeavePage'));
@@ -337,6 +338,9 @@ export default function App() {
     if (screen.path === '/pyq-app') {
       return <PyqAppPage />;
     }
+    if (screen.path === '/pyq-story-ads') {
+      return <PyqStoryAdsPage />;
+    }
     if (screen.path === '/batch') {
       return <BatchManagementPage />;
     }
@@ -463,14 +467,15 @@ export default function App() {
             );
           }
           if (screen.path === '/login') {
-            // If already authenticated, skip the login form and go to /landing.
+            // If already authenticated, skip the login form and offer
+            // "Continue as <name>" (the session check at the base URL).
             return (
               <Route
                 key={screen.path}
                 path={screen.path}
                 element={
                   isAuthenticated()
-                    ? <Navigate to={defaultProtectedRoute} replace />
+                    ? <Navigate to="/" replace />
                     : <LoginPage screen={screen} />
                 }
               />

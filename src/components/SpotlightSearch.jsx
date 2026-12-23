@@ -6,38 +6,6 @@ import useDebouncedValue from '../hooks/useDebouncedValue';
 import Avatar from './Avatar';
 import Icon from './Icon';
 
-const POS_KEY = 'spotlight_fab_pos_v2'; // v2: offsets measured from right/bottom
-const FAB_SIZE = 52;
-const EDGE = 16;
-const DRAG_THRESHOLD = 5; // px of movement before a press becomes a drag
-
-// Position is stored as {x: px from right, y: px from bottom} so the default
-// bottom-right anchor survives window resizes without drifting.
-function clampPos({ x, y }) {
-  const w = window.innerWidth || 0;
-  const h = window.innerHeight || 0;
-  const maxX = Math.max(EDGE, w - FAB_SIZE - EDGE);
-  const maxY = Math.max(EDGE, h - FAB_SIZE - EDGE);
-  return {
-    x: Math.min(Math.max(EDGE, x), maxX),
-    y: Math.min(Math.max(EDGE, y), maxY),
-  };
-}
-
-const DEFAULT_POS = { x: EDGE, y: EDGE };
-
-function loadPos() {
-  try {
-    const raw = localStorage.getItem(POS_KEY);
-    if (!raw) return DEFAULT_POS;
-    const p = JSON.parse(raw);
-    if (typeof p?.x !== 'number' || typeof p?.y !== 'number') return DEFAULT_POS;
-    return { x: p.x, y: p.y };
-  } catch {
-    return DEFAULT_POS;
-  }
-}
-
 const KIND_ORDER = ['page', 'student', 'staff', 'mentor', 'teacher'];
 const KIND_HEADINGS = {
   page: 'Pages',
@@ -47,54 +15,12 @@ const KIND_HEADINGS = {
   teacher: 'Teachers',
 };
 
+/** The search palette. It has no button of its own: the sidebar's Search,
+ *  the phone top bar and ⌘K / Ctrl+K open it. */
 export default function SpotlightSearch() {
   // Asks first when the page on screen has unsaved work.
   const navigate = useGuardedNavigate();
   const { user } = useUser() || {};
-
-  // ── Floating, draggable button ───────────────────────────────────────
-  const [pos, setPos] = useState(loadPos);
-  const dragRef = useRef(null); // { startX, startY, originX, originY, moved }
-  const [dragging, setDragging] = useState(false);
-
-  // Re-render on resize so the clamp below keeps the button on-screen.
-  const [, setViewportTick] = useState(0);
-  useEffect(() => {
-    const onResize = () => setViewportTick((t) => t + 1);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  const shownPos = clampPos(pos);
-
-  const onPointerDown = (e) => {
-    if (e.button != null && e.button !== 0) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    dragRef.current = { startX: e.clientX, startY: e.clientY, originX: shownPos.x, originY: shownPos.y, moved: false };
-  };
-  const onPointerMove = (e) => {
-    const d = dragRef.current;
-    if (!d) return;
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
-    if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-    if (!d.moved) { d.moved = true; setDragging(true); }
-    setPos(clampPos({ x: d.originX - dx, y: d.originY - dy }));
-  };
-  const onPointerUp = (e) => {
-    const d = dragRef.current;
-    dragRef.current = null;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-    if (!d) return;
-    if (d.moved) {
-      setDragging(false);
-      setPos((p) => {
-        localStorage.setItem(POS_KEY, JSON.stringify(p));
-        return p;
-      });
-    } else {
-      setOpen(true);
-    }
-  };
 
   // ── Palette state ────────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
@@ -195,20 +121,6 @@ export default function SpotlightSearch() {
 
   return (
     <>
-      <button
-        type="button"
-        className={`spotlight-fab${dragging ? ' dragging' : ''}`}
-        style={{ right: shownPos.x, bottom: shownPos.y }}
-        title="Spotlight Search (⌘K / Ctrl+K)"
-        aria-label="Open Spotlight Search"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => { dragRef.current = null; setDragging(false); }}
-      >
-        <Icon className="fa fa-search" />
-      </button>
-
       {open && (
         <div className="spotlight-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <div className="spotlight-panel" role="dialog" aria-modal="true" aria-label="Spotlight Search">

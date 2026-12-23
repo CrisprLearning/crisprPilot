@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { examError, getExam, listAllExamAttempts, listAllExams } from '../lib/examApi';
 import { listAllStudentBatches, listCandidateIdsInBatches } from '../lib/quizApi';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
+import PrepJourneyFilter, { PrepJourneyTag } from '../components/PrepJourneyFilter';
+import { NO_JOURNEY, matchesJourney, parseJourneyKey, journeyLabel } from '../lib/prepJourneys';
 import Select from '../components/Select';
 import { formatInstitute } from '../lib/instituteTime';
 import { instituteInputToDate } from '../lib/instituteTime';
@@ -140,7 +145,7 @@ function BatchMultiselect({ batches, selected, onChange, disabled }) {
             batches.map((batch) => (
               <label key={batch.id} className={`ear-batch-item${selected.includes(batch.id) ? ' selected' : ''}`}>
                 <input type="checkbox" checked={selected.includes(batch.id)} onChange={() => toggleBatch(batch.id)} />
-                <span>{batch.name}</span>
+                <span>{batch.label || batch.name}</span>
               </label>
             ))
           )}
@@ -170,6 +175,8 @@ export default function ExamAttemptReportPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  // '' = every journey ranked together; a journey key or NO_JOURNEY = its own rank list.
+  const [scopeJourney, setScopeJourney] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   // What the date range filter last corrected or refused, shown under the fields.
@@ -199,6 +206,7 @@ export default function ExamAttemptReportPage() {
     rank: true,
     studentName: true,
     rollNumber: true,
+    journey: false,
     totalScore: true,
     percentage: true,
     strikeRate: true,
@@ -305,8 +313,17 @@ export default function ExamAttemptReportPage() {
 
   const maxMarks = Number(exam?.maxMarks) || 0;
 
+  // The prep journeys the attempts were made under. Picking one ranks that
+  // journey among itself: ranks, the average and the exports follow it.
+  const attemptJourneyKeys = useMemo(() => [...new Set(attempts.map((a) => a.journeyKey).filter(Boolean))], [attempts]);
+  const hasUntaggedAttempts = useMemo(() => attempts.some((a) => !a.journeyKey), [attempts]);
+  const scopedAttempts = useMemo(() => attempts.filter((a) => matchesJourney(a.journeyKey, scopeJourney)), [attempts, scopeJourney]);
+  const scopeJourneyLabel = scopeJourney === NO_JOURNEY
+    ? 'No journey'
+    : scopeJourney ? journeyLabel(parseJourneyKey(scopeJourney)?.type, parseJourneyKey(scopeJourney)?.year) : '';
+
   const rankings = useMemo(() => {
-    const completed = attempts
+    const completed = scopedAttempts
       .filter((a) => a.status === 'completed')
       .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
       .reduce((list, a, i) => {
@@ -318,11 +335,11 @@ export default function ExamAttemptReportPage() {
         });
         return list;
       }, []);
-    const progress = attempts
+    const progress = scopedAttempts
       .filter((a) => a.status !== 'completed')
       .map((a) => ({ ...a, rank: '-', timeTaken: '-' }));
     return [...completed, ...progress];
-  }, [attempts]);
+  }, [scopedAttempts]);
 
   const completedRows = rankings.filter((r) => r.status === 'completed' && r.score != null);
   const averageScore = completedRows.length
@@ -404,11 +421,11 @@ export default function ExamAttemptReportPage() {
   }
 
   function clearFilters() {
-    setSearchQuery(''); setStatusFilter('all'); setDateFrom(''); setDateTo(''); setDateRangeNote({ type: '', text: '' });
+    setStatusFilter('all'); setDateFrom(''); setDateTo(''); setDateRangeNote({ type: '', text: '' });
     setSelectedCourseFilter(''); setSelectedBatchFilters([]); setCurrentPage(1);
   }
 
-  const hasActiveFilters = Boolean(searchQuery || statusFilter !== 'all' || dateFrom || dateTo || selectedCourseFilter || selectedBatchFilters.length);
+  const hasActiveFilters = Boolean(statusFilter !== 'all' || dateFrom || dateTo || selectedCourseFilter || selectedBatchFilters.length);
 
   const modalFilterCount = (statusFilter !== 'all' ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0) + (selectedCourseFilter ? 1 : 0) + (selectedBatchFilters.length ? 1 : 0);
   const hasModalFilters = modalFilterCount > 0;
@@ -426,6 +443,7 @@ export default function ExamAttemptReportPage() {
         case 'rank': return r.rank;
         case 'studentName': return r.studentName;
         case 'rollNumber': return r.rollNumber;
+        case 'journey': return r.journeyLabel || '-';
         case 'totalScore': return r.status === 'completed' && r.score != null ? r.score : '-';
         case 'percentage': return r.status === 'completed' ? (formatPercent(r.score, maxMarks) || '-') : '-';
         case 'strikeRate': return r.status === 'completed' && r.strikeRate != null ? `${r.strikeRate}%` : '-';
@@ -450,7 +468,7 @@ export default function ExamAttemptReportPage() {
   tbody tr:nth-child(even) { background: #f4f9fa; }
   @media print { body { margin: 12mm; } }
 </style></head><body>
-  <h1>${esc(examTitle)} — Rank List</h1>
+  <h1>${esc(examTitle)}${scopeJourneyLabel ? ` — ${esc(scopeJourneyLabel)}` : ''} — Rank List</h1>
   <div class="meta">${maxMarks > 0 ? `Maximum marks ${maxMarks} · ` : ''}${filteredRankings.length} record(s) · Generated ${formatInstitute(Date.now())}</div>
   <table><thead><tr>${headRow}</tr></thead><tbody>${bodyRows}</tbody></table>
   <script>window.onload = function () { window.print(); };</script>
@@ -481,7 +499,7 @@ export default function ExamAttemptReportPage() {
   }
 
   const exportColumnLabels = {
-    rank: 'Rank', studentName: 'Student Name', rollNumber: 'Roll Number',
+    rank: 'Rank', studentName: 'Student Name', rollNumber: 'Roll Number', journey: 'Prep Journey',
     totalScore: 'Total Score', percentage: 'Percentage', strikeRate: 'Strike Rate',
   };
   const examTitle = exam?.title || `Exam #${examId}`;
@@ -536,7 +554,7 @@ export default function ExamAttemptReportPage() {
   if (loadError) {
     return (
       <section className="report-page exam-attempt-report-page data-table-page">
-        <div className="ear-empty-state">
+        <div className="ear-empty-state" role="alert">
           <Icon className="ti ti-alert" />
           <h4>Could not load the report</h4>
           <p>{loadError}</p>
@@ -585,7 +603,7 @@ export default function ExamAttemptReportPage() {
         </div>
 
         <div className="ear-header-body">
-          <div className="ear-stats-row">
+          <div className="ear-stats-row" {...tilesLoading(isLoading)}>
             <div className="ear-stat-card">
               <div className="ear-stat-icon ear-stat-indigo"><Icon className="ti ti-user" /></div>
               <div className="ear-stat-info">
@@ -620,19 +638,19 @@ export default function ExamAttemptReportPage() {
 
       {/* ── Filter Bar ── */}
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon
-            className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`}
-            onClick={() => { if (searchQuery) { setSearchQuery(''); setCurrentPage(1); } }}
-            aria-hidden="true" />
-          <input aria-label="Search by student name or roll number"
-            type="text"
-            className="search-input"
-            placeholder="Search by student name or roll number..."
-            value={searchQuery}
-            onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }}
-          />
-        </div>
+        <SearchBar value={searchQuery} onChange={(text) => { setSearchQuery(text); setCurrentPage(1); }} placeholder="Search by student name or roll number..." />
+
+        {attemptJourneyKeys.length > 0 ? (
+          <span title="Ranks and the average are worked out within the prep journey picked.">
+            <PrepJourneyFilter
+              value={scopeJourney}
+              usedKeys={attemptJourneyKeys}
+              onlyUsed
+              allowNone={hasUntaggedAttempts}
+              onChange={(value) => { setScopeJourney(value); setCurrentPage(1); }}
+            />
+          </span>
+        ) : null}
 
         <button
           type="button"
@@ -676,6 +694,7 @@ export default function ExamAttemptReportPage() {
                 <th className={`sortable${sortColumn === 'rollNumber' ? ' active' : ''}`} onClick={() => toggleSort('rollNumber')}>
                   Roll Number <Icon className={`ti ${getSortIcon('rollNumber')} sort-icon`} />
                 </th>
+                <th>Prep Journey</th>
                 <th>Email</th>
                 <th>Status</th>
                 <th className={`sortable${sortColumn === 'score' ? ' active' : ''}`} onClick={() => toggleSort('score')}>
@@ -717,6 +736,7 @@ export default function ExamAttemptReportPage() {
                     </button>
                   </td>
                   <td className="ear-td-mono">{ranking.rollNumber || '—'}</td>
+                  <td>{ranking.journeyLabel ? <PrepJourneyTag label={ranking.journeyLabel} /> : <span className="ear-td-muted">—</span>}</td>
                   <td className="ear-td-muted">{ranking.studentEmail || '—'}</td>
                   <td>
                     <span className={`ear-status-badge ${ranking.status === 'completed' ? 'ear-status-completed' : 'ear-status-in-progress'}`}>
@@ -791,7 +811,7 @@ export default function ExamAttemptReportPage() {
       ) : (
         <div className="ear-empty-state">
           <Icon className="ti ti-search" />
-          <h4>No Results Found</h4>
+          <h4>No results found</h4>
           {batchFilterActive && membersLoading ? (
             <p>Applying the course / batch filter…</p>
           ) : batchFilterActive && membersError ? (
@@ -802,7 +822,7 @@ export default function ExamAttemptReportPage() {
               </button>
             </>
           ) : (
-            <p>{hasActiveFilters ? 'Try adjusting your search or filters.' : 'No students have attempted this exam yet.'}</p>
+            <p>{hasActiveFilters || searchQuery ? 'Try adjusting your search or filters.' : 'No students have attempted this exam yet.'}</p>
           )}
         </div>
       )}
@@ -841,21 +861,21 @@ export default function ExamAttemptReportPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input type="datetime-local" className="float-control" value={dateFrom} onChange={(e) => changeDateFrom(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
+                      <DateInput type="datetime-local" className="float-control" value={dateFrom} onChange={(e) => changeDateFrom(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
                       <span className="float-label">From Date &amp; Time</span>
                       <span className={`date-display ${!dateFrom ? 'is-empty' : ''}`}>{dateFrom ? formatDateTimeLabel(dateFrom) : 'Set Date & Time'}</span>
                     </div>
                   </label>
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input type="datetime-local" className="float-control" value={dateTo} min={dateFrom || undefined} aria-invalid={dateRangeNote.type === 'error'} onChange={(e) => changeDateTo(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
+                      <DateInput type="datetime-local" className="float-control" value={dateTo} min={dateFrom || undefined} aria-invalid={dateRangeNote.type === 'error'} onChange={(e) => changeDateTo(e.target.value)} onClick={openDateTimePicker} onKeyDown={openDateTimePicker} />
                       <span className="float-label">To Date &amp; Time</span>
                       <span className={`date-display ${!dateTo ? 'is-empty' : ''}`}>{dateTo ? formatDateTimeLabel(dateTo) : 'Set Date & Time'}</span>
                     </div>
                   </label>
                 </div>
                 {dateRangeNote.text ? (
-                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? '#b0123f' : '#64748b' }}>
+                  <p role={dateRangeNote.type === 'error' ? 'alert' : 'status'} style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600, color: dateRangeNote.type === 'error' ? 'var(--danger)' : 'var(--muted)' }}>
                     {dateRangeNote.text}
                   </p>
                 ) : null}
@@ -889,7 +909,7 @@ export default function ExamAttemptReportPage() {
                     </div>
                   </div>
                   {batchesError && (
-                    <div className="field-cell full-span" style={{ fontSize: 12, color: '#b0123f' }}>
+                    <div className="field-cell full-span" style={{ fontSize: 12, color: 'var(--danger)' }}>
                       Could not load courses and batches: {batchesError}{' '}
                       <button type="button" className="filter-clear-btn" onClick={loadBatches}>
                         <Icon className="ti ti-reload" /> Retry
@@ -922,16 +942,16 @@ export default function ExamAttemptReportPage() {
             <div className="ear-modal-body">
               <div className="ear-modal-center">
                 <div className="ear-modal-icon-circle ear-icon-teal">
-                  <Icon className="ti ti-file-pdf" style={{ fontSize: 32, color: '#005f73' }} />
+                  <Icon className="ti ti-file-pdf" style={{ fontSize: 32, color: 'var(--brand-ink)' }} />
                 </div>
                 <h4 className="ear-modal-heading">Confirm PDF Export</h4>
                 <p className="ear-modal-subtext">
-                  You are about to export <strong style={{ color: '#005f73' }}>{filteredRankings.length}</strong> record(s) to PDF.
+                  You are about to export <strong style={{ color: 'var(--brand-ink)' }}>{filteredRankings.length}</strong> record(s) to PDF.
                 </p>
                 <div className="ear-modal-info-box">
                   <div className="ear-modal-info-title" style={{ justifyContent: 'space-between' }}>
                     <span>
-                      <Icon className="ti ti-layout-list" style={{ color: '#005f73', marginRight: 5 }} />
+                      <Icon className="ti ti-layout-list" style={{ color: 'var(--brand-ink)', marginRight: 5 }} />
                       <strong>Select columns to include:</strong>
                     </span>
                     <button
@@ -957,7 +977,7 @@ export default function ExamAttemptReportPage() {
                             disabled={locked}
                           />
                           <span>{exportColumnLabels[col]}</span>
-                          {locked && <Icon className="ti ti-lock" style={{ fontSize: 10, color: '#64748b', marginLeft: 'auto' }} />}
+                          {locked && <Icon className="ti ti-lock" style={{ fontSize: 10, color: 'var(--muted)', marginLeft: 'auto' }} />}
                         </label>
                       );
                     })}
@@ -966,11 +986,11 @@ export default function ExamAttemptReportPage() {
                     <Icon className="ti ti-info-alt" /> Either Student Name or Roll Number must be selected. Either Rank or Total Score must be selected.
                   </div>
                 </div>
-                {hasActiveFilters && (
+                {(hasActiveFilters || searchQuery.trim()) && (
                   <div className="ear-modal-filter-notice">
-                    <Icon className="ti ti-filter" style={{ color: '#005f73', fontSize: 18 }} />
-                    <div style={{ fontSize: 12, color: '#005f73', lineHeight: 1.5 }}>
-                      Active filters are applied. Only filtered records will be exported.
+                    <Icon className="ti ti-filter" style={{ color: 'var(--brand-ink)', fontSize: 18 }} />
+                    <div style={{ fontSize: 12, color: 'var(--brand-ink)', lineHeight: 1.5 }}>
+                      Only the students who match your search and filters will be exported.
                     </div>
                   </div>
                 )}
@@ -1015,6 +1035,10 @@ export default function ExamAttemptReportPage() {
                 <div className="ear-attempt-detail-group">
                   <div className="ear-attempt-detail-label">Roll Number</div>
                   <div className="ear-attempt-detail-value ear-td-mono">{viewAttemptItem.rollNumber || '—'}</div>
+                </div>
+                <div className="ear-attempt-detail-group">
+                  <div className="ear-attempt-detail-label">Prep Journey</div>
+                  <div className="ear-attempt-detail-value">{viewAttemptItem.journeyLabel || '—'}</div>
                 </div>
                 <div className="ear-attempt-detail-group">
                   <div className="ear-attempt-detail-label">Email</div>

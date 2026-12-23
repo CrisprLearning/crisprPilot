@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { useSearchParams } from 'react-router-dom';
 import { apiError } from '../lib/api';
 import { Can, usePermission } from '../lib/userStore';
@@ -26,7 +27,9 @@ import { dateInputToExpiry, formatDate, formatExpiry, isExpired, listAllBatches 
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import ChapterQuestions, { DifficultyMix } from './DailyPracticeQuestions';
 // The list, state, field, tab and batch-grant styles are the eBooks ones.
 import './EbooksPage.css';
@@ -51,32 +54,6 @@ function SkeletonRows({ rows = 4, columns }) {
         </tr>
       ))}
     </tbody>
-  );
-}
-
-function KebabMenu({ label, children }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    function handler(event) {
-      if (ref.current && !ref.current.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  return (
-    <div className="kebab-menu-container" ref={ref}>
-      <button type="button" className="kebab-button" aria-label={label} onClick={() => setOpen((v) => !v)}>
-        <Icon className="ti ti-more-alt" />
-      </button>
-      {open && (
-        <div className="kebab-dropdown active">
-          {children({ close: () => setOpen(false) })}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -217,7 +194,7 @@ function AccessModal({ set, canEdit, onClose, onChanged, showToast }) {
 
   const given = useMemo(() => new Set(batches.filter((b) => b.status === 1).map((b) => String(b.batchId))), [batches]);
   const options = useMemo(
-    () => allBatches.map((b) => ({ value: String(b.id), label: given.has(String(b.id)) ? `${b.name} (has the set)` : b.name })),
+    () => allBatches.map((b) => ({ value: String(b.id), label: given.has(String(b.id)) ? `${b.label} (has the set)` : b.label })),
     [allBatches, given],
   );
   const alreadyGiven = given.has(batchId);
@@ -293,7 +270,7 @@ function AccessModal({ set, canEdit, onClose, onChanged, showToast }) {
               </div>
               <div className="eb-field">
                 <label htmlFor="dp-grant-expiry">Access ends (optional)</label>
-                <input id="dp-grant-expiry" type="date" min={todayInputValue()} value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+                <DateInput id="dp-grant-expiry" type="date" min={todayInputValue()} value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
               </div>
               <button type="button" className="legacy-btn legacy-btn-primary" onClick={grant} disabled={!batchId || busy}>
                 <Icon className="ti ti-plus" /> {alreadyGiven ? 'Update Access' : 'Give Set'}
@@ -308,7 +285,7 @@ function AccessModal({ set, canEdit, onClose, onChanged, showToast }) {
           {loadError ? (
             <div className="eb-state" role="alert">
               <p>{loadError}</p>
-              <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
             </div>
           ) : !loading && batches.length === 0 ? (
             <div className="eb-state">
@@ -324,7 +301,7 @@ function AccessModal({ set, canEdit, onClose, onChanged, showToast }) {
                     <th>Access ends</th>
                     <th>Status</th>
                     <th>Given on</th>
-                    {canEdit && <th className="eb-action-column">Action</th>}
+                    {canEdit && <th className="eb-action-column" aria-label="Actions" />}
                   </tr>
                 </thead>
                 {loading ? <SkeletonRows rows={3} columns={canEdit ? 6 : 5} /> : (
@@ -351,11 +328,7 @@ function AccessModal({ set, canEdit, onClose, onChanged, showToast }) {
                           </td>
                           {canEdit && (
                             <td className="eb-action-column">
-                              {active && (
-                                <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" onClick={() => takeBack(batch)} disabled={busy}>
-                                  Take Back
-                                </button>
-                              )}
+                              <ActionMenu label="Batch actions" disabled={busy} items={[active && { icon: 'ti-back-left', label: 'Take Back', danger: true, onClick: () => takeBack(batch) }]} />
                             </td>
                           )}
                         </tr>
@@ -469,9 +442,9 @@ function SetChapters({ setId, canEdit, onBack, onOpenChapter, showToast }) {
         <button type="button" className="eb-link dp-back" onClick={onBack}><Icon className="ti ti-angle-left" /> All sets</button>
         <div className="eb-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h3>The set could not be loaded</h3>
+          <h3>Could not load the set</h3>
           <p>{loadError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       </>
     );
@@ -539,7 +512,7 @@ function SetChapters({ setId, canEdit, onBack, onOpenChapter, showToast }) {
                 <th>Questions</th>
                 <th>Easy · Medium · Hard</th>
                 <th>Status</th>
-                <th className="eb-action-column">Actions</th>
+                <th className="eb-action-column" aria-label="Actions" />
               </tr>
             </thead>
             {loading ? <SkeletonRows columns={columns} /> : (
@@ -571,28 +544,12 @@ function SetChapters({ setId, canEdit, onBack, onOpenChapter, showToast }) {
                       <td><DifficultyMix mix={chapter.mix} /></td>
                       <td><span className={`status-pill ${shown ? 'status-active' : 'status-inactive'}`}>{shown ? 'Shown' : 'Hidden'}</span></td>
                       <td className="eb-action-column">
-                        <div className="eb-row-actions">
-                          <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" onClick={() => onOpenChapter(chapter.id)}>
-                            <Icon className="ti ti-write" /> Questions
-                          </button>
-                          {canEdit && (
-                            <KebabMenu label="Chapter actions">
-                              {({ close }) => (
-                                <>
-                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); setEditing(chapter); }}>
-                                    <Icon className="ti ti-pencil" /><span>Edit</span>
-                                  </button>
-                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); toggleChapter(chapter); }}>
-                                    <Icon className="ti ti-power-off" /><span>{shown ? 'Hide' : 'Show'}</span>
-                                  </button>
-                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); removeChapter(chapter); }}>
-                                    <Icon className="ti ti-trash" /><span>Delete</span>
-                                  </button>
-                                </>
-                              )}
-                            </KebabMenu>
-                          )}
-                        </div>
+                        <ActionMenu label="Chapter actions" items={[
+                          { icon: 'ti-write', label: 'Questions', onClick: () => onOpenChapter(chapter.id) },
+                          canEdit && { icon: 'ti-pencil', label: 'Edit', onClick: () => setEditing(chapter) },
+                          canEdit && { icon: 'ti-power-off', label: shown ? 'Hide' : 'Show', onClick: () => toggleChapter(chapter) },
+                          canEdit && { icon: 'ti-trash', label: 'Delete', danger: true, onClick: () => removeChapter(chapter) },
+                        ]} />
                       </td>
                     </tr>
                   );
@@ -730,7 +687,7 @@ function SetList({ canEdit, onOpenSet, showToast }) {
     }
   };
 
-  const filtered = Boolean(searchKey || status);
+  const filtered = Boolean(status);
 
   return (
     <>
@@ -750,33 +707,24 @@ function SetList({ canEdit, onOpenSet, showToast }) {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search sets by title"
-            type="text"
-            className="search-input"
-            placeholder="Search sets by title..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search sets by title..." />
         <FilterDropdown label="All Sets" value={status} options={STATUS_OPTIONS} ariaLabel="Filter by status" onChange={setStatus} />
         {filtered ? (
-          <button type="button" className="payments-clear-btn" onClick={() => { setSearchInput(''); setStatus(''); }}><Icon className="ti ti-close" /> Clear</button>
+          <button type="button" className="payments-clear-btn" onClick={() => setStatus('')}><Icon className="ti ti-close" /> Clear</button>
         ) : null}
       </div>
 
       {loadError ? (
         <div className="eb-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h3>Sets could not be loaded</h3>
+          <h3>Could not load sets</h3>
           <p>{loadError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : !loading && sets.length === 0 ? (
         <div className="eb-state">
           <Icon className="ti ti-target" />
-          {filtered ? (
+          {filtered || searchKey ? (
             <>
               <h3>No matching sets</h3>
               <p>Try a different search or status.</p>
@@ -799,7 +747,7 @@ function SetList({ canEdit, onOpenSet, showToast }) {
                 <th>Status</th>
                 <th>Batches</th>
                 <th>Updated</th>
-                <th className="eb-action-column">Actions</th>
+                <th className="eb-action-column" aria-label="Actions" />
               </tr>
             </thead>
             {loading ? <SkeletonRows columns={7} /> : (
@@ -822,28 +770,12 @@ function SetList({ canEdit, onOpenSet, showToast }) {
                       </td>
                       <td>{formatDate(set.lastUpdatedAt || set.createdAt)}</td>
                       <td className="eb-action-column">
-                        <div className="eb-row-actions">
-                          <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" onClick={() => onOpenSet(set.id)}>
-                            <Icon className="ti ti-agenda" /> Chapters
-                          </button>
-                          {canEdit && (
-                            <KebabMenu label="Set actions">
-                              {({ close }) => (
-                                <>
-                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); setEditing(set); }}>
-                                    <Icon className="ti ti-pencil" /><span>Edit</span>
-                                  </button>
-                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); toggle(set); }}>
-                                    <Icon className="ti ti-power-off" /><span>{on ? 'Switch off' : 'Switch on'}</span>
-                                  </button>
-                                  <button type="button" className="kebab-dropdown-item" onClick={() => { close(); remove(set); }}>
-                                    <Icon className="ti ti-trash" /><span>Delete</span>
-                                  </button>
-                                </>
-                              )}
-                            </KebabMenu>
-                          )}
-                        </div>
+                        <ActionMenu label="Set actions" items={[
+                          { icon: 'ti-agenda', label: 'Chapters', onClick: () => onOpenSet(set.id) },
+                          canEdit && { icon: 'ti-pencil', label: 'Edit', onClick: () => setEditing(set) },
+                          canEdit && { icon: 'ti-power-off', label: on ? 'Switch Off' : 'Switch On', onClick: () => toggle(set) },
+                          canEdit && { icon: 'ti-trash', label: 'Delete', danger: true, onClick: () => remove(set) },
+                        ]} />
                       </td>
                     </tr>
                   );

@@ -144,7 +144,7 @@ export default function MyDaySection({ showToast }) {
       <div className="home-card tk-myday-card">
         {loading && !day ? <p className="tk-myday-empty">Loading your day…</p> : null}
         {error && !day ? (
-          <p className="tk-myday-empty">{error} <button type="button" className="tk-myday-open" onClick={() => { setLoading(true); load(); }}>Try again</button></p>
+          <p className="tk-myday-empty">{error} <button type="button" className="tk-myday-open" onClick={() => { setLoading(true); load(); }}>Retry</button></p>
         ) : null}
 
         {day ? (

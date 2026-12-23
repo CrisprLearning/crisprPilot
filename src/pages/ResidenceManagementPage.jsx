@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { api, apiError, apiFieldErrors } from '../lib/api';
 import FilterDropdown from '../components/FilterDropdown';
 import { Can, usePermission } from '../lib/userStore';
@@ -22,7 +23,10 @@ import {
 import { getHostelFeeStatement } from '../lib/hostelFeeApi';
 import HostelReportsDrawer from '../components/hostel/HostelReportsDrawer';
 import useDebouncedValue from '../hooks/useDebouncedValue';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import './ResidenceManagementPage.css';
@@ -330,6 +334,7 @@ export default function ResidenceManagementPage() {
   const [studentsModalOpen, setStudentsModalOpen] = useState(false);
   const [residenceStudents, setResidenceStudents] = useState([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
+  const [studentsError, setStudentsError] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
   const [studentHouseFilter, setStudentHouseFilter] = useState('');
   const [studentPage, setStudentPage] = useState(1);
@@ -363,8 +368,10 @@ export default function ResidenceManagementPage() {
   const kebabRef = useRef(null);
   const candidateBoxRef = useRef(null);
 
+  const [listError, setListError] = useState('');
   const loadResidences = useCallback(async (signal = { cancelled: false }) => {
     setIsLoading(true);
+    setListError('');
     try {
       const response = await listResidences({
         activeOnly: statusFilter === 'active' ? 1 : 0,
@@ -384,7 +391,7 @@ export default function ResidenceManagementPage() {
         setResidences([]);
         setTotal(0);
         setTotalPages(1);
-        showToast('error', 'Could not load residences', apiError(error, 'Failed to load residences.').message);
+        setListError(apiError(error, 'Please try again.').message);
       }
     } finally {
       if (!signal.cancelled) setIsLoading(false);
@@ -735,17 +742,18 @@ export default function ResidenceManagementPage() {
   const loadStudents = useCallback(async (residenceId, q, stay = 'current') => {
     if (!residenceId) return;
     setStudentsLoading(true);
+    setStudentsError('');
     try {
       const resp = await listResidenceStudents(residenceId, { q, perPage: 100, page: 1, stay });
       const rows = resp?.data || resp?.students || resp || [];
       setResidenceStudents(Array.isArray(rows) ? rows : []);
     } catch (error) {
       setResidenceStudents([]);
-      showToast('error', 'Load failed', apiError(error, 'Could not load students.').message);
+      setStudentsError(apiError(error, 'Please try again.').message);
     } finally {
       setStudentsLoading(false);
     }
-  }, [showToast]);
+  }, []);
 
   function askDisable(residence) {
     setActiveKebabId(null);
@@ -911,10 +919,11 @@ export default function ResidenceManagementPage() {
       setCandidates(rows);
     } catch (error) {
       setCandidates([]);
+      showToast('error', 'Could not search students', apiError(error, 'Please try again.').message);
     } finally {
       setCandidatesLoading(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     if (!mapDrawerOpen) return undefined;
@@ -995,19 +1004,7 @@ export default function ResidenceManagementPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon
-            className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`}
-            onClick={() => { setSearchQuery(''); setCurrentPage(1); }}
-            aria-hidden="true" />
-          <input aria-label="Search residences by name, code, or address"
-            type="text"
-            className="search-input"
-            value={searchQuery}
-            onChange={(event) => { setSearchQuery(event.target.value); setCurrentPage(1); }}
-            placeholder="Search residences by name, code, or address..."
-          />
-        </div>
+        <SearchBar value={searchQuery} onChange={(text) => { setSearchQuery(text); setCurrentPage(1); }} placeholder="Search residences by name, code, or address..." />
         <FilterDropdown
           label="Active only"
           value={statusFilter}
@@ -1019,10 +1016,14 @@ export default function ResidenceManagementPage() {
         />
       </div>
 
-      {(!isLoading && total === 0) ? (
+      {(!isLoading && listError) ? (
+        <StateBlock error title="Could not load residences" onRetry={() => loadResidences()}>{listError}</StateBlock>
+      ) : null}
+
+      {(!isLoading && !listError && total === 0) ? (
         <div className="empty-state">
           <Icon className="ti ti-home" />
-          <h3>No Residences Found</h3>
+          <h3>No residences found</h3>
           <p>{debouncedSearchQuery.trim() ? 'No residence matches your search. Try another name, code or address.' : 'Add your first residence to start managing student housing.'}</p>
         </div>
       ) : null}
@@ -1037,7 +1038,7 @@ export default function ResidenceManagementPage() {
                 <th className="center-align">For</th>
                 <th className="center-align">Occupancy</th>
                 <th className="center-align">Free</th>
-                <th className="center-align actions-column">Actions</th>
+                <th className="center-align actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -1107,7 +1108,7 @@ export default function ResidenceManagementPage() {
                       <td className="center-align" title={`${occupied} of ${capacity} places taken`}>
                         <strong>{rate}%</strong>
                         <div className="course-info muted">{occupied} / {capacity}</div>
-                        <div aria-hidden="true" style={{ width: 80, height: 6, background: 'rgba(0,0,0,0.08)', borderRadius: 999, overflow: 'hidden', margin: '4px auto 0' }}>
+                        <div aria-hidden="true" style={{ width: 80, height: 6, background: 'rgba(var(--tint-ink), 0.08)', borderRadius: 999, overflow: 'hidden', margin: '4px auto 0' }}>
                           <div style={{ width: `${Math.min(100, rate)}%`, height: '100%', background: rate >= 90 ? '#d1174a' : rate >= 70 ? '#d97706' : '#146a62' }} />
                         </div>
                       </td>
@@ -1402,7 +1403,7 @@ export default function ResidenceManagementPage() {
                   </div>
                   <div className="rm-curfew-row">
                     <label className={`float-field ${formErrors.curfew ? 'has-error' : ''}`}>
-                      <input
+                      <DateInput
                         type="time"
                         className="float-control"
                         aria-label="Curfew starts"
@@ -1412,7 +1413,7 @@ export default function ResidenceManagementPage() {
                       <span className="float-label">Starts</span>
                     </label>
                     <label className={`float-field ${formErrors.curfew ? 'has-error' : ''}`}>
-                      <input
+                      <DateInput
                         type="time"
                         className="float-control"
                         aria-label="Curfew ends"
@@ -1534,7 +1535,7 @@ export default function ResidenceManagementPage() {
                 </button>
               </div>
               <p className="field-hint" style={{ margin: '0 0 8px' }}>Set charges every student of this hostel pays each month on top of the rent of their house, such as a mess fee. They are added to the monthly invoice.</p>
-              {formErrors.monthlyCharges && <p className="field-error" style={{ margin: '0 0 8px', color: '#d1174a' }}>{formErrors.monthlyCharges}</p>}
+              {formErrors.monthlyCharges && <p className="field-error" style={{ margin: '0 0 8px', color: 'var(--rose-55)' }}>{formErrors.monthlyCharges}</p>}
               {draft.monthlyCharges.length === 0 ? (
                 <p className="field-hint" style={{ margin: 0 }}>No set charges: the monthly invoice is the rent alone.</p>
               ) : draft.monthlyCharges.map((charge, index) => (
@@ -1575,7 +1576,7 @@ export default function ResidenceManagementPage() {
                 </button>
               </div>
               <p className="field-hint" style={{ margin: '0 0 8px' }}>Define the houses/rooms inside this residence. The monthly fee is the rent a student in that house is invoiced each month.</p>
-              {formErrors.houses && <p className="field-error" style={{ margin: '0 0 8px', color: '#d1174a' }}>{formErrors.houses}</p>}
+              {formErrors.houses && <p className="field-error" style={{ margin: '0 0 8px', color: 'var(--rose-55)' }}>{formErrors.houses}</p>}
               <div className="students-table-container" style={{ marginTop: 0 }}>
                 <table className="students-table">
                   <thead>
@@ -1585,7 +1586,7 @@ export default function ResidenceManagementPage() {
                       <th className="center-align">Floor</th>
                       <th className="center-align">Monthly Fee / Person ({currencySymbol()})</th>
                       <th>Amenities</th>
-                      <th className="center-align actions-column">&nbsp;</th>
+                      <th className="center-align actions-column" aria-label="Actions" />
                     </tr>
                   </thead>
                   <tbody>
@@ -1648,9 +1649,9 @@ export default function ResidenceManagementPage() {
                                   onClick={() => toggleHouseAmenity(index, amenity)}
                                   style={{
                                     cursor: 'pointer',
-                                    border: selected ? '1px solid #005f73' : '1px solid rgba(0,0,0,0.12)',
-                                    background: selected ? '#005f73' : '#fff',
-                                    color: selected ? '#fff' : 'rgba(0,0,0,0.7)',
+                                    border: selected ? '1px solid var(--brand-ink)' : '1px solid rgba(var(--tint-ink), 0.12)',
+                                    background: selected ? '#005f73' : 'var(--panel)',
+                                    color: selected ? '#fff' : 'rgba(var(--tint-ink), 0.7)',
                                     padding: '4px 10px',
                                     borderRadius: 999,
                                     fontSize: 12,
@@ -1680,9 +1681,7 @@ export default function ResidenceManagementPage() {
                           </div>
                         </td>
                         <td className="center-align">
-                          <button aria-label="Row actions" aria-haspopup="menu" type="button" className="kebab-button" title="Remove" onClick={() => removeHouseRow(index)}>
-                            <Icon className="ti ti-trash" />
-                          </button>
+                          <ActionMenu label="House actions" items={[{ icon: 'ti-trash', label: 'Remove', danger: true, onClick: () => removeHouseRow(index) }]} />
                         </td>
                       </tr>
                     ))}
@@ -1739,7 +1738,7 @@ export default function ResidenceManagementPage() {
                       <span className="rd-stat-lbl">Occupied</span>
                     </div>
                     <div className="rd-stat">
-                      <span className="rd-stat-val" style={{ color: '#146a62' }}>{getAvailable(selectedResidence)}</span>
+                      <span className="rd-stat-val" style={{ color: 'var(--success)' }}>{getAvailable(selectedResidence)}</span>
                       <span className="rd-stat-lbl">Available</span>
                     </div>
                     <div className="rd-stat">
@@ -1836,7 +1835,7 @@ export default function ResidenceManagementPage() {
                         <th className="center-align">Availability</th>
                         <th className="center-align">Monthly Fee</th>
                         <th>Amenities</th>
-                        <th className="center-align" />
+                        <th className="center-align" aria-label="Actions" />
                       </tr>
                     </thead>
                     <tbody>
@@ -1854,7 +1853,7 @@ export default function ResidenceManagementPage() {
                             <td className="center-align">
                               {hOcc} / {hCap}
                               <div aria-hidden="true" style={{
-                                width: 80, height: 6, background: 'rgba(0,0,0,0.08)', borderRadius: 999,
+                                width: 80, height: 6, background: 'rgba(var(--tint-ink), 0.08)', borderRadius: 999,
                                 overflow: 'hidden', margin: '4px auto 0',
                               }}>
                                 <div style={{
@@ -1880,14 +1879,7 @@ export default function ResidenceManagementPage() {
                               </div>
                             </td>
                             <td className="center-align">
-                              <button
-                                type="button"
-                                className="rd-link-btn"
-                                disabled={hOcc === 0}
-                                onClick={() => selectedResidence && openStudentsModal(selectedResidence, h.house)}
-                              >
-                                View Inmates
-                              </button>
+                              <ActionMenu label={`Actions for ${h.house}`} items={[{ icon: 'ti-user', label: 'View Inmates', disabled: hOcc === 0, onClick: () => selectedResidence && openStudentsModal(selectedResidence, h.house) }]} />
                             </td>
                           </tr>
                         );
@@ -1940,19 +1932,7 @@ export default function ResidenceManagementPage() {
           </div>
           <div className="legacy-modal-body">
             <div className="filter-bar" style={{ marginTop: 0 }}>
-              <div className="search-wrapper">
-                <Icon
-                  className={`ti ${studentSearch ? 'ti-close' : 'ti-search'}`}
-                  onClick={() => { setStudentSearch(''); setStudentPage(1); }}
-                  aria-hidden="true" />
-                <input aria-label="Search residents by name or mobile"
-                  type="text"
-                  className="search-input"
-                  value={studentSearch}
-                  onChange={(e) => { setStudentSearch(e.target.value); setStudentPage(1); }}
-                  placeholder="Search residents by name or mobile..."
-                />
-              </div>
+              <SearchBar value={studentSearch} onChange={(text) => { setStudentSearch(text); setStudentPage(1); }} placeholder="Search residents by name or mobile..." />
               <FilterDropdown
                 label="Staying now"
                 ariaLabel="Current or past residents"
@@ -1988,7 +1968,7 @@ export default function ResidenceManagementPage() {
                         <th className="center-align">Refund</th>
                         <th>Notes</th>
                       </>
-                    ) : <th className="center-align actions-column">Actions</th>}
+                    ) : <th className="center-align actions-column" aria-label="Actions" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -2000,6 +1980,8 @@ export default function ResidenceManagementPage() {
                         ))}
                       </tr>
                     ))
+                  ) : studentsError ? (
+                    <tr><td colSpan={studentStay === 'past' ? 7 : 5}><StateBlock compact error title="Could not load students" onRetry={() => loadStudents(selectedResidence.id, '', studentStay)}>{studentsError}</StateBlock></td></tr>
                   ) : residenceStudents.length === 0 ? (
                     <tr><td colSpan={studentStay === 'past' ? 7 : 5} className="center-align muted">{studentStay === 'past' ? 'No student has been relieved from this residence.' : 'No students allotted yet.'}</td></tr>
                   ) : pagedStudents.length === 0 ? (
@@ -2021,11 +2003,7 @@ export default function ResidenceManagementPage() {
                         </>
                       ) : (
                         <td className="center-align">
-                          {can(PERMS.RESIDENCES_STUDENTS_EDIT) ? (
-                            <button type="button" className="legacy-btn" onClick={() => openRelieve(s)}>
-                              <Icon className="ti ti-export" /> Relieve
-                            </button>
-                          ) : '—'}
+                          <ActionMenu label="Inmate actions" empty="—" items={[can(PERMS.RESIDENCES_STUDENTS_EDIT) && { icon: 'ti-export', label: 'Relieve', danger: true, onClick: () => openRelieve(s) }]} />
                         </td>
                       )}
                     </tr>
@@ -2127,7 +2105,7 @@ export default function ResidenceManagementPage() {
                     className="residence-typeahead-menu"
                     style={{
                       position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0,
-                      background: '#fff', border: '1px solid var(--line, rgba(0,0,0,0.12))', borderRadius: 8,
+                      background: 'var(--panel)', border: '1px solid var(--line, rgba(0,0,0,0.12))', borderRadius: 8,
                       boxShadow: '0 14px 38px rgba(0,0,0,0.12)', zIndex: 30,
                       maxHeight: 260, overflowY: 'auto',
                     }}
@@ -2152,8 +2130,8 @@ export default function ResidenceManagementPage() {
                           onMouseDown={(e) => { e.preventDefault(); pickCandidate(c); }}
                           style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-                            width: '100%', textAlign: 'left', background: selectedCandidate?.id === c.id ? '#f1f9fb' : (place ? '#f8fafc' : '#fff'),
-                            border: 'none', borderTop: '1px solid #f3f5f6', cursor: place ? 'not-allowed' : 'pointer', padding: '8px 12px',
+                            width: '100%', textAlign: 'left', background: selectedCandidate?.id === c.id ? 'var(--surface-sunken)' : (place ? 'var(--surface-sunken)' : 'var(--panel)'),
+                            border: 'none', borderTop: '1px solid var(--bg)', cursor: place ? 'not-allowed' : 'pointer', padding: '8px 12px',
                           }}
                         >
                           <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -2200,7 +2178,7 @@ export default function ResidenceManagementPage() {
               </label>
               <label className="field-cell" style={{ marginTop: 14 }}>
                 <div className="float-field float-always">
-                  <input type="date" className="float-control" aria-label="Allotment date" value={allotDate} max={instituteToday()} onChange={(e) => setAllotDate(e.target.value)} />
+                  <DateInput type="date" className="float-control" aria-label="Allotment date" value={allotDate} max={instituteToday()} onChange={(e) => setAllotDate(e.target.value)} />
                   <span className="float-label">Allotment Date (Date of Occupancy) <span className="req">*</span></span>
                 </div>
               </label>
@@ -2257,14 +2235,14 @@ export default function ResidenceManagementPage() {
                 <p className="field-hint" style={{ margin: '0 0 10px' }}>Only this stay{relieveStay?.allottedOn ? ` (from ${formatDate(relieveStay.allottedOn)})` : ''} is shown: what was invoiced and paid for it, and the caution deposit held for it. Rent is due in advance, within the first 5 days of each month.</p>
                 {!canSeeFees && <p className="field-hint" style={{ margin: 0 }}>You do not have access to hostel fees, so the payment history is not shown.</p>}
                 {relieve.loading && <p className="field-hint" style={{ margin: 0 }} aria-busy="true">Loading the payment history…</p>}
-                {relieve.error && <p className="field-error" style={{ margin: 0, color: '#d1174a' }} role="alert">{relieve.error}</p>}
+                {relieve.error && <p className="field-error" style={{ margin: 0, color: 'var(--rose-55)' }} role="alert">{relieve.error}</p>}
                 {relieve.statement && !relieveStay && <p className="field-hint" style={{ margin: 0 }}>There is no payment history for this stay.</p>}
                 {relieveStay && (
                   <>
                     <div className="rd-stats-inline" style={{ marginBottom: 12 }}>
                       <div className="rd-stat"><span className="rd-stat-val">{money(relieveStay.totals.invoiced, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Invoiced</span></div>
-                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: '#146a62' }}>{money(relieveStay.totals.paid, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Paid</span></div>
-                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: relieveStay.totals.balance > 0 ? '#d1174a' : undefined }}>{money(relieveStay.totals.balance, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Balance Due</span></div>
+                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: 'var(--success)' }}>{money(relieveStay.totals.paid, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Paid</span></div>
+                      <div className="rd-stat"><span className="rd-stat-val" style={{ color: relieveStay.totals.balance > 0 ? 'var(--rose-55)' : undefined }}>{money(relieveStay.totals.balance, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Balance Due</span></div>
                       <div className="rd-stat"><span className="rd-stat-val">{money(relieveStay.totals.depositPaid, relieveStay.totals.currency)}</span><span className="rd-stat-lbl">Deposit Paid</span></div>
                     </div>
                     <div className="students-table-container" style={{ marginTop: 0 }}>
@@ -2297,7 +2275,7 @@ export default function ResidenceManagementPage() {
                               <td>
                                 <span
                                   className={`badge ${invoice.status === 'paid' ? 'badge-success' : 'badge-warning'}`}
-                                  style={invoice.status === 'overdue' ? { background: '#ffe3ea', color: '#b0123f' } : undefined}
+                                  style={invoice.status === 'overdue' ? { background: 'var(--rose-94)', color: 'var(--danger)' } : undefined}
                                 >
                                   {invoice.status}
                                 </span>
@@ -2309,7 +2287,7 @@ export default function ResidenceManagementPage() {
                     </div>
                     {relieveStay.earlier?.invoices?.length > 0 && (
                       <div style={{ marginTop: 14 }}>
-                        <div className="asset-form-section-title" style={{ color: '#b0123f' }}>
+                        <div className="asset-form-section-title" style={{ color: 'var(--danger)' }}>
                           <Icon className="ti ti-alert" /> Still unpaid from an earlier stay: {money(relieveStay.earlier.balance)}
                         </div>
                         <p className="field-hint" style={{ margin: '0 0 8px' }}>Not part of this stay, and not counted in the figures above.</p>
@@ -2333,7 +2311,7 @@ export default function ResidenceManagementPage() {
                                   </td>
                                   <td className="center-align">{money(invoice.amount, invoice.currency)}</td>
                                   <td className="center-align">{money(invoice.amountPaid, invoice.currency)}</td>
-                                  <td className="center-align" style={{ color: '#d1174a' }}>{money(invoice.balance, invoice.currency)}</td>
+                                  <td className="center-align" style={{ color: 'var(--rose-55)' }}>{money(invoice.balance, invoice.currency)}</td>
                                   <td>{formatDate(invoice.dueOn)}</td>
                                 </tr>
                               ))}
@@ -2351,7 +2329,7 @@ export default function ResidenceManagementPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className={`float-field float-always ${relieveErrors.relievedOn ? 'has-error' : ''}`}>
-                      <input
+                      <DateInput
                         type="date"
                         className="float-control"
                         aria-label="Relieving date"
@@ -2400,7 +2378,7 @@ export default function ResidenceManagementPage() {
                     {relieveErrors.notes && <span className="field-error">{relieveErrors.notes}</span>}
                   </label>
                 </div>
-                {relieveErrors.form && <p className="field-error" style={{ margin: '10px 0 0', color: '#d1174a' }} role="alert">{relieveErrors.form}</p>}
+                {relieveErrors.form && <p className="field-error" style={{ margin: '10px 0 0', color: 'var(--rose-55)' }} role="alert">{relieveErrors.form}</p>}
               </div>
             </div>
             <div className="legacy-modal-footer" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 16 }}>

@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import { apiError } from '../lib/api';
@@ -15,10 +18,10 @@ import './PyqAppPage.css';
 // students themselves with their numbers. Read only.
 
 const METRICS = [
-  { key: 'newUsers', label: 'New Sign-ups', icon: 'ti-user', unit: 'sign-ups' },
-  { key: 'activeUsers', label: 'Active Students', icon: 'ti-pulse', unit: 'students', tracked: true },
-  { key: 'signIns', label: 'Sign-ins', icon: 'ti-key', unit: 'sign-ins', tracked: true },
-  { key: 'testsSubmitted', label: 'Tests Submitted', icon: 'ti-pencil-alt', unit: 'tests' },
+  { key: 'newUsers', label: 'New Sign-ups', icon: 'ti-user', tone: 'teal', unit: 'sign-ups' },
+  { key: 'activeUsers', label: 'Active Students', icon: 'ti-pulse', tone: 'green', unit: 'students', tracked: true },
+  { key: 'signIns', label: 'Sign-ins', icon: 'ti-key', tone: 'orange', unit: 'sign-ins', tracked: true },
+  { key: 'testsSubmitted', label: 'Tests Submitted', icon: 'ti-pencil-alt', tone: 'indigo', unit: 'tests' },
 ];
 
 const STAGES = {
@@ -38,7 +41,7 @@ const TESTED_OPTIONS = [
   { value: 'no', label: 'No test yet' },
 ];
 const SORT_OPTIONS = [
-  { value: 'joined', label: 'Newest first' },
+  { value: '', label: 'Newest first' },
   { value: 'last_active', label: 'Last active' },
   { value: 'tests', label: 'Most tests' },
 ];
@@ -228,7 +231,7 @@ function Students({ range, exams }) {
   const filtered = searchKey || exam || tested;
 
   return (
-    <section className="pq-students data-table-page">
+    <section className="pq-students">
       <div className="pq-students-head">
         <h3>Students</h3>
         <div className="pq-presets" role="group" aria-label="Which students">
@@ -238,13 +241,10 @@ function Students({ range, exams }) {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input aria-label="Search by name or mobile number" type="text" className="search-input" placeholder="Search by name or mobile number..." value={search} onChange={(event) => setSearch(event.target.value)} />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by name or mobile number..." />
         <FilterDropdown label="All Exams" value={exam} options={examOptions} ariaLabel="Filter by exam" onChange={(value) => { setExam(value); setPage(1); }} />
         <FilterDropdown label="Any Usage" value={tested} options={TESTED_OPTIONS} ariaLabel="Filter by usage" onChange={(value) => { setTested(value); setPage(1); }} />
-        <FilterDropdown label="Newest first" value={sort} options={SORT_OPTIONS} ariaLabel="Sort by" onChange={(value) => { setSort(value || 'joined'); setPage(1); }} />
+        <FilterDropdown label="Newest first" value={sort === 'joined' ? '' : sort} options={SORT_OPTIONS} ariaLabel="Sort by" onChange={(value) => { setSort(value || 'joined'); setPage(1); }} />
       </div>
 
       <div className="students-table-container">
@@ -263,7 +263,7 @@ function Students({ range, exams }) {
                   <Icon className="ti ti-alert" />
                   <h3>Could not load the students</h3>
                   <p>{error}</p>
-                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setReloadKey((key) => key + 1)}>Try Again</button>
+                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setReloadKey((key) => key + 1)}><Icon className="ti ti-reload" /> Retry</button>
                 </div>
               </td></tr>
             ) : rows.length === 0 ? (
@@ -349,7 +349,7 @@ export default function PyqAppPage() {
   const metric = METRICS.find((item) => item.key === metricKey) || METRICS[0];
 
   return (
-    <section className="pyq-app-page">
+    <section className="pyq-app-page data-table-page">
       <div className="page-header-section">
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="ti ti-mobile" /></span>
@@ -367,32 +367,35 @@ export default function PyqAppPage() {
           ))}
         </div>
         <label className="co-date-filter">From
-          <input type="date" value={range.from} max={range.to || today} onChange={(event) => setRange((current) => ({ ...current, from: event.target.value }))} aria-label="From date" />
+          <DateInput type="date" value={range.from} max={range.to || today} onChange={(event) => setRange((current) => ({ ...current, from: event.target.value }))} aria-label="From date" />
         </label>
         <label className="co-date-filter">To
-          <input type="date" value={range.to} min={range.from || undefined} max={today} onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))} aria-label="To date" />
+          <DateInput type="date" value={range.to} min={range.from || undefined} max={today} onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))} aria-label="To date" />
         </label>
       </div>
 
       {error ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load The Figures</h4>
+          <h3>Could not load the figures</h3>
           <p>{error}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setReloadKey((key) => key + 1)}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : null}
 
-      {!error && !summary && loading ? <p className="pq-loading" role="status">Loading the figures…</p> : null}
+      {!error && !summary && loading ? <TileSkeletons count={METRICS.length} /> : null}
 
       {!error && summary ? (
         <div className={loading ? 'pq-body is-loading' : 'pq-body'} aria-busy={loading}>
           <div className="pq-tiles" role="group" aria-label="Figures of these days. Choose one to chart it.">
             {METRICS.map((item) => (
               <button key={item.key} type="button" className={`pq-tile ${item.key === metric.key ? 'is-on' : ''}`} aria-pressed={item.key === metric.key} onClick={() => setMetricKey(item.key)} data-testid={`pq-tile-${item.key}`}>
-                <span className="pq-tile-head"><span className="pq-tile-icon"><Icon className={`ti ${item.icon}`} /></span>{item.label}</span>
-                <strong>{number(summary.range[item.key])}</strong>
-                <Trend now={summary.range[item.key]} before={summary.previous[item.key]} />
+                <span className={`pq-tile-icon ${item.tone}`}><Icon className={`ti ${item.icon}`} /></span>
+                <span className="pq-tile-info">
+                  <strong>{number(summary.range[item.key])}</strong>
+                  <span className="pq-tile-label">{item.label}</span>
+                  <Trend now={summary.range[item.key]} before={summary.previous[item.key]} />
+                </span>
               </button>
             ))}
           </div>

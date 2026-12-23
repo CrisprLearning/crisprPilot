@@ -9,13 +9,16 @@ import {
   subjectOfChapterCode, takesOneOption,
 } from '../lib/questionBankModel';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import Select from '../components/Select';
 import { useToast } from '../lib/toast';
 
 // What stops a field from saving, under the field.
 function FieldError({ message }) {
   if (!message) return null;
-  return <div role="alert" style={{ color: '#b0123f', fontSize: 12, marginTop: 4 }}>{message}</div>;
+  return <div role="alert" style={{ color: 'var(--danger)', fontSize: 12, marginTop: 4 }}>{message}</div>;
 }
 
 function getPYQLabel(q) {
@@ -51,7 +54,7 @@ function DetailStatus({ loading, error, onRetry }) {
   if (loading) return <div className="qb-empty-cell">Loading question…</div>;
   if (!error) return null;
   return (
-    <div className="empty-state">
+    <div className="empty-state" role="alert">
       <Icon className="ti ti-alert" />
       <h4>Could not load the question</h4>
       <p>{error}</p>
@@ -151,7 +154,7 @@ function ViewModal({ question, onClose, onEdit }) {
           {detail && (
             <>
               {detail.url ? (
-                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid #e2e8f0', borderRadius: 6, marginBottom: 16 }} />
+                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid var(--line)', borderRadius: 6, marginBottom: 16 }} />
               ) : null}
               <table className="qb-detail-table">
                 <tbody>
@@ -179,7 +182,7 @@ function ViewModal({ question, onClose, onEdit }) {
                   {detail.solutionURL && (
                     <tr>
                       <td>Solution</td>
-                      <td><img src={detail.solutionURL} alt="Solution" style={{ maxWidth: '100%', border: '1px solid #e2e8f0', borderRadius: 6 }} /></td>
+                      <td><img src={detail.solutionURL} alt="Solution" style={{ maxWidth: '100%', border: '1px solid var(--line)', borderRadius: 6 }} /></td>
                     </tr>
                   )}
                 </tbody>
@@ -294,7 +297,7 @@ function EditModal({ question, onClose, onSaved, onError }) {
           {form && (
             <>
               {detail.url ? (
-                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid #e2e8f0', borderRadius: 6, marginBottom: 16 }} />
+                <img src={detail.url} alt={`Question ${question.id}`} style={{ maxWidth: '100%', border: '1px solid var(--line)', borderRadius: 6, marginBottom: 16 }} />
               ) : null}
 
               {/* Level */}
@@ -333,7 +336,7 @@ function EditModal({ question, onClose, onSaved, onError }) {
                       ))}
                     </div>
                     {form.answer && !['A', 'B', 'C', 'D'].includes(form.answer) && (
-                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Stored now: “{form.answer}”, which is not one of the options. Choose the correct option.</div>
+                      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>Stored now: “{form.answer}”, which is not one of the options. Choose the correct option.</div>
                     )}
                     {form.answer && !detail.verified && (
                       <div className="qb-year-presets">
@@ -644,7 +647,7 @@ export default function QuestionBankPage() {
       </div>
 
       {/* Stat tiles */}
-      <div className="qb-stats-row">
+      <div className="qb-stats-row" {...tilesLoading(isLoading)}>
         <div className="qb-stat-tile" onClick={() => setFilterStatus('')}>
           <div className="qb-stat-icon total"><Icon className="ti ti-help-alt" /></div>
           <div className="qb-stat-body">
@@ -677,19 +680,7 @@ export default function QuestionBankPage() {
 
       {/* Filter Bar */}
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon
-            className={`ti ${searchText ? 'ti-close' : 'ti-search'}`}
-            onClick={() => { setSearchText(''); setCurrentPage(1); }}
-            style={{ cursor: searchText ? 'pointer' : 'default' }} />
-          <input aria-label="Search question ID or chapter"
-            type="text"
-            className="search-input"
-            placeholder="Search question ID or chapter..."
-            value={searchText}
-            onChange={(e) => { setSearchText(e.target.value); setCurrentPage(1); }}
-          />
-        </div>
+        <SearchBar value={searchText} onChange={(text) => { setSearchText(text); setCurrentPage(1); }} placeholder="Search question ID or chapter..." />
 
         <FilterDropdown
           label="All Subjects"
@@ -718,7 +709,7 @@ export default function QuestionBankPage() {
 
       {/* Table */}
       {loadError ? (
-        <div className="empty-state">
+        <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
           <h4>Could not load the question bank</h4>
           <p>{loadError}</p>
@@ -745,7 +736,7 @@ export default function QuestionBankPage() {
                 Level <SortIcon col="level" />
               </th>
               <th></th>
-              <th>Actions</th>
+              <th aria-label="Actions" />
             </tr>
           </thead>
 
@@ -770,7 +761,7 @@ export default function QuestionBankPage() {
             <tbody>
               {paginatedQuestions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="qb-empty-cell">{questions.length === 0 ? 'The question bank has no questions yet.' : 'No questions found matching your filters.'}</td>
+                  <td colSpan={7}><StateBlock icon="ti-help-alt" title="No questions found">{questions.length === 0 ? 'The question bank has no questions yet.' : 'No question matches the search and filters.'}</StateBlock></td>
                 </tr>
               ) : paginatedQuestions.map((q) => (
                 <tr

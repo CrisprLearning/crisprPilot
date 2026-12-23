@@ -1,5 +1,5 @@
-/* Super admin → Messaging Usage. Scoped under .message-usage-page; the page
-   header and the date pickers are the shared ones (styles/app.css,
+/* Super admin → Messaging Usage. Scoped under .message-usage-page; the header,
+   tiles, filters and table are the shared ones (dataTable.css, system.css,
    OrdersPage.css .co-date-filter). */
 
 .message-usage-page { --mu-email: #005f73; --mu-sms: #b45309; --mu-whatsapp: #15803d; }
@@ -7,42 +7,14 @@
 .message-usage-page .mu-sms { --mu-color: var(--mu-sms); --mu-tint: #fff4dc; }
 .message-usage-page .mu-whatsapp { --mu-color: var(--mu-whatsapp); --mu-tint: #e5f6ea; }
 
-.message-usage-page .mu-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 18px; }
-.message-usage-page .mu-presets { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-right: 6px; }
-.message-usage-page .mu-presets button { height: 36px; padding: 0 14px; border: 1px solid var(--line, #e2e8f0); border-radius: 999px; background: #fff; color: var(--ink-2, #334155); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.message-usage-page .mu-presets button:hover { border-color: var(--brand-200, #c9e4e8); background: var(--brand-50, #eef7f8); }
-.message-usage-page .mu-presets button.is-on { border-color: var(--brand, #005f73); background: var(--brand, #005f73); color: #fff; }
-.message-usage-page .mu-presets button:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 3px rgba(0, 95, 115, 0.22)); }
+.message-usage-page .mu-failed { color: var(--danger, #b0123f); font-size: 12px; font-weight: 600; }
+.message-usage-page .mu-table { min-width: 640px; }
+.message-usage-page .mu-table .mu-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.message-usage-page .mu-module { color: var(--ink, #1e293b); font-weight: 600; }
+.message-usage-page .mu-share { display: inline-block; min-width: 46px; color: var(--muted, #64748b); font-size: 12px; }
+.message-usage-page .mu-none { color: var(--subtle, #94a3b8); }
 
-.message-usage-page .mu-loading { padding: 40px 0; text-align: center; color: var(--muted, #64748b); }
-.message-usage-page .mu-body.is-loading { opacity: 0.55; transition: opacity 120ms; }
-
-.message-usage-page .mu-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
-@media (max-width: 1100px) { .message-usage-page .mu-cards { grid-template-columns: 1fr; } }
-
-.message-usage-page .mu-card { padding: 18px 20px 20px; border: 1px solid var(--line-soft, #e9eef4); border-top: 3px solid var(--mu-color); border-radius: 10px; background: #fff; box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 95, 115, 0.05)); }
-.message-usage-page .mu-card-head { display: flex; align-items: center; gap: 10px; }
-.message-usage-page .mu-card-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink, #1e293b); }
-.message-usage-page .mu-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; background: var(--mu-tint); color: var(--mu-color); font-size: 16px; }
-.message-usage-page .mu-total { margin: 14px 0 2px; color: var(--muted, #64748b); font-size: 14px; }
-.message-usage-page .mu-total strong { font-size: 32px; line-height: 1.1; font-weight: 700; color: var(--ink, #1e293b); font-variant-numeric: tabular-nums; }
-.message-usage-page .mu-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; min-height: 22px; font-size: 13px; }
-.message-usage-page .mu-trend { display: inline-flex; align-items: center; gap: 4px; color: var(--muted, #64748b); }
-.message-usage-page .mu-trend.is-up, .message-usage-page .mu-trend.is-down { color: var(--ink-2, #334155); }
-.message-usage-page .mu-failed, .message-usage-page .mu-module-failed { color: var(--danger, #b0123f); font-weight: 600; }
-
-.message-usage-page .mu-modules-title { margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--line-soft, #e9eef4); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #64748b); }
-.message-usage-page .mu-none { margin: 0; color: var(--subtle, #94a3b8); font-size: 14px; }
-.message-usage-page .mu-modules { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.message-usage-page .mu-module-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; }
-.message-usage-page .mu-module-name { color: var(--ink-2, #334155); overflow-wrap: anywhere; }
-.message-usage-page .mu-module-count { flex-shrink: 0; font-weight: 700; color: var(--ink, #1e293b); font-variant-numeric: tabular-nums; }
-.message-usage-page .mu-module-count em { display: inline-block; min-width: 46px; text-align: right; font-style: normal; font-weight: 600; color: var(--muted, #64748b); }
-.message-usage-page .mu-bar { height: 6px; margin-top: 5px; border-radius: 999px; background: var(--neutral-bg, #f0f5fa); overflow: hidden; }
-.message-usage-page .mu-bar span { display: block; height: 100%; border-radius: 999px; background: var(--mu-color); }
-.message-usage-page .mu-module-failed { margin: 4px 0 0; font-size: 12px; }
-
-.message-usage-page .mu-daily { margin-top: 18px; padding: 18px 20px; border: 1px solid var(--line-soft, #e9eef4); border-radius: 10px; background: #fff; }
+.message-usage-page .mu-daily { margin-top: 18px; padding: 18px 20px; border: 1px solid var(--line-soft, #e9eef4); border-radius: 10px; background: var(--panel); }
 .message-usage-page .mu-daily-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .message-usage-page .mu-daily-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink, #1e293b); }
 .message-usage-page .mu-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2, #334155); }

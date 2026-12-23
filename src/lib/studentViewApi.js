@@ -100,6 +100,16 @@ export async function getStudentFeedback(candidateId, { page = 1, size = 20 } = 
 export const getStudentActivity = (candidateId, limit = 50, config = {}) =>
   api.get(`/admin/people/candidate/${candidateId}/activity`, { ...config, params: { limit } }).then(({ data }) => (Array.isArray(data?.data) ? data.data : []));
 
+// GET candidate/{id}/app-settings (students.view) → what the student chose under My Profile
+// in the app: { focusMode, doNotCompare, compareAlias, notifications, otpMode: 'SMS' | 'Email' |
+// 'WhatsApp', pinLogin: { enabled, devices: [{ name, platform, lastLoginAt }] },
+// devices: [{ name, model, platform, osVersion, appVersion, appBuild, signedIn, pinLogin,
+// firstLoginAt, lastActiveAt }] } (every device they signed in on, signed-in ones first; times in
+// epoch seconds; describeDevice in studentDevices.js puts one in words).
+// compareAlias is the random name other students see while doNotCompare is on, else null.
+export const getStudentAppSettings = (candidateId, config = {}) =>
+  api.get(`/admin/people/candidate/${candidateId}/app-settings`, config).then(({ data }) => data?.data || null);
+
 // → { overall, attendance, lastTests, subjects, examTrend, summary, quizzes }
 export const getStudent360 = (candidateId, config) => read('student-360', candidateId, config);
 
@@ -169,6 +179,8 @@ export function toOrdersAndPayments(coursePayments) {
     orders.push({
       id: order.orderNumber,
       orderNumber: order.orderNumber,
+      // A fee payment of the order: /orders?order=fee:<this> opens the order on Orders.
+      feeOrderId: Number(order.orderId) || null,
       catalogId: order.catalogId ?? null,
       paymentMode: mode,
       orderDate: dateToSec(order.orderDate),

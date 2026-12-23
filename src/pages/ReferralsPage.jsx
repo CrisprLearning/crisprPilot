@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import Select from '../components/Select';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import { confirmDialog, promptDialog } from '../components/DialogHost';
@@ -19,7 +23,6 @@ import { downloadXlsx } from '../lib/xlsxExport';
 import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import '../components/ScholarshipPanels.css';
-import '../components/sectionTabs.css';
 import { useToast } from '../lib/toast';
 
 // Commerce → Referrals (crispr-api /api/admin/referrals): who referred which
@@ -280,7 +283,7 @@ export default function ReferralsPage() {
   }
 
   function clearFilters() {
-    setSearchInput(''); setSearchQuery(''); setReferrerType(''); setReferrer(null); setFrom(''); setTo(''); setCurrentPage(1);
+    setReferrerType(''); setReferrer(null); setFrom(''); setTo(''); setCurrentPage(1);
   }
 
   const rows = result?.rows || [];
@@ -292,7 +295,7 @@ export default function ReferralsPage() {
   const start = total === 0 ? 0 : (currentPage - 1) * pageSize;
   const firstLoad = isLoading && !result;
   const allCount = REFERRAL_STATUSES.reduce((sum, key) => sum + (Number(counts[key]) || 0), 0);
-  const hasFilters = Boolean(searchQuery || referrerType || referrer || from || to);
+  const hasFilters = Boolean(referrerType || referrer || from || to);
   const page = (setter) => (value) => { setter(value); setCurrentPage(1); };
 
   function rowActions(referral) {
@@ -359,7 +362,7 @@ export default function ReferralsPage() {
 
       <div className="section-tabs" role="tablist" aria-label="Referrals view">
         {VIEWS.map((entry) => (
-          <button key={entry.value} type="button" role="tab" aria-selected={view === entry.value} className={view === entry.value ? 'is-on' : ''} onClick={() => setView(entry.value)} data-testid={`referral-view-${entry.value}`}>
+          <button key={entry.value} type="button" role="tab" aria-selected={view === entry.value} onClick={() => setView(entry.value)} data-testid={`referral-view-${entry.value}`}>
             <Icon className={`ti ${entry.icon}`} /> {entry.label}
             {entry.value === 'owed' && owed ? <span>{formatMoney(owed.amount, { currency: owed.currency })}</span> : null}
             {entry.value === 'referrers' && referrers ? <span>{referrers.length}</span> : null}
@@ -379,29 +382,26 @@ export default function ReferralsPage() {
           </div>
 
           <div className="filter-bar payments-filter-bar">
-            <div className="search-wrapper">
-              <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-              <input aria-label="Search by lead, referrer, phone, or referral code" type="text" className="search-input" placeholder="Search by lead, referrer, phone, or referral code..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
-            </div>
+            <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by lead, referrer, phone, or referral code..." maxLength={80} />
             <FilterDropdown label="All Referrers" value={referrerType} options={TYPE_OPTIONS} onChange={page(setReferrerType)} />
             <label className="co-date-filter">From
-              <input type="date" value={from} max={to || undefined} onChange={(event) => page(setFrom)(event.target.value)} aria-label="Referred from" />
+              <DateInput type="date" value={from} max={to || undefined} onChange={(event) => page(setFrom)(event.target.value)} aria-label="Referred from" />
             </label>
             <label className="co-date-filter">To
-              <input type="date" value={to} min={from || undefined} onChange={(event) => page(setTo)(event.target.value)} aria-label="Referred until" />
+              <DateInput type="date" value={to} min={from || undefined} onChange={(event) => page(setTo)(event.target.value)} aria-label="Referred until" />
             </label>
             {referrer ? <span className="rf-mine" data-testid="referral-referrer-chip">Referred by {referrer.name}</span> : null}
             {hasFilters ? <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
           </div>
 
           {!datesValid ? (
-            <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check The Dates</h4><p>The From date is after the To date.</p></div>
+            <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check the dates</h4><p>The From date is after the To date.</p></div>
           ) : null}
 
           {datesValid && !isLoading && loadError ? (
             <div className="empty-state" role="alert">
               <Icon className="ti ti-alert" />
-              <h4>Could Not Load Referrals</h4>
+              <h4>Could not load referrals</h4>
               <p>{loadError}</p>
               <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
             </div>
@@ -418,7 +418,7 @@ export default function ReferralsPage() {
                     <th>Paid By Them</th>
                     <th>Reward</th>
                     <th>Status</th>
-                    <th className="actions-column">Actions</th>
+                    <th className="actions-column" aria-label="Actions" />
                   </tr>
                 </thead>
                 {firstLoad ? (
@@ -492,9 +492,9 @@ export default function ReferralsPage() {
           {datesValid && !isLoading && !loadError && rows.length === 0 ? (
             <div className="empty-state">
               <Icon className="ti ti-share" />
-              <h4>No Referrals</h4>
-              {hasFilters
-                ? <p>No referrals match these filters. <button type="button" onClick={clearFilters}>Clear the filters</button> to see them all.</p>
+              <h4>No referrals</h4>
+              {hasFilters || searchQuery
+                ? <NoMatches what="referrals" search={searchQuery} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
                 : <p>{status ? `There are no referrals that are ${referralStatusMeta(status).label.toLowerCase()}.` : 'No referral has been recorded yet.'}{viewer.canManage ? ' Use Record Referral, or the Referred By button on a lead.' : ''}</p>}
             </div>
           ) : null}
@@ -505,7 +505,7 @@ export default function ReferralsPage() {
         <div data-testid="referral-owed">
           {!owed ? <p className="field-static-label">Loading the rewards owed…</p> : null}
           {owed && owed.referrers.length === 0 ? (
-            <div className="empty-state"><Icon className="ti ti-gift" /><h4>No Rewards Owed</h4><p>Every reward that became due has been given, or no referral is successful yet.</p></div>
+            <div className="empty-state"><Icon className="ti ti-gift" /><h4>No rewards owed</h4><p>Every reward that became due has been given, or no referral is successful yet.</p></div>
           ) : null}
           {owed && owed.referrers.length > 0 ? (
             <>
@@ -521,7 +521,7 @@ export default function ReferralsPage() {
                   </div>
                   <div className="sch-owed-scroll">
                   <table className="sch-mini-table">
-                    <thead><tr><th>Referred</th><th>Course</th><th className="is-num">They paid</th><th>Owed since</th><th className="is-num">Reward</th><th /></tr></thead>
+                    <thead><tr><th>Referred</th><th>Course</th><th className="is-num">They paid</th><th>Owed since</th><th className="is-num">Reward</th><th aria-label="Actions" /></tr></thead>
                     <tbody>
                       {group.referrals.map((referral) => (
                         <tr key={referral.id}>
@@ -531,7 +531,7 @@ export default function ReferralsPage() {
                           <td>{fmtReferralMoment(referral.eligibleAt)}</td>
                           <td className="is-num"><strong>{formatMoney(referral.rewardAmount, { currency: referral.currency })}</strong></td>
                           <td className="is-num">
-                            {viewer.canPay && referral.can?.pay ? <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setPaying(referral)} data-testid={`referral-owed-pay-${referral.id}`}><Icon className="ti ti-gift" /> Mark Reward Paid</button> : null}
+                            <ActionMenu label="Referral actions" items={[viewer.canPay && referral.can?.pay && { icon: 'ti-gift', label: 'Mark Reward Paid', testId: `referral-owed-pay-${referral.id}`, onClick: () => setPaying(referral) }]} />
                           </td>
                         </tr>
                       ))}
@@ -549,13 +549,13 @@ export default function ReferralsPage() {
         <div data-testid="referral-referrers">
           {!referrers ? <p className="field-static-label">Loading the referrers…</p> : null}
           {referrers && referrers.length === 0 ? (
-            <div className="empty-state"><Icon className="ti ti-trophy" /><h4>No Referrers Yet</h4><p>People who refer a lead are listed here, the one with the most students joined first.</p></div>
+            <div className="empty-state"><Icon className="ti ti-trophy" /><h4>No referrers yet</h4><p>People who refer a lead are listed here, the one with the most students joined first.</p></div>
           ) : null}
           {referrers && referrers.length > 0 ? (
             <div className="students-table-container">
               <table className="students-table">
                 <thead>
-                  <tr><th>Rank</th><th>Referrer</th><th>Code</th><th>Referred</th><th>Joined</th><th>Owed</th><th>Paid</th><th>Last Referral</th><th className="actions-column">Actions</th></tr>
+                  <tr><th>Rank</th><th>Referrer</th><th>Code</th><th>Referred</th><th>Joined</th><th>Owed</th><th>Paid</th><th>Last Referral</th><th className="actions-column" aria-label="Actions" /></tr>
                 </thead>
                 <tbody>
                   {referrers.map((entry) => (
@@ -572,9 +572,7 @@ export default function ReferralsPage() {
                       <td><span className="order-amount">{formatMoney(entry.paidAmount, { currency: entry.currency })}</span>{entry.paid > 0 ? <div className="profile-subtext">{entry.paid} referral{entry.paid === 1 ? '' : 's'}</div> : null}</td>
                       <td>{entry.lastReferredAt ? fmtReferralMoment(entry.lastReferredAt) : '—'}</td>
                       <td className="actions-column">
-                        <div className="rf-row-actions">
-                          <button type="button" className="legacy-btn legacy-btn-default" onClick={() => { setReferrer({ key: entry.referrer.key, name: entry.referrer.name }); setStatus(''); setCurrentPage(1); setView('referrals'); }}><Icon className="ti ti-list" /> Their Referrals</button>
-                        </div>
+                        <ActionMenu label={`Actions for ${entry.referrer.name}`} items={[{ icon: 'ti-list', label: 'Their Referrals', onClick: () => { setReferrer({ key: entry.referrer.key, name: entry.referrer.name }); setStatus(''); setCurrentPage(1); setView('referrals'); } }]} />
                       </td>
                     </tr>
                   ))}

@@ -1,21 +1,14 @@
 /* Instructor Payouts (/instructor-payouts). */
 
-.instructor-payouts-page .ip-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
 .ip-card {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 14px 16px;
   border: 1px solid var(--line, #e2e8f0);
-  border-left: 4px solid var(--brand, #005f73);
+  border-left: 4px solid var(--brand-ink, #005f73);
   border-radius: 8px;
-  background: #fff;
+  background: var(--panel);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   color: var(--ink, #1e293b);
 }
@@ -33,7 +26,6 @@
 
 .ip-card-value { font-size: 22px; font-weight: 700; line-height: 1.2; }
 .ip-card-sub { color: var(--muted, #64748b); font-size: 12px; }
-.ip-card-skeleton { width: 110px; height: 26px; border-radius: 6px; background: #e8eff1; }
 
 .instructor-payouts-page .ip-profile { display: flex; align-items: center; gap: 14px; }
 
@@ -45,31 +37,31 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #e0f2f1;
-  color: #005f73;
+  background: var(--brand-100);
+  color: var(--brand-ink);
   font-size: 14px;
   font-weight: 600;
 }
 
-.ip-subject { display: block; color: #64748b; font-size: 12px; }
-.ip-inactive { margin-left: 8px; padding: 1px 7px; border-radius: 10px; background: #f1f5f9; color: #64748b; font-size: 11px; font-weight: 600; }
+.ip-subject { display: block; color: var(--muted); font-size: 12px; }
+.ip-inactive { margin-left: 8px; padding: 1px 7px; border-radius: 10px; background: var(--panel-soft); color: var(--muted); font-size: 11px; font-weight: 600; }
 
 .ip-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ip-earned { color: #334155; font-weight: 500; }
-.ip-paid { color: #146a62; font-weight: 500; }
+.ip-earned { color: var(--ink-2); font-weight: 500; }
+.ip-paid { color: var(--success); font-weight: 500; }
 
 .ip-balance {
   display: inline-block;
   padding: 5px 13px;
   border-radius: 20px;
-  background: #e3f5ea;
-  color: #0d3b2f;
+  background: var(--success-bg);
+  color: var(--teal-32);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.ip-balance.is-due { background: #fff1c9; color: #7a4a00; }
+.ip-balance.is-due { background: var(--warning-bg); color: var(--warning); }
 
 /* ── Ledger drawer ─────────────────────────────────────────────────── */
 
@@ -77,52 +69,47 @@
 
 .ip-ledger-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; color: var(--muted, #64748b); font-size: 13px; }
 
-.ip-ledger-table-wrap { border: 1px solid var(--line, #e2e8f0); border-radius: 8px; overflow-x: auto; background: #fff; }
+.ip-ledger-table-wrap { border: 1px solid var(--line, #e2e8f0); border-radius: 8px; overflow-x: auto; background: var(--panel); }
 
 .ip-ledger-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.ip-ledger-table th { padding: 10px 12px; background: #f4f8f9; color: #33545b; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
-.ip-ledger-table td { padding: 10px 12px; border-top: 1px solid #edf2f3; color: #334155; vertical-align: middle; }
+.ip-ledger-table th { padding: 10px 12px; background: var(--bg); color: var(--blue-45); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+.ip-ledger-table td { padding: 10px 12px; border-top: 1px solid var(--panel-soft); color: var(--ink-2); vertical-align: middle; }
 .ip-ledger-table .ip-right { text-align: right; }
 .ip-ledger-table .ip-center { text-align: center; }
-.ip-ledger-table tr.is-payment td { background: #f0fdfa; }
-.ip-ledger-table tr.is-payment .ip-desc { color: #0f766e; font-weight: 600; }
-.ip-desc-sub { display: block; color: #64748b; font-size: 12px; font-weight: 400; }
+.ip-ledger-table tr.is-payment td { background: var(--surface-sunken); }
+.ip-ledger-table tr.is-payment .ip-desc { color: var(--success); font-weight: 600; }
+.ip-desc-sub { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
 .ip-date { white-space: nowrap; }
 
 .ip-status { display: inline-block; padding: 3px 9px; border-radius: 4px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.ip-status.settled { background: #e3f5ea; color: #0d3b2f; }
-.ip-status.partial { background: #fef9c3; color: #854d0e; }
-.ip-status.unpaid { background: #ffe3ea; color: #b0123f; }
-.ip-status.payment { background: #e0f2fe; color: #0369a1; }
+.ip-status.settled { background: var(--success-bg); color: var(--teal-32); }
+.ip-status.partial { background: var(--warning-bg); color: var(--warning); }
+.ip-status.unpaid { background: var(--danger-bg); color: var(--danger); }
+.ip-status.payment { background: var(--info-bg); color: var(--info); }
 
-.ip-row-actions { display: inline-flex; gap: 4px; }
-.ip-icon-btn { width: 28px; height: 28px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #55717a; cursor: pointer; }
-.ip-icon-btn:hover:not(:disabled) { border-color: #e2e8f0; background: #f4f8f9; color: #005f73; }
-.ip-icon-btn.danger:hover:not(:disabled) { border-color: #ffd6df; background: #fff0f3; color: #d1174a; }
-.ip-icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .ip-ledger-pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 12px; color: var(--muted, #64748b); font-size: 13px; }
 
 .ip-ledger-state { padding: 36px 16px; color: var(--muted, #64748b); text-align: center; }
 .ip-ledger-state i { display: block; margin-bottom: 8px; font-size: 26px; }
 .ip-ledger-state p { margin: 0 0 12px; }
-.ip-skeleton-line { height: 14px; margin: 14px 12px; border-radius: 6px; background: #e8eff1; }
+.ip-skeleton-line { height: 14px; margin: 14px 12px; border-radius: 6px; background: var(--line-soft); }
 
 /* ── Record hours / payment form ───────────────────────────────────── */
 
 .ip-form-dialog { width: min(100%, 480px); }
 .ip-form-who { margin-bottom: 18px; text-align: center; }
-.ip-form-who p { margin: 0; color: #64748b; font-size: 13px; }
-.ip-form-who h4 { margin: 4px 0; color: #1e293b; font-size: 18px; font-weight: 700; }
+.ip-form-who p { margin: 0; color: var(--muted); font-size: 13px; }
+.ip-form-who h4 { margin: 4px 0; color: var(--ink); font-size: 18px; font-weight: 700; }
 .ip-form-who .ip-due { color: #d97706; font-weight: 600; }
-.ip-form-who .ip-cleared { color: #146a62; font-weight: 600; }
+.ip-form-who .ip-cleared { color: var(--success); font-weight: 600; }
 
 .ip-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
 .ip-span-2 { grid-column: 1 / -1; }
-.ip-req { color: #d1174a; }
-.ip-field-error { color: #d1174a; font-size: 12px; font-weight: 500; }
+.ip-req { color: var(--rose-55); }
+.ip-field-error { color: var(--rose-55); font-size: 12px; font-weight: 500; }
 .ip-hint { color: var(--muted, #64748b); font-size: 12px; }
-.ip-form-error { margin-top: 14px; padding: 9px 12px; border-radius: 8px; background: #fff0f3; color: #b0123f; font-size: 13px; font-weight: 500; }
+.ip-form-error { margin-top: 14px; padding: 9px 12px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); font-size: 13px; font-weight: 500; }
 
 .ip-amount-preview {
   display: flex;
@@ -130,18 +117,17 @@
   justify-content: space-between;
   margin-top: 16px;
   padding: 12px 15px;
-  border: 1px solid #99f6e4;
+  border: 1px solid var(--teal-91);
   border-radius: 6px;
-  background: #f0fdfa;
+  background: var(--surface-sunken);
 }
 
-.ip-amount-preview span { color: #0f766e; font-weight: 600; }
-.ip-amount-preview strong { color: #0f172a; font-size: 18px; }
+.ip-amount-preview span { color: var(--success); font-weight: 600; }
+.ip-amount-preview strong { color: var(--blue-21); font-size: 18px; }
 
 @media (max-width: 900px) {
-  .instructor-payouts-page .ip-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 560px) {
-  .instructor-payouts-page .ip-summary, .ip-ledger-totals, .ip-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .ip-ledger-totals, .ip-form-grid { grid-template-columns: minmax(0, 1fr); }
 }

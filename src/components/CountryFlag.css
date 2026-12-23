@@ -1,0 +1,17 @@
+.country-flag {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 21px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 2.5px;
+  box-shadow: 0 0 0 1px rgba(0, 40, 50, 0.14);
+}
+.country-flag > svg { display: block; width: 100%; height: 100%; }
+
+/* A country in a dropdown: flag, name, calling code at the right. */
+.country-option { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.country-option-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.country-option-code { padding-left: 16px; color: var(--muted); font-weight: 600; }
+.filter-dropdown-label > .country-flag { vertical-align: -2px; margin-right: 6px; }
+.phone-field .filter-dropdown-label > .country-flag { margin-right: 0; }

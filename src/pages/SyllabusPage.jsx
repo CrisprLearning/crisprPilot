@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import './SyllabusPage.css';
 import Icon from '../components/Icon';
+import StateBlock from '../components/StateBlock';
 import { WizardFooter, WizardStepper } from '../components/Wizard';
 import { alertDialog, confirmDialog } from '../components/DialogHost';
 import { apiError } from '../lib/api';
@@ -15,6 +16,7 @@ import {
   maxChapterId,
 } from '../lib/syllabusApi';
 import Select from '../components/Select';
+import { PageSkeletonBlocks } from '../components/FilterBarSkeleton';
 import { formatInstitute } from '../lib/instituteTime';
 import { useToast } from '../lib/toast';
 
@@ -259,6 +261,7 @@ function AddRow({ placeholder, buttonLabel, onAdd }) {
 export default function SyllabusPage() {
   const showToast = useToast();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [source, setSource] = useState(null);
   const [syllabi, setSyllabi] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -298,6 +301,7 @@ export default function SyllabusPage() {
   const load = useCallback(async ({ ref = null, view = null, ignoreDraft = false } = {}) => {
     loadedRefRef.current = ref;
     setLoading(true);
+    setLoadError('');
     try {
       const list = await listSyllabi();
       let syllabus;
@@ -354,7 +358,9 @@ export default function SyllabusPage() {
       loadedRefRef.current = loadedRef;
       setUrl(loadedRef, nextStep, { replace: true });
     } catch (err) {
-      showToast('error', 'Could not load syllabus', apiError(err).message);
+      const { message } = apiError(err);
+      setLoadError(message);
+      showToast('error', 'Could not load syllabus', message);
     } finally {
       setLoading(false);
     }
@@ -549,7 +555,16 @@ export default function SyllabusPage() {
     return (
       <section className="syllabus-page data-table-page">
         <PageHeader subtitle="Segments, modules and chapters of each syllabus." />
-        <div className="syl-empty">Loading syllabus…</div>
+        <PageSkeletonBlocks label="Loading the syllabus" heights={[64, 180, 180]} />
+      </section>
+    );
+  }
+
+  if (loadError && (!draft || !meta)) {
+    return (
+      <section className="syllabus-page data-table-page">
+        <PageHeader subtitle="Segments, modules and chapters of each syllabus." />
+        <StateBlock error title="Could not load the syllabus" onRetry={() => load({ ref: idParam, view: viewParam })}>{loadError}</StateBlock>
       </section>
     );
   }

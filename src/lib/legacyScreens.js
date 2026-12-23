@@ -2,41 +2,50 @@
 // The one place that decides where a page sits in the sidebar: each group
 // lists its pages in the order they appear. A page listed nowhere is not in
 // the sidebar (detail pages, editors, reports opened from another page).
-// Ordered by how the day runs: your own work first, then the student journey
-// (batches, admissions, students), teaching, money, outreach, the campus,
-// and set-up pages last.
+//
+// `section` is the heading a run of groups sits under. Sections go from the
+// work done every day to the work done rarely: your own work, students,
+// academics, running the campus, the business, and set-up last. Inside a
+// group the pages opened most often come first, and pages that hand work to
+// each other sit next to each other (Instructor Payouts and Payout Requests,
+// Residences and Hostel Fees).
 export const NAV_GROUPS = [
-  { id: 'workspace',   label: 'Workspace',     icon: 'ti ti-check-box',
+  { id: 'workspace',   label: 'Workspace',       icon: 'ti ti-check-box',     section: null,
     paths: ['/tasks', '/support', '/daily-digest'] },
-  { id: 'batches',     label: 'Batches',       icon: 'ti ti-layout-grid2',
-    paths: ['/batch', '/schedule-list', '/live-class-scheduler', '/offline-attendance'] },
-  { id: 'admissions',  label: 'Admissions',    icon: 'ti ti-direction-alt',
-    paths: ['/leads-management', '/pyq-app', '/admission-workflow', '/enrollments', '/scholarships', '/referrals'] },
-  { id: 'students',    label: 'Students',      icon: 'ti ti-user',
-    paths: ['/candidate-profile', '/student-360', '/parent-profiles', '/mentor-profiles',
-      '/mentor-sessions', '/alumni', '/icard-generator'] },
-  { id: 'content',     label: 'Content',       icon: 'ti ti-book',
+
+  { id: 'students',    label: 'Students',        icon: 'ti ti-user',          section: 'Students',
+    paths: ['/candidate-profile', '/student-360', '/enrollments', '/parent-profiles',
+      '/mentor-profiles', '/mentor-sessions', '/alumni', '/icard-generator'] },
+  { id: 'batches',     label: 'Batches',         icon: 'ti ti-layout-grid2',  section: 'Students',
+    paths: ['/batch', '/offline-attendance', '/schedule-list', '/live-class-scheduler'] },
+  { id: 'admissions',  label: 'Admissions',      icon: 'ti ti-direction-alt', section: 'Students',
+    paths: ['/leads-management', '/admission-workflow', '/referrals', '/pyq-app'] },
+
+  { id: 'content',     label: 'Content',         icon: 'ti ti-book',          section: 'Academics',
     paths: ['/courses-list', '/video-content', '/class-notes', '/ebooks', '/audio-recall', '/bunny-admin'] },
-  { id: 'assessments', label: 'Assessments',   icon: 'ti ti-pencil-alt',
-    paths: ['/test-series-list', '/exam-listing', '/quiz-listing', '/recap-tests', '/daily-practice',
+  { id: 'assessments', label: 'Assessments',     icon: 'ti ti-pencil-alt',    section: 'Academics',
+    paths: ['/quiz-listing', '/exam-listing', '/test-series-list', '/daily-practice', '/recap-tests',
       '/question-bank', '/practice-questions'] },
-  { id: 'insights',    label: 'Insights',      icon: 'ti ti-bar-chart',
-    paths: ['/batch-performance', '/at-risk', '/progress-reports', '/syllabus-coverage',
-      '/feedback-summary', '/survey-dashboard'] },
-  { id: 'staff',       label: 'Staff',         icon: 'ti ti-id-badge',
-    paths: ['/staff', '/instructor-portfolio', '/staff-attendance', '/staff-leave', '/payroll',
-      '/instructor-payouts'] },
-  { id: 'finance',     label: 'Finance',       icon: 'ti ti-wallet',
-    paths: ['/payments', '/hostel-fee', '/wallet', '/wallet-ledger', '/refunds', '/payout-requests', '/expenses',
-      '/reconciliation', '/commerce-reports'] },
-  { id: 'store',       label: 'Store',         icon: 'ti ti-shopping-cart',
-    paths: ['/catalog', '/inventory', '/orders', '/delivery-orders'] },
-  { id: 'marketing',   label: 'Marketing',     icon: 'ti ti-announcement',
-    paths: ['/messenger', '/social-posts', '/web-content-manager', '/forms', '/digital-signage'] },
-  { id: 'campus',      label: 'Campus',        icon: 'ti ti-home',
-    paths: ['/residences', '/leave-tracker', '/library', '/assets', '/institutional-holidays'] },
-  { id: 'settings',    label: 'Settings',      icon: 'ti ti-adjustments',
-    paths: ['/settings', '/mobile-app-settings', '/email-templates', '/whatsapp-bot', '/login-attempts'] },
+  { id: 'insights',    label: 'Insights',        icon: 'ti ti-bar-chart',     section: 'Academics',
+    paths: ['/at-risk', '/batch-performance', '/syllabus-coverage', '/progress-reports'] },
+
+  { id: 'campus',      label: 'Hostel & Campus', icon: 'ti ti-home',          section: 'Operations',
+    paths: ['/leave-tracker', '/residences', '/hostel-fee', '/wallet', '/wallet-ledger', '/library', '/assets'] },
+  { id: 'staff',       label: 'Staff',           icon: 'ti ti-id-badge',      section: 'Operations',
+    paths: ['/staff-attendance', '/staff-leave', '/staff', '/instructor-portfolio', '/payroll'] },
+
+  { id: 'store',       label: 'Sales',           icon: 'ti ti-shopping-cart', section: 'Business',
+    paths: ['/orders', '/delivery-orders', '/catalog', '/inventory', '/web-content-manager'] },
+  { id: 'finance',     label: 'Finance',         icon: 'ti ti-wallet',        section: 'Business',
+    paths: ['/payments', '/refunds', '/scholarships', '/instructor-payouts', '/payout-requests',
+      '/expenses', '/reconciliation', '/commerce-reports'] },
+  { id: 'marketing',   label: 'Communication',   icon: 'ti ti-announcement',  section: 'Business',
+    paths: ['/messenger', '/forms', '/survey-dashboard', '/feedback-summary', '/digital-signage',
+      '/social-posts', '/pyq-story-ads'] },
+
+  { id: 'settings',    label: 'Settings',        icon: 'ti ti-adjustments',   section: 'Set-up',
+    paths: ['/settings', '/institutional-holidays', '/mobile-app-settings', '/email-templates',
+      '/whatsapp-bot', '/login-attempts'] },
 ];
 
 const screens = [
@@ -774,6 +783,16 @@ const screens = [
     summary: 'How the Crispr PYQ app is bringing students in: sign-ups and active students day by day, how far new students get, and the students with their numbers to follow up.',
   },
   {
+    path: '/pyq-story-ads',
+    title: 'PYQ Story Ads',
+    legacyHtml: null,
+    controller: null,
+    protected: true,
+    icon: 'ti ti-announcement',
+    shortCode: 'SA',
+    summary: 'Full-screen story popups shown when the Crispr PYQ app is opened, each with a button to a course or registration page, and the students who tapped it.',
+  },
+  {
     path: '/tasks',
     title: 'Tasks',
     legacyHtml: null,
@@ -1007,6 +1026,7 @@ const VIEW_PERMISSIONS = {
   '/leads-management': 'leads.view',
   // The PYQ app is there to bring in leads: whoever sees leads sees how it is doing.
   '/pyq-app': 'leads.view',
+  '/pyq-story-ads': 'leads.view',
   '/messenger': 'broadcast.view',
   '/web-content-manager': 'webContent.view',
   '/social-posts': 'socialPosts.view',

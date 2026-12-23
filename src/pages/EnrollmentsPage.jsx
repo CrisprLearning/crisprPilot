@@ -12,7 +12,11 @@ import { usePermission } from '../lib/userStore';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField, FilterDateRange } from '../components/MoreFilters';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
@@ -168,10 +172,10 @@ export default function EnrollmentsPage() {
   const courseById = useMemo(() => new Map(courses.map((course) => [course.id, course])), [courses]);
   const courseIds = useMemo(() => courses.map((course) => course.id), [courses]);
 
-  const filtered = !!searchInput.trim() || catalogIds.length > 0 || !!accessLevel || !!state || !!expiryFrom || !!expiryTo;
+  const searching = !!searchInput.trim();
+  const filtered = catalogIds.length > 0 || !!accessLevel || !!state || !!expiryFrom || !!expiryTo;
 
   const clearFilters = () => {
-    setSearchInput('');
     setCatalogIds([]);
     setAccessLevel('');
     setState('');
@@ -230,7 +234,7 @@ export default function EnrollmentsPage() {
     setExporting(true);
     try {
       await exportEnrollments(filters);
-      showToast('success', 'Export ready', `${plural(total, 'enrollment')}${filtered ? ' matching the filters' : ''}.`);
+      showToast('success', 'Export ready', `${plural(total, 'enrollment')}${filtered || searching ? ' matching the search and filters' : ''}.`);
     } catch (error) {
       showToast('error', 'Could not export', apiError(error, 'Please try again.').message);
     } finally {
@@ -251,22 +255,13 @@ export default function EnrollmentsPage() {
         </div>
         {canExport && (
           <button type="button" className="page-action-button" onClick={runExport} disabled={exporting || loading || total === 0 || !!rangeError}>
-            <Icon className="ti ti-download" /> {exporting ? 'Exporting…' : filtered ? 'Export Filtered' : 'Export'}
+            <Icon className="ti ti-download" /> {exporting ? 'Exporting…' : filtered || searching ? 'Export Results' : 'Export'}
           </button>
         )}
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} aria-hidden="true" />
-          <input aria-label="Search student name, mobile, email or ID"
-            type="text"
-            className="search-input"
-            placeholder="Search student name, mobile, email or ID"
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search student name, mobile, email or ID" />
         <MultiSelectDropdown
           buttonClassName="filter-dropdown-btn"
           value={catalogIds}
@@ -278,14 +273,13 @@ export default function EnrollmentsPage() {
           searchPlaceholder="Search courses…"
           panelMinWidth={340}
         />
-        <FilterDropdown label="All access" ariaLabel="Filter by type of access" value={accessLevel} options={ACCESS_OPTIONS} onChange={setAccessLevel} />
         <FilterDropdown label="All statuses" ariaLabel="Filter by status" value={state} options={STATE_OPTIONS} onChange={setState} />
-        <div className={`en-date-range ${rangeError ? 'has-error' : ''}`}>
-          <span className="en-date-label">Expires</span>
-          <input type="date" aria-label="Expiry from" value={expiryFrom} max={expiryTo || undefined} onChange={(event) => setExpiryFrom(event.target.value)} />
-          <span className="en-date-sep">to</span>
-          <input type="date" aria-label="Expiry to" value={expiryTo} min={expiryFrom || undefined} onChange={(event) => setExpiryTo(event.target.value)} />
-        </div>
+        <MoreFilters active={[accessLevel, expiryFrom || expiryTo]} onClear={clearFilters} note={rangeError}>
+          <FilterField label="Type of access">
+            <FilterDropdown label="All access" ariaLabel="Filter by type of access" value={accessLevel} options={ACCESS_OPTIONS} onChange={setAccessLevel} />
+          </FilterField>
+          <FilterDateRange label="Expiry" from={expiryFrom} to={expiryTo} onFrom={setExpiryFrom} onTo={setExpiryTo} />
+        </MoreFilters>
         {filtered && (
           <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button>
         )}
@@ -301,10 +295,10 @@ export default function EnrollmentsPage() {
         </div>
       ) : !loading && rows.length === 0 ? (
         <div className="empty-state">
-          <Icon className={`ti ${filtered ? 'ti-filter' : 'ti-id-badge'}`} />
-          <h3>{filtered ? 'No enrollments match these filters' : 'No enrollments yet'}</h3>
-          {filtered
-            ? <button type="button" className="legacy-btn legacy-btn-default" onClick={clearFilters}>Clear filters</button>
+          <Icon className={`ti ${filtered || searching ? 'ti-search' : 'ti-id-badge'}`} />
+          <h3>{filtered || searching ? 'No enrollments found' : 'No enrollments yet'}</h3>
+          {filtered || searching
+            ? <NoMatches what="enrollments" search={searchInput} filtered={filtered} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
             : <p>Students appear here once they are enrolled in a course.</p>}
         </div>
       ) : (
@@ -320,7 +314,7 @@ export default function EnrollmentsPage() {
                   {sortHeader('expiry', 'Expires')}
                   <th>Status</th>
                   <th>Source</th>
-                  <th className="en-action-column">Actions</th>
+                  <th className="en-action-column" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody className={loading ? 'en-loading' : ''}>
@@ -358,15 +352,9 @@ export default function EnrollmentsPage() {
                       ) : null}
                     </td>
                     <td className="en-action-column">
-                      {!canEdit ? <span className="en-sub">—</span> : row.state === 'suspended' ? (
-                        <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" disabled={busyId === row.id} onClick={() => changeAccess(row, false)}>
-                          <Icon className="ti ti-unlock" /> {busyId === row.id ? 'Restoring…' : 'Restore'}
-                        </button>
-                      ) : (
-                        <button type="button" className="legacy-btn legacy-btn-small en-btn-suspend" disabled={busyId === row.id} onClick={() => changeAccess(row, true)}>
-                          <Icon className="ti ti-na" /> {busyId === row.id ? 'Suspending…' : 'Suspend'}
-                        </button>
-                      )}
+                      <ActionMenu label="Enrollment actions" busy={busyId === row.id} empty={<span className="en-sub">—</span>} items={[canEdit && (row.state === 'suspended'
+                          ? { icon: 'ti-unlock', label: 'Restore', onClick: () => changeAccess(row, false) }
+                          : { icon: 'ti-na', label: 'Suspend', danger: true, onClick: () => changeAccess(row, true) })]} />
                     </td>
                   </tr>
                 ))}

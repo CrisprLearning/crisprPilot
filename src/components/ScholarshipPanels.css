@@ -3,15 +3,15 @@
 
 .sch-drawer.is-wide > .legacy-modal-dialog { width: min(760px, 100vw); }
 
-.sch-link { padding: 0; border: 0; background: none; color: var(--brand); font-size: 13px; font-weight: 600; cursor: pointer; }
+.sch-link { padding: 0; border: 0; background: none; color: var(--brand-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .sch-link:hover { text-decoration: underline; }
 
 .sch-picks { display: flex; flex-direction: column; gap: 6px; max-height: 260px; margin: 6px 0 0; padding: 0; overflow-y: auto; list-style: none; }
-.sch-picks li button { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
-.sch-picks li button:hover, .sch-picks li button:focus-visible { border-color: var(--brand); background: #f2fafb; }
-.sch-picks strong { display: block; font-size: 14px; color: #1e293b; }
+.sch-picks li button { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); text-align: left; cursor: pointer; }
+.sch-picks li button:hover, .sch-picks li button:focus-visible { border-color: var(--brand-ink); background: var(--bg); }
+.sch-picks strong { display: block; font-size: 14px; color: var(--ink); }
 .sch-picks small { display: block; font-size: 12px; color: var(--muted); }
-.sch-picks .sch-taken { color: #7a4a00; }
+.sch-picks .sch-taken { color: var(--warning); }
 
 .sch-value-row { display: flex; gap: 10px; align-items: flex-start; }
 .sch-value-row > .field-cell { flex: 1 1 auto; min-width: 0; }
@@ -19,11 +19,11 @@
 .sch-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
 .sch-toggle { display: inline-flex; flex: none; height: 40px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.sch-toggle button { padding: 0 14px; border: 0; background: #fff; color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; }
+.sch-toggle button { padding: 0 14px; border: 0; background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; }
 .sch-toggle button + button { border-left: 1px solid var(--line); }
 .sch-toggle button.is-on { background: var(--brand); color: #fff; }
 
-.rf-drawer .sch-check { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; font-size: 13px; color: #1e293b; cursor: pointer; }
+.rf-drawer .sch-check { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); cursor: pointer; }
 .sch-hint { align-self: flex-start; }
 .rf-summary dd.sch-plain { font-weight: 400; }
 
@@ -31,36 +31,36 @@
 .sch-file-btn { position: relative; flex: none; cursor: pointer; }
 .sch-file-btn.is-off { opacity: 0.6; cursor: not-allowed; }
 .sch-file-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.sch-file-btn:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.sch-file-btn:focus-within { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .sch-file-name { min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 
-.sch-trail { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: #1e293b; }
+.sch-trail { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink); }
 .sch-trail li { display: flex; gap: 8px; align-items: flex-start; }
-.sch-trail li > svg, .sch-trail li > i { flex: none; margin-top: 2px; color: var(--brand); }
+.sch-trail li > svg, .sch-trail li > i { flex: none; margin-top: 2px; color: var(--brand-ink); }
 .sch-trail em { display: block; font-style: normal; color: var(--muted); }
 
 .sch-mini-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; }
 .sch-mini-table th { padding: 6px 8px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; }
-.sch-mini-table td { padding: 7px 8px; border-bottom: 1px solid #f0f5fa; color: #1e293b; vertical-align: top; }
+.sch-mini-table td { padding: 7px 8px; border-bottom: 1px solid var(--panel-soft); color: var(--ink); vertical-align: top; }
 .sch-mini-table td small { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .sch-mini-table .is-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .sch-schemes { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .sch-schemes li { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
-.sch-schemes li.is-off { background: #f7f8f8; }
+.sch-schemes li.is-off { background: var(--surface-sunken); }
 .sch-scheme-main { flex: 1 1 auto; min-width: 0; }
-.sch-scheme-main strong { display: block; font-size: 14px; color: #1e293b; }
+.sch-scheme-main strong { display: block; font-size: 14px; color: var(--ink); }
 .sch-scheme-main small { display: block; font-size: 12px; color: var(--muted); }
 .sch-scheme-actions { display: flex; gap: 6px; flex: none; }
 .sch-scheme-actions .legacy-btn { padding: 5px 10px; font-size: 12.5px; }
-.sch-off-tag { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #eef1f2; color: #4b5d62; font-size: 11px; font-weight: 700; }
+.sch-off-tag { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--line-soft); color: var(--blue-45); font-size: 11px; font-weight: 700; }
 
 .sch-threshold { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 
 /* The block on a student or an order. It takes the look of its host: a card
    among the cards of the order drawer, a section of the Student 360 profile. */
 .sch-student { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-.sch-student .rf-section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--brand); }
+.sch-student .rf-section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--brand-ink); }
 .sch-student .rf-section-title i { margin: 0; }
 .sch-student-scroll { overflow-x: auto; }
 .sch-student .sch-mini-table { margin-top: 0; }
@@ -89,36 +89,34 @@
 .sch-page td.sch-col-person { max-width: 180px; }
 .sch-page td.sch-col-by { min-width: 130px; max-width: 170px; white-space: normal; }
 .sch-page .students-table td.sch-col-person .profile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The row menu of Referrals is placed in the window, so the table keeps scrolling inside its box while it is open. */
-.sch-page.data-table-page.orders-page .students-table-container:has(.kebab-dropdown.active) { overflow-x: auto; }
 .sch-page .rf-row-actions { flex-wrap: nowrap; align-items: center; }
 .sch-page .rf-row-actions .legacy-btn { white-space: nowrap; }
 .sch-page .students-table td.is-num, .sch-page .students-table th.is-num { text-align: right; font-variant-numeric: tabular-nums; }
 
-.sch-owed-group { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
-.sch-owed-head { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 12px 16px; background: #f8fafc; border-bottom: 1px solid var(--line); }
-.sch-owed-head strong { font-size: 15px; color: #1e293b; }
+.sch-owed-group { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.sch-owed-head { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 12px 16px; background: var(--surface-sunken); border-bottom: 1px solid var(--line); }
+.sch-owed-head strong { font-size: 15px; color: var(--ink); }
 .sch-owed-head small { font-size: 12.5px; color: var(--muted); }
-.sch-owed-head .sch-owed-sum { margin-left: auto; font-size: 16px; font-weight: 700; color: #1e293b; font-variant-numeric: tabular-nums; }
+.sch-owed-head .sch-owed-sum { margin-left: auto; font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .sch-owed-group .sch-mini-table { margin: 0; }
 .sch-owed-group .sch-mini-table th, .sch-owed-group .sch-mini-table td { padding-left: 16px; padding-right: 16px; vertical-align: middle; }
 .sch-owed-group .sch-mini-table tr:last-child td { border-bottom: 0; }
 .sch-owed-group .sch-mini-table .legacy-btn { padding: 5px 10px; font-size: 12.5px; white-space: nowrap; }
 .sch-owed-scroll { overflow-x: auto; }
 
-.sch-type-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #eef1f2; color: #4b5d62; font-size: 11px; font-weight: 700; }
-.sch-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #1e293b; }
-.sch-rank { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; border-radius: 999px; background: #e7f5f7; color: #00505f; font-size: 12.5px; font-weight: 700; }
-.sch-rank.is-top { background: #fff1c9; color: #7a4a00; }
+.sch-type-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--line-soft); color: var(--blue-45); font-size: 11px; font-weight: 700; }
+.sch-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--ink); }
+.sch-rank { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; border-radius: 999px; background: var(--brand-50); color: var(--brand-ink-deep); font-size: 12.5px; font-weight: 700; }
+.sch-rank.is-top { background: var(--warning-bg); color: var(--warning); }
 
 .sch-rules { margin: 0 0 14px; }
 
-.sch-lead-referral { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; }
+.sch-lead-referral { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-sunken); }
 /* The label reads like the other labels of the lead work sheet (Interest, Associate, First message). */
-.sch-lead-referral .rf-section-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: #64748b; }
+.sch-lead-referral .rf-section-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }
 .sch-lead-referral .rf-section-title i { margin: 0; }
 .sch-lead-referral .sch-lead-line strong { font-weight: 600; }
-.sch-lead-referral .sch-lead-line { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 13.5px; color: #1e293b; }
+.sch-lead-referral .sch-lead-line { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 13.5px; color: var(--ink); }
 .sch-lead-referral .sch-lead-line small { color: var(--muted); }
 .sch-lead-referral .legacy-btn { padding: 5px 10px; font-size: 12.5px; }
 

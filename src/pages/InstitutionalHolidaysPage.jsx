@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Icon from '../components/Icon';
+import StateBlock from '../components/StateBlock';
 import { confirmDialog } from '../components/DialogHost';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -382,14 +383,7 @@ export default function InstitutionalHolidaysPage() {
       </div>
 
       {error ? (
-        <div className="ih-state ih-state-error" role="alert">
-          <Icon className="ti ti-alert" />
-          <div>
-            <strong>Holidays could not be loaded</strong>
-            <p>{error}</p>
-          </div>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load(year)}><Icon className="ti ti-reload" /> Try again</button>
-        </div>
+        <StateBlock error title="Could not load the holidays" onRetry={() => load(year)}>{error}</StateBlock>
       ) : (
         <div className="ih-body">
           <div className={`ih-calendar${loading && !ready ? ' is-loading' : ''}${drag ? ' is-dragging' : ''}`} aria-busy={loading}>

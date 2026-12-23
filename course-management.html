@@ -1878,6 +1878,7 @@
 
    <script src="assets/js/jquery.js"></script>
    <script src="assets/js/angular.min.js"></script>
+   <script src="assets/js/photo-cache.js"></script>
    <script src="assets/js/angular-cookies.min.js"></script>
    <script src="controllers/course-management.js"></script>
    <script src="assets/plugins/cropper/cropper.js"></script>
@@ -2325,7 +2326,7 @@
                                                                            <td>
                                                                               <div class="teacher-info-compact"
                                                                                  ng-if="chapter.teacher">
-                                                                                 <img ng-src="{{chapter.teacher.photo}}"
+                                                                                 <img photo-src="{{chapter.teacher.photo}}"
                                                                                     alt="{{chapter.teacher.name}}"
                                                                                     class="teacher-photo-tiny">
                                                                                  <span>{{chapter.teacher.name}}</span>
@@ -2450,7 +2451,7 @@
                                                                         ng-click="showTeacherProfile(chapter); $event.stopPropagation();"
                                                                         style="cursor: pointer;">
                                                                         <img
-                                                                           ng-src="{{chapter.teacher.photo || 'assets/img/default_user.png'}}"
+                                                                           photo-src="{{chapter.teacher.photo || 'assets/img/default_user.png'}}"
                                                                            alt="{{chapter.teacher.name}}"
                                                                            class="teacher-photo-small">
                                                                         <div class="teacher-details-simple">
@@ -2622,7 +2623,7 @@
                                                                      ng-click="showTeacherProfile(chapter); $event.stopPropagation();"
                                                                      style="cursor: pointer;">
                                                                      <img
-                                                                        ng-src="{{chapter.teacher.photo || 'assets/img/default_user.png'}}"
+                                                                        photo-src="{{chapter.teacher.photo || 'assets/img/default_user.png'}}"
                                                                         alt="{{chapter.teacher.name}}"
                                                                         class="teacher-photo-small">
                                                                      <div class="teacher-details-simple">
@@ -3702,7 +3703,7 @@
             <div class="modal-body">
                <div class="row" ng-if="selectedTeacherProfile">
                   <div class="col-md-4 text-center">
-                     <img ng-src="{{selectedTeacherProfile.photo || 'assets/img/default_user.png'}}"
+                     <img photo-src="{{selectedTeacherProfile.photo || 'assets/img/default_user.png'}}"
                         alt="{{selectedTeacherProfile.name}}"
                         style="width: 150px; height: 150px; border-radius: 50%; object-fit: cover; border: 4px solid #006073; margin-bottom: 15px;">
                      <div class="star-rating" style="font-size: 20px; margin-bottom: 10px;">
@@ -3793,7 +3794,7 @@
                            style="padding: 15px; border: 2px solid #ddd; margin-bottom: 12px; background: white; cursor: pointer; border-radius: 8px; transition: all 0.3s ease;">
                            <div class="row">
                               <div class="col-md-2 text-center">
-                                 <img ng-src="{{instructor.photo || 'assets/img/default_user.png'}}"
+                                 <img photo-src="{{instructor.photo || 'assets/img/default_user.png'}}"
                                     alt="{{instructor.name}}"
                                     style="width: 70px; height: 70px; border-radius: 50%; border: 3px solid #ddd; object-fit: cover;">
                               </div>

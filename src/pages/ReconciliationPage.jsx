@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
 import SettlementsTab from '../components/reconciliation/SettlementsTab';
 import IssuesTab from '../components/reconciliation/IssuesTab';
 import UnsettledTab from '../components/reconciliation/UnsettledTab';
@@ -15,7 +16,6 @@ import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import './ExpensesPage.css';
 import './ReconciliationPage.css';
-import '../components/sectionTabs.css';
 import { useToast } from '../lib/toast';
 
 // Commerce → Reconciliation (crispr-api /api/admin/reconciliation,
@@ -83,14 +83,15 @@ export default function ReconciliationPage() {
 
       <div className="section-tabs" role="tablist" aria-label="Reconciliation sections">
         {tabs.map((item) => (
-          <button key={item.value} type="button" role="tab" aria-selected={tab === item.value} className={tab === item.value ? 'is-on' : ''} onClick={() => setTab(item.value)} data-testid={`recon-tab-${item.value}`}>
+          <button key={item.value} type="button" role="tab" aria-selected={tab === item.value} onClick={() => setTab(item.value)} data-testid={`recon-tab-${item.value}`}>
             <Icon className={`ti ${item.icon}`} /> {item.label}
           </button>
         ))}
       </div>
 
-      {optionsError ? <LoadError title="Could Not Load Reconciliation" message={optionsError} onRetry={() => setOptionsKey((key) => key + 1)} /> : null}
+      {optionsError ? <LoadError title="Could not load reconciliation" message={optionsError} onRetry={() => setOptionsKey((key) => key + 1)} /> : null}
 
+      {!options && !optionsError && canView && tab !== 'gst' ? <><p className="exp-lede">&nbsp;</p><TileSkeletons count={tab === 'settlements' || tab === 'issues' ? 6 : 4} columns={tab === 'settlements' ? 3 : undefined} /></> : null}
       {options && canView && tab === 'settlements' ? <SettlementsTab key={`s-${dataKey}`} options={options} canManage={canManage} showToast={showToast} onChanged={() => {}} headerSlot={headerSlot} /> : null}
       {options && canView && tab === 'issues' ? <IssuesTab options={options} canManage={canManage} showToast={showToast} onChanged={changed} headerSlot={headerSlot} /> : null}
       {options && canView && tab === 'unsettled' ? <UnsettledTab options={options} canManage={canManage} showToast={showToast} onOpenSettings={() => setSettingsOpen(true)} headerSlot={headerSlot} /> : null}

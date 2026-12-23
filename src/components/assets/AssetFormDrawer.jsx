@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import DateInput from '../DatePicker';
 import Icon from '../Icon';
 import Select from '../Select';
 import LocationPicker from '../LocationPicker';
@@ -63,7 +64,7 @@ function DateField({ draft, field, label, error, hint, onChange }) {
     <Field error={error} hint={hint}>
       {() => (
         <div className={`float-field float-always date-custom ${error ? 'has-error' : ''}`}>
-          <input type="date" className="float-control" aria-label={label} aria-invalid={error ? true : undefined} value={draft[field]} onChange={(e) => onChange(field, e.target.value)} onClick={openDatePicker} onKeyDown={openDatePicker} />
+          <DateInput type="date" className="float-control" aria-label={label} aria-invalid={error ? true : undefined} value={draft[field]} onChange={(e) => onChange(field, e.target.value)} onClick={openDatePicker} onKeyDown={openDatePicker} />
           <span className="float-label">{label}<span className="req"> *</span></span>
           <span className={`date-display ${!draft[field] ? 'is-empty' : ''}`}>{draft[field] ? isoLabel(draft[field]) : 'Set a date'}</span>
         </div>

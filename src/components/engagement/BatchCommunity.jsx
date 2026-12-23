@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from '../Icon';
+import { TileSkeletons } from '../SummaryTile';
+import SearchBar from '../SearchBar';
 import { apiError } from '../../lib/api';
 import { getBatchCommunity } from '../../lib/batchPerformanceApi';
+import { badgeHolders, boardEntries, consistentStudents, mostDecorated, topStreaks as longestStreaks } from '../../lib/batchPerformanceModel';
 import { instituteLocale } from '../../lib/localisation';
 import { formatInstitute } from '../../lib/instituteTime';
 import Select from '../Select';
@@ -75,7 +78,7 @@ function Leaderboard({ boards, byId, onOpen }) {
   const [period, setPeriod] = useState('season');
   const [all, setAll] = useState(false);
   const current = boards?.[board]?.[period] || { entries: [], source: 'ranked' };
-  const entries = current.entries.filter((e) => byId.has(e.id));
+  const entries = boardEntries(current, byId);
   const rest = entries.slice(3, all ? undefined : 10);
 
   return (
@@ -120,17 +123,7 @@ function Leaderboard({ boards, byId, onOpen }) {
 }
 
 function Consistent({ consistency, students, byId, onOpen }) {
-  // The app's list when its job has run; otherwise the longest streaks.
-  const ranked = (consistency?.entries || []).filter((e) => byId.has(e.id));
-  const fromApp = ranked.length > 0;
-  const rows = fromApp
-    ? ranked.slice(0, 8).map((e) => ({ student: byId.get(e.id), learn: e.learnProgress, practice: e.practiceProgress, streak: e.streak, target: e.targetProgress }))
-    : [...students].filter((s) => s.streak > 0 || s.activeDays7 > 0).sort((a, b) => b.streak - a.streak || b.activeDays7 - a.activeDays7 || a.name.localeCompare(b.name)).slice(0, 8)
-      .map((s) => {
-        const days = s.week.filter((d) => d.learn > 0 || d.practice > 0);
-        const avg = (key) => (days.length ? Math.round(days.reduce((sum, d) => sum + d[key], 0) / days.length) : 0);
-        return { student: s, learn: avg('learn'), practice: avg('practice'), streak: s.streak, target: null };
-      });
+  const { fromApp, rows } = consistentStudents(consistency, students, byId);
 
   return (
     <Card title="Most Consistent" icon="fa fa-fire" sub={fromApp ? 'Learn and Practice progress, with the streak' : 'Longest streaks, with the rings of the days they were active this week'}>
@@ -159,10 +152,8 @@ function HallOfFame({ badges, students, onOpen }) {
   const byType = Object.fromEntries((badges || []).map((b) => [String(b.type).toUpperCase(), b]));
   // The app's catalogue first, then anything it does not list yet.
   const types = [...BADGES.map((b) => b.type), ...Object.keys(byType).filter((t) => !BADGES.some((b) => b.type === t))];
-  const holders = (type) => students
-    .map((s) => ({ student: s, count: s.badges.find((b) => String(b.type).toUpperCase() === type)?.count || 0 }))
-    .filter((h) => h.count > 0).sort((a, b) => b.count - a.count || a.student.name.localeCompare(b.student.name));
-  const decorated = [...students].filter((s) => s.badgeCount > 0).sort((a, b) => b.badgeCount - a.badgeCount || a.name.localeCompare(b.name)).slice(0, 5);
+  const holders = (type) => badgeHolders(students, type);
+  const decorated = mostDecorated(students);
   const awards = (badges || []).reduce((sum, b) => sum + b.awards, 0);
 
   return (
@@ -274,10 +265,7 @@ function CommunityRoster({ students, boards, batches, onOpen, todayIso }) {
   return (
     <>
       <div className="filter-bar bp-roster-bar bc-roster-bar">
-        <div className="search-wrapper">
-          <Icon className="ti ti-search" />
-          <input className="search-input" type="search" placeholder="Search students…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search students in the community list" />
-        </div>
+        <SearchBar value={query} onChange={setQuery} placeholder="Search students…" aria-label="Search students in the community list" />
         {filters.map(([key, label, count]) => (
           <button key={key} type="button" className={`filter-toggle-btn${filter === key ? ' active' : ''}`} onClick={() => setFilter(key)} aria-pressed={filter === key}>
             {label} <span className="filter-count">{count}</span>
@@ -357,7 +345,8 @@ function CommunityRoster({ students, boards, batches, onOpen, todayIso }) {
   );
 }
 
-export default function BatchCommunity({ batchIds, courseId, courseCode, onOpen }) {
+// `onData` is told what is on screen (null while a new selection loads), for the PDF report.
+export default function BatchCommunity({ batchIds, courseId, courseCode, onOpen, onData }) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const [attempt, setAttempt] = useState(0);
   const key = `${batchIds.join(',')}|${courseId || ''}|${courseCode || ''}`;
@@ -365,8 +354,9 @@ export default function BatchCommunity({ batchIds, courseId, courseCode, onOpen 
   useEffect(() => {
     const controller = new AbortController();
     setState((s) => ({ ...s, loading: true, error: '' }));
+    onData?.(null);
     getBatchCommunity({ batchIds, courseId, courseCode }, { signal: controller.signal })
-      .then((data) => setState({ loading: false, error: '', data }))
+      .then((data) => { setState({ loading: false, error: '', data }); onData?.(data); })
       .catch((err) => {
         if (controller.signal.aborted) return;
         setState({ loading: false, error: apiError(err, 'Could not load the community view.').message, data: null });
@@ -391,10 +381,10 @@ export default function BatchCommunity({ batchIds, courseId, courseCode, onOpen 
         {error ? (
           <div className="bp-card bp-note">
             <Icon className="ti ti-alert" />
-            <div><strong>Couldn't load the community view</strong><p>{error}</p><button type="button" className="bc-more" onClick={() => setAttempt((n) => n + 1)}>Try again</button></div>
+            <div><strong>Could not load the community view</strong><p>{error}</p><button type="button" className="bc-more" onClick={() => setAttempt((n) => n + 1)}>Retry</button></div>
           </div>
         ) : (
-          <div className="bp-stats" aria-busy="true">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="bp-skeleton" />)}</div>
+          <TileSkeletons count={3} />
         )}
       </>
     );
@@ -404,7 +394,7 @@ export default function BatchCommunity({ batchIds, courseId, courseCode, onOpen 
   const onlineNow = students.filter((s) => s.online);
   const awards = data.badges.reduce((sum, b) => sum + b.awards, 0);
   const decorated = students.filter((s) => s.badgeCount > 0).length;
-  const topStreaks = [...students].filter((s) => s.streak > 0).sort((a, b) => b.streak - a.streak || a.name.localeCompare(b.name)).slice(0, 5);
+  const topStreaks = longestStreaks(students);
   const idleWeek = students.filter((s) => s.activeDays7 === 0).length;
 
   if (students.length === 0) {

@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import { alertDialog, confirmDialog } from '../components/DialogHost';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -179,8 +182,6 @@ export default function ExamListingPage() {
   }
 
   function clearFilters() {
-    setSearchInput('');
-    setSearchKey('');
     setFilterStatus('');
     setCurrentPage(1);
   }
@@ -327,7 +328,7 @@ export default function ExamListingPage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const showingStart = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const showingEnd = Math.min((currentPage - 1) * pageSize + exams.length, total);
-  const hasFilters = Boolean(searchKey || filterStatus);
+  const hasFilters = Boolean(filterStatus);
   const count = (value) => (counts ? value : '—');
   const detailExam = detail?.exam || null;
 
@@ -349,7 +350,7 @@ export default function ExamListingPage() {
         ) : null}
       </div>
 
-      <div className="stats-row">
+      <div className="stats-row" {...tilesLoading(isLoading && !counts)}>
         <button type="button" className={`stat-card ${!filterStatus ? 'filterAppliedTile' : ''}`} onClick={() => applyStatusFilter('')}>
           <div className="stat-icon blue"><Icon className="ti ti-clipboard" /></div>
           <div className="stat-info"><h3>{count(counts?.all)}</h3><p>{searchKey ? 'Matching Exams' : 'Total Exams'}</p></div>
@@ -369,16 +370,7 @@ export default function ExamListingPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search exams by title, description, ID or display key"
-            type="text"
-            className="search-input"
-            placeholder="Search exams by title, description, ID or display key..."
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search exams by title, description, ID or display key..." />
         <FilterDropdown
           label="All Status"
           value={filterStatus}
@@ -394,7 +386,7 @@ export default function ExamListingPage() {
 
       {loadError ? (
         <div className="students-table-container">
-          <div className="exam-empty-state">
+          <div className="exam-empty-state" role="alert">
             <Icon className="ti ti-alert" />
             <h3>Could not load the exams</h3>
             <p>{loadError}</p>
@@ -428,7 +420,7 @@ export default function ExamListingPage() {
                   Status
                   <Icon className={`sort-icon ti ${sortIcon('status')}`} />
                 </th>
-                <th className="center-align">Actions</th>
+                <th className="center-align" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -542,8 +534,8 @@ export default function ExamListingPage() {
             <div className="exam-empty-state">
               <Icon className="ti ti-list" />
               <h3>No exams found</h3>
-              {hasFilters ? (
-                <p>Try adjusting your search criteria or <button type="button" className="inline-link" onClick={clearFilters}>clear all filters</button></p>
+              {hasFilters || searchKey ? (
+                <NoMatches what="exams" search={searchKey} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
               ) : canEdit ? (
                 <p><button type="button" className="inline-link" onClick={() => navigate('/exam-creation-wizard')}>Create your first exam</button> to get started</p>
               ) : (
@@ -598,7 +590,7 @@ export default function ExamListingPage() {
             </div>
             <div className="legacy-modal-body">
               {detail.error ? (
-                <div className="exam-empty-state">
+                <div className="exam-empty-state" role="alert">
                   <Icon className="ti ti-alert" />
                   <h3>Could not load the exam</h3>
                   <p>{detail.error}</p>

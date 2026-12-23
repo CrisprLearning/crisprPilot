@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
+import DateInput, { DateRangePicker } from '../components/DatePicker';
 import { useNavigate } from 'react-router-dom';
 import {
   EVENT_TYPES, CONTENT_BOUND_TYPES,
@@ -15,26 +16,14 @@ import {
   asApiError,
 } from '../lib/schedulesStore';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import Select from '../components/Select';
 import { useToast } from '../lib/toast';
+import { themedInk } from '../lib/theme';
 
 // The longest window the list API serves.
 const MAX_RANGE_DAYS = 90;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-// What is wrong with a From/To pair, or '' when it can be applied.
-function rangeProblem(from, to) {
-  if (!DATE_RE.test(from || '') || !DATE_RE.test(to || '')) return 'Pick both dates.';
-  if (to < from) return 'To cannot be before From.';
-  if (to > dateKey(addDays(parseKey(from), MAX_RANGE_DAYS))) return `Pick a range of ${MAX_RANGE_DAYS} days or less.`;
-  return '';
-}
-
-const FILTER_OPTIONS = [
-  { id: 'today',    label: 'Today' },
-  { id: 'tomorrow', label: 'Tomorrow' },
-  { id: 'range',    label: 'Date range' },
-];
 
 export default function SchedulesListPage() {
   const showToast = useToast();
@@ -42,76 +31,37 @@ export default function SchedulesListPage() {
   const schedules = useSchedules();
   const today = useMemo(() => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; }, []);
 
-  const [filter, setFilter] = useState('today');
-  // The range in use (always a valid one) and the one being picked in the
-  // menu, which replaces it only through Apply.
+  // The days shown: today to begin with, then whatever the date button picks.
   const [rangeFrom, setRangeFrom] = useState(() => dateKey(today));
-  const [rangeTo, setRangeTo] = useState(() => dateKey(addDays(today, 6)));
-  const [draftFrom, setDraftFrom] = useState(rangeFrom);
-  const [draftTo, setDraftTo] = useState(rangeTo);
-  const draftProblem = rangeProblem(draftFrom, draftTo);
+  const [rangeTo, setRangeTo] = useState(() => dateKey(today));
   const [batchFilter, setBatchFilter] = useState(''); // batch id
   const [search, setSearch] = useState('');
-  const [dateMenuOpen, setDateMenuOpen] = useState(false);
-  const dateMenuRef = useRef(null);
   const [loading, setLoading] = useState(true);
 
   const [editModal, setEditModal] = useState(null);
   const [confirmCancel, setConfirmCancel] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const lookups = useLookups();
   const batchPool = lookups.batches || [];
 
-  // ─── Range computed from filter ──
-  const { fromKey, toKey } = useMemo(() => {
-    if (filter === 'today') {
-      const k = dateKey(today);
-      return { fromKey: k, toKey: k };
-    }
-    if (filter === 'tomorrow') {
-      const k = dateKey(addDays(today, 1));
-      return { fromKey: k, toKey: k };
-    }
-    return { fromKey: rangeFrom, toKey: rangeTo };
-  }, [filter, rangeFrom, rangeTo, today]);
-
-  // Close the date dropdown on outside click / Escape.
-  useEffect(() => {
-    if (!dateMenuOpen) return undefined;
-    function onDown(e) { if (!dateMenuRef.current?.contains(e.target)) setDateMenuOpen(false); }
-    function onKey(e) { if (e.key === 'Escape') setDateMenuOpen(false); }
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [dateMenuOpen]);
-
-  const dateLabel = (() => {
-    if (filter === 'today') return 'Today';
-    if (filter === 'tomorrow') return 'Tomorrow';
-    return `${prettyDate(rangeFrom)} – ${prettyDate(rangeTo)}`;
-  })();
-
-  function setDatePreset(id) {
-    setFilter(id);
-    if (id !== 'range') setDateMenuOpen(false);
-  }
-  function toggleDateMenu() {
-    // The pickers start from the range in use each time the menu opens.
-    if (!dateMenuOpen) { setDraftFrom(rangeFrom); setDraftTo(rangeTo); }
-    setDateMenuOpen((o) => !o);
-  }
-  // Picking a From after To moves To along, and To is kept within the
-  // longest window, so the pickers cannot be left on a range that fails.
-  function pickFrom(value) {
-    setDraftFrom(value);
-    if (!DATE_RE.test(value)) return;
-    const last = dateKey(addDays(parseKey(value), MAX_RANGE_DAYS));
-    setDraftTo((to) => (!DATE_RE.test(to) || to < value) ? value : to > last ? last : to);
-  }
-  function applyRange() {
-    if (draftProblem) return;
-    setRangeFrom(draftFrom);
-    setRangeTo(draftTo);
-    setDateMenuOpen(false);
+  const fromKey = rangeFrom;
+  const toKey = rangeTo;
+  // The quick choices of the date button.
+  const datePresets = useMemo(() => {
+    const day = (by) => dateKey(addDays(today, by));
+    return [
+      { id: 'today', label: 'Today', from: day(0), to: day(0) },
+      { id: 'tomorrow', label: 'Tomorrow', from: day(1), to: day(1) },
+      { id: 'next7', label: 'Next 7 days', from: day(0), to: day(6) },
+      { id: 'next30', label: 'Next 30 days', from: day(0), to: day(29) },
+    ];
+  }, [today]);
+  // A range needs both ends: a single day picked stands for that day alone.
+  function pickRange({ from, to }) {
+    if (!from) return;
+    setRangeFrom(from);
+    setRangeTo(to || from);
   }
 
   // ─── Filtered / grouped data ──
@@ -148,11 +98,14 @@ export default function SchedulesListPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
+    let current = true;
     setLoading(true);
+    setLoadError('');
     loadSchedulesInRange({ from: fromKey, to: toKey })
-      .catch((e) => showToast('error', 'Failed to load schedules', asApiError(e).message))
-      .finally(() => setLoading(false));
-  }, [fromKey, toKey]);
+      .catch((e) => { if (current) setLoadError(asApiError(e).message || 'Please try again.'); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [fromKey, toKey, reloadKey]);
 
   // ─── Actions ──
   function viewSchedule(s) {
@@ -193,80 +146,8 @@ export default function SchedulesListPage() {
 
       {/* Filter bar */}
       <div style={{ marginBottom: 18, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <style>{`
-          .fb-date-menu { position:relative; }
-          .fb-date-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:170px; padding:9px 12px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; font-size:13px; font-weight:600; color:var(--ink,#1e293b); cursor:pointer; outline:none; }
-          .fb-date-btn.active { border-color:var(--brand); }
-          .fb-date-lbl { display:flex; align-items:center; gap:6px; }
-          .fb-date-lbl i { color:#64748b; font-size:14px; }
-          .fb-date-pop { position:absolute; top:calc(100% + 4px); left:0; z-index:40; min-width:200px; background:#fff; border:1px solid var(--line,#e2e8f0); border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,0.12); overflow:hidden; }
-          .fb-date-opt { display:flex; align-items:center; justify-content:space-between; width:100%; padding:9px 14px; border:none; background:#fff; color:#334155; font-size:13px; text-align:left; cursor:pointer; }
-          .fb-date-opt:hover { background:#f3f8f9; }
-          .fb-date-opt.on { background:#e0f2f1; font-weight:600; }
-          .fb-date-opt.on i { color:var(--brand); font-size:12px; }
-          .fb-date-opt-custom { border-top:1px solid #f1f5f9; }
-        `}</style>
-        <div className="search-wrapper" style={{ flex: '1 1 50%', minWidth: 240 }}>
-          <Icon className="ti ti-search" />
-          <input aria-label="Search by name or batch"
-            type="text" className="search-input"
-            value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name or batch…"
-          />
-        </div>
-        <div ref={dateMenuRef} className="fb-date-menu">
-          <button
-            type="button"
-            className={`fb-date-btn${filter !== 'today' ? ' active' : ''}`}
-            onClick={toggleDateMenu}
-          >
-            <span className="fb-date-lbl"><Icon className="ti ti-calendar" /> {dateLabel}</span>
-            <Icon className={`ti ti-chevron-${dateMenuOpen ? 'up' : 'down'}`} style={{ fontSize: 12 }} />
-          </button>
-          {dateMenuOpen && (
-            <div className="fb-date-pop">
-              {FILTER_OPTIONS.filter((o) => o.id !== 'range').map((o) => {
-                const isOn = filter === o.id;
-                return (
-                  <button key={o.id} type="button" className={`fb-date-opt${isOn ? ' on' : ''}`} onClick={() => setDatePreset(o.id)}>
-                    {o.label}
-                    {isOn && <Icon className="ti ti-check" />}
-                  </button>
-                );
-              })}
-              <button type="button" className={`fb-date-opt fb-date-opt-custom${filter === 'range' ? ' on' : ''}`} onClick={() => setDatePreset('range')}>
-                Date range
-                {filter === 'range' && <Icon className="ti ti-check" />}
-              </button>
-              {filter === 'range' && (
-                <div style={{ padding: '10px 14px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>From
-                    <input type="date" value={draftFrom} onChange={(e) => pickFrom(e.target.value)} style={{ ...inputStyle, width: '100%', marginTop: 3 }} />
-                  </label>
-                  <label style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>To
-                    <input
-                      type="date" value={draftTo}
-                      min={DATE_RE.test(draftFrom) ? draftFrom : undefined}
-                      max={DATE_RE.test(draftFrom) ? dateKey(addDays(parseKey(draftFrom), MAX_RANGE_DAYS)) : undefined}
-                      onChange={(e) => setDraftTo(e.target.value)}
-                      style={{ ...inputStyle, width: '100%', marginTop: 3 }}
-                    />
-                  </label>
-                  {draftProblem && <div role="alert" style={fieldErrorStyle}>{draftProblem}</div>}
-                  <button
-                    type="button"
-                    className="crispr-btn crispr-btn-primary"
-                    style={{ alignSelf: 'flex-end', padding: '5px 12px', fontSize: 12, opacity: draftProblem ? 0.5 : 1, cursor: draftProblem ? 'not-allowed' : 'pointer' }}
-                    disabled={!!draftProblem}
-                    onClick={applyRange}
-                  >
-                    Apply
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        <SearchBar style={{ flex: '1 1 50%', minWidth: 240 }} value={search} onChange={setSearch} placeholder="Search by name or batch…" />
+        <DateRangePicker from={rangeFrom} to={rangeTo} onChange={pickRange} presets={datePresets} maxDays={MAX_RANGE_DAYS} clearable={false} aria-label="Days shown" />
         <Select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} style={{ ...selStyle, width: 'auto', minWidth: 200, paddingRight: 28 }}>
           <option value="">All batches</option>
           {batchPool.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -274,15 +155,15 @@ export default function SchedulesListPage() {
       </div>
 
       {/* Table sections */}
-      <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14 }}>
+      <div className="is-plain" style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 14 }}>
         {loading && <ScheduleListSkeleton />}
 
-        {!loading && totalCount === 0 && (
-          <div style={{ padding: 48, textAlign: 'center', color: 'var(--muted)' }}>
-            <Icon className="ti ti-calendar-x" style={{ fontSize: 28, color: 'var(--muted)', display: 'block', marginBottom: 8 }} />
-            <div style={{ fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>No schedules in this range</div>
-            <div style={{ fontSize: 13 }}>Try a different date filter, or create a new schedule.</div>
-          </div>
+        {!loading && loadError && (
+          <StateBlock error title="Could not load schedules" onRetry={() => setReloadKey((n) => n + 1)}>{loadError}</StateBlock>
+        )}
+
+        {!loading && !loadError && totalCount === 0 && (
+          <StateBlock icon="ti-calendar" title="No schedules in this range">Try a different date filter, or create a new schedule.</StateBlock>
         )}
 
         {!loading && [...groupsByDate.entries()].map(([dk, list], idx) => (
@@ -371,7 +252,7 @@ function ScheduleListSkeleton({ groups = 2, rows = 3 }) {
     <>
       {Array.from({ length: groups }).map((_, gi) => (
         <div key={gi} style={{ borderTop: gi === 0 ? 'none' : '1px solid var(--line)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', background: '#fbfcfd', borderBottom: '1px solid var(--line)', borderTopLeftRadius: gi === 0 ? 13 : 0, borderTopRightRadius: gi === 0 ? 13 : 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', background: 'var(--surface-sunken)', borderBottom: '1px solid var(--line)', borderTopLeftRadius: gi === 0 ? 13 : 0, borderTopRightRadius: gi === 0 ? 13 : 0 }}>
             <div className="table-skeleton medium" />
             <div className="table-skeleton long" style={{ height: 30, borderRadius: 8 }} />
           </div>
@@ -399,11 +280,11 @@ function DayGroup({ dateKey: dk, schedules, isFirst, onView, onViewCalendar, onE
   const totalEvents = schedules.reduce((a, s) => a + s.events.length, 0);
   return (
     <div style={{ borderTop: isFirst ? 'none' : '1px solid var(--line)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', background: '#fbfcfd', borderBottom: '1px solid var(--line)', borderTopLeftRadius: isFirst ? 13 : 0, borderTopRightRadius: isFirst ? 13 : 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', background: 'var(--surface-sunken)', borderBottom: '1px solid var(--line)', borderTopLeftRadius: isFirst ? 13 : 0, borderTopRightRadius: isFirst ? 13 : 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Icon className="ti ti-calendar" style={{ color: 'var(--brand)' }} />
+          <Icon className="ti ti-calendar" style={{ color: 'var(--brand-ink)' }} />
           <div style={{ fontWeight: 700, color: 'var(--ink)', fontSize: 15 }}>{prettyDate(dk)}</div>
-          <span style={{ background: '#fff', border: '1px solid var(--line)', color: 'var(--muted)', borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 700 }}>
+          <span style={{ background: 'var(--panel)', border: '1px solid var(--line)', color: 'var(--muted)', borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 700 }}>
             {schedules.length} schedule{schedules.length === 1 ? '' : 's'} · {totalEvents} event{totalEvents === 1 ? '' : 's'}
           </span>
         </div>
@@ -413,12 +294,12 @@ function DayGroup({ dateKey: dk, schedules, isFirst, onView, onViewCalendar, onE
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
-          <tr style={{ background: '#fff', color: 'var(--muted)', textAlign: 'left' }}>
+          <tr style={{ background: 'var(--panel)', color: 'var(--muted)', textAlign: 'left' }}>
             <th style={thStyle}>Schedule</th>
             <th style={thStyle}>Linked batches</th>
             <th style={{ ...thStyle, width: 110 }}>Status</th>
             <th style={{ ...thStyle, width: 80 }}>Events</th>
-            <th style={{ ...thStyle, width: 220, textAlign: 'right' }}>Actions</th>
+            <th style={{ ...thStyle, width: 64, textAlign: 'right' }} aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
@@ -439,7 +320,7 @@ function ScheduleRow({ schedule: s, onView, onEdit, onCancel }) {
     <tr style={{ borderTop: '1px solid var(--line)' }}>
       <td style={tdStyle}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Icon className="ti ti-layers" style={{ color: 'var(--brand)' }} />
+          <Icon className="ti ti-layers" style={{ color: 'var(--brand-ink)' }} />
           <div>
             <button type="button" onClick={() => onView(s)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 14, fontWeight: 700, color: 'var(--ink)', textAlign: 'left' }}>
               {s.name}
@@ -471,18 +352,18 @@ function ScheduleRow({ schedule: s, onView, onEdit, onCancel }) {
         {s.batches.length === 0 ? <em style={{ color: 'var(--muted)' }}>No batches linked</em> : (
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
             {s.batches.map((b) => (
-              <span key={b.id} style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 999, background: '#eaf3f5', color: 'var(--brand)', border: '1px solid #c8e0e3' }}>{b.name}</span>
+              <span key={b.id} style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 999, background: 'var(--info-bg)', color: 'var(--brand-ink)', border: '1px solid var(--brand-200)' }}>{b.name}</span>
             ))}
           </div>
         )}
       </td>
       <td style={tdStyle}>
         {s.published ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#d1fae5', color: '#047857', borderRadius: 999, padding: '3px 9px', fontSize: 11, fontWeight: 700 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--green-93)', color: 'var(--green-51)', borderRadius: 999, padding: '3px 9px', fontSize: 11, fontWeight: 700 }}>
             <Icon className="ti ti-check" /> PUBLISHED
           </span>
         ) : (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: '#eaf3f5', color: 'var(--brand)', borderRadius: 999, padding: '3px 9px', fontSize: 11, fontWeight: 700 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--info-bg)', color: 'var(--brand-ink)', borderRadius: 999, padding: '3px 9px', fontSize: 11, fontWeight: 700 }}>
             <Icon className="ti ti-pencil" /> DRAFT
           </span>
         )}
@@ -608,9 +489,9 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
   if (pendingCopy) {
     return (
       <Modal title="Copy shared content?" onClose={() => setPendingCopy(null)} maxWidth={520}>
-        <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: 14, marginBottom: 14, display: 'flex', gap: 12 }}>
-          <Icon className="ti ti-alert" style={{ color: '#c2410c', fontSize: 22, lineHeight: 1, marginTop: 2 }} />
-          <div style={{ color: '#7c2d12', fontSize: 13, lineHeight: 1.5 }}>
+        <div style={{ background: 'var(--amber-98)', border: '1px solid var(--orange-91)', borderRadius: 10, padding: 14, marginBottom: 14, display: 'flex', gap: 12 }}>
+          <Icon className="ti ti-alert" style={{ color: 'var(--red-55b)', fontSize: 22, lineHeight: 1, marginTop: 2 }} />
+          <div style={{ color: 'var(--red-41)', fontSize: 13, lineHeight: 1.5 }}>
             You're copying events from <strong>{source.name}</strong> ({source.date}). Some of them reference shared content — the new schedule will point to the <strong>same exam/quiz/recording</strong>, so students would see identical material.
           </div>
         </div>
@@ -621,7 +502,7 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
             const ref = describeContent(e);
             return (
               <li key={e.id} style={{ padding: '4px 0' }}>
-                <span style={{ color: meta.color, fontWeight: 700 }}><Icon className={`ti ${meta.icon}`} style={{ marginRight: 4 }} />{meta.label}</span>
+                <span style={{ color: themedInk(meta.color), fontWeight: 700 }}><Icon className={`ti ${meta.icon}`} style={{ marginRight: 4 }} />{meta.label}</span>
                 {' — '}{e.title}
                 {ref && <span style={{ color: 'var(--muted)' }}> · {ref}</span>}
               </li>
@@ -644,17 +525,17 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
             type="text" autoFocus value={name}
             aria-invalid={!!nameError}
             onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameError(''); }}
-            style={{ ...inputStyle, ...(nameError ? { border: '1px solid #d1174a' } : {}) }}
+            style={{ ...inputStyle, ...(nameError ? { border: '1px solid var(--rose-55)' } : {}) }}
           />
           {nameError && <span role="alert" style={fieldErrorStyle}>{nameError}</span>}
         </Field>
         <Field label="Date">
-          <input
+          <DateInput
             type="date" value={date}
             min={isPastKey(schedule.date) ? undefined : todayKey()}
             aria-invalid={!!dateError}
             onChange={(e) => setDate(e.target.value)}
-            style={{ ...inputStyle, ...(dateError ? { border: '1px solid #d1174a' } : {}) }}
+            style={{ ...inputStyle, ...(dateError ? { border: '1px solid var(--rose-55)' } : {}) }}
           />
           {dateError && <span role="alert" style={fieldErrorStyle}>{dateError}</span>}
         </Field>
@@ -671,7 +552,7 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
                   display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 12px', borderRadius: 8,
                   cursor: blocked ? 'not-allowed' : 'pointer',
                   border: `1px solid ${sel ? 'var(--brand)' : 'var(--line)'}`,
-                  background: sel ? '#eaf3f5' : '#fff',
+                  background: sel ? 'var(--info-bg)' : 'var(--panel)',
                   opacity: blocked ? 0.6 : 1,
                 }}>
                   <input type="checkbox" checked={sel} disabled={blocked} onChange={() => toggle(b.id)} style={{ marginTop: 2 }} />
@@ -690,9 +571,9 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
         </div>
 
         {!published && (
-          <div style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 12, background: '#fbfcfd' }}>
+          <div style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 12, background: 'var(--surface-sunken)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <Icon className="ti ti-files" style={{ color: 'var(--brand)' }} />
+              <Icon className="ti ti-files" style={{ color: 'var(--brand-ink)' }} />
               <span style={{ fontWeight: 700, color: 'var(--ink)' }}>Copy events from</span>
               <span style={{ color: 'var(--muted)', fontSize: 12 }}>(optional)</span>
             </div>
@@ -709,7 +590,7 @@ function EditModal({ schedule, allSchedules, batchPool, onClose, onSave }) {
               <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>
                 Will append {source.events.length} event{source.events.length === 1 ? '' : 's'} to this schedule.
                 {sourceBound.length > 0 && (
-                  <span style={{ display: 'block', marginTop: 6, color: '#7c2d12', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '6px 10px' }}>
+                  <span style={{ display: 'block', marginTop: 6, color: 'var(--red-41)', background: 'var(--amber-98)', border: '1px solid var(--orange-91)', borderRadius: 8, padding: '6px 10px' }}>
                     <Icon className="ti ti-alert" /> {sourceBound.length} event(s) reference shared content — you'll be asked to confirm before copying.
                   </span>
                 )}
@@ -793,11 +674,11 @@ function Field({ label, children }) {
 }
 
 // ─── Style tokens ──────────────────────────────────────────────────────
-const inputStyle = { padding: '8px 12px', border: '1px solid var(--line)', borderRadius: 8, fontSize: 13, color: 'var(--ink)', background: '#fff', outline: 'none' };
+const inputStyle = { padding: '8px 12px', border: '1px solid var(--line)', borderRadius: 8, fontSize: 13, color: 'var(--ink)', background: 'var(--panel)', outline: 'none' };
 const selStyle = { ...inputStyle, appearance: 'auto' };
 const btnPrimary = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--brand)', color: '#fff', border: 'none', padding: '8px 14px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 13 };
-const btnGhost = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
-const btnDanger = { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', color: 'var(--danger)', border: '1px solid #f3cdc8', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
-const fieldErrorStyle = { color: '#d1174a', fontSize: 11, fontWeight: 500 };
+const btnGhost = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
+const btnDanger = { display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--panel)', color: 'var(--danger)', border: '1px solid var(--rose-88)', padding: '7px 12px', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: 12 };
+const fieldErrorStyle = { color: 'var(--rose-55)', fontSize: 11, fontWeight: 500 };
 const thStyle = { padding: '10px 18px', fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em', borderBottom: '1px solid var(--line)' };
 const tdStyle = { padding: '14px 18px', verticalAlign: 'middle', color: 'var(--ink)' };

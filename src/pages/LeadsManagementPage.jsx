@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import DateInput from '../components/DatePicker';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SEARCH_DEBOUNCE_MS } from '../hooks/useDebouncedValue';
 import { listAllCatalog } from '../lib/catalogApi';
@@ -16,6 +17,10 @@ import {
   extractApiError,
 } from '../lib/leadsApi';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField, FilterDateRange } from '../components/MoreFilters';
+import StateBlock from '../components/StateBlock';
+import { SummaryTile, SummaryTiles } from '../components/SummaryTile';
 import { downloadCsv } from '../lib/reportExport';
 import Select from '../components/Select';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
@@ -31,6 +36,7 @@ import { instituteCountryCode, instituteLocale } from '../lib/localisation';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
 import './LeadsManagementPage.css';
 import { useToast } from '../lib/toast';
+import { themedInk, themedPaper } from '../lib/theme';
 
 function getPageNumbers(currentPage, totalPages) {
   const pages = [];
@@ -210,8 +216,6 @@ export default function LeadsManagementPage() {
   const [rangeFrom, setRangeFrom] = useState('');
   const [rangeTo, setRangeTo] = useState('');
   const rangeInverted = Boolean(rangeFrom && rangeTo && rangeFrom > rangeTo);
-  const [followUpMenuOpen, setFollowUpMenuOpen] = useState(false);
-  const followUpRef = useRef(null);
 
   // Sorting — server-side. Age sorts by when the lead was created.
   const [sortBy, setSortBy] = useState('createdAt');
@@ -232,6 +236,9 @@ export default function LeadsManagementPage() {
   const [isExporting, setIsExporting] = useState(false);
 
   // Stats (from server)
+  // False until the counts have been read: a failed read shows "—", not 0.
+  const [statsKnown, setStatsKnown] = useState(false);
+  const [statsFailed, setStatsFailed] = useState(false);
   const [stats, setStats] = useState({ total: 0, received: 0, inProgress: 0, notReachable: 0, converted: 0, lost: 0, duplicate: 0 });
 
   // Modals
@@ -269,15 +276,6 @@ export default function LeadsManagementPage() {
     return () => document.removeEventListener('click', handleClick);
   }, []);
 
-  useEffect(() => {
-    if (!followUpMenuOpen) return undefined;
-    const handleClick = (event) => {
-      if (followUpRef.current && !followUpRef.current.contains(event.target)) setFollowUpMenuOpen(false);
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [followUpMenuOpen]);
-
   // Escape closes the lead drawer, unless a dialog is open on top of it.
   const closeLeadRef = useRef(() => {});
   const drawerIsTop = Boolean(selectedLead) && !editingLead && !reassignLead && !statusDialog && !interestPrompt;
@@ -289,23 +287,6 @@ export default function LeadsManagementPage() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [drawerIsTop]);
-
-  const followUpLabel = useMemo(() => {
-    const short = (value) => {
-      const d = new Date(`${value}T00:00:00`);
-      return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}`;
-    };
-    if (dateFilter === 'today') return 'Follow-up: Today';
-    if (dateFilter === 'tomorrow') return 'Follow-up: Tomorrow';
-    if (dateFilter === 'overdue') return 'Follow-up: Overdue';
-    if (dateFilter === 'range') {
-      if (rangeFrom && rangeTo) return `${short(rangeFrom)} – ${short(rangeTo)}`;
-      if (rangeFrom) return `From ${short(rangeFrom)}`;
-      if (rangeTo) return `Until ${short(rangeTo)}`;
-      return 'Date range';
-    }
-    return 'Any follow-up date';
-  }, [dateFilter, rangeFrom, rangeTo]);
 
   // ── Resolve associate filter (selected by name in UI) → associateId for the API
   const associateIdFilter = useMemo(() => {
@@ -354,11 +335,10 @@ export default function LeadsManagementPage() {
       setLeads([]);
       setTotalItems(0);
       setTotalPages(1);
-      showToast('error', 'Load Error', msg);
     } finally {
       if (!signal.cancelled) setIsLoading(false);
     }
-  }, [currentPage, rowsPerPage, listParams, showToast]);
+  }, [currentPage, rowsPerPage, listParams]);
 
   // Admission stages change on another screen (and for other people), so the
   // rows are read again whenever this tab is looked at again.
@@ -381,8 +361,10 @@ export default function LeadsManagementPage() {
         lost: Number(s.lost) || 0,
         duplicate: Number(s.duplicate) || 0,
       });
+      setStatsKnown(true);
     } catch (err) {
       // Stats are non-critical; surface silently.
+      setStatsFailed(true);
       // eslint-disable-next-line no-console
       console.warn('Failed to load lead stats:', extractApiError(err));
     }
@@ -796,9 +778,8 @@ export default function LeadsManagementPage() {
   };
   const sortIcon = (column) => (sortBy !== column ? 'ti-exchange-vertical' : sortDir === 'asc' ? 'ti-arrow-up' : 'ti-arrow-down');
 
-  const hasFilters = Boolean(searchQuery || dateFilter) || [statusFilter, interestFilter, associateFilter, sourceFilter].some((f) => f !== 'all');
+  const hasFilters = Boolean(dateFilter) || [statusFilter, interestFilter, associateFilter, sourceFilter].some((f) => f !== 'all');
   const clearFilters = () => {
-    setSearchQuery('');
     setStatusFilter('all');
     setInterestFilter('all');
     setAssociateFilter('all');
@@ -899,103 +880,79 @@ export default function LeadsManagementPage() {
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px', marginBottom: '24px' }}>
+      {/* Lead counts; a tile filters the list by its status, and clears it when
+          picked again. The total (duplicates left out) is shown with Converted. */}
+      <SummaryTiles loading={!statsKnown && !statsFailed}>
         {[
-          { label: 'Total Leads', value: stats.total, icon: 'ti-layers-alt', bg: '#e7f5f7', color: '#005f73' },
-          { label: 'Received', value: stats.received, icon: 'ti-import', bg: '#e0f2fe', color: '#075985' },
-          { label: 'In Progress', value: stats.inProgress, icon: 'ti-reload', bg: '#fff1c9', color: '#7a4a00' },
-          { label: 'Not Reachable', value: stats.notReachable, icon: 'ti-headphone-alt', bg: '#ede9fe', color: '#5b21b6' },
-          { label: 'Converted', value: stats.converted, icon: 'ti-check-box', bg: '#e3f5ea', color: '#0d3b2f' },
-          { label: 'Lost', value: stats.lost, icon: 'ti-na', bg: '#ffe3ea', color: '#b0123f' },
-          // Duplicates are not counted in Total Leads: the same person entered twice.
-          { label: 'Duplicate', value: stats.duplicate, icon: 'ti-files', bg: '#e2e8f0', color: '#334155' },
-        ].map(s => (
-          <div key={s.label} style={{ background: 'white', borderRadius: '8px', padding: '20px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', gap: '15px' }}>
-            <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: s.bg, color: s.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', flexShrink: 0 }}>
-              <Icon className={`ti ${s.icon}`} />
-            </div>
-            <div>
-              <div style={{ fontSize: '12px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.5px' }}>{s.label}</div>
-              <div style={{ fontSize: '26px', fontWeight: 700, color: '#1e293b' }}>{s.value}</div>
-            </div>
-          </div>
+          { status: 'Received', icon: 'ti-import', tone: 'teal', value: stats.received },
+          { status: 'In Progress', icon: 'ti-reload', tone: 'orange', value: stats.inProgress },
+          { status: 'Lost', icon: 'ti-na', tone: 'red', value: stats.lost },
+          { status: 'Converted', icon: 'ti-check-box', tone: 'green', value: <>{stats.converted} <small>/ {stats.total}</small></>, title: `${stats.converted} of ${stats.total} leads converted (duplicates not counted)` },
+        ].map(({ status, ...tile }) => (
+          <SummaryTile
+            key={status}
+            {...tile}
+            value={statsKnown ? tile.value : '—'}
+            title={statsKnown ? tile.title : undefined}
+            label={status}
+            active={statusFilter === status}
+            onClick={() => { setStatusFilter((current) => (current === status ? 'all' : status)); setCurrentPage(1); }}
+          />
         ))}
-      </div>
+      </SummaryTiles>
 
       {/* Filter Row 1: Search + dropdowns */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '10px' }}>
-          <div style={{ position: 'relative' }}>
-            <input type="text" placeholder="Search by name, phone, email..." style={{ padding: '8px 12px 8px 35px', borderRadius: '6px', border: '1px solid #cbd5e1', width: '300px', fontSize: '14px' }} value={searchQuery} onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }} />
-            <Icon className="ti ti-search" style={{ position: 'absolute', left: '12px', top: '10px', color: '#94a3b8' }} />
-          </div>
+          <SearchBar style={{ flex: '1 1 260px', minWidth: 240 }} value={searchQuery} onChange={(text) => { setSearchQuery(text); setCurrentPage(1); }} placeholder="Search by name, phone, email..." />
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
             <Select style={selStyle} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }}>
               <option value="all">All Status</option>
               {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
             </Select>
-            <Select style={selStyle} value={interestFilter} onChange={e => { setInterestFilter(e.target.value); setCurrentPage(1); }}>
-              <option value="all">All Interest</option>
-              <option value="High">🔥 High</option>
-              <option value="Neutral">😐 Neutral</option>
-              <option value="Low">❄️ Low</option>
-            </Select>
             <Select style={selStyle} value={associateFilter} onChange={e => { setAssociateFilter(e.target.value); setCurrentPage(1); }}>
               <option value="all">All Associates</option>
               {uniqueAssociates.map(a => <option key={a} value={a}>{a}</option>)}
             </Select>
-            <Select style={selStyle} aria-label="Filter by source" value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setCurrentPage(1); }}>
-              <option value="all">All Sources</option>
-              {sourceOptions.map(src => <option key={src} value={src}>{sourceLabel(src)}</option>)}
-            </Select>
-            <div ref={followUpRef} style={{ position: 'relative' }}>
-            <button
-              type="button"
-              aria-haspopup="true"
-              aria-expanded={followUpMenuOpen}
-              onClick={() => setFollowUpMenuOpen(o => !o)}
-              style={{ ...selStyle, display: 'flex', alignItems: 'center', gap: '8px', minWidth: '190px', justifyContent: 'space-between', cursor: 'pointer', borderColor: dateFilter ? '#005f73' : '#cbd5e1' }}
+            <MoreFilters
+              active={[interestFilter !== 'all', sourceFilter !== 'all', dateFilter]}
+              onClear={() => { clearFilters(); setCurrentPage(1); }}
+              note={dateFilter === 'range' && rangeInverted ? '"From" is after "To", so the dates between the two are shown.' : ''}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Icon className="ti ti-calendar" style={{ fontSize: '13px', color: '#64748b' }} />{followUpLabel}</span>
-              <Icon className={`ti ti-angle-${followUpMenuOpen ? 'up' : 'down'}`} style={{ fontSize: '12px' }} />
-            </button>
-            {followUpMenuOpen && (
-              <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, zIndex: 30, minWidth: '230px', background: 'white', border: '1px solid #e2e8f0', borderRadius: '8px', boxShadow: '0 8px 20px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
-                {[
-                  { key: '', label: 'Any follow-up date' },
-                  { key: 'today', label: 'Today' },
-                  { key: 'tomorrow', label: 'Tomorrow' },
-                  { key: 'overdue', label: 'Overdue' },
-                  { key: 'range', label: 'Date range' },
-                ].map(f => (
-                  <button
-                    key={f.key || 'all'}
-                    type="button"
-                    onClick={() => { setDateFilter(f.key); setCurrentPage(1); if (f.key !== 'range') setFollowUpMenuOpen(false); }}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '9px 14px', border: 'none', borderTop: f.key === 'range' ? '1px solid #f1f5f9' : 'none', background: dateFilter === f.key ? '#e0f2f1' : 'white', color: '#334155', fontSize: '13px', textAlign: 'left', cursor: 'pointer', fontWeight: dateFilter === f.key ? 600 : 400 }}
-                  >
-                    {f.label}
-                    {dateFilter === f.key && <Icon className="ti ti-check" style={{ color: '#005f73', fontSize: '12px' }} />}
-                  </button>
-                ))}
-                {dateFilter === 'range' && (
-                  <div style={{ display: 'grid', gap: '8px', padding: '10px 14px', borderTop: '1px solid #f1f5f9' }}>
-                    <label style={rangeLabelStyle}>From
-                      <input type="date" value={rangeFrom} max={rangeTo || undefined} onChange={e => { setRangeFrom(e.target.value); setCurrentPage(1); }} style={rangeInputStyle} />
-                    </label>
-                    <label style={rangeLabelStyle}>To
-                      <input type="date" value={rangeTo} min={rangeFrom || undefined} onChange={e => { setRangeTo(e.target.value); setCurrentPage(1); }} style={rangeInputStyle} />
-                    </label>
-                    {rangeInverted && (
-                      <span role="status" style={{ fontSize: '12px', color: '#b45309' }}>"From" is after "To", so the dates between the two are shown.</span>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+              <FilterField label="Interest">
+                <Select value={interestFilter} onChange={e => { setInterestFilter(e.target.value); setCurrentPage(1); }}>
+                  <option value="all">All Interest</option>
+                  <option value="High">🔥 High</option>
+                  <option value="Neutral">😐 Neutral</option>
+                  <option value="Low">❄️ Low</option>
+                </Select>
+              </FilterField>
+              <FilterField label="Source">
+                <Select aria-label="Filter by source" value={sourceFilter} onChange={e => { setSourceFilter(e.target.value); setCurrentPage(1); }}>
+                  <option value="all">All Sources</option>
+                  {sourceOptions.map(src => <option key={src} value={src}>{sourceLabel(src)}</option>)}
+                </Select>
+              </FilterField>
+              <FilterField label="Follow-up date">
+                <Select aria-label="Follow-up date" value={dateFilter} onChange={e => { setDateFilter(e.target.value); setCurrentPage(1); }}>
+                  <option value="">Any follow-up date</option>
+                  <option value="today">Today</option>
+                  <option value="tomorrow">Tomorrow</option>
+                  <option value="overdue">Overdue</option>
+                  <option value="range">Date range</option>
+                </Select>
+              </FilterField>
+              {dateFilter === 'range' && (
+                <FilterDateRange
+                  label="Follow-up between"
+                  from={rangeFrom}
+                  to={rangeTo}
+                  onFrom={(value) => { setRangeFrom(value); setCurrentPage(1); }}
+                  onTo={(value) => { setRangeTo(value); setCurrentPage(1); }}
+                />
+              )}
+            </MoreFilters>
           {hasFilters && (
-            <button type="button" onClick={() => { clearFilters(); setCurrentPage(1); }} style={{ padding: '3px 10px', borderRadius: '20px', border: '1px solid #ffd6df', background: '#ffe3ea', color: '#d1174a', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}>
+            <button type="button" onClick={() => { clearFilters(); setCurrentPage(1); }} style={{ padding: '3px 10px', borderRadius: '20px', border: '1px solid var(--danger-line)', background: 'var(--rose-94)', color: 'var(--rose-55)', fontSize: '12px', cursor: 'pointer', fontWeight: 600 }}>
               <Icon className="ti ti-close" style={{ fontSize: '10px' }} /> Clear filters
             </button>
           )}
@@ -1054,7 +1011,7 @@ export default function LeadsManagementPage() {
                     Next Follow‑up <Icon className={`ti ${sortIcon('nextFollowUp')}`} />
                   </button>
                 </th>
-                <th style={{ textAlign: 'center' }}><span className="sr-only">Actions</span></th>
+                <th style={{ textAlign: 'center' }} aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -1075,7 +1032,7 @@ export default function LeadsManagementPage() {
                 const isOpen = isOpenStatus(lead.status);
                 const overdue = isOpen && lead.nextFollowUp && lead.nextFollowUp < today;
                 return (
-                  <tr key={lead.id} style={{ borderBottom: '1px solid #e2e8f0', transition: 'background 0.15s' }} className="lm-tr-hover">
+                  <tr key={lead.id} style={{ borderBottom: '1px solid var(--line)', transition: 'background 0.15s' }} className="lm-tr-hover">
                     {canAdmit && (
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
                         <input type="checkbox" aria-label={`Select ${lead.name}`} checked={picked.has(lead.id)} onChange={() => togglePick(lead)} />
@@ -1155,13 +1112,13 @@ export default function LeadsManagementPage() {
                       ) : <em style={{ fontSize: '13px', color: '#94a3b8' }}>Not mapped</em>}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
-                      <span title={`Created ${age.long}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: 600, background: age.days > 14 ? '#ffe3ea' : age.days > 7 ? '#fef9c3' : '#e0f2fe', color: age.days > 14 ? '#b0123f' : age.days > 7 ? '#854d0e' : '#0369a1' }}>
+                      <span title={`Created ${age.long}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: 600, background: age.days > 14 ? 'var(--rose-94)' : age.days > 7 ? 'var(--amber-97b)' : 'var(--info-bg)', color: age.days > 14 ? 'var(--danger)' : age.days > 7 ? 'var(--orange-48)' : 'var(--info)' }}>
                         {age.short}
                       </span>
                     </td>
                     <td style={tdStyle}>
-                      <span style={{ fontSize: '13px', color: overdue ? '#b0123f' : '#475569', fontWeight: overdue ? 600 : 400 }}>{lead.nextFollowUp ? formatDate(lead.nextFollowUp) : '-'}</span>
-                      {overdue && <span style={{ display: 'table', marginTop: '3px', padding: '1px 7px', borderRadius: '10px', background: '#ffe3ea', color: '#b0123f', fontSize: '11px', fontWeight: 700 }}>Overdue</span>}
+                      <span style={{ fontSize: '13px', color: overdue ? 'var(--danger)' : 'var(--blue-45)', fontWeight: overdue ? 600 : 400 }}>{lead.nextFollowUp ? formatDate(lead.nextFollowUp) : '-'}</span>
+                      {overdue && <span style={{ display: 'table', marginTop: '3px', padding: '1px 7px', borderRadius: '10px', background: 'var(--rose-94)', color: 'var(--danger)', fontSize: '11px', fontWeight: 700 }}>Overdue</span>}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
                       <div className="kebab-menu-container">
@@ -1187,7 +1144,9 @@ export default function LeadsManagementPage() {
                 );
               })}
               {paginated.length === 0 && (
-                <tr><td colSpan={canAdmit ? 11 : 10} style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}>{loadError ? loadError : 'No leads found.'}</td></tr>
+                <tr><td colSpan={canAdmit ? 11 : 10}>{loadError
+                  ? <StateBlock error title="Could not load leads" onRetry={() => reloadLeads()}>{loadError}</StateBlock>
+                  : <StateBlock icon="ti-user" title="No leads found">{hasFilters || searchQuery ? 'No lead matches the search and filters.' : 'No lead has been added yet.'}</StateBlock>}</td></tr>
               )}
             </tbody>
             )}
@@ -1269,7 +1228,7 @@ export default function LeadsManagementPage() {
                 <h3>{lead.name}</h3>
                 <p><Icon className={`ti ${sourceIcon(lead.source)}`} /> {sourceLabel(lead.source)} <span aria-hidden="true">·</span> <span title={formatDateTime(lead.createdAt)}>Created {age.long}</span></p>
               </div>
-              <span className="ld-pill ld-header-status" style={{ background: sc.bg, color: sc.color }}>{lead.status}</span>
+              <span className="ld-pill ld-header-status" style={{ background: themedPaper(sc.bg), color: themedInk(sc.color) }}>{lead.status}</span>
               <button type="button" className="crispr-modal-close" aria-label="Close" onClick={closeLeadDetail}><Icon className="ti ti-close" /></button>
             </div>
 
@@ -1368,7 +1327,7 @@ export default function LeadsManagementPage() {
                   <span className="ld-next-badge">{due.label}</span>
                   <label className="ld-next-change">
                     <span>Change date</span>
-                    <input type="date" aria-label="Change next follow-up date" value={lead.nextFollowUp || ''} onChange={e => handleFollowUpDateChange(e.target.value)} />
+                    <DateInput type="date" aria-label="Change next follow-up date" value={lead.nextFollowUp || ''} onChange={e => handleFollowUpDateChange(e.target.value)} />
                   </label>
                 </div>
               )}
@@ -1409,7 +1368,7 @@ export default function LeadsManagementPage() {
                     {catalogError ? (
                       <div className="ld-picker-note is-error">
                         <span>{catalogError}</span>
-                        <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={loadCatalog}>Retry</button>
+                        <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={loadCatalog}><Icon className="ti ti-reload" /> Retry</button>
                       </div>
                     ) : (
                       <MultiSelectDropdown
@@ -1478,7 +1437,7 @@ export default function LeadsManagementPage() {
                   </div>
                   <div className="ld-field">
                     <label className="ld-label" htmlFor="ld-next-date">Next follow-up <span className="required">*</span></label>
-                    <input id="ld-next-date" type="date" required aria-invalid={Boolean(noteError) && !followUpNextDate} className={`ld-date${noteError && !followUpNextDate ? ' is-invalid' : ''}`} value={followUpNextDate} onChange={e => { setFollowUpNextDate(e.target.value); setNoteError(''); }} />
+                    <DateInput id="ld-next-date" type="date" required aria-invalid={Boolean(noteError) && !followUpNextDate} className={`ld-date${noteError && !followUpNextDate ? ' is-invalid' : ''}`} value={followUpNextDate} onChange={e => { setFollowUpNextDate(e.target.value); setNoteError(''); }} />
                   </div>
                 </div>
                 <div className="ld-composer-foot">
@@ -1619,7 +1578,7 @@ export default function LeadsManagementPage() {
                         invalid={Boolean(leadPhoneError)}
                         onChange={({ countryCode, number }) => { setLeadPhoneError(''); setEditingLead({ ...editingLead, countryCode, phone: number }); }}
                       />
-                      {leadPhoneError ? <small className="field-error" role="alert" style={{ color: '#b0123f' }}>{leadPhoneError}</small> : null}
+                      {leadPhoneError ? <small className="field-error" role="alert" style={{ color: 'var(--danger)' }}>{leadPhoneError}</small> : null}
                     </div>
                   </div>
                   <div className="form-row">
@@ -1659,7 +1618,7 @@ export default function LeadsManagementPage() {
                       {catalogError ? (
                         <div className="ld-picker-note is-error">
                           <span>{catalogError}</span>
-                          <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={loadCatalog}>Retry</button>
+                          <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={loadCatalog}><Icon className="ti ti-reload" /> Retry</button>
                         </div>
                       ) : (() => {
                         const picked = editingLead.catalogItems || [];
@@ -1723,20 +1682,20 @@ export default function LeadsManagementPage() {
               <button className="crispr-modal-close" onClick={() => setReassignLead(null)}><Icon className="ti ti-close" /></button>
             </div>
             <div className="crispr-modal-body">
-              <p style={{ margin: '0 0 15px 0', color: '#475569', fontSize: '14px' }}>
+              <p style={{ margin: '0 0 15px 0', color: 'var(--blue-45)', fontSize: '14px' }}>
                 Select a new associate for <strong>{reassignLead.name}</strong>:
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {associates.map(a => (
-                  <div key={a.id} onClick={() => handleReassign(a.name)} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 15px', borderRadius: '8px', border: '1px solid', borderColor: reassignLead.associate === a.name ? '#005f73' : '#e2e8f0', background: reassignLead.associate === a.name ? '#e0f2f1' : 'white', cursor: 'pointer', transition: 'all 0.15s' }} className="lm-dp-hover">
-                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: reassignLead.associate === a.name ? '#005f73' : '#e0f2f1', color: reassignLead.associate === a.name ? 'white' : '#005f73', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '14px' }}>
+                  <div key={a.id} onClick={() => handleReassign(a.name)} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 15px', borderRadius: '8px', border: '1px solid', borderColor: reassignLead.associate === a.name ? 'var(--brand-ink)' : 'var(--line)', background: reassignLead.associate === a.name ? 'var(--brand-100)' : 'var(--panel)', cursor: 'pointer', transition: 'all 0.15s' }} className="lm-dp-hover">
+                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: reassignLead.associate === a.name ? '#005f73' : 'var(--brand-100)', color: reassignLead.associate === a.name ? 'white' : 'var(--brand-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '14px' }}>
                       {a.name.charAt(0)}
                     </div>
                     <div style={{ flex: 1 }}>
-                      <strong style={{ fontSize: '14px', color: '#1e293b' }}>{a.name}</strong>
-                      {reassignLead.associate === a.name && <span style={{ fontSize: '11px', color: '#005f73', marginLeft: '8px' }}>(Current)</span>}
+                      <strong style={{ fontSize: '14px', color: 'var(--ink)' }}>{a.name}</strong>
+                      {reassignLead.associate === a.name && <span style={{ fontSize: '11px', color: 'var(--brand-ink)', marginLeft: '8px' }}>(Current)</span>}
                     </div>
-                    {reassignLead.associate === a.name && <Icon className="ti ti-check" style={{ color: '#005f73', fontSize: '18px' }} />}
+                    {reassignLead.associate === a.name && <Icon className="ti ti-check" style={{ color: 'var(--brand-ink)', fontSize: '18px' }} />}
                   </div>
                 ))}
               </div>
@@ -1757,7 +1716,7 @@ export default function LeadsManagementPage() {
               <button type="button" className="crispr-modal-close" aria-label="Close" onClick={() => setStatusDialog(null)}><Icon className="ti ti-close" /></button>
             </div>
             <div className="crispr-modal-body">
-              <p style={{ margin: '0 0 14px 0', color: '#475569', fontSize: '14px' }}>
+              <p style={{ margin: '0 0 14px 0', color: 'var(--blue-45)', fontSize: '14px' }}>
                 {statusDialog.status === 'Converted'
                   ? <>Which course or program did <strong>{statusDialog.lead.name}</strong> buy? A converted lead cannot be moved again.</>
                   : statusDialog.status === 'Not Reachable'
@@ -1825,13 +1784,13 @@ export default function LeadsManagementPage() {
               <button type="button" className="crispr-modal-close" aria-label="Close" onClick={() => setInterestPrompt(null)}><Icon className="ti ti-close" /></button>
             </div>
             <div className="crispr-modal-body">
-              <p style={{ margin: '0 0 14px 0', color: '#475569', fontSize: '14px' }}>
+              <p style={{ margin: '0 0 14px 0', color: 'var(--blue-45)', fontSize: '14px' }}>
                 Interest for <strong>{interestPrompt.lead.name}</strong> goes from {interestPrompt.lead.interest} to <strong>{interestPrompt.interest}</strong>, which calls for a sooner follow-up.
                 {' '}The current date is {interestPrompt.lead.nextFollowUp ? formatDate(interestPrompt.lead.nextFollowUp) : 'not set'}.
               </p>
               <div className="ld-field">
                 <label className="ld-label" htmlFor="lm-interest-date">Suggested next follow-up</label>
-                <input id="lm-interest-date" type="date" className="ld-date" value={interestPrompt.date} onChange={e => setInterestPrompt({ ...interestPrompt, date: e.target.value })} />
+                <DateInput id="lm-interest-date" type="date" className="ld-date" value={interestPrompt.date} onChange={e => setInterestPrompt({ ...interestPrompt, date: e.target.value })} />
               </div>
             </div>
             <div className="crispr-modal-footer">
@@ -1843,8 +1802,8 @@ export default function LeadsManagementPage() {
       )}
 
       <style>{`
-        .lm-tr-hover:hover { background-color: #f8fafc; }
-        .lm-dp-hover:hover { background-color: #f1f5f9; }
+        .lm-tr-hover:hover { background-color: var(--surface-sunken); }
+        .lm-dp-hover:hover { background-color: var(--panel-soft); }
       `}</style>
     </div>
   );
@@ -1890,7 +1849,7 @@ function describeEvent(evt) {
       return {
         icon: 'ti-comment-alt',
         title: 'Note added',
-        pill: evt.interest ? <span className="ld-pill" style={{ background: cfg.bg, color: cfg.color }}>{cfg.icon} {evt.interest}</span> : null,
+        pill: evt.interest ? <span className="ld-pill" style={{ background: themedPaper(cfg.bg), color: themedInk(cfg.color) }}>{cfg.icon} {evt.interest}</span> : null,
         body: evt.text,
         note: evt.nextFollowUp ? `Next follow-up: ${shortDate(evt.nextFollowUp)}` : null,
         dot: cfg.color || '#94a3b8',
@@ -1900,7 +1859,5 @@ function describeEvent(evt) {
 }
 
 /* ── Shared inline styles ── */
-const rangeLabelStyle = { display: 'grid', gap: '4px', margin: 0, fontSize: '12px', fontWeight: 600, color: '#475569' };
-const rangeInputStyle = { width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', color: '#334155', fontWeight: 400 };
-const tdStyle = { padding: '12px 8px', verticalAlign: 'middle', color: '#334155', fontSize: '14px' };
-const selStyle = { padding: '8px 15px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', fontWeight: 500, background: 'white', color: '#334155' };
+const tdStyle = { padding: '12px 8px', verticalAlign: 'middle', color: 'var(--ink-2)', fontSize: '14px' };
+const selStyle = { padding: '8px 15px', border: '1px solid var(--blue-87)', borderRadius: '6px', fontSize: '14px', fontWeight: 500, background: 'var(--panel)', color: 'var(--ink-2)' };

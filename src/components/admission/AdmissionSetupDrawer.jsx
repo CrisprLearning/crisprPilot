@@ -4,6 +4,7 @@ import { SCREENING_TYPES } from '../../lib/admissionsApi';
 import { apiError } from '../../lib/api';
 import { confirmDialog } from '../DialogHost';
 import Icon from '../Icon';
+import SearchBar from '../SearchBar';
 import Select from '../Select';
 import { Drawer } from './AdmissionModals';
 
@@ -86,10 +87,7 @@ export default function AdmissionSetupDrawer({ onClose, onSaved, onToast }) {
         A course with Admission Flow <strong>on</strong> gets the three pools and is <strong>Join Upon Invite Only</strong>: it cannot be bought without an invite. With it off the course is bought and enrolled as usual.
       </p>
       <div className="data-table-page adm-setup-search">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input type="text" className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search courses..." aria-label="Search courses" />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search courses..." />
       </div>
 
       {error && <p className="adm-notice" role="alert"><Icon className="ti ti-alert" /><span>{error}</span></p>}

@@ -11,7 +11,9 @@ import { PERMS } from '../lib/permissions';
 import Avatar from '../components/Avatar';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import ParentProfileForm from '../components/ParentProfileForm';
 import Select from '../components/Select';
 import { formatPhone, telHref } from '../lib/phone';
@@ -23,6 +25,12 @@ import { useToast } from '../lib/toast';
 const MAX_PAGE_BUTTONS = 5;
 const TYPEAHEAD_DEBOUNCE_MS = 300;
 const MIN_QUERY = 2;
+
+// What the search bar looks through: the parents themselves, or their students.
+const SEARCH_BY = {
+  parent: { label: 'Parents', placeholder: 'Search parents by name, mobile or email...' },
+  student: { label: 'Students', placeholder: 'Search students by name, mobile or ID...' },
+};
 
 const CHILDREN_OPTIONS = [
   { value: '', label: 'Any number of students' },
@@ -93,11 +101,12 @@ export default function ParentProfilesPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
 
-  const [search, setSearch] = useState('');
-  const searchKey = useDebouncedValue(search).trim();
   // ?student= opens the page already filtered to one student's parents.
-  const [student, setStudent] = useState(() => params.get('student') || '');
-  const studentKey = useDebouncedValue(student).trim();
+  const [searchBy, setSearchBy] = useState(() => (params.get('student') ? 'student' : 'parent'));
+  const [search, setSearch] = useState(() => params.get('student') || '');
+  const typedKey = useDebouncedValue(search).trim();
+  const searchKey = searchBy === 'parent' ? typedKey : '';
+  const studentKey = searchBy === 'student' ? typedKey : '';
   const [children, setChildren] = useState('');
   const [primary, setPrimary] = useState('');
   const [status, setStatus] = useState('');
@@ -145,8 +154,9 @@ export default function ParentProfilesPage() {
     setRows((current) => current.map((row) => (row.id === parent.id ? parent : row)));
   }, []);
 
-  const filtered = !!(searchKey || studentKey || children || primary || status);
-  const clearFilters = () => { setSearch(''); setStudent(''); setChildren(''); setPrimary(''); setStatus(''); setPage(1); };
+  const searching = !!(searchKey || studentKey);
+  const filtered = !!(children || primary || status);
+  const clearFilters = () => { setChildren(''); setPrimary(''); setStatus(''); setPage(1); };
   const columnCount = 7;
   const showingStart = total === 0 ? 0 : (page - 1) * size + 1;
   const showingEnd = Math.min(page * size, total);
@@ -174,27 +184,11 @@ export default function ParentProfilesPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input
-            type="text"
-            className="search-input"
-            placeholder="Parent's name, mobile or email..."
-            aria-label="Search by parent"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-        <div className="search-wrapper">
-          <Icon className={`ti ${student ? 'ti-close' : 'ti-user'}`} onClick={() => setStudent('')} />
-          <input
-            type="text"
-            className="search-input"
-            placeholder="Student's name, mobile or ID..."
-            aria-label="Search by student"
-            value={student}
-            onChange={(event) => setStudent(event.target.value)}
-          />
+        <div className="pp-search">
+          <SearchBar value={search} onChange={setSearch} placeholder={SEARCH_BY[searchBy].placeholder} />
+          <Select aria-label="Search in" value={searchBy} onChange={(event) => setSearchBy(event.target.value)}>
+            {Object.entries(SEARCH_BY).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
         </div>
         <FilterDropdown label={CHILDREN_OPTIONS[0].label} value={children} options={CHILDREN_OPTIONS} ariaLabel="Filter by number of linked students" onChange={(value) => { setChildren(value); setPage(1); }} />
         <FilterDropdown label={PRIMARY_OPTIONS[0].label} value={primary} options={PRIMARY_OPTIONS} ariaLabel="Filter by primary contact" onChange={(value) => { setPrimary(value); setPage(1); }} />
@@ -237,7 +231,7 @@ export default function ParentProfilesPage() {
                     <Icon className="ti ti-alert" />
                     <h3>Could not load parent profiles</h3>
                     <p>{loadError}</p>
-                    <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}>Try Again</button>
+                    <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}><Icon className="ti ti-reload" /> Retry</button>
                   </div>
                 </td>
               </tr>
@@ -247,8 +241,9 @@ export default function ParentProfilesPage() {
                   <div className="empty-state">
                     <Icon className="ti ti-id-badge" />
                     <h3>No parent profiles found</h3>
-                    <p>{filtered ? 'Nothing matches the search and filters.' : 'No parent has an account yet. A profile is created when a parent first signs in to the parent portal, or when you add one.'}</p>
+                    <p>{filtered || searching ? 'Nothing matches the search and filters.' : 'No parent has an account yet. A profile is created when a parent first signs in to the parent portal, or when you add one.'}</p>
                     {filtered && <button type="button" className="legacy-btn legacy-btn-default" onClick={clearFilters}>Clear filters</button>}
+                    {searching && <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setSearch('')}>Clear search</button>}
                   </div>
                 </td>
               </tr>
@@ -259,7 +254,7 @@ export default function ParentProfilesPage() {
                   <tr key={parent.id} className="pp-row" onClick={() => setOpenId(parent.id)}>
                     <td>
                       <div className="student-name-cell">
-                        <Avatar src={parent.photo} name={parent.name} className="student-avatar pp-avatar" />
+                        <Avatar src={parent.photo} name={parent.name} className="student-avatar pp-avatar" placeholderClassName="student-avatar-placeholder pp-avatar" />
                         <div>
                           <div className="student-name">
                             <button type="button" className="pp-name-btn" onClick={(event) => { event.stopPropagation(); setOpenId(parent.id); }}>{parent.name}</button>
@@ -293,9 +288,7 @@ export default function ParentProfilesPage() {
                       )}
                     </td>
                     <td className="pp-actions">
-                      <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" onClick={(event) => { event.stopPropagation(); setOpenId(parent.id); }}>
-                        <Icon className="ti ti-angle-right" /> {canEdit ? 'Manage' : 'View'}
-                      </button>
+                      <ActionMenu label={`Actions for ${parent.name}`} items={[{ icon: canEdit ? 'ti-pencil' : 'ti-eye', label: canEdit ? 'Manage' : 'View', onClick: () => setOpenId(parent.id) }]} />
                     </td>
                   </tr>
                 );
@@ -552,22 +545,11 @@ function ParentDrawer({ parentId, initial, canEdit, canOpenStudent, canSearchStu
                             </td>
                             {canEdit && (
                               <td className="pp-row-actions">
-                                {linked ? (
-                                  <>
-                                    {!item.isPrimary && (
-                                      <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" disabled={busy !== ''} onClick={() => makePrimary(item)}>
-                                        <Icon className="ti ti-star" /> {busy === `primary:${item.id}` ? 'Saving…' : 'Make primary'}
-                                      </button>
-                                    )}
-                                    <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small pp-danger-btn" disabled={busy !== ''} onClick={() => unlink(item)}>
-                                      <Icon className="ti ti-na" /> {busy === `unlink:${item.id}` ? 'Unlinking…' : 'Unlink'}
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" disabled={busy !== '' || parent.status === 'inactive'} onClick={() => link(item)}>
-                                    <Icon className="ti ti-link" /> {busy === `link:${item.id}` ? 'Linking…' : 'Link again'}
-                                  </button>
-                                )}
+                                <ActionMenu label={`Actions for ${item.name}`} busy={[`primary:${item.id}`, `unlink:${item.id}`, `link:${item.id}`].includes(busy)} disabled={busy !== ''} items={[
+                                  linked && !item.isPrimary && { icon: 'ti-star', label: 'Make Primary', onClick: () => makePrimary(item) },
+                                  linked && { icon: 'ti-na', label: 'Unlink', danger: true, onClick: () => unlink(item) },
+                                  !linked && { icon: 'ti-link', label: 'Link Again', disabled: parent.status === 'inactive', onClick: () => link(item) },
+                                ]} />
                               </td>
                             )}
                           </tr>
@@ -647,23 +629,20 @@ function StudentTypeahead({ linkedIds, busy, onPick, parentName }) {
   return (
     <div className="pp-typeahead">
       <h4 className="pp-section-title">Link another student</h4>
-      <div className="pp-search">
-        <Icon className="ti ti-search" aria-hidden="true" />
-        <input
-          type="search"
-          role="combobox"
-          aria-expanded={showResults}
-          aria-controls="pp-student-results"
-          aria-activedescendant={showResults && results.items[active] ? `pp-student-${results.items[active].id}` : undefined}
-          aria-autocomplete="list"
-          autoComplete="off"
-          aria-label="Search students to link"
-          placeholder="Start typing a student's name or mobile number..."
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={onKeyDown}
-        />
-      </div>
+      <SearchBar
+        style={{ width: '100%', marginBottom: 10 }}
+        role="combobox"
+        aria-expanded={showResults}
+        aria-controls="pp-student-results"
+        aria-activedescendant={showResults && results.items[active] ? `pp-student-${results.items[active].id}` : undefined}
+        aria-autocomplete="list"
+        autoComplete="off"
+        aria-label="Search students to link"
+        placeholder="Start typing a student's name or mobile number..."
+        value={query}
+        onChange={setQuery}
+        onKeyDown={onKeyDown}
+      />
       {typed.length < MIN_QUERY ? null : waiting ? (
         <div className="pp-empty" role="status">Searching…</div>
       ) : results.error ? (

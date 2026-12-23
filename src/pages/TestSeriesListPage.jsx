@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { Link } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import { confirmDialog } from '../components/DialogHost';
 import { usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
@@ -192,8 +195,6 @@ export default function TestSeriesListPage() {
   const reload = () => setReloadKey((key) => key + 1);
 
   function clearFilters() {
-    setSearchInput('');
-    setSearchKey('');
     setFilterStatus('');
     setCurrentPage(1);
   }
@@ -271,7 +272,7 @@ export default function TestSeriesListPage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const showingStart = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const showingEnd = Math.min((currentPage - 1) * pageSize + seriesList.length, total);
-  const hasFilters = Boolean(searchKey || filterStatus);
+  const hasFilters = Boolean(filterStatus);
   const showActions = canEdit || canDelete;
 
   return (
@@ -293,16 +294,7 @@ export default function TestSeriesListPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by product, exam, series ID or display key"
-            type="text"
-            className="search-input"
-            placeholder="Search by product, exam, series ID or display key..."
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by product, exam, series ID or display key..." />
         <FilterDropdown
           label="All Status"
           value={filterStatus}
@@ -316,7 +308,7 @@ export default function TestSeriesListPage() {
       </div>
 
       {loadError ? (
-        <div className="empty-state">
+        <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
           <h3>Could not load the test series</h3>
           <p>{loadError}</p>
@@ -334,7 +326,7 @@ export default function TestSeriesListPage() {
                 <th className="center-align">Access Type</th>
                 <th className="center-align">Attempts</th>
                 <th className="center-align">Status</th>
-                {showActions ? <th className="center-align actions-column">Actions</th> : null}
+                {showActions ? <th className="center-align actions-column" aria-label="Actions" /> : null}
               </tr>
             </thead>
             {isLoading ? (
@@ -461,14 +453,9 @@ export default function TestSeriesListPage() {
       ) : (
         <div className="empty-state">
           <Icon className="ti ti-clipboard" />
-          <h3>No Test Series Found</h3>
-          {hasFilters ? (
-            <>
-              <p>No test series match your search or filter.</p>
-              <button type="button" className="btn btn-default" onClick={clearFilters}>
-                <Icon className="ti ti-reload" /> Clear Filters
-              </button>
-            </>
+          <h3>No test series found</h3>
+          {hasFilters || searchKey ? (
+            <NoMatches what="test series" search={searchKey} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
           ) : canEdit ? (
             <>
               <p>Create your first test series to get started</p>
@@ -685,31 +672,15 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
             </div>
 
             {deletedCount > 0 ? (
-              <p className="confirm-message" style={{ color: '#b0123f' }}>
+              <p className="confirm-message" style={{ color: 'var(--danger)' }}>
                 {deletedCount} exam{deletedCount === 1 ? '' : 's'} of this series {deletedCount === 1 ? 'was' : 'were'} deleted and will be dropped from it when you save.
               </p>
             ) : null}
 
-            <div className="search-box">
-              <div className="input-group">
-                <span className="input-group-addon"><Icon className="ti ti-search" /></span>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Search exams by name or ID..."
-                  value={examSearch}
-                  onChange={(event) => { setExamSearch(event.target.value); setExamPage(1); }}
-                />
-                {examSearch ? (
-                  <button type="button" className="input-group-clear" onClick={() => { setExamSearch(''); setExamPage(1); }}>
-                    <Icon className="ti ti-close" />
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            <SearchBar className="ts-exam-search" value={examSearch} onChange={(text) => { setExamSearch(text); setExamPage(1); }} placeholder="Search exams by name or ID..." />
 
             {examsError ? (
-              <div className="modal-empty-state">
+              <div className="modal-empty-state" role="alert">
                 <Icon className="ti ti-alert" />
                 <p>Could not load the exams: {examsError}</p>
                 <button type="button" className="btn btn-default" onClick={() => setExamsReloadKey((key) => key + 1)}>
@@ -814,7 +785,7 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
                               <>
                                 <label className="series-entry-field">
                                   <span>Solutions from</span>
-                                  <input
+                                  <DateInput
                                     type="datetime-local"
                                     className="form-control"
                                     value={secondsToLocalInput(entry.solutionAccessStart)}
@@ -823,7 +794,7 @@ function SeriesEditor({ series, onClose, onSaved, onError }) {
                                 </label>
                                 <label className="series-entry-field">
                                   <span>Solutions until</span>
-                                  <input
+                                  <DateInput
                                     type="datetime-local"
                                     className="form-control"
                                     min={secondsToLocalInput(entry.solutionAccessStart) || undefined}

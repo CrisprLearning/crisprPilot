@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField } from '../components/MoreFilters';
 import TaskDrawer, { EntityChip } from '../components/tasks/TaskDrawer';
 import ChecklistTemplatesDrawer from '../components/tasks/ChecklistTemplatesDrawer';
 import { apiError, newIdempotencyKey } from '../lib/api';
@@ -37,8 +40,6 @@ const STATUS_OPTIONS = [
 const BOARD_LIMIT = 100;
 const PAGE_SIZE = 25;
 const VIEW_KEY = 'crisprPilotTasksView';
-// The stat tile colour of each status (the shared stat-icon tones).
-const STAT_TONES = { open: 'teal', in_progress: 'orange', done: 'green', cancelled: 'red' };
 
 function getPageNumbers(current, total) {
   const pages = [];
@@ -79,11 +80,9 @@ export default function TasksPage() {
   const [assignees, setAssignees] = useState([]);
   const [drawer, setDrawer] = useState(null); // { taskId } | { preset }
   const [checklistOpen, setChecklistOpen] = useState(false);
-  const [quick, setQuick] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [dragOver, setDragOver] = useState('');
   const [movingIds, setMovingIds] = useState(() => new Set());
-  const quickKey = useRef(null);
   const headerActionsRef = useRef(null);
 
   const reload = useCallback(() => setReloadKey((n) => n + 1), []);
@@ -131,7 +130,7 @@ export default function TasksPage() {
   const total = Number(meta.total) || 0;
   const totalPages = Math.max(1, Number(meta.last_page ?? meta.lastPage ?? meta.totalPages) || Math.ceil(total / PAGE_SIZE) || 1);
   const counts = meta.counts || {};
-  const hasFilters = Boolean(query || assigneeId || due || priority || entityType);
+  const hasFilters = Boolean(assigneeId || due || priority || entityType);
 
   const assigneeOptions = useMemo(() => [
     { value: '', label: 'Any Assignee' },
@@ -139,33 +138,17 @@ export default function TasksPage() {
   ], [assignees]);
 
   function clearFilters() {
-    setSearchInput(''); setQuery(''); setAssigneeId(''); setDue(''); setPriority(''); setEntityType(''); setPage(1);
+    setAssigneeId(''); setDue(''); setPriority(''); setEntityType(''); setPage(1);
   }
 
   function changeScope(next) {
     setScope(next); setPage(1); setAssigneeId('');
   }
 
-  async function addQuick(event) {
-    event.preventDefault();
-    const title = quick.trim();
-    if (!title || adding) return;
-    setAdding(true);
-    if (!quickKey.current) quickKey.current = newIdempotencyKey();
-    try {
-      const created = await createTask({ title }, { idempotencyKey: quickKey.current });
-      quickKey.current = null;
-      setQuick('');
-      showToast('success', 'Task Added', created.title);
-      if (scope !== 'mine') changeScope('mine');
-      reload();
-    } catch (err) {
-      const info = apiError(err, 'Could not add the task.');
-      if (info.status > 0 && info.status < 500) quickKey.current = null;
-      showToast('error', 'Could Not Add', info.message);
-    } finally {
-      setAdding(false);
-    }
+  function onQuickAdded(task) {
+    showToast('success', 'Task Added', task.title);
+    if (scope !== 'mine') changeScope('mine');
+    reload();
   }
 
   async function move(task, nextStatus) {
@@ -221,52 +204,43 @@ export default function TasksPage() {
         </div>
       </div>
 
-      <div className="orders-stats-row" aria-live="polite" data-testid="tasks-stats">
-        {TASK_STATUSES.map((s) => (
-          <div className="stat-card" key={s.value}>
-            <div className={`stat-icon ${STAT_TONES[s.value]}`}><Icon className={s.icon} /></div>
-            <div className="stat-info"><h3>{counts[s.value] ?? (loading ? '…' : 0)}</h3><p>{s.label}</p></div>
-          </div>
-        ))}
-      </div>
-
-      <div className="tasks-tabs-row">
-        <div className="rf-tabs" role="tablist" aria-label="Whose tasks">
+      <div className="section-tabs-row tasks-tabs-row">
+        <div className="section-tabs" role="tablist" aria-label="Whose tasks">
           {tabs.map((tab) => (
-            <button key={tab.value} type="button" role="tab" aria-selected={scope === tab.value} className={`rf-tab ${scope === tab.value ? 'is-on' : ''}`} onClick={() => changeScope(tab.value)} data-testid={`tasks-tab-${tab.value}`}>
+            <button key={tab.value} type="button" role="tab" aria-selected={scope === tab.value} onClick={() => changeScope(tab.value)} data-testid={`tasks-tab-${tab.value}`}>
               {tab.label}
             </button>
           ))}
         </div>
-        <div className="crp-seg crp-seg-small" role="group" aria-label="View">
-          <button type="button" className={board ? 'active' : ''} aria-pressed={board} onClick={() => setView('board')} data-testid="tasks-view-board"><Icon className="ti ti-layout-column2" /> Board</button>
-          <button type="button" className={!board ? 'active' : ''} aria-pressed={!board} onClick={() => { setView('list'); setPage(1); }} data-testid="tasks-view-list"><Icon className="ti ti-view-list" /> List</button>
+        <div className="tasks-tabs-side">
+          <div className="crp-seg crp-seg-small" role="group" aria-label="View">
+            <button type="button" className={board ? 'active' : ''} aria-pressed={board} onClick={() => setView('board')} data-testid="tasks-view-board"><Icon className="ti ti-layout-column2" /> Board</button>
+            <button type="button" className={!board ? 'active' : ''} aria-pressed={!board} onClick={() => { setView('list'); setPage(1); }} data-testid="tasks-view-list"><Icon className="ti ti-view-list" /> List</button>
+          </div>
+          <button type="button" className="legacy-btn legacy-btn-primary" aria-haspopup="dialog" onClick={() => setQuickOpen(true)} data-testid="tasks-quick-open"><Icon className="ti ti-plus" /> Quick Add</button>
         </div>
       </div>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search tasks by title or notes…" value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} aria-label="Search tasks" />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search tasks by title or notes…" maxLength={80} aria-label="Search tasks" />
         {!board ? <FilterDropdown label="Open and In Progress" value={status} options={STATUS_OPTIONS} onChange={(value) => { setStatus(value); setPage(1); }} ariaLabel="Status" /> : null}
         {showAssignee ? <FilterDropdown label="Any Assignee" value={assigneeId} options={assigneeOptions} maxHeight="280px" onChange={(value) => { setAssigneeId(value); setPage(1); }} ariaLabel="Assignee" /> : null}
         <FilterDropdown label="Any Due Date" value={due} options={DUE_OPTIONS} onChange={(value) => { setDue(value); setPage(1); }} ariaLabel="Due" />
-        <FilterDropdown label="Any Priority" value={priority} options={PRIORITY_OPTIONS} onChange={(value) => { setPriority(value); setPage(1); }} ariaLabel="Priority" />
-        <FilterDropdown label="Any Link" value={entityType} options={ENTITY_OPTIONS} onChange={(value) => { setEntityType(value); setPage(1); }} ariaLabel="Linked to" />
+        <MoreFilters active={[priority, entityType]} onClear={clearFilters}>
+          <FilterField label="Priority">
+            <FilterDropdown label="Any Priority" value={priority} options={PRIORITY_OPTIONS} onChange={(value) => { setPriority(value); setPage(1); }} ariaLabel="Priority" />
+          </FilterField>
+          <FilterField label="Linked to">
+            <FilterDropdown label="Any Link" value={entityType} options={ENTITY_OPTIONS} onChange={(value) => { setEntityType(value); setPage(1); }} ariaLabel="Linked to" />
+          </FilterField>
+        </MoreFilters>
         {hasFilters ? <button type="button" className="filter-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
-
-      <form className="tasks-quick" onSubmit={addQuick}>
-        <Icon className="ti ti-plus" />
-        <input type="text" className="tasks-quick-input" value={quick} maxLength={200} onChange={(event) => setQuick(event.target.value)} placeholder="Quick add: type a task for yourself and press Enter" aria-label="Quick add a task" data-testid="tasks-quick-input" />
-        <button type="submit" className="legacy-btn legacy-btn-primary" disabled={adding || !quick.trim()} data-testid="tasks-quick-add">{adding ? 'Adding…' : 'Add'}</button>
-      </form>
 
       {loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load the Tasks</h4>
+          <h4>Could not load the tasks</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -279,6 +253,7 @@ export default function TasksPage() {
                 <div
                   key={column.value}
                   className={`tasks-column ${dragOver === column.value ? 'is-over' : ''}`}
+                  onDragEnter={(event) => { event.preventDefault(); setDragOver(column.value); }}
                   onDragOver={(event) => { event.preventDefault(); if (dragOver !== column.value) setDragOver(column.value); }}
                   onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragOver(''); }}
                   onDrop={(event) => onDrop(event, column.value)}
@@ -292,7 +267,7 @@ export default function TasksPage() {
                     {cards.map((task) => (
                       <TaskCard key={task.id} task={task} today={today} showAssignee={showAssignee} busy={movingIds.has(task.id)} onOpen={() => setDrawer({ taskId: task.id })} onOpenEntity={openEntity} onMove={move} />
                     ))}
-                    {!loading && cards.length === 0 ? <p className="tasks-column-empty">{column.value === 'open' && !hasFilters && scope === 'mine' ? 'Nothing open. Add a task above.' : 'Nothing here.'}</p> : null}
+                    {!loading && cards.length === 0 ? <p className="tasks-column-empty">{column.value === 'open' && !hasFilters && !query && scope === 'mine' ? 'Nothing open. Use Quick Add to add a task.' : 'Nothing here.'}</p> : null}
                   </div>
                 </div>
               );
@@ -351,8 +326,8 @@ export default function TasksPage() {
           {!loading && rows.length === 0 ? (
             <div className="empty-state">
               <Icon className="ti ti-check-box" />
-              <h4>No Tasks</h4>
-              <p>{hasFilters || status !== 'pending' ? 'No tasks match the search or filters.' : scope === 'assigned' ? 'You have not given anyone a task that is still open.' : 'Nothing is open. Add a task above.'}</p>
+              <h4>No tasks</h4>
+              <p>{hasFilters || query || status !== 'pending' ? 'No tasks match the search or filters.' : scope === 'assigned' ? 'You have not given anyone a task that is still open.' : 'Nothing is open. Add a task above.'}</p>
             </div>
           ) : null}
           {total > 0 ? (
@@ -382,8 +357,78 @@ export default function TasksPage() {
           }}
         />
       ) : null}
+      {quickOpen ? <QuickAdd onAdded={onQuickAdded} onClose={() => setQuickOpen(false)} /> : null}
       {checklistOpen ? <ChecklistTemplatesDrawer showToast={showToast} onClose={() => setChecklistOpen(false)} /> : null}
     </section>
+  );
+}
+
+// Quick Add: one slim line over the page. Type a task for yourself and press
+// Enter; it closes once the task is added, and on Escape or a press outside.
+function QuickAdd({ onAdded, onClose }) {
+  const [title, setTitle] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState('');
+  const keyRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    inputRef.current?.focus();
+    return () => opener?.focus?.({ preventScroll: true });
+  }, []);
+
+  async function submit(event) {
+    event.preventDefault();
+    const text = title.trim();
+    if (!text || adding) return;
+    setAdding(true);
+    setError('');
+    if (!keyRef.current) keyRef.current = newIdempotencyKey();
+    try {
+      const created = await createTask({ title: text }, { idempotencyKey: keyRef.current });
+      onAdded(created);
+      onClose();
+    } catch (err) {
+      const info = apiError(err, 'Could not add the task.');
+      if (info.status > 0 && info.status < 500) keyRef.current = null;
+      setError(info.message);
+      setAdding(false);
+      inputRef.current?.focus();
+    }
+  }
+
+  const dismiss = () => { if (!adding) onClose(); };
+
+  return createPortal(
+    <div
+      className="tasks-quick-overlay"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) dismiss(); }}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); dismiss(); } }}
+    >
+      <form className="tasks-quick" role="dialog" aria-modal="true" aria-label="Quick add a task" aria-busy={adding} onSubmit={submit}>
+        <div className="tasks-quick-line">
+          <Icon className={adding ? 'ti ti-reload tasks-quick-spin' : 'ti ti-plus'} />
+          <input
+            ref={inputRef}
+            type="text"
+            value={title}
+            maxLength={200}
+            readOnly={adding}
+            autoComplete="off"
+            placeholder="Type a task and press Enter"
+            aria-label="Task"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'tasks-quick-error' : undefined}
+            onKeyDown={(event) => { if (event.key === 'Tab') event.preventDefault(); }}
+            onChange={(event) => { setTitle(event.target.value); setError(''); keyRef.current = null; }}
+            data-testid="tasks-quick-input"
+          />
+        </div>
+        {error ? <p id="tasks-quick-error" className="tasks-quick-error" role="alert">{error}</p> : null}
+      </form>
+    </div>,
+    document.body,
   );
 }
 

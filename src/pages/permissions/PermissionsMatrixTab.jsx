@@ -10,6 +10,7 @@ import {
 } from '../../lib/rbacApi';
 import { formatPageLabel, formatActionLabel } from './RolePermissionTree';
 import Icon from '../../components/Icon';
+import StateBlock from '../../components/StateBlock';
 import { confirmDialog } from '../../components/DialogHost';
 
 function KebabMenu({ children }) {
@@ -46,10 +47,10 @@ const STANDARD_ACTIONS = ['view', 'edit', 'delete'];
 
 const thStyle = {
   fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.3,
-  padding: '10px 12px', borderBottom: '1px solid #e2e8f0',
-  position: 'sticky', top: 0, background: '#f8fafc', color: '#334155', zIndex: 1,
+  padding: '10px 12px', borderBottom: '1px solid var(--line)',
+  position: 'sticky', top: 0, background: 'var(--surface-sunken)', color: 'var(--ink-2)', zIndex: 1,
 };
-const tdStyle = { padding: '12px', verticalAlign: 'middle', borderBottom: '1px solid #e2e8f0' };
+const tdStyle = { padding: '12px', verticalAlign: 'middle', borderBottom: '1px solid var(--line)' };
 
 const ROLE_NAME_MAX = 120;
 
@@ -334,7 +335,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
       <nav
         aria-label="Roles"
         style={{
-          background: 'white', border: '1px solid var(--line)', borderRadius: 16,
+          background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 16,
           padding: 8, position: 'sticky', top: 16,
         }}
       >
@@ -344,7 +345,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
           </div>
         )}
         {!loading && roles.length === 0 && (
-          <div style={{ padding: 16, color: 'var(--muted, #64748b)', fontSize: 13 }}>No roles found.</div>
+          <StateBlock compact icon="ti-user" title="No roles found" />
         )}
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {roles.map((r) => {
@@ -358,8 +359,8 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                   aria-current={active ? 'true' : undefined}
                   style={{
                     width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 10,
-                    border: '1px solid transparent', background: active ? '#eef2ff' : 'transparent',
-                    color: active ? '#3730a3' : 'inherit', cursor: 'pointer', display: 'flex',
+                    border: '1px solid transparent', background: active ? 'var(--info-bg)' : 'transparent',
+                    color: active ? 'var(--indigo-40)' : 'inherit', cursor: 'pointer', display: 'flex',
                     alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 2,
                   }}
                 >
@@ -368,12 +369,12 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                       {r.label || r.name}
                     </span>
                     {isSuper && (
-                      <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 999, background: '#ede9fe', color: '#5b21b6', fontWeight: 600, letterSpacing: 0.2 }}>
+                      <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 999, background: 'var(--indigo-94)', color: 'var(--indigo-43b)', fontWeight: 600, letterSpacing: 0.2 }}>
                         system
                       </span>
                     )}
                   </span>
-                  <span style={{ fontSize: 12, color: active ? '#3730a3' : 'var(--muted, #64748b)', background: active ? '#e0e7ff' : '#f1f5f9', padding: '2px 8px', borderRadius: 999 }}>
+                  <span style={{ fontSize: 12, color: active ? 'var(--indigo-40)' : 'var(--muted, #64748b)', background: active ? 'var(--indigo-94)' : 'var(--panel-soft)', padding: '2px 8px', borderRadius: 999 }}>
                     {active && draft ? draft.size : (r.permissionCount ?? 0)}
                   </span>
                 </button>
@@ -384,7 +385,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
       </nav>
 
       {/* Matrix */}
-      <section style={{ background: 'white', border: '1px solid var(--line)', borderRadius: 16, minHeight: 320, position: 'relative' }}>
+      <section style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 16, minHeight: 320, position: 'relative' }}>
         {selectedRole ? (
           <>
             <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -393,7 +394,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
               </h3>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 {isReadOnly && (
-                  <span style={{ fontSize: 12, color: '#5b21b6', fontWeight: 600 }}>System role — read only</span>
+                  <span style={{ fontSize: 12, color: 'var(--indigo-43b)', fontWeight: 600 }}>System role — read only</span>
                 )}
                 {!selectedRole.isSystem && (
                   <KebabMenu>
@@ -430,7 +431,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                   No permissions have been seeded yet.
                 </p>
               ) : (
-                <div style={{ maxHeight: 'calc(100vh - 300px)', overflowY: 'auto', border: '1px solid #f1f5f9', borderRadius: 12 }}>
+                <div style={{ maxHeight: 'calc(100vh - 300px)', overflowY: 'auto', border: '1px solid var(--panel-soft)', borderRadius: 12 }}>
                   <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
                     <thead>
                       <tr style={{ textAlign: 'left', color: 'var(--muted, #64748b)' }}>
@@ -445,7 +446,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                       {groups.map((g) => (
                         <tr key={g.page}>
                           <td style={tdStyle}>
-                            <span style={{ fontWeight: 600, color: '#1e293b' }}>{g.label || formatPageLabel(g.page)}</span>
+                            <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{g.label || formatPageLabel(g.page)}</span>
                           </td>
                           {STANDARD_ACTIONS.map((action) => {
                             const perm = g.standard[action];
@@ -492,7 +493,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
                                       <span style={{ lineHeight: 1, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                         {g.other ? (perm.label || perm.key) : (formatActionLabel(perm.action) || perm.key)}
                                         {perm.is_high_risk && (
-                                          <Icon className="fa fa-exclamation-triangle" title="High-risk action" style={{ color: '#b45309', fontSize: 11 }} />
+                                          <Icon className="fa fa-exclamation-triangle" title="High-risk action" style={{ color: 'var(--orange-56)', fontSize: 11 }} />
                                         )}
                                       </span>
                                     </label>
@@ -510,7 +511,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
             </div>
 
             {!isReadOnly && (
-              <div style={{ position: 'sticky', bottom: 0, background: 'white', borderTop: '1px solid var(--line)', padding: '12px 24px', display: 'flex', justifyContent: 'flex-end', gap: 8, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }}>
+              <div style={{ position: 'sticky', bottom: 0, background: 'var(--panel)', borderTop: '1px solid var(--line)', padding: '12px 24px', display: 'flex', justifyContent: 'flex-end', gap: 8, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 }}>
                 <button type="button" className="legacy-btn legacy-btn-default" onClick={discardChanges} disabled={!dirty || saving}>
                   Discard
                 </button>
@@ -521,9 +522,7 @@ export default function PermissionsMatrixTab({ roles, tree, showToast, refetchRo
             )}
           </>
         ) : (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted, #64748b)' }}>
-            Select a role from the left to manage its permissions.
-          </div>
+          <StateBlock icon="ti-lock" title="Select a role">Choose one on the left to manage its permissions.</StateBlock>
         )}
       </section>
 

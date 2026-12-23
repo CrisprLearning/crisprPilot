@@ -5,10 +5,10 @@
    ========================================================================== */
 
 .locations-page {
-  --loc-line: #e2e8f0;
-  --loc-soft: #f4f8f9;
-  --loc-ink: #1e293b;
-  --loc-muted: #5f777d;
+  --loc-line: var(--line);
+  --loc-soft: var(--bg);
+  --loc-ink: var(--ink);
+  --loc-muted: var(--muted);
   --loc-brand: #005f73;
 }
 
@@ -16,39 +16,39 @@
 .locations-page .loc-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: 16px;
+  margin-bottom: 24px;
 }
 .locations-page .loc-stat {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  background: #fff;
+  gap: 16px;
+  padding: 18px 20px;
+  background: var(--panel);
   border: 1px solid var(--loc-line);
-  border-radius: 12px;
+  border-radius: 10px;
   min-width: 0;
 }
 .locations-page .loc-stat-icon {
-  width: 42px;
-  height: 42px;
+  width: 46px;
+  height: 46px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
   border-radius: 10px;
-  font-size: 19px;
-  background: #e7f5f7;
-  color: var(--loc-brand);
+  font-size: 20px;
+  background: var(--brand-50);
+  color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff);
 }
-.locations-page .loc-stat-icon.green { background: #dcf3e3; color: #17663a; }
-.locations-page .loc-stat-icon.amber { background: #fff1cc; color: #7a4a00; }
-.locations-page .loc-stat-icon.indigo { background: #e7e9fd; color: #4338ca; }
+.locations-page .loc-stat-icon.green { background: var(--success-bg); color: var(--teal-32); }
+.locations-page .loc-stat-icon.amber { background: var(--warning-bg); color: var(--warning); }
+.locations-page .loc-stat-icon.indigo { background: var(--line); color: var(--indigo-51); }
 .locations-page .loc-stat > div:last-child { min-width: 0; }
 .locations-page .loc-stat-value {
   margin: 0;
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1;
   color: var(--loc-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -58,8 +58,8 @@
   color: var(--loc-muted);
 }
 .locations-page .loc-stat-label {
-  margin: 3px 0 0;
-  font-size: 12.5px;
+  margin: 4px 0 0;
+  font-size: 12px;
   color: var(--loc-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -81,7 +81,7 @@
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 32px);
-  background: #fff;
+  background: var(--panel);
   border: 1px solid var(--loc-line);
   border-radius: 12px;
   overflow: hidden;
@@ -92,34 +92,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-.locations-page .loc-search {
-  position: relative;
-}
-.locations-page .loc-search > i {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #8ea1ad;
-  font-size: 15px;
-}
-.locations-page .loc-search > i.ti-close { cursor: pointer; }
-.locations-page .loc-search input {
-  width: 100%;
-  height: 40px;
-  padding: 0 12px 0 36px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #fff;
-  color: var(--loc-ink);
-  font: inherit;
-  font-size: 14px;
-  outline: none;
-}
-.locations-page .loc-search input:focus {
-  border-color: var(--loc-brand);
-  box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.12);
 }
 
 .locations-page .loc-seg {
@@ -151,8 +123,8 @@
 }
 .locations-page .loc-seg button:hover { color: var(--loc-ink); }
 .locations-page .loc-seg button.active {
-  background: #fff;
-  color: var(--loc-brand);
+  background: var(--panel);
+  color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff);
   box-shadow: 0 1px 2px rgba(22, 53, 60, 0.12);
 }
 .locations-page .loc-seg button:focus-visible,
@@ -160,7 +132,7 @@
 .locations-page .loc-btn:focus-visible,
 .locations-page .loc-icon-btn:focus-visible,
 .locations-page .loc-switch:focus-visible {
-  outline: 2px solid var(--loc-brand);
+  outline: 2px solid color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff);
   outline-offset: 2px;
 }
 
@@ -180,7 +152,7 @@
   text-align: left;
   width: 100%;
   padding: 10px;
-  background: #fff;
+  background: var(--panel);
   border: 1px solid transparent;
   border-radius: 10px;
   font: inherit;
@@ -189,8 +161,8 @@
 }
 .locations-page .loc-item:hover { background: var(--loc-soft); }
 .locations-page .loc-item.active {
-  background: #eaf5f7;
-  border-color: #b9dbe2;
+  background: var(--brand-50);
+  border-color: var(--info-line);
 }
 .locations-page .loc-item.is-closed .loc-item-name,
 .locations-page .loc-item.is-closed .loc-item-addr { color: #8a9a9e; }
@@ -201,13 +173,13 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #e7f5f7;
-  color: var(--loc-brand);
+  background: var(--brand-50);
+  color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff);
   font-size: 17px;
   flex-shrink: 0;
 }
-.locations-page .loc-tile.studio { background: #ede9fe; color: #5b3fc4; }
-.locations-page .loc-tile.closed { background: #eef1f2; color: #8a9a9e; }
+.locations-page .loc-tile.studio { background: var(--line-soft); color: var(--indigo-48); }
+.locations-page .loc-tile.closed { background: var(--line-soft); color: #8a9a9e; }
 .locations-page .loc-tile.lg { width: 52px; height: 52px; border-radius: 12px; font-size: 23px; }
 
 .locations-page .loc-item-top {
@@ -265,7 +237,7 @@
 .locations-page .loc-skel {
   height: 68px;
   border-radius: 10px;
-  background: linear-gradient(90deg, #f1f5f6 25%, #e6edef 37%, #f1f5f6 63%);
+  background: linear-gradient(90deg, var(--panel-soft) 25%, var(--line-soft) 37%, var(--panel-soft) 63%);
   background-size: 400% 100%;
   animation: locShimmer 1.3s ease infinite;
 }
@@ -285,8 +257,8 @@
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
-  background: #eef2f3;
-  color: #47626a;
+  background: var(--panel-soft);
+  color: var(--sky-48);
 }
 .locations-page .loc-pill::before {
   content: '';
@@ -296,8 +268,8 @@
   background: currentColor;
 }
 .locations-page .loc-pill.plain::before { display: none; }
-.locations-page .loc-pill.ok { background: #dcf3e3; color: #17663a; }
-.locations-page .loc-pill.off { background: #fbe1e1; color: #a02222; }
+.locations-page .loc-pill.ok { background: var(--success-bg); color: var(--green-48); }
+.locations-page .loc-pill.off { background: var(--danger-line); color: var(--red-47); }
 .locations-page .loc-pill.sm { padding: 1px 8px; font-size: 11px; }
 
 .locations-page .loc-chip {
@@ -307,11 +279,11 @@
   padding: 3px 10px;
   border-radius: 6px;
   font-size: 12.5px;
-  background: #f0f5fa;
-  color: #2b5560;
+  background: var(--panel-soft);
+  color: var(--teal-41);
   white-space: nowrap;
 }
-.locations-page .loc-chip.premium { background: #fff1cc; color: #7a5200; }
+.locations-page .loc-chip.premium { background: var(--warning-bg); color: var(--warning); }
 .locations-page .loc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ── Buttons ───────────────────────────────────────────────────────────── */
@@ -321,10 +293,10 @@
   gap: 7px;
   height: 36px;
   padding: 0 14px;
-  border: 1px solid #cfdde1;
+  border: 1px solid var(--brand-200);
   border-radius: 8px;
-  background: #fff;
-  color: var(--loc-brand);
+  background: var(--panel);
+  color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff);
   font: inherit;
   font-size: 13.5px;
   font-weight: 600;
@@ -350,7 +322,7 @@
   font-size: 15px;
   cursor: pointer;
 }
-.locations-page .loc-icon-btn:hover { background: var(--loc-soft); color: var(--loc-brand); border-color: var(--loc-line); }
+.locations-page .loc-icon-btn:hover { background: var(--loc-soft); color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff); border-color: var(--loc-line); }
 
 .locations-page .loc-link {
   border: 0;
@@ -358,7 +330,7 @@
   background: none;
   font: inherit;
   font-weight: 600;
-  color: var(--loc-brand);
+  color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -370,15 +342,15 @@
 .locations-page .loc-hero .kebab-button {
   width: 36px;
   height: 36px;
-  border: 1px solid #cfdde1;
+  border: 1px solid var(--brand-200);
   border-radius: 8px;
-  background: #fff;
+  background: var(--panel);
   color: var(--loc-muted);
 }
-.locations-page .loc-hero .kebab-button:hover { background: var(--loc-soft); color: var(--loc-brand); }
+.locations-page .loc-hero .kebab-button:hover { background: var(--loc-soft); color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff); }
 .locations-page .loc-hero .kebab-dropdown { min-width: 220px; }
 .locations-page .kebab-dropdown-item.danger,
-.locations-page .kebab-dropdown-item.danger i { color: #a02222; }
+.locations-page .kebab-dropdown-item.danger i { color: var(--red-47); }
 
 /* ── Switch ────────────────────────────────────────────────────────────── */
 .locations-page .loc-switch {
@@ -388,7 +360,7 @@
   flex-shrink: 0;
   border: 0;
   border-radius: 999px;
-  background: #c3d0d4;
+  background: var(--info-line);
   cursor: pointer;
   padding: 0;
   transition: background 0.18s ease;
@@ -401,7 +373,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--panel);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   transition: transform 0.18s ease;
 }
@@ -417,7 +389,7 @@
   min-width: 0;
 }
 .locations-page .loc-card {
-  background: #fff;
+  background: var(--panel);
   border: 1px solid var(--loc-line);
   border-radius: 12px;
   padding: 20px;
@@ -469,9 +441,9 @@
   gap: 12px;
   padding: 10px 14px;
   border-radius: 10px;
-  background: #fdf0f0;
-  border: 1px solid #f3cccc;
-  color: #7d1f1f;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-line);
+  color: var(--red-43);
   font-size: 13.5px;
 }
 .locations-page .loc-banner > i { font-size: 16px; flex-shrink: 0; }
@@ -502,7 +474,7 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.locations-page .loc-fact-value a { color: var(--loc-brand); font-weight: 600; }
+.locations-page .loc-fact-value a { color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff); font-weight: 600; }
 .locations-page .loc-fact-value a:hover { text-decoration: underline; }
 .locations-page .loc-fact-value.mono { font-variant-numeric: tabular-nums; }
 .locations-page .loc-none { color: #8a9a9e; }
@@ -554,7 +526,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  border: 1px dashed #c5d5d9;
+  border: 1px dashed var(--info-line);
   border-radius: 10px;
   color: var(--loc-muted);
   font-size: 13.5px;
@@ -574,10 +546,10 @@
   padding: 14px;
   border: 1px solid var(--loc-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--panel);
   min-width: 0;
 }
-.locations-page .loc-venue.is-off { background: #f8fafa; }
+.locations-page .loc-venue.is-off { background: var(--surface-sunken); }
 .locations-page .loc-venue.is-off .loc-venue-name,
 .locations-page .loc-venue.is-off .loc-venue-cap strong { color: #8a9a9e; }
 .locations-page .loc-venue-top {
@@ -620,7 +592,7 @@
   border: 0;
   background: none;
   padding: 0;
-  color: var(--loc-brand);
+  color: color-mix(in oklab, var(--loc-brand) var(--lift-keep), #fff);
   font-weight: 600;
   font-size: 12.5px;
   cursor: pointer;
@@ -646,7 +618,7 @@
 .locations-page .loc-venues-empty {
   padding: 36px 16px;
   text-align: center;
-  border: 1px dashed #c5d5d9;
+  border: 1px dashed var(--info-line);
   border-radius: 10px;
   color: var(--loc-muted);
 }
@@ -666,9 +638,9 @@
   margin-bottom: 16px;
   padding: 10px 14px;
   border-radius: 8px;
-  background: #fdf0f0;
-  border: 1px solid #f3cccc;
-  color: #7d1f1f;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-line);
+  color: var(--red-43);
   font-size: 13.5px;
 }
 .locations-page .loc-readonly {
@@ -699,7 +671,7 @@
   border-radius: 10px;
   cursor: pointer;
 }
-.locations-page .loc-amenity.on { border-color: #9fd3b4; background: #f3fbf6; }
+.locations-page .loc-amenity.on { border-color: #9fd3b4; background: var(--surface-sunken); }
 .locations-page .loc-amenity > div { flex: 1; }
 .locations-page .loc-amenity strong { display: block; font-size: 14px; color: var(--loc-ink); }
 .locations-page .loc-amenity small { font-size: 12.5px; color: var(--loc-muted); }
@@ -732,8 +704,4 @@
 
 /* The contact number: its label above, the country code picker and the number in a row (PhoneField). */
 .loc-phone { display: flex; flex-direction: column; gap: 6px; }
-.loc-phone-label { font-size: 12px; font-weight: 600; color: #52606d; }
-.loc-phone .phone-field input {
-  padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 14px; color: #1e293b; background: #fff;
-}
-.loc-phone .phone-field input[aria-invalid] { border-color: #d1174a; }
+.loc-phone-label { font-size: 12px; font-weight: 600; color: var(--blue-45); }

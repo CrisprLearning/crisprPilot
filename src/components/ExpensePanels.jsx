@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from './DatePicker';
+import ActionMenu from './ActionMenu';
 import Icon from './Icon';
 import Select from './Select';
 import { confirmDialog } from './DialogHost';
@@ -330,7 +332,7 @@ export function ExpenseDrawer({ expense, options, defaults, onClose, onSaved, on
       {editing && current.status !== 'paid' ? (
         <dl className="rf-summary" data-testid="expense-balance">
           <div><dt>Paid so far</dt><dd>{formatMoney(current.amountPaid, { currency: current.currency })}</dd></div>
-          <div><dt>Balance</dt><dd>{formatMoney(current.balance, { currency: current.currency })}{current.overdue ? <small style={{ color: '#b0123f' }}>Overdue since {fmtExpenseDay(current.dueOn)}</small> : null}</dd></div>
+          <div><dt>Balance</dt><dd>{formatMoney(current.balance, { currency: current.currency })}{current.overdue ? <small style={{ color: 'var(--danger)' }}>Overdue since {fmtExpenseDay(current.dueOn)}</small> : null}</dd></div>
         </dl>
       ) : null}
 
@@ -344,7 +346,7 @@ export function ExpenseDrawer({ expense, options, defaults, onClose, onSaved, on
       <fieldset className="exp-fieldset" disabled={saving || fromPettyCash || waiting}>
         <div className="exp-grid">
           <Field label="Date" required error={errors.expenseDate}>
-            <input type="date" className="float-control" value={form.expenseDate} max={options.today || undefined} onChange={(e) => setField('expenseDate', e.target.value)} />
+            <DateInput type="date" className="float-control" value={form.expenseDate} max={options.today || undefined} onChange={(e) => setField('expenseDate', e.target.value)} />
           </Field>
           <Field label="Category" required error={errors.categoryId}>
             <Select className="float-control" value={form.categoryId} onChange={(e) => setField('categoryId', e.target.value)} aria-label="Category" disabled={saving || fromPettyCash}>
@@ -393,13 +395,13 @@ export function ExpenseDrawer({ expense, options, defaults, onClose, onSaved, on
             </Field>
           ) : (
             <Field label="Due on" required={!(editing && current.status === 'paid')} error={errors.dueOn}>
-              <input type="date" className="float-control" value={form.dueOn} onChange={(e) => setField('dueOn', e.target.value)} />
+              <DateInput type="date" className="float-control" value={form.dueOn} onChange={(e) => setField('dueOn', e.target.value)} />
             </Field>
           )}
           {paidAtOnce ? (
             <>
               <Field label="Paid on" error={errors.paidOn} hint="Empty means the date of the expense.">
-                <input type="date" className="float-control" value={form.paidOn} max={options.today || undefined} onChange={(e) => setField('paidOn', e.target.value)} />
+                <DateInput type="date" className="float-control" value={form.paidOn} max={options.today || undefined} onChange={(e) => setField('paidOn', e.target.value)} />
               </Field>
               <Field label="Reference number" error={errors.paymentReference}>
                 <input type="text" className="float-control" value={form.paymentReference} maxLength={REFERENCE_MAX} onChange={(e) => setField('paymentReference', e.target.value)} placeholder="UTR, cheque no." />
@@ -456,7 +458,9 @@ export function ExpenseDrawer({ expense, options, defaults, onClose, onSaved, on
                 <tr key={payment.id}>
                   <td>{fmtExpenseDay(payment.paidOn)}<small>{payment.modeLabel}{payment.reference ? ` · ${payment.reference}` : ''}{payment.note ? ` · ${payment.note}` : ''}</small></td>
                   <td className="crp-num">{formatMoney(payment.amount, { currency: payment.currency })}</td>
-                  <td className="crp-num">{fromPettyCash ? null : <button type="button" className="legacy-btn legacy-btn-default" onClick={() => takeBack(payment)} disabled={busy}>{paymentBusy === payment.id ? 'Removing…' : 'Take Back'}</button>}</td>
+                  <td className="crp-num">
+                    <ActionMenu label="Payment actions" busy={paymentBusy === payment.id} items={[!fromPettyCash && { icon: 'ti-back-left', label: 'Take Back', danger: true, disabled: busy, onClick: () => takeBack(payment) }]} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -516,7 +520,7 @@ export function PayExpenseDrawer({ expense, options, onClose, onPaid }) {
         <div className="is-wide"><dt>Bill</dt><dd>{expense.description}<small>{[expense.vendor?.name, expense.category?.name, expense.center?.name].filter(Boolean).join(' · ')}</small></dd></div>
         <div><dt>Bill amount</dt><dd>{formatMoney(expense.amount, { currency: expense.currency })}<small>Paid so far {formatMoney(expense.amountPaid, { currency: expense.currency })}</small></dd></div>
         <div><dt>Balance</dt><dd className="rf-amount">{formatMoney(expense.balance, { currency: expense.currency })}</dd></div>
-        <div><dt>Due on</dt><dd style={expense.overdue ? { color: '#b0123f' } : undefined}>{fmtExpenseDay(expense.dueOn) || 'Not set'}{expense.overdue ? <small>Overdue</small> : null}</dd></div>
+        <div><dt>Due on</dt><dd style={expense.overdue ? { color: 'var(--danger)' } : undefined}>{fmtExpenseDay(expense.dueOn) || 'Not set'}{expense.overdue ? <small>Overdue</small> : null}</dd></div>
         {expense.billNumber ? <div><dt>Bill number</dt><dd className="is-mono">{expense.billNumber}</dd></div> : null}
       </dl>
       <div className="exp-grid">
@@ -524,7 +528,7 @@ export function PayExpenseDrawer({ expense, options, onClose, onPaid }) {
           <input type="text" inputMode="decimal" className="float-control" value={form.amount} disabled={saving} onChange={(e) => setField('amount', e.target.value)} />
         </Field>
         <Field label="Paid on" required error={errors.paidOn}>
-          <input type="date" className="float-control" value={form.paidOn} max={options.today || undefined} disabled={saving} onChange={(e) => setField('paidOn', e.target.value)} />
+          <DateInput type="date" className="float-control" value={form.paidOn} max={options.today || undefined} disabled={saving} onChange={(e) => setField('paidOn', e.target.value)} />
         </Field>
         <Field label="Payment mode" required error={errors.mode}>
           <Select className="float-control" value={form.mode} onChange={(e) => setField('mode', e.target.value)} aria-label="Payment mode" disabled={saving}>
@@ -597,7 +601,7 @@ export function VendorDrawer({ vendor, onClose, onSaved }) {
             number={form.phone}
             disabled={saving}
             invalid={Boolean(errors.phone || errors[codeKey('phone')])}
-            placeholder="Phone number without the country code"
+            placeholder="Phone number"
             onChange={({ countryCode, number }) => {
               setForm((prev) => ({ ...prev, countryCode, phone: number }));
               setErrors((prev) => ({ ...prev, phone: '', [codeKey('phone')]: '', form: '' }));
@@ -716,11 +720,11 @@ export function PettyCashDrawer({ type, float, options, onClose, onSaved }) {
     <Drawer icon={spend ? 'ti-shopping-cart' : 'ti-plus'} title={spend ? 'Record a Spend' : 'Top Up Petty Cash'} busy={saving} onClose={onClose} onSubmit={submit} testId="petty-cash-drawer" footer={<Footer busy={saving} onClose={onClose} label={spend ? 'Record Spend' : 'Add Top-Up'} busyLabel="Recording…" />}>
       <dl className="rf-summary">
         <div><dt>Centre</dt><dd>{float.name}</dd></div>
-        <div><dt>Cash in hand</dt><dd className="rf-amount">{formatMoney(float.balance, { currency: float.currency })}{after !== null ? <small style={after < 0 ? { color: '#b0123f' } : undefined}>After this entry: {formatMoney(after)}</small> : null}</dd></div>
+        <div><dt>Cash in hand</dt><dd className="rf-amount">{formatMoney(float.balance, { currency: float.currency })}{after !== null ? <small style={after < 0 ? { color: 'var(--danger)' } : undefined}>After this entry: {formatMoney(after)}</small> : null}</dd></div>
       </dl>
       <div className="exp-grid">
         <Field label="Date" required error={errors.entryDate}>
-          <input type="date" className="float-control" value={form.entryDate} max={options.today || undefined} disabled={saving} onChange={(e) => setField('entryDate', e.target.value)} />
+          <DateInput type="date" className="float-control" value={form.entryDate} max={options.today || undefined} disabled={saving} onChange={(e) => setField('entryDate', e.target.value)} />
         </Field>
         <Field label={`${spend ? 'Amount spent' : 'Amount added'} (${currencySymbol()})`} required error={errors.amount}>
           <input type="text" inputMode="decimal" className="float-control" value={form.amount} disabled={saving} onChange={(e) => setField('amount', e.target.value)} placeholder="0.00" />

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import CachedPhoto from '../components/CachedPhoto';
 import Icon from '../components/Icon';
 import { formatMoney } from '../lib/money';
 import { instituteLocale } from '../lib/localisation';
@@ -351,7 +352,7 @@ export function StudentList({ students, value, empty, onOpen, tone }) {
         <li key={s.id}>
           <button type="button" onClick={() => onOpen(s)} title={`Open ${s.name}'s Student 360`}>
             <span className="bp-people-pos">{i + 1}</span>
-            {s.photo ? <img className="bp-avatar" src={s.photo} alt="" /> : <span className="bp-avatar">{initials(s.name)}</span>}
+            <CachedPhoto className="bp-avatar" src={s.photo} fallback={<span className="bp-avatar">{initials(s.name)}</span>} />
             <span className="bp-people-name">{s.name}</span>
             <b className={tone ? `is-${tone}` : ''}>{value(s)}</b>
           </button>

@@ -114,8 +114,8 @@
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 6px;
   padding: 10px 18px;
-  background: #fff;
-  color: #005f73;
+  background: var(--panel);
+  color: var(--brand-ink);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -124,8 +124,8 @@
 }
 
 .data-table-page .page-back-button:hover {
-  background: #f3f8f9;
-  border-color: #005f73;
+  background: var(--bg);
+  border-color: var(--brand-ink);
   transform: translateY(-2px);
 }
 
@@ -159,16 +159,16 @@
   width: 100%;
   min-height: 44px;
   padding: 11px 14px 11px 42px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: white;
-  color: #334155;
+  background: var(--panel);
+  color: var(--ink-2);
   font: inherit;
   outline: none;
 }
 
 .data-table-page .search-input:focus {
-  border-color: #005f73;
+  border-color: var(--brand-ink);
   box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.1);
 }
 
@@ -176,13 +176,13 @@
 .data-table-page .filter-select {
   min-height: 44px;
   padding: 0 36px 0 14px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background-color: white;
+  background-color: var(--panel);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238ea1ad' d='M6 8L2 4h8z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
-  color: #334155;
+  color: var(--ink-2);
   font: inherit;
   cursor: pointer;
   outline: none;
@@ -192,7 +192,7 @@
 }
 
 .data-table-page .filter-select:focus {
-  border-color: #005f73;
+  border-color: var(--brand-ink);
   box-shadow: 0 0 0 3px rgba(0, 96, 115, 0.1);
 }
 
@@ -203,10 +203,10 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: white;
-  color: #334155;
+  background: var(--panel);
+  color: var(--ink-2);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -214,8 +214,8 @@
 }
 
 .data-table-page .filter-toggle-btn:hover:not(:disabled) {
-  border-color: #005f73;
-  color: #005f73;
+  border-color: var(--brand-ink);
+  color: var(--brand-ink);
 }
 
 .data-table-page .filter-toggle-btn:disabled {
@@ -250,10 +250,10 @@
   gap: 6px;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid #e2c9c9;
+  border: 1px solid var(--rose-87);
   border-radius: 6px;
-  background: white;
-  color: #d1174a;
+  background: var(--panel);
+  color: var(--rose-55);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -261,16 +261,16 @@
 }
 
 .data-table-page .filter-clear-btn:hover {
-  background: #fdeced;
-  border-color: #d1174a;
+  background: var(--danger-bg);
+  border-color: var(--rose-55);
 }
 
 /* --- Table card ---------------------------------------------------------- */
 .data-table-page .students-table-container {
-  background: white;
+  background: var(--panel);
   border-radius: 6px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  overflow: visible;
+  overflow-x: auto; /* open row menus are placed against the window (TableRowMenus) */
 }
 
 /* Assets has many columns; scroll only the table horizontally so the
@@ -338,7 +338,7 @@
 }
 
 .data-table-page .students-table.thead-loading thead {
-  background: #e9eef3;
+  background: var(--line-soft);
 }
 
 .data-table-page .students-table.thead-loading th {
@@ -363,8 +363,8 @@
   transform: translateY(-50%);
   height: 12px;
   border-radius: 5px;
-  background-color: #d5dce4;
-  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  background-color: var(--brand-200);
+  background-image: linear-gradient(90deg, transparent, rgba(var(--panel-rgb), 0.75), transparent);
   background-size: 200% 100%;
   background-repeat: no-repeat;
   background-position: -150% 0;
@@ -379,9 +379,9 @@
 
 .data-table-page .students-table td {
   padding: 15px;
-  border-bottom: 1px solid #f1f3f5;
+  border-bottom: 1px solid var(--panel-soft);
   vertical-align: middle;
-  color: #334155;
+  color: var(--ink-2);
 }
 
 .data-table-page .students-table tbody tr {
@@ -391,13 +391,13 @@
 
 .data-table-page .students-table tbody tr:hover {
   z-index: 10;
-  background: #f8fafc;
+  background: var(--surface-sunken);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
 }
 
 .data-table-page .students-table tbody tr.row-active-menu {
   z-index: 1000;
-  background: #f8fafc;
+  background: var(--surface-sunken);
 }
 
 .data-table-page .cell-active-menu {
@@ -426,28 +426,28 @@
 .data-table-page .status-active,
 .data-table-page .status-success,
 .data-table-page .status-enabled {
-  background: #e3f5ea;
-  color: #0d3b2f;
+  background: var(--success-bg);
+  color: var(--teal-32);
 }
 
 .data-table-page .status-upcoming,
 .data-table-page .status-warning,
 .data-table-page .status-pending {
-  background: #fff1c9;
-  color: #7a4a00;
+  background: var(--warning-bg);
+  color: var(--warning);
 }
 
 .data-table-page .status-completed,
 .data-table-page .status-info {
-  background: #d1ecf1;
-  color: #0c5460;
+  background: var(--brand-100);
+  color: var(--brand-ink-deep);
 }
 
 .data-table-page .status-inactive,
 .data-table-page .status-danger,
 .data-table-page .status-disabled {
-  background: #ffe3ea;
-  color: #b0123f;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 /* --- Kebab row actions --------------------------------------------------- */
@@ -459,16 +459,16 @@
 .data-table-page .kebab-button {
   width: 34px;
   height: 34px;
-  border: 1px solid #dfe5eb;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: white;
-  color: #475569;
+  background: var(--panel);
+  color: var(--blue-45);
   cursor: pointer;
 }
 
 .data-table-page .kebab-button:hover {
-  background: #f8fafc;
-  border-color: #cfd8df;
+  background: var(--surface-sunken);
+  border-color: var(--brand-200);
 }
 
 .data-table-page .kebab-dropdown {
@@ -478,9 +478,9 @@
   min-width: 208px;
   display: none;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: white;
+  background: var(--panel);
   box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
   z-index: 20;
 }
@@ -497,27 +497,27 @@
   padding: 11px 14px;
   border: 0;
   background: transparent;
-  color: #334155;
+  color: var(--ink-2);
   cursor: pointer;
   font: inherit;
   text-align: left;
 }
 
 .data-table-page .kebab-dropdown-item:hover {
-  background: #f8fafc;
+  background: var(--surface-sunken);
 }
 
 .data-table-page .kebab-dropdown-item.danger-action,
 .data-table-page .kebab-dropdown-item.delete-action {
-  color: #b0123f;
+  color: var(--danger);
 }
 
 .data-table-page .kebab-dropdown-item.draft-action {
-  color: #b45309;
+  color: var(--orange-56);
 }
 
 .data-table-page .kebab-dropdown-item.enable-action {
-  color: #0f766e;
+  color: var(--success);
 }
 
 /* --- Pagination footer --------------------------------------------------- */
@@ -527,8 +527,8 @@
   align-items: center;
   gap: 16px;
   padding: 20px;
-  background: white;
-  border-top: 1px solid #e2e8f0;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
   border-bottom-left-radius: 6px;
   border-bottom-right-radius: 6px;
 }
@@ -537,17 +537,17 @@
   display: flex;
   align-items: center;
   gap: 15px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
 }
 
 .data-table-page .page-size-select {
   margin-left: 10px;
   padding: 5px 25px 5px 10px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: white;
-  color: #334155;
+  background: var(--panel);
+  color: var(--ink-2);
   font-size: 13px;
   cursor: pointer;
   outline: none;
@@ -564,9 +564,9 @@
   align-items: center;
   gap: 5px;
   padding: 8px 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: white;
+  background: var(--panel);
   cursor: pointer;
   font-size: 13px;
   transition: all 0.2s ease;
@@ -594,7 +594,7 @@
   margin: 20px 0;
   padding: 60px 20px;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--surface-sunken);
   text-align: center;
 }
 
@@ -607,7 +607,7 @@
 
 .data-table-page .empty-state h3 {
   margin: 0 0 10px;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .data-table-page .empty-state p {
@@ -621,7 +621,7 @@
   overflow: hidden;
   height: 14px;
   border-radius: 5px;
-  background: #edf2f7;
+  background: var(--info-bg);
 }
 
 .data-table-page .table-skeleton::after {
@@ -629,7 +629,7 @@
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  background: linear-gradient(90deg, transparent, rgba(var(--panel-rgb), 0.75), transparent);
   animation: shimmer 1.2s infinite;
 }
 

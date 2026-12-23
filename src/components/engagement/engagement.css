@@ -5,7 +5,7 @@
 .eg-ring svg { display: block; }
 .eg-ring-track { fill: none; stroke: var(--panel-soft, #f0f5fa); }
 .eg-ring-arc { fill: none; stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.22, 1, .36, 1); }
-.eg-ring-arc.is-learn { stroke: #00788f; }
+.eg-ring-arc.is-learn { stroke: var(--sky-52); }
 .eg-ring-arc.is-practice { stroke: #ffb805; }
 .eg-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.1; }
 @media (prefers-reduced-motion: reduce) { .eg-ring-arc { transition: none; } }
@@ -19,27 +19,32 @@
 .eg-legend small { display: block; font-size: 11.5px; color: var(--muted); }
 
 .eg-avatar { border-radius: 50%; object-fit: cover; flex-shrink: 0; display: inline-grid; place-items: center; }
-.eg-avatar.is-initials { background: rgba(0, 120, 143, .12); color: #00788f; font-weight: 700; letter-spacing: .02em; }
+.eg-avatar.is-initials { background: rgba(var(--tint-brand), .12); color: var(--sky-52); font-weight: 700; letter-spacing: .02em; }
 
-.eg-streak { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #d9480f; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eg-streak { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--red-60); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .eg-streak small { font-weight: 500; color: var(--muted); font-size: .85em; }
 .eg-streak.is-none { color: var(--muted); font-weight: 500; }
 .eg-streak.is-none i { opacity: .45; }
 
-.eg-badge-dot { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #fff3d1; color: #a86a00; font-size: 13px; flex-shrink: 0; }
+.eg-badge-dot { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--warning-bg); color: var(--orange-58); font-size: 13px; flex-shrink: 0; }
 .eg-badge-dot b { position: absolute; right: -5px; bottom: -4px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: #a86a00; color: #fff; font-size: 9.5px; line-height: 15px; text-align: center; font-weight: 700; }
-.eg-badge-dot.is-topper { background: #fff3d1; color: #a86a00; }
-.eg-badge-dot.is-hero { background: #f1ebff; color: #6741d9; }
-.eg-badge-dot.is-biology { background: #e6f7ec; color: #2b8a3e; }
-.eg-badge-dot.is-chemistry { background: #e7f5ff; color: #1971c2; }
-.eg-badge-dot.is-physics { background: #fff0e6; color: #d9480f; }
-.eg-badge-dot.is-maths { background: #e3fafc; color: #0c8599; }
-.eg-badge-dot.is-hard_worker { background: #ffe9ee; color: #c2255c; }
-.eg-badge-dot.is-weekly_master { background: #edf2ff; color: #3b5bdb; }
+.eg-badge-dot.is-topper { background: var(--warning-bg); color: var(--orange-58); }
+.eg-badge-dot.is-hero { background: var(--line-soft); color: var(--indigo-49); }
+.eg-badge-dot.is-biology { background: var(--success-bg); color: var(--green-53); }
+.eg-badge-dot.is-chemistry { background: var(--info-bg); color: var(--blue-54); }
+.eg-badge-dot.is-physics { background: var(--danger-bg); color: var(--red-60); }
+.eg-badge-dot.is-maths { background: var(--brand-50); color: var(--sky-59); }
+.eg-badge-dot.is-hard_worker { background: var(--danger-bg); color: var(--rose-55); }
+.eg-badge-dot.is-weekly_master { background: var(--info-bg); color: var(--blue-55); }
+/* The app's medal illustration instead of an icon on a tinted disc. The art has
+   clear space around the medal, so it is drawn a little larger than its box. */
+.eg-badge-dot.has-art { background: none; border-radius: 0; }
+.eg-badge-dot.has-art img { display: block; width: 100%; height: 100%; object-fit: contain; transform: scale(1.2); }
+.eg-badge-dot.has-art b { background: #e8590c; }
 
 .eg-fact { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .eg-fact > span { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .eg-fact > strong { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.2; font-variant-numeric: tabular-nums; }
 .eg-fact > small { font-size: 11.5px; color: var(--muted); }
-.eg-fact.is-low > strong { color: #d9480f; }
-.eg-fact.is-good > strong { color: #2b8a3e; }
+.eg-fact.is-low > strong { color: var(--red-60); }
+.eg-fact.is-good > strong { color: var(--green-53); }

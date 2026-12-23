@@ -97,6 +97,11 @@ api.interceptors.response.use(
       if (data && typeof data === 'object' && typeof data.error === 'object' && data.message === undefined) {
         data.message = parsed.message;
       }
+    } else if (error?.isAxiosError && error.code !== 'ERR_CANCELED') {
+      // No answer at all: say so in the same words everywhere, instead of
+      // axios's bare "Network Error".
+      error.apiError = apiError(error);
+      error.message = error.apiError.message;
     }
     const status = error?.response?.status;
     const url = error?.config?.url || '';

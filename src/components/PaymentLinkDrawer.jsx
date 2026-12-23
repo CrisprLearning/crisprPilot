@@ -254,7 +254,7 @@ export default function PaymentLinkDrawer({ payment, orderNumber, onClose, onUpd
       <p className="pl-section-title"><Icon className="ti ti-email" /> The email, exactly as it is sent</p>
       <p className="pl-subject">To <strong>{preview.to?.name || 'the student'} &lt;{preview.to?.email}&gt;</strong> · Subject: <strong>{preview.subject}</strong></p>
       {/* Sanitised before it is shown. */}
-      <div className="co-email-preview" aria-label="Email preview" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(preview.html || '', { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['srcset'] }) }} />
+      <div className="co-email-preview" data-theme="light" aria-label="Email preview" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(preview.html || '', { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['srcset'] }) }} />
       <p className="field-hint">The link reads {'{{payment_link}}'} here; the real one is put in when the email is sent.</p>
     </div>
   ) : null;

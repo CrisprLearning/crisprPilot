@@ -11,7 +11,7 @@
   width: 100%;
   text-align: left;
   cursor: pointer;
-  background: white;
+  background: var(--panel);
   font: inherit;
 }
 .sd-trigger:disabled { cursor: not-allowed; opacity: 0.5; }
@@ -31,8 +31,8 @@
 .sd-panel {
   display: flex;
   flex-direction: column;
-  background: white;
-  border: 1px solid #e2e8f0;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.12);
   z-index: 1100;
@@ -44,7 +44,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-bottom: 1px solid #f0f5fa;
+  border-bottom: 1px solid var(--panel-soft);
   color: #8aa2a8;
   font-size: 12px;
 }
@@ -56,7 +56,7 @@
   background: transparent;
   font: inherit;
   font-size: 13px;
-  color: #1e293b;
+  color: var(--ink);
 }
 .sd-search input::placeholder { color: #9ab0b6; }
 .sd-search-clear {
@@ -70,10 +70,10 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #475569;
+  color: var(--blue-45);
   cursor: pointer;
 }
-.sd-search-clear:hover { background: #eef2f5; }
+.sd-search-clear:hover { background: var(--panel-soft); }
 
 .sd-options {
   list-style: none;
@@ -90,16 +90,16 @@
   padding: 9px 12px;
   cursor: pointer;
   font-size: 13.5px;
-  color: #1e293b;
+  color: var(--ink);
 }
-.sd-option.is-active { background: #f4f9fa; }
-.sd-option.is-selected { font-weight: 600; color: #005f73; }
+.sd-option.is-active { background: var(--bg); }
+.sd-option.is-selected { font-weight: 600; color: var(--brand-ink); }
 .sd-option-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .sd-option-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sd-option-meta { font-size: 12px; font-weight: 400; color: #64748b; }
-.sd-option-check { flex-shrink: 0; color: #005f73; font-size: 13px; }
+.sd-option-meta { font-size: 12px; font-weight: 400; color: var(--muted); }
+.sd-option-check { flex-shrink: 0; color: var(--brand-ink); font-size: 13px; }
 
-.sd-empty { padding: 14px 12px; font-size: 12.5px; color: #64748b; }
+.sd-empty { padding: 14px 12px; font-size: 12.5px; color: var(--muted); }
 
 /* Pinned action under the list, e.g. "+ Add Syllabus". */
 .sd-footer-action {
@@ -109,15 +109,15 @@
   width: 100%;
   padding: 10px 12px;
   border: 0;
-  border-top: 1px solid #e2e8f0;
-  background: #fff;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
   font: inherit;
   font-size: 13.5px;
   font-weight: 600;
-  color: #005f73;
+  color: var(--brand-ink);
   text-align: left;
   cursor: pointer;
 }
 .sd-footer-action.is-active,
-.sd-footer-action:hover { background: #f0f8fa; }
+.sd-footer-action:hover { background: var(--brand-50); }
 .sd-footer-action i { font-size: 13px; }

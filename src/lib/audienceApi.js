@@ -1,4 +1,5 @@
 import { api } from './api';
+import { batchLabelWithJourney, journeyOf } from './prepJourneys';
 
 // Batch and course options for audience pickers and filters.
 //
@@ -28,9 +29,14 @@ export async function listAudienceBatches() {
       id: Number(c.id),
       name: c.title || `Course ${c.id}`,
     }));
+    const name = b.name || `Batch ${b.id}`;
     return {
       id: Number(b.id),
-      name: b.name || `Batch ${b.id}`,
+      name,
+      // What a picker shows: the name with the batch's prep journey
+      // ("Alpha Batch · IAT 2027"). `name` stays the plain name for payloads.
+      label: batchLabelWithJourney(name, b),
+      journeyLabel: journeyOf(b).label,
       status: b.status,
       members: b.mappedCandidates == null ? null : Number(b.mappedCandidates),
       courses,

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import ActionMenu from './ActionMenu';
 import Icon from './Icon';
+import SearchBar from './SearchBar';
 import Select from './Select';
 import { confirmDialog } from './DialogHost';
 import { csvDateTime, formatInstitute } from '../lib/instituteTime';
@@ -15,19 +17,19 @@ import {
 //   WaitingRoomModal      — participants asking to join, for an admin to let in
 // Contract: LIVE_CLASS_ROOM_API_CONTRACT.md §3, §4; crispr-api docs/LIVE_CLASSES_API.md §14.
 
-const fieldLabel = { fontWeight: 'bold', fontSize: '12px', color: '#64748b' };
+const fieldLabel = { fontWeight: 'bold', fontSize: '12px', color: 'var(--muted)' };
 const readOnlyInput = {
   flex: 1, minWidth: 0, border: '1px solid var(--line)', borderRadius: '8px', padding: '10px 12px',
-  fontFamily: 'monospace', fontSize: '13px', background: '#f8fafc',
+  fontFamily: 'monospace', fontSize: '13px', background: 'var(--surface-sunken)',
 };
-const squareButton = { border: '1px solid var(--line)', background: 'white', padding: '0 14px', borderRadius: '8px', cursor: 'pointer' };
+const squareButton = { border: '1px solid var(--line)', background: 'var(--panel)', padding: '0 14px', borderRadius: '8px', cursor: 'pointer' };
 
 function ModalState({ icon, color, title, children }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', textAlign: 'center', padding: '28px 12px' }}>
       <Icon className={`ti ${icon}`} style={{ fontSize: '28px', color }} />
       <div style={{ fontWeight: 'bold', fontSize: '15px' }}>{title}</div>
-      <div style={{ fontSize: '13px', color: '#64748b', maxWidth: '400px' }}>{children}</div>
+      <div style={{ fontSize: '13px', color: 'var(--muted)', maxWidth: '400px' }}>{children}</div>
     </div>
   );
 }
@@ -124,8 +126,8 @@ export function HostAccessModal({ cls, onClose, showToast }) {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ fontSize: '13px', color: '#64748b' }}>
-                <strong style={{ color: '#1e293b' }}>{cls.host_name}</strong> opens this link in a browser and enters the start secret to start and run the class.
+              <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
+                <strong style={{ color: 'var(--ink)' }}>{cls.host_name}</strong> opens this link in a browser and enters the start secret to start and run the class.
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -151,7 +153,7 @@ export function HostAccessModal({ cls, onClose, showToast }) {
                 </div>
               </div>
 
-              <div style={{ fontSize: '11px', color: '#7a4a00', background: '#fffbeb', border: '1px solid #ffe9a8', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px' }}>
+              <div style={{ fontSize: '11px', color: 'var(--warning)', background: 'var(--amber-98)', border: '1px solid var(--warning-line)', borderRadius: '8px', padding: '10px 12px', display: 'flex', gap: '8px' }}>
                 <Icon className="ti ti-shield-lock" style={{ marginTop: '1px' }} />
                 <span>Anyone with both the link and the secret can run this class. Send them to the host only, ideally over two different channels.</span>
               </div>
@@ -247,9 +249,9 @@ export function AttendanceReportModal({ cls, onClose }) {
   }
 
   const stat = (label, value) => (
-    <div style={{ flex: '1 1 120px', background: '#f3f7fa', borderRadius: '8px', padding: '10px 14px' }}>
-      <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748b', textTransform: 'uppercase' }}>{label}</div>
-      <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1e293b' }}>{value}</div>
+    <div style={{ flex: '1 1 120px', background: 'var(--bg)', borderRadius: '8px', padding: '10px 14px' }}>
+      <div style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--muted)', textTransform: 'uppercase' }}>{label}</div>
+      <div style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--ink)' }}>{value}</div>
     </div>
   );
 
@@ -281,7 +283,7 @@ export function AttendanceReportModal({ cls, onClose }) {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {cls.status === 'live' && (
-                <div style={{ fontSize: '12px', color: '#b0123f', background: '#fff0f3', border: '1px solid #ffd6df', borderRadius: '8px', padding: '8px 12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--danger)', background: 'var(--danger-bg)', border: '1px solid var(--danger-line)', borderRadius: '8px', padding: '8px 12px' }}>
                   This class is still live. Times are up to now and refresh every 5 seconds.
                 </div>
               )}
@@ -293,11 +295,7 @@ export function AttendanceReportModal({ cls, onClose }) {
               </div>
 
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <input
-                  type="search" className="ear-filter-input" style={{ flex: '1 1 220px' }}
-                  placeholder="Search by student or batch" aria-label="Search attendance"
-                  value={query} onChange={(e) => setQuery(e.target.value)}
-                />
+                <SearchBar style={{ flex: '1 1 220px' }} value={query} onChange={setQuery} placeholder="Search by student or batch" />
                 <Select className="ear-filter-input" style={{ flex: '0 0 190px' }} value={sort} onChange={(e) => setSort(e.target.value)}>
                   <option value="name">Sort: Name</option>
                   <option value="first">Sort: First in</option>
@@ -418,7 +416,7 @@ export function MeetLinkModal({ cls, onClose, onSaved, showToast }) {
           <div className="crispr-modal-body">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {!current && (
-                <div style={{ fontSize: '12px', color: '#7a4a00', background: '#fffbeb', border: '1px solid #ffe9a8', borderRadius: '8px', padding: '10px 12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--warning)', background: 'var(--amber-98)', border: '1px solid var(--warning-line)', borderRadius: '8px', padding: '10px 12px' }}>
                   This class has no Google Meet link yet, so it is not scheduled and students cannot see it. Add the link to schedule it.
                 </div>
               )}
@@ -434,9 +432,9 @@ export function MeetLinkModal({ cls, onClose, onSaved, showToast }) {
                     <button type="button" style={squareButton} title="Copy link" aria-label="Copy Google Meet link" onClick={copy}><Icon className="ti ti-copy" /></button>
                   )}
                 </div>
-                {error && <div role="alert" style={{ fontSize: '12px', color: '#b0123f' }}>{error}</div>}
+                {error && <div role="alert" style={{ fontSize: '12px', color: 'var(--danger)' }}>{error}</div>}
               </div>
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
+              <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
                 Google Meet takes up to {cls.meet?.max_participants || 150} people. The host and admitted participants open this link from the live room; it is never shown to anyone else.
               </div>
             </div>
@@ -519,8 +517,8 @@ export function WaitingRoomModal({ cls, onClose, showToast }) {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ fontSize: '13px', color: '#64748b' }} aria-live="polite">
-                <strong style={{ color: '#1e293b' }}>{data.online}</strong> in the class now &middot; <strong style={{ color: '#1e293b' }}>{waiting.length}</strong> waiting. This list refreshes on its own.
+              <div style={{ fontSize: '13px', color: 'var(--muted)' }} aria-live="polite">
+                <strong style={{ color: 'var(--ink)' }}>{data.online}</strong> in the class now &middot; <strong style={{ color: 'var(--ink)' }}>{waiting.length}</strong> waiting. This list refreshes on its own.
               </div>
               {waiting.length === 0 ? (
                 <ModalState icon="ti-user" color="#64748b" title="Nobody is waiting">
@@ -530,7 +528,7 @@ export function WaitingRoomModal({ cls, onClose, showToast }) {
                 <div className="students-table-container" style={{ border: '1px solid var(--line)', maxHeight: '50vh', overflowY: 'auto' }}>
                   <table className="students-table">
                     <thead>
-                      <tr><th>Student</th><th>Batch</th><th>Asked At</th><th style={{ width: 170 }}></th></tr>
+                      <tr><th>Student</th><th>Batch</th><th>Asked At</th><th style={{ width: 64 }} aria-label="Actions" /></tr>
                     </thead>
                     <tbody>
                       {waiting.map((p) => (
@@ -539,20 +537,10 @@ export function WaitingRoomModal({ cls, onClose, showToast }) {
                           <td className="ear-td-muted">{p.batch_name || '-'}</td>
                           <td className="ear-td-datetime">{formatTime(p.requested_at)}</td>
                           <td>
-                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                              <button
-                                type="button" className="btn btn-success" disabled={!!acting}
-                                onClick={() => act(p.id, () => decideJoinRequest(cls.id, p.id, true), () => showToast('success', 'Admitted', `${p.name} was let in.`))}
-                              >
-                                <Icon className="ti ti-check" /> Admit
-                              </button>
-                              <button
-                                type="button" className="btn btn-default" disabled={!!acting}
-                                onClick={() => act(p.id, () => decideJoinRequest(cls.id, p.id, false), () => showToast('success', 'Denied', `${p.name} was not let in.`))}
-                              >
-                                <Icon className="ti ti-close" /> Deny
-                              </button>
-                            </div>
+                            <ActionMenu label={`Actions for ${p.name}`} disabled={!!acting} items={[
+                              { icon: 'ti-check', label: 'Admit', onClick: () => act(p.id, () => decideJoinRequest(cls.id, p.id, true), () => showToast('success', 'Admitted', `${p.name} was let in.`)) },
+                              { icon: 'ti-close', label: 'Deny', danger: true, onClick: () => act(p.id, () => decideJoinRequest(cls.id, p.id, false), () => showToast('success', 'Denied', `${p.name} was not let in.`)) },
+                            ]} />
                           </td>
                         </tr>
                       ))}

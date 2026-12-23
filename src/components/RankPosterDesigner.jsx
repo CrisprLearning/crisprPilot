@@ -76,13 +76,13 @@ export function RankPosterTypeModal({ entries, title, hasActiveFilters, onClose,
           </div>
           {hasActiveFilters && (
             <div className="qar-filter-notice" style={{ marginTop: 14 }}>
-              <Icon className="ti ti-filter" style={{ color: '#005f73', fontSize: 18, marginTop: 2 }} />
-              <div><strong>Note:</strong> Active filters are applied. Only filtered students are considered for the poster.</div>
+              <Icon className="ti ti-filter" style={{ color: 'var(--brand-ink)', fontSize: 18, marginTop: 2 }} />
+              <div><strong>Note:</strong> Only the students who match your search and filters are considered for the poster.</div>
             </div>
           )}
           {entries.length === 0 && (
             <div className="qar-warning-box" style={{ marginTop: 14 }}>
-              <Icon className="ti ti-alert-circle" style={{ color: '#7a4a00', fontSize: 18, marginTop: 2 }} />
+              <Icon className="ti ti-alert-circle" style={{ color: 'var(--warning)', fontSize: 18, marginTop: 2 }} />
               <div>No completed attempts to rank yet.</div>
             </div>
           )}
@@ -479,7 +479,7 @@ export function RankPosterDesignerModal({ type, entries: allEntries, title, onCl
                     const onCanvas = poster.elements.some((el) => el.type === 'winner' && el.entryId === e.id);
                     return (
                       <div key={e.id} className={`rp-student-row${onCanvas ? ' on-canvas' : ''}`}>
-                        <span className="rp-rank-dot" style={{ background: (RANK_COLORS[e.rank] || { fill: '#e2e8f0' }).fill }}>{e.rank}</span>
+                        <span className="rp-rank-dot" style={{ background: (RANK_COLORS[e.rank] || { fill: 'var(--line)' }).fill }}>{e.rank}</span>
                         <span className="rp-student-name" title={e.name}>{e.name}</span>
                         <span className="rp-muted">{e.score}/{e.maxMarks}</span>
                         <button type="button" className="rp-mini-btn" title={onCanvas ? 'Add another card' : 'Add to canvas'} onClick={() => addWinner(e.id)}><Icon className="ti ti-plus" /></button>

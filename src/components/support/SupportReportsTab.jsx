@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import DateInput from '../DatePicker';
 import { getSupportReport, extractApiError } from '../../lib/supportApi';
 import { TAGS, tagLabel, TICKET_STATUSES, statusLabel, sourceMeta, formatDateTime, formatDay, formatDuration } from '../../lib/supportModel';
 import { printReport } from '../../lib/reportExport';
@@ -131,7 +132,7 @@ export default function SupportReportsTab({ associates }) {
   const highlights = summary ? [
     { label: 'Support Requests', value: String(summary.total), icon: 'ti-ticket', tone: 'blue' },
     { label: 'Resolved', value: `${summary.resolved} (${summary.resolvedPercent}%)`, icon: 'ti-check', tone: 'green' },
-    { label: 'Pending', value: `${summary.pending} (${summary.pendingPercent}%)`, icon: 'ti-time', tone: 'orange' },
+    { label: 'Unread', value: `${summary.pending} (${summary.pendingPercent}%)`, icon: 'ti-time', tone: 'orange' },
     { label: 'Avg Resolution Time', value: summary.avgResolutionHours === null ? '—' : formatDuration(summary.avgResolutionHours), icon: 'ti-timer', tone: 'purple' },
   ] : [];
   const breakdowns = summary ? [
@@ -173,9 +174,9 @@ export default function SupportReportsTab({ associates }) {
       [],
       ['Total support requests', summary.total],
       ['Resolved', summary.resolved],
-      ['Pending', summary.pending],
+      ['Unread', summary.pending],
       ['Resolved %', summary.resolvedPercent],
-      ['Pending %', summary.pendingPercent],
+      ['Unread %', summary.pendingPercent],
       ['Average resolution time (hours)', summary.avgResolutionHours ?? ''],
     ];
     const bold = [0];
@@ -214,11 +215,11 @@ export default function SupportReportsTab({ associates }) {
           <div className="sup-report-period">
             {mode === 'range' ? (
               <>
-                <label><span>From</span><input type="date" className="legacy-input" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setError(''); }} /></label>
-                <label><span>To</span><input type="date" className="legacy-input" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setError(''); }} /></label>
+                <label><span>From</span><DateInput type="date" className="legacy-input" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setError(''); }} /></label>
+                <label><span>To</span><DateInput type="date" className="legacy-input" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setError(''); }} /></label>
               </>
             ) : mode === 'month' ? (
-              <label><span>Month</span><input type="month" className="legacy-input" value={month} onChange={(e) => { setMonth(e.target.value); setError(''); }} /></label>
+              <label><span>Month</span><DateInput type="month" className="legacy-input" value={month} onChange={(e) => { setMonth(e.target.value); setError(''); }} /></label>
             ) : (
               <label>
                 <span>Financial year</span>
@@ -304,7 +305,7 @@ export default function SupportReportsTab({ associates }) {
           {report.rows.length === 0 ? (
             <div className="empty-state">
               <Icon className="ti ti-bar-chart" />
-              <h4>No Tickets In This Period</h4>
+              <h4>No tickets in this period</h4>
               <p>Nothing was raised in the selected period with these filters. Widen the period or clear a filter.</p>
             </div>
           ) : (

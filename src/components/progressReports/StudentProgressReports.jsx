@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../DatePicker';
 import { createPortal } from 'react-dom';
 import Icon from '../Icon';
 import Select from '../Select';
@@ -298,8 +299,8 @@ function NewStudentReportDrawer({ candidateId, studentName, batches, onClose, on
         <p className="rf-note"><Icon className="ti ti-info-alt" /> <span>{studentName || 'The student'} left this batch{batch.leftOn ? ` on ${fmtDate(batch.leftOn)}` : ''}. The report covers their time in it: tests after they left are not counted as missed.</span></p>
       ) : null}
       <div className="pr-form-row">
-        <Field label="From" required error={errors.periodFrom}><input type="date" className="float-control" value={from} max={today} disabled={saving} onChange={(event) => setFrom(event.target.value)} /></Field>
-        <Field label="To" required error={errors.periodTo || periodError}><input type="date" className="float-control" value={to} max={today} disabled={saving} onChange={(event) => setTo(event.target.value)} /></Field>
+        <Field label="From" required error={errors.periodFrom}><DateInput type="date" className="float-control" value={from} max={today} disabled={saving} onChange={(event) => setFrom(event.target.value)} /></Field>
+        <Field label="To" required error={errors.periodTo || periodError}><DateInput type="date" className="float-control" value={to} max={today} disabled={saving} onChange={(event) => setTo(event.target.value)} /></Field>
       </div>
       <Field label="Title" required error={errors.title} hint="The student and their parents see this title."><input type="text" className="float-control" value={title} maxLength={120} disabled={saving} onChange={(event) => { setTitle(event.target.value); setTitleTouched(true); }} /></Field>
 

@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from './DatePicker';
+import { showToast } from '../lib/toast';
+import ActionMenu from './ActionMenu';
 import Icon from './Icon';
+import SearchBar from './SearchBar';
 import Select from './Select';
 import { apiError, apiFieldErrors } from '../lib/api';
 import { useUser } from '../lib/userStore';
@@ -113,7 +117,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
       setSearching(true);
       searchCustomers(term)
         .then((rows) => { if (request === searchRequest.current) setMatches(rows); })
-        .catch(() => { if (request === searchRequest.current) setMatches([]); })
+        .catch((err) => { if (request === searchRequest.current) { setMatches([]); showToast('error', 'Could not search students', apiError(err, 'Please try again.').message); } })
         .finally(() => { if (request === searchRequest.current) setSearching(false); });
     }, 350);
     return () => window.clearTimeout(timer);
@@ -343,10 +347,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
               <div className="asset-form-section-title"><Icon className="ti ti-user" /> Customer</div>
               {customerMode === 'search' && !customer ? (
                 <>
-                  <div className={`mo-search ${errors.customer ? 'has-error' : ''}`}>
-                    <Icon className={`ti ${searching ? 'ti-reload co-spin' : 'ti-search'}`} />
-                    <input type="text" autoFocus value={search} maxLength={80} onChange={(event) => setSearch(event.target.value)} placeholder="Search an existing student or lead by name or mobile…" aria-label="Search customer" />
-                  </div>
+                  <SearchBar style={{ width: '100%' }} busy={searching} invalid={!!errors.customer} autoFocus value={search} maxLength={80} onChange={setSearch} placeholder="Search an existing student or lead by name or mobile…" aria-label="Search customer" />
                   {errors.customer ? <span className="co-field-error">{errors.customer}</span> : null}
                   {matches ? (
                     <ul className="mo-matches" aria-label="Matching customers">
@@ -456,7 +457,9 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
                           ) : <span title="One per order">1</span>}
                         </td>
                         <td>{formatMoney(item.price * quantity, { currency: item.currency })}</td>
-                        <td><button type="button" className="mo-remove" onClick={() => setLines((current) => current.filter((line) => line.code !== code))} disabled={saving} aria-label={`Remove ${item.title}`}><Icon className="ti ti-trash" /></button></td>
+                        <td>
+                          <ActionMenu label={`Actions for ${item.title}`} disabled={saving} items={[{ icon: 'ti-trash', label: 'Remove', danger: true, onClick: () => setLines((current) => current.filter((line) => line.code !== code)) }]} />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -502,7 +505,7 @@ export default function ManualOrderDrawer({ batches = [], onClose, onCreated }) 
               <div className="asset-form-grid">
                 <label className="field-cell">
                   <div className={`float-field float-always ${errors.orderDate ? 'has-error' : ''}`}>
-                    <input type="date" className="float-control" value={orderDate} max={today} onChange={(event) => setOrderDate(event.target.value)} />
+                    <DateInput type="date" className="float-control" value={orderDate} max={today} onChange={(event) => setOrderDate(event.target.value)} />
                     <span className="float-label">Order Date <span className="req">*</span></span>
                   </div>
                   {errors.orderDate ? <span className="co-field-error">{errors.orderDate}</span> : null}

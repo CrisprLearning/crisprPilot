@@ -454,7 +454,7 @@
                                  <tr ng-repeat="mentor in paginatedMentors">
                                     <td>
                                        <div class="profile-cell">
-                                          <img ng-if="mentor.photo" ng-src="{{mentor.photo}}" alt="{{mentor.name}}"
+                                          <img ng-if="mentor.photo" photo-src="{{mentor.photo}}" alt="{{mentor.name}}"
                                              class="avatar">
                                           <div ng-if="!mentor.photo" class="avatar-placeholder">
                                              {{getInitials(mentor.name)}}
@@ -698,7 +698,7 @@
                <div class="form-group">
                   <label>Profile Photo <span style="color: #999; font-weight: normal;">(Optional)</span></label>
                   <div class="photo-upload-section">
-                     <img ng-if="currentMentor.photo && !currentMentor.photoPreview" ng-src="{{currentMentor.photo}}"
+                     <img ng-if="currentMentor.photo && !currentMentor.photoPreview" photo-src="{{currentMentor.photo}}"
                         class="photo-preview" alt="Mentor photo">
                      <img ng-if="currentMentor.photoPreview" ng-src="{{currentMentor.photoPreview}}"
                         class="photo-preview" alt="Photo preview">
@@ -831,7 +831,7 @@
                   style="background: linear-gradient(135deg, #e0f2f7 0%, #b2ebf2 100%); padding: 40px 32px; border-bottom: 1px solid #e2e8f0;">
                   <div style="display: flex; align-items: center; gap: 28px;">
                      <div style="position: relative;">
-                        <img ng-if="selectedMentor.photo" ng-src="{{selectedMentor.photo}}"
+                        <img ng-if="selectedMentor.photo" photo-src="{{selectedMentor.photo}}"
                            alt="{{selectedMentor.name}}"
                            style="width: 140px; height: 140px; border-radius: 50%; object-fit: cover; border: 5px solid white; box-shadow: 0 8px 20px rgba(0, 96, 115, 0.2);">
                         <div ng-if="!selectedMentor.photo"
@@ -1081,6 +1081,7 @@
    <script type="text/javascript" src="assets/js/jquery-1.10.2.min.js"></script>
    <script type="text/javascript" src="assets/js/jqueryui-1.10.3.min.js"></script>
    <script type="text/javascript" src="assets/js/angular.min.js"></script>
+   <script type="text/javascript" src="assets/js/photo-cache.js"></script>
    <script type="text/javascript" src="assets/js/angular-cookies.min.js"></script>
    <script type="text/javascript" src="assets/js/bootstrap.min.js"></script>
    <script type="text/javascript" src="assets/js/enquire.min.js"></script>

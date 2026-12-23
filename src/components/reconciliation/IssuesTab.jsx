@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '../Icon';
+import NoMatches from '../NoMatches';
+import SearchBar from '../SearchBar';
+import MoreFilters, { FilterField, FilterDateRange } from '../MoreFilters';
 import FilterDropdown from '../FilterDropdown';
 import { apiError } from '../../lib/api';
 import { exportMoneyNote, formatMoney, paiseToRupeesNumber } from '../../lib/money';
@@ -30,14 +33,15 @@ export default function IssuesTab({ options, canManage, showToast, onChanged, he
   }, [searchInput]);
 
   const setFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
-  const clearFilters = () => { setFilters({ ...NO_FILTERS, state: '' }); setSearchInput(''); };
+  const clearFilters = () => { setFilters((current) => ({ ...NO_FILTERS, state: '', q: current.q })); };
   const changed = () => { list.reload(); onChanged(); };
 
   const rows = list.result?.rows || [];
   const total = list.result?.total || 0;
   const counts = list.result?.meta?.counts || { byType: {}, byState: {}, openAmount: 0 };
   const firstLoad = list.loading && !list.result;
-  const hasFilters = filters.q !== '' || filters.type !== '' || filters.state !== '' || filters.gateway !== '' || filters.from !== '' || filters.to !== '' || searchInput !== '';
+  const searching = searchInput.trim() !== '' || filters.q !== '';
+  const hasFilters = filters.type !== '' || filters.state !== '' || filters.gateway !== '' || filters.from !== '' || filters.to !== '';
   const gatewayOptions = [{ value: '', label: 'All Gateways' }, ...options.gateways.map((gateway) => ({ value: gateway.name, label: gateway.label }))];
 
   async function handleExport() {
@@ -94,30 +98,26 @@ export default function IssuesTab({ options, canManage, showToast, onChanged, he
       ]} loading={firstLoad} />
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search by payment id, refund id, settlement id or UTR" type="text" className="search-input" placeholder="Search by payment id, refund id, settlement id or UTR..." value={searchInput} maxLength={80} onChange={(e) => setSearchInput(e.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by payment id, refund id, settlement id or UTR..." maxLength={80} />
         <FilterDropdown label="All Issue Types" value={filters.type} options={ISSUE_TYPE_OPTIONS} onChange={(value) => setFilter('type', value)} />
         <FilterDropdown label="Any State" value={filters.state} options={STATE_OPTIONS} onChange={(value) => setFilter('state', value)} />
-        <FilterDropdown label="All Gateways" value={filters.gateway} options={gatewayOptions} onChange={(value) => setFilter('gateway', value)} />
-        <label className="co-date-filter">From
-          <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter('from', e.target.value)} aria-label="Settled from" />
-        </label>
-        <label className="co-date-filter">To
-          <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter('to', e.target.value)} aria-label="Settled until" />
-        </label>
+        <MoreFilters active={[filters.gateway, filters.from || filters.to]} onClear={clearFilters}>
+          <FilterField label="Gateway">
+            <FilterDropdown label="All Gateways" value={filters.gateway} options={gatewayOptions} onChange={(value) => setFilter('gateway', value)} />
+          </FilterField>
+          <FilterDateRange label="Settled" from={filters.from} to={filters.to} onFrom={(value) => setFilter('from', value)} onTo={(value) => setFilter('to', value)} />
+        </MoreFilters>
         {hasFilters ? <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
 
-      {!datesValid ? <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check The Dates</h4><p>The From date is after the To date.</p></div> : null}
-      {datesValid && !list.loading && list.error ? <LoadError title="Could Not Load Issues" message={list.error} onRetry={list.reload} /> : null}
+      {!datesValid ? <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check the dates</h4><p>The From date is after the To date.</p></div> : null}
+      {datesValid && !list.loading && list.error ? <LoadError title="Could not load issues" message={list.error} onRetry={list.reload} /> : null}
 
       {datesValid && !list.error && (firstLoad || rows.length > 0) ? (
         <div className="students-table-container">
           <table className={`students-table crp-table rc-table ${firstLoad ? 'thead-loading' : ''} ${list.loading && list.result ? 'co-table-refreshing' : ''}`} data-testid="recon-issues-table">
             <thead>
-              <tr><th>Settlement</th><th>Gateway id</th><th className="crp-num">Settlement</th><th className="crp-num">Portal</th><th className="crp-num">Difference</th><th>Issue</th><th>State</th><th className="actions-column">Actions</th></tr>
+              <tr><th>Settlement</th><th>Gateway id</th><th className="crp-num">Settlement</th><th className="crp-num">Portal</th><th className="crp-num">Difference</th><th>Issue</th><th>State</th><th className="actions-column" aria-label="Actions" /></tr>
             </thead>
             {firstLoad ? <SkeletonRows columns={8} /> : (
               <tbody>
@@ -145,7 +145,7 @@ export default function IssuesTab({ options, canManage, showToast, onChanged, he
                       {line.stateNote ? <div className="profile-subtext">{line.stateNote}</div> : null}
                       {line.stateAt ? <div className="profile-subtext">{[line.stateBy?.name, fmtTime(line.stateAt)].filter(Boolean).join(' · ')}</div> : null}
                     </td>
-                    <td className="actions-column"><LineActions menu line={line} canManage={canManage} onAction={(kind, row) => setAction({ kind, line: row })} /></td>
+                    <td className="actions-column"><LineActions line={line} canManage={canManage} onAction={(kind, row) => setAction({ kind, line: row })} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -158,9 +158,9 @@ export default function IssuesTab({ options, canManage, showToast, onChanged, he
       {datesValid && !list.loading && !list.error && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-check" />
-          <h4>{filters.state === 'open' && !filters.type && !filters.q ? 'No Open Issues' : 'No Issues'}</h4>
-          {hasFilters
-            ? <p>No line matches the filters. <button type="button" onClick={clearFilters}>Clear the filters</button> to see every issue.</p>
+          <h4>{filters.state === 'open' && !filters.type && !filters.q ? 'No open issues' : 'No issues'}</h4>
+          {hasFilters || searching
+            ? <NoMatches what="lines" search={filters.q} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
             : <p>Every settlement line agrees with the portal.</p>}
         </div>
       ) : null}

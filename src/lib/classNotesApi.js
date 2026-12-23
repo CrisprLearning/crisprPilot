@@ -353,10 +353,12 @@ export async function findClassNoteByChecksum(checksumSha256) {
 }
 
 // Server-side list with paging + filters. Returns { rows, total, totalPages }.
-export async function listClassNotes({ page = 1, size = 20, syllabusId, chapterId, courseId, batchId, searchKey, includeHidden } = {}) {
+// prepJourneyCode: only notes of that exam (1 IAT, 2 NEST); a note carries the exam, not a year.
+export async function listClassNotes({ page = 1, size = 20, syllabusId, prepJourneyCode, chapterId, courseId, batchId, searchKey, includeHidden } = {}) {
   const params = { page, size };
   if (includeHidden) params.includeHidden = true;
   if (syllabusId) params.syllabusId = syllabusId;
+  if (prepJourneyCode) params.prepJourneyCode = prepJourneyCode;
   if (chapterId) params.chapterId = chapterId;
   if (courseId) params.courseId = courseId;
   if (batchId) params.batchId = batchId;

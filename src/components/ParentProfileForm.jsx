@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import Select from './Select';
-import { PARENT_COUNTRY_CODES, PARENT_RELATIONS, parentMobileProblem } from '../lib/parentsApi';
+import PhoneField from './PhoneField';
+import { PARENT_RELATIONS, parentMobileProblem } from '../lib/parentsApi';
 import { instituteCountryCode } from '../lib/localisation';
-import { mobilePlaceholder } from '../lib/phone';
 import './StudentParentLinks.css';
 
 /**
@@ -57,22 +57,14 @@ export default function ParentProfileForm({ initial = {}, busy = false, error = 
       </label>
       <div className="sp-field">
         <span id="sp-mobile-label">Mobile number</span>
-        <div className="sp-mobile-row">
-          <Select aria-label="Country code" value={countryCode} onChange={(event) => setCountryCode(event.target.value)} style={{ width: 170 }}>
-            {PARENT_COUNTRY_CODES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </Select>
-          <input
-            ref={mobileRef}
-            type="tel"
-            inputMode="numeric"
-            value={mobile}
-            maxLength={18}
-            onChange={(event) => setMobile(event.target.value.replace(/[^\d\s]/g, ''))}
-            aria-labelledby="sp-mobile-label"
-            aria-invalid={!!problems.mobile}
-            placeholder={mobilePlaceholder(countryCode)}
-          />
-        </div>
+        <PhoneField
+          ref={mobileRef}
+          ariaLabelledBy="sp-mobile-label"
+          countryCode={countryCode}
+          number={mobile}
+          invalid={!!problems.mobile}
+          onChange={(next) => { setCountryCode(next.countryCode); setMobile(next.number); }}
+        />
         {problems.mobile
           ? <small className="sp-field-error" role="alert">{problems.mobile}</small>
           : <small>The parent signs in to the parent portal with this number.</small>}

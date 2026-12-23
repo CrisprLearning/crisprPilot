@@ -1,4 +1,6 @@
 import React from 'react';
+import { isOffline } from '../lib/online';
+import Icon from './Icon';
 
 // A new deploy renames the page chunks, so a tab opened before it can ask for
 // a file that no longer exists. That is not a bug in the page: reload once to
@@ -8,6 +10,8 @@ const RELOAD_KEY = 'cp_chunk_reload_at';
 
 function reloadOnceForStaleChunk(error) {
   if (!CHUNK_ERROR.test(String(error?.message || ''))) return false;
+  // Offline, a reload would swap the console for the browser's own error page.
+  if (isOffline()) return false;
   try {
     const last = Number(window.sessionStorage.getItem(RELOAD_KEY)) || 0;
     if (Date.now() - last < 60 * 1000) return false; // already tried: show the message
@@ -42,6 +46,19 @@ export default class ErrorBoundary extends React.Component {
     console.error('Page crashed:', error?.message || String(error), info?.componentStack || '');
   }
 
+  componentDidMount() {
+    window.addEventListener('online', this.handleOnline);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('online', this.handleOnline);
+  }
+
+  // The page's code could not be fetched while offline: fetch it now.
+  handleOnline = () => {
+    if (this.state.error && CHUNK_ERROR.test(String(this.state.error?.message || ''))) window.location.reload();
+  };
+
   componentDidUpdate(prevProps) {
     if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
       this.setState({ error: null, reloading: false });
@@ -53,6 +70,15 @@ export default class ErrorBoundary extends React.Component {
     if (!error) return this.props.children;
     if (reloading) return <RouteLoading />;
     const stale = CHUNK_ERROR.test(String(error?.message || ''));
+    if (stale && isOffline()) {
+      return (
+        <div className="empty-state" role="alert">
+          <Icon className="ti ti-alert" />
+          <h3>This page could not be opened</h3>
+          <p>You are offline. The page opens by itself when the connection is back.</p>
+        </div>
+      );
+    }
     return (
       <div className="route-state" role="alert">
         <div className="route-state-card">

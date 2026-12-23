@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
+import SearchBar from '../SearchBar';
 import { apiError } from '../../lib/api';
 import { batchesApi } from '../../lib/batchesApi';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
@@ -182,10 +183,7 @@ export default function AddStudentsModal({ open, batch, onClose, onAdded, showTo
               )}
 
               <div className="asset-form-section">
-                <div className="search-wrapper batch-modal-search">
-                  <Icon className="ti ti-search" />
-                  <input aria-label="Search active students by name, mobile or email" type="text" className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search active students by name, mobile or email..." />
-                </div>
+                <SearchBar className="batch-modal-search" value={search} onChange={setSearch} placeholder="Search active students by name, mobile or email..." />
 
                 <div className="students-table-container">
                   <table className="students-table">

@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import DateInput from './DatePicker';
+import { showToast } from '../lib/toast';
 import Icon from './Icon';
 import Select from './Select';
 import { apiError, apiFieldErrors } from '../lib/api';
@@ -92,7 +94,7 @@ export function ReferredByDrawer({ lead: givenLead, referral, onClose, onSaved }
     if (q.length < 2) { setLeadMatches(null); return undefined; }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      searchReferralLeads(q, { signal: controller.signal }).then(setLeadMatches).catch(() => { if (!controller.signal.aborted) setLeadMatches([]); });
+      searchReferralLeads(q, { signal: controller.signal }).then(setLeadMatches).catch((err) => { if (!controller.signal.aborted) { setLeadMatches(null); showToast('error', 'Could not search leads', apiError(err, 'Please try again.').message); } });
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [leadTerm, lead]);
@@ -103,7 +105,7 @@ export function ReferredByDrawer({ lead: givenLead, referral, onClose, onSaved }
     if (q.length < 2) { setMatches(null); return undefined; }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      searchReferrers(type, q, { signal: controller.signal }).then(setMatches).catch(() => { if (!controller.signal.aborted) setMatches([]); });
+      searchReferrers(type, q, { signal: controller.signal }).then(setMatches).catch((err) => { if (!controller.signal.aborted) { setMatches(null); showToast('error', 'Could not search referrers', apiError(err, 'Please try again.').message); } });
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [term, type, person, mode]);
@@ -393,7 +395,7 @@ export function PayRewardDrawer({ referral, paymentModes = [], rules, onClose, o
           </label>
           <label className="field-cell">
             <div className={`float-field float-always ${errors.paidOn ? 'has-error' : ''}`}>
-              <input type="date" className="float-control" value={paidOn} max={instituteToday()} onChange={(event) => setPaidOn(event.target.value)} aria-label="Date given" />
+              <DateInput type="date" className="float-control" value={paidOn} max={instituteToday()} onChange={(event) => setPaidOn(event.target.value)} aria-label="Date given" />
               <span className="float-label">Given On <span className="req">*</span></span>
             </div>
             {errors.paidOn ? <span className="co-field-error">{errors.paidOn}</span> : null}

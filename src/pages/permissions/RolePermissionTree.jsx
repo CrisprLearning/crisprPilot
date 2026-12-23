@@ -27,9 +27,9 @@ function HighRiskBadge() {
         display: 'inline-flex',
         alignItems: 'center',
         gap: 4,
-        color: '#b45309',
-        background: '#fffbeb',
-        border: '1px solid #ffe9a8',
+        color: 'var(--orange-56)',
+        background: 'var(--amber-98)',
+        border: '1px solid var(--warning-line)',
         borderRadius: 999,
         fontSize: 10,
         fontWeight: 700,
@@ -98,7 +98,7 @@ export default function RolePermissionTree({
         return (
           <section
             key={m.module}
-            style={{ border: '1px solid #eef0f3', borderRadius: 12, overflow: 'hidden' }}
+            style={{ border: '1px solid var(--line-soft)', borderRadius: 12, overflow: 'hidden' }}
           >
             <header
               style={{
@@ -107,8 +107,8 @@ export default function RolePermissionTree({
                 justifyContent: 'space-between',
                 gap: 12,
                 padding: '10px 14px',
-                background: '#f8fafc',
-                borderBottom: '1px solid #eef0f3',
+                background: 'var(--surface-sunken)',
+                borderBottom: '1px solid var(--line-soft)',
               }}
             >
               <h4
@@ -116,7 +116,7 @@ export default function RolePermissionTree({
                   margin: 0,
                   fontSize: 14,
                   textTransform: 'capitalize',
-                  color: '#1e293b',
+                  color: 'var(--ink)',
                 }}
               >
                 {formatSegment(m.module)}{' '}
@@ -131,7 +131,7 @@ export default function RolePermissionTree({
                   style={{
                     background: 'transparent',
                     border: 'none',
-                    color: '#4f46e5',
+                    color: 'var(--indigo-51)',
                     cursor: 'pointer',
                     fontSize: 12,
                     fontWeight: 600,
@@ -153,7 +153,7 @@ export default function RolePermissionTree({
                   return (
                     <div
                       key={pg.page}
-                      style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}
+                      style={{ padding: '10px 0', borderBottom: '1px solid var(--panel-soft)' }}
                     >
                       <div
                         style={{
@@ -163,7 +163,7 @@ export default function RolePermissionTree({
                           marginBottom: 8,
                         }}
                       >
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>
                           {formatPageLabel(pg.page)}{' '}
                           <span style={{ color: 'var(--muted, #64748b)', fontWeight: 400 }}>
                             ({pageChecked}/{pageKeys.length})
@@ -176,7 +176,7 @@ export default function RolePermissionTree({
                             style={{
                               background: 'transparent',
                               border: 'none',
-                              color: '#64748b',
+                              color: 'var(--muted)',
                               cursor: 'pointer',
                               fontSize: 11,
                               fontWeight: 600,
@@ -220,7 +220,7 @@ export default function RolePermissionTree({
                                   style={{ margin: 0 }}
                                 />
                               )}
-                              <span style={{ fontSize: 13, color: '#1e293b' }}>
+                              <span style={{ fontSize: 13, color: 'var(--ink)' }}>
                                 {formatActionLabel(perm.action) || perm.label}
                               </span>
                               {perm.is_high_risk && <HighRiskBadge />}

@@ -35,10 +35,10 @@ export function setToken(token) {
 }
 
 // Keys that describe this browser rather than the signed-in person, so they
-// survive a sign-out: sidebar state, the search button's position, and the
-// organisation-wide console settings (brand name, payment modes).
+// survive a sign-out: sidebar state and the organisation-wide console settings
+// (brand name, payment modes).
 const REMEMBERED_USERNAME_KEY = 'pilot_remembered_username';
-const KEEP_ON_SIGN_OUT = new Set(['sb_collapsed', 'spotlight_fab_pos_v2', 'crisprPilotSettings.v1', REMEMBERED_USERNAME_KEY]);
+const KEEP_ON_SIGN_OUT = new Set(['sb_collapsed', 'crisprPilotSettings.v1', REMEMBERED_USERNAME_KEY]);
 
 // The sign-in form's "Remember me": only the username, never a password or
 // token, so the form can be prefilled. An empty value forgets it.
@@ -56,9 +56,13 @@ export function rememberUsername(username) {
 }
 
 // End the session in this browser: the token, and everything the console
-// cached for this person (profile, permissions, preferences, photo, a student
-// record opened in another tab, wizard drafts). Nothing of theirs is left for
-// the next person on a shared machine.
+// cached for this person (profile, permissions, preferences, their own photo, a
+// student record opened in another tab, wizard drafts). Nothing of theirs is
+// left for the next person on a shared machine.
+//
+// The shared store of profile photos (photoCache.js) stays, for up to 30 days:
+// the console signs out after an hour idle, and emptying it each time would
+// download every photo again. It holds pictures by address only, no names.
 export function clearToken() {
   clearLegacyCookie();
   try {

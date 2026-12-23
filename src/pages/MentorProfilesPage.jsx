@@ -19,9 +19,12 @@ import Avatar from '../components/Avatar';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import useDebouncedValue from '../hooks/useDebouncedValue';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import PhoneField from '../components/PhoneField';
+import CachedPhoto from '../components/CachedPhoto';
 import { codeDigits, formatPhone, mobileProblem as mobileNumberProblem, phonePayload, telHref } from '../lib/phone';
 import { instituteCountryCode } from '../lib/localisation';
 import { useToast } from '../lib/toast';
@@ -523,19 +526,10 @@ export default function MentorProfilesPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} />
-          <input aria-label="Search by name, email, or mobile"
-            type="text"
-            className="search-input"
-            placeholder="Search by name, email, or mobile..."
-            value={searchQuery}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
+        <SearchBar value={searchQuery} onChange={(text) => {
+              setSearchQuery(text);
               setCurrentPage(1);
-            }}
-          />
-        </div>
+            }} placeholder="Search by name, email, or mobile..." />
         <Select aria-label="Mentor status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setCurrentPage(1); }}>
           <option value="active">Active mentors</option>
           <option value="inactive">Inactive mentors</option>
@@ -555,7 +549,7 @@ export default function MentorProfilesPage() {
                 <th>Brief</th>
                 <th>Alma Mater</th>
                 <th>Students</th>
-                <th className="actions-column" />
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -685,9 +679,9 @@ export default function MentorProfilesPage() {
 
       {!isLoading && loadError ? (
         <div className="mentors-table-container">
-          <div className="empty-state">
+          <div className="empty-state" role="alert">
             <Icon className="ti ti-alert" />
-            <h3>Unable to load mentors</h3>
+            <h3>Could not load mentors</h3>
             <p>{loadError}</p>
             <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => loadMentors()}>
               <Icon className="ti ti-reload" /> Retry
@@ -700,7 +694,7 @@ export default function MentorProfilesPage() {
         <div className="mentors-table-container">
           <div className="empty-state">
             <Icon className="ti ti-id-badge" />
-            <h3>No Mentors Found</h3>
+            <h3>No mentors found</h3>
             <p>{searchQuery ? 'No mentors match your search criteria.' : 'Get started by adding your first mentor.'}</p>
           </div>
         </div>
@@ -736,7 +730,7 @@ export default function MentorProfilesPage() {
                   <div className="field-static-label">Profile Photo <span className="field-hint-inline">(Optional)</span></div>
                   <div className="mentor-photo-upload">
                     {currentMentor?.photo || currentMentor?.photoPreview ? (
-                      <img src={currentMentor.photoPreview || currentMentor.photo} alt="Preview" className="mentor-photo-preview" />
+                      <CachedPhoto src={currentMentor.photoPreview || currentMentor.photo} alt="Preview" className="mentor-photo-preview" />
                     ) : (
                       <div className="mentor-photo-placeholder"><Icon className="ti ti-camera" /></div>
                     )}
@@ -906,22 +900,16 @@ export default function MentorProfilesPage() {
             </button>
           </div>
           <div className="mentor-students-search-wrap">
-            <div className="search-wrapper">
-              <Icon className="ti ti-search" />
-              <input aria-label="Search students by name, email, or mobile" type="text" className="search-input" placeholder="Search students by name, email, or mobile..." value={studentsSearchKey} onChange={(event) => { setStudentsSearchKey(event.target.value); setStudentsCurrentPage(1); }} />
-            </div>
+            <SearchBar value={studentsSearchKey} onChange={(text) => { setStudentsSearchKey(text); setStudentsCurrentPage(1); }} placeholder="Search students by name, email, or mobile..." />
           </div>
           <div className="legacy-modal-body mentor-students-body">
             {manageMentees ? (
-              <div style={{ border: '1px solid #cfe0e4', borderRadius: 8, padding: 14, marginBottom: 14, background: '#f8fafc' }}>
-                <div style={{ fontWeight: 600, color: '#005f73', marginBottom: 8 }}><Icon className="ti ti-plus" /> Add a student</div>
-                <div className="search-wrapper">
-                  <Icon className="ti ti-search" />
-                  <input aria-label="Find a student by name, email, or mobile" type="text" className="search-input" placeholder="Find a student by name, email, or mobile..." value={addStudentQuery} onChange={(event) => setAddStudentQuery(event.target.value)} />
-                </div>
+              <div style={{ border: '1px solid var(--brand-200)', borderRadius: 8, padding: 14, marginBottom: 14, background: 'var(--surface-sunken)' }}>
+                <div style={{ fontWeight: 600, color: 'var(--brand-ink)', marginBottom: 8 }}><Icon className="ti ti-plus" /> Add a student</div>
+                <SearchBar value={addStudentQuery} onChange={setAddStudentQuery} placeholder="Find a student by name, email, or mobile..." />
                 <div className="mentor-small-copy" style={{ marginTop: 6 }}>A student has one mentor: adding one here moves them from the mentor they have now.</div>
                 {addStudentResults.error ? (
-                  <div className="mentor-small-copy" style={{ color: '#d1174a', marginTop: 8 }}>{addStudentResults.error}</div>
+                  <div className="mentor-small-copy" style={{ color: 'var(--rose-55)', marginTop: 8 }}>{addStudentResults.error}</div>
                 ) : addStudentResults.loading ? (
                   <div className="mentor-small-copy" style={{ marginTop: 8 }}>Searching…</div>
                 ) : addStudentQuery.trim().length >= 2 && debouncedAddStudentQuery.trim() === addStudentQuery.trim() && addStudentResults.items.length === 0 ? (
@@ -931,7 +919,7 @@ export default function MentorProfilesPage() {
                     {addStudentResults.items.map((student) => {
                       const alreadyMapped = mappedStudents.some((mapped) => Number(mapped.id) === Number(student.id));
                       return (
-                        <div key={student.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px', borderTop: '1px solid #e2e8f0' }}>
+                        <div key={student.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px', borderTop: '1px solid var(--line)' }}>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div className="mentor-student-name">{dash(student.name)}</div>
                             <div className="mentor-small-copy">{[student.email, formatPhone(student, 'registeredMobile')].filter(Boolean).join(' · ') || `ID: ${student.id}`}</div>
@@ -952,9 +940,9 @@ export default function MentorProfilesPage() {
             ) : null}
             <div className="mentor-scroll-table tall">
               {mappedStudentsError ? (
-                <div className="empty-state compact">
+                <div className="empty-state compact" role="alert">
                   <Icon className="ti ti-alert" />
-                  <h3>Unable to load students</h3>
+                  <h3>Could not load students</h3>
                   <p>{mappedStudentsError}</p>
                   <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => loadMappedStudents()}>
                     <Icon className="ti ti-reload" /> Retry
@@ -970,7 +958,7 @@ export default function MentorProfilesPage() {
                         <th>Phone</th>
                         <th>Journey</th>
                         <th className="centered-cell">Status</th>
-                        {manageMentees ? <th className="centered-cell" /> : null}
+                        {manageMentees ? <th className="centered-cell" aria-label="Actions" /> : null}
                       </tr>
                     </thead>
                     <tbody>
@@ -990,9 +978,7 @@ export default function MentorProfilesPage() {
                           </td>
                           {manageMentees ? (
                             <td className="centered-cell">
-                              <button type="button" className="btn btn-xs btn-danger" disabled={menteeBusyId !== null} onClick={() => removeMentee(student)}>
-                                <Icon className="ti ti-close" /> Remove
-                              </button>
+                              <ActionMenu label={`Actions for ${student.name}`} disabled={menteeBusyId !== null} items={[{ icon: 'ti-close', label: 'Remove', danger: true, onClick: () => removeMentee(student) }]} />
                             </td>
                           ) : null}
                         </tr>
@@ -1026,7 +1012,7 @@ export default function MentorProfilesPage() {
               ) : (
                 <div className="empty-state compact">
                   <Icon className="ti ti-users" />
-                  <h3>{studentsSearchKey ? 'No Students Found' : 'No Students Assigned Yet'}</h3>
+                  <h3>{studentsSearchKey ? 'No students found' : 'No students assigned yet'}</h3>
                   <p>{studentsSearchKey ? 'No mapped students match your search.' : "This mentor hasn't been assigned any students yet."}</p>
                 </div>
               )}

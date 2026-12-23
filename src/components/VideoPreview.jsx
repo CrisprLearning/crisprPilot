@@ -110,7 +110,7 @@ export default function VideoPreview({ videoId, displayKey, sourceKey, reference
           <>
             <Icon className="ti ti-alert" />
             <p>{error}</p>
-            <button type="button" className="video-preview-retry" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+            <button type="button" className="video-preview-retry" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
           </>
         )}
       </div>

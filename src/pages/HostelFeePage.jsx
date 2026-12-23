@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { apiError, apiFieldErrors } from '../lib/api';
 import useSubmitOnce from '../lib/useSubmitOnce';
 import {
@@ -19,10 +20,14 @@ import { hostelFeeModeLabel, useHostelFeeModes } from '../lib/paymentModes';
 import { PERMS } from '../lib/permissions';
 import { usePermission } from '../lib/userStore';
 import ClassHostelFees from '../components/hostel/ClassHostelFees';
+import FilterBarSkeleton from '../components/FilterBarSkeleton';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import Select from '../components/Select';
+import { TileSkeletons } from '../components/SummaryTile';
 import './HostelFeePage.css';
 import { currencySymbol, formatMoney, paiseToRupeesInput, rupeesInputError, rupeesToPaise } from '../lib/money';
 import { formatInstitute } from '../lib/instituteTime';
@@ -248,7 +253,7 @@ function PaymentForm({ entry, today, onCancel, onPaid, onBusy }) {
         </label>
         <label className="field-cell">
           <div className={`float-field float-always ${errors.paidOn ? 'has-error' : ''}`}>
-            <input
+            <DateInput
               type="date"
               className="float-control"
               max={today}
@@ -369,7 +374,7 @@ function CellPaymentForm({ entries, today, onCancel, onPaid, onBusy }) {
       <div className="hf-form-grid">
         <label className="field-cell">
           <div className={`float-field float-always ${errors.paidOn ? 'has-error' : ''}`}>
-            <input type="date" className="float-control" aria-label="Paid on" max={today} value={form.paidOn} disabled={saving} onChange={(event) => setField('paidOn', event.target.value)} />
+            <DateInput type="date" className="float-control" aria-label="Paid on" max={today} value={form.paidOn} disabled={saving} onChange={(event) => setField('paidOn', event.target.value)} />
             <span className="float-label">Paid on <span className="hf-req">*</span></span>
           </div>
           <FieldError>{errors.paidOn}</FieldError>
@@ -670,7 +675,7 @@ function IssueInvoicesPanel({ hostels, students, today, onClose, onIssued }) {
             </div>
             <label className="field-cell">
               <div className={`float-field float-always ${errors.dueOn ? 'has-error' : ''}`}>
-                <input
+                <DateInput
                   type="date"
                   className="float-control"
                   min={today}
@@ -984,7 +989,7 @@ function CustomInvoicePanel({ hostels, today, onClose, onCreated }) {
             </div>
             <label className="field-cell">
               <div className={`float-field float-always ${errors.dueOn ? 'has-error' : ''}`}>
-                <input type="date" className="float-control" aria-label="Due date" min={today} max={latestDue} value={form.dueOn} disabled={saving} onChange={(event) => setField('dueOn', event.target.value)} />
+                <DateInput type="date" className="float-control" aria-label="Due date" min={today} max={latestDue} value={form.dueOn} disabled={saving} onChange={(event) => setField('dueOn', event.target.value)} />
                 <span className="float-label">Due date <span className="hf-req">*</span></span>
               </div>
               <FieldError>{errors.dueOn}</FieldError>
@@ -1252,12 +1257,11 @@ function HostelFeeLedger() {
   );
 
   const clearFilters = () => {
-    setSearch('');
     setResidenceFilter('');
     setStatusFilter('all');
   };
 
-  const filtered = !!search.trim() || !!residenceFilter || statusFilter !== 'all';
+  const filtered = !!residenceFilter || statusFilter !== 'all';
   const hasData = !isLoading && !loadError && students.length > 0;
   const columnCount = 5 + cellKeys.length;
 
@@ -1288,6 +1292,9 @@ function HostelFeeLedger() {
       </div>
 
       {isLoading && (
+        <>
+        <TileSkeletons count={4} />
+        <FilterBarSkeleton filters={2} />
         <div className="students-table-container hf-loading" aria-busy="true">
           {Array.from({ length: 8 }, (_, index) => (
             <div className="hf-skeleton-row" key={index}>
@@ -1298,6 +1305,7 @@ function HostelFeeLedger() {
             </div>
           ))}
         </div>
+        </>
       )}
 
       {!isLoading && loadError && (
@@ -1312,7 +1320,7 @@ function HostelFeeLedger() {
       {!isLoading && !loadError && students.length === 0 && (
         <div className="empty-state">
           <Icon className="ti ti-home" />
-          <h3>No Hostel Fees Yet</h3>
+          <h3>No hostel fees yet</h3>
           <p>{canIssue ? 'No hostel fee invoices have been raised. Issue the first month’s invoices for a hostel to begin.' : 'No hostel fee invoices have been raised.'}</p>
           {canIssue && (
             <button type="button" className="legacy-btn legacy-btn-success" onClick={() => setIssueOpen(true)}><Icon className="ti ti-receipt" /> Issue Invoices</button>
@@ -1342,16 +1350,7 @@ function HostelFeeLedger() {
           </div>
 
           <div className="filter-bar">
-            <div className="search-wrapper">
-              <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} aria-hidden="true" />
-              <input aria-label="Search name or student ID"
-                type="text"
-                className="search-input"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search name or student ID"
-              />
-            </div>
+            <SearchBar value={search} onChange={setSearch} placeholder="Search name or student ID" />
             <FilterDropdown label="All hostels" ariaLabel="Filter by hostel" value={residenceFilter} options={residenceOptions} onChange={setResidenceFilter} />
             <FilterDropdown
               label="All statuses"
@@ -1372,7 +1371,8 @@ function HostelFeeLedger() {
 
           <div className="students-table-container hf-table-wrap">
             <table className="students-table hf-table">
-              <thead>
+              {/* The hostel headings stick just below this row: tell the CSS how tall it is. */}
+              <thead ref={(el) => { if (el) el.parentElement.style.setProperty('--hf-head-h', `${el.offsetHeight}px`); }}>
                 <tr>
                   {sortHeader('name', 'Student', 'hf-col-name')}
                   {sortHeader('candidateId', 'ID')}
@@ -1391,10 +1391,8 @@ function HostelFeeLedger() {
               {groups.length === 0 && (
                 <tbody>
                   <tr>
-                    <td colSpan={columnCount} className="hf-no-match">
-                      <Icon className="ti ti-filter" />
-                      <h3>No students match these filters</h3>
-                      <button type="button" className="legacy-btn legacy-btn-default" onClick={clearFilters}>Clear filters</button>
+                    <td colSpan={columnCount}>
+                      <StateBlock icon="ti-search" title="No students match" action={filtered ? <button type="button" onClick={clearFilters}>Clear filters</button> : <button type="button" onClick={() => setSearch('')}>Clear search</button>} />
                     </td>
                   </tr>
                 </tbody>

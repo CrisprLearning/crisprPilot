@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import DateInput from '../DatePicker';
 import { apiError } from '../../lib/api';
 import { getHostelMonthlyReport, getHostelPaymentsReport } from '../../lib/hostelFeeApi';
 import { downloadCsv, fileSlug, printReport } from '../../lib/reportExport';
 import { currencySymbol, formatMoney } from '../../lib/money';
 import { instituteToday } from '../../lib/instituteTime';
 import { hostelFeeModeLabel } from '../../lib/paymentModes';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
 import './HostelReportsDrawer.css';
 
@@ -102,7 +104,7 @@ function MonthlyReport({ residence, today, onBlocked }) {
       <div className="hr-controls">
         <label className="hr-field">
           <span>Fee month</span>
-          <input type="month" className="search-input" aria-label="Fee month" value={month} max={`${Number(today.slice(0, 4)) + 1}-12`} onChange={(event) => event.target.value && setMonth(event.target.value)} />
+          <DateInput type="month" className="search-input" aria-label="Fee month" value={month} max={`${Number(today.slice(0, 4)) + 1}-12`} onChange={(event) => event.target.value && setMonth(event.target.value)} />
         </label>
         <ExportButtons
           disabled={loading || !data || rows.length === 0}
@@ -219,11 +221,11 @@ function PaymentsReport({ residence, today, onBlocked }) {
       <div className="hr-controls">
         <label className="hr-field">
           <span>From</span>
-          <input type="date" className="search-input" aria-label="From date" value={range.from} max={today} onChange={(event) => setRange((current) => ({ ...current, from: event.target.value }))} />
+          <DateInput type="date" className="search-input" aria-label="From date" value={range.from} max={today} onChange={(event) => setRange((current) => ({ ...current, from: event.target.value }))} />
         </label>
         <label className="hr-field">
           <span>To</span>
-          <input type="date" className="search-input" aria-label="To date" value={range.to} max={today} onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))} />
+          <DateInput type="date" className="search-input" aria-label="To date" value={range.to} max={today} onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))} />
         </label>
         <div className="hr-quick">
           <button type="button" className="rd-link-btn" onClick={() => setDay(today)}>Today</button>
@@ -259,14 +261,16 @@ function PaymentsReport({ residence, today, onBlocked }) {
               {!oneDay && (
                 <div className="students-table-container hr-table-wrap">
                   <table className="students-table hr-table hr-days">
-                    <thead><tr><th>Day</th><th className="hr-num">Payments</th><th className="hr-num">Received</th><th /></tr></thead>
+                    <thead><tr><th>Day</th><th className="hr-num">Payments</th><th className="hr-num">Received</th><th aria-label="Actions" /></tr></thead>
                     <tbody>
                       {days.map((day) => (
                         <tr key={day.date}>
                           <td>{formatDate(day.date)}</td>
                           <td className="hr-num">{day.payments}</td>
                           <td className="hr-num">{money(day.amount, day.currency)}</td>
-                          <td><button type="button" className="rd-link-btn" onClick={() => setDay(day.date)}>View day</button></td>
+                          <td>
+                            <ActionMenu label="Day actions" items={[{ icon: 'ti-eye', label: 'View Day', onClick: () => setDay(day.date) }]} />
+                          </td>
                         </tr>
                       ))}
                     </tbody>

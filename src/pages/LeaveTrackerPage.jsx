@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { apiError } from '../lib/api';
 import {
   decideLeaveRequest, getLeaveOccupancy, listLeaveRequests, NOTE_MAX, RANGE_MAX_DAYS,
@@ -9,6 +10,8 @@ import { brandName, useSettings } from '../lib/settingsStore';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import { SummaryTile, SummaryTiles, TileSkeletons } from '../components/SummaryTile';
 import Select from '../components/Select';
 import { instituteToday } from '../lib/instituteTime';
 import { formatPhone, telHref } from '../lib/phone';
@@ -29,6 +32,7 @@ const STATUS_TABS = [
   { value: 'all', label: 'All', icon: 'ti-layout-list' },
 ];
 
+const TILE_TONES = { pending: 'orange', approved: 'green', rejected: 'red', cancelled: 'gray', all: 'teal', total: 'teal', leave: 'orange', present: 'green' };
 const STATUS_PILL = { pending: 'status-pending', approved: 'status-success', rejected: 'status-danger', cancelled: 'status-disabled' };
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -304,10 +308,9 @@ export default function LeaveTrackerPage() {
     if (decisionType === 'rejected') noteRef.current?.focus();
   }, [decisionType]);
 
-  const isFiltered = !!(search.trim() || residenceFilter || range.from || range.to);
+  const isFiltered = !!(residenceFilter || range.from || range.to);
   const clearFilters = () => {
     setResidenceFilter('');
-    setSearch('');
     setRange({ from: '', to: '' });
   };
 
@@ -376,7 +379,7 @@ export default function LeaveTrackerPage() {
     }
   }
 
-  const isPendingView = statusFilter === 'pending' && !isFiltered;
+  const isPendingView = statusFilter === 'pending' && !isFiltered && !search.trim();
   const COLUMNS = 7;
 
   return (
@@ -420,34 +423,23 @@ export default function LeaveTrackerPage() {
         />
       ) : (
         <>
-          <div className="lt-tabs" role="tablist" aria-label="Leave status">
+          <SummaryTiles role="tablist" aria-label="Leave status" loading={isLoading && !requests.length}>
             {STATUS_TABS.map((tab) => (
-              <button
+              <SummaryTile
                 key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === tab.value}
-                className={`lt-tab is-${tab.value} ${statusFilter === tab.value ? 'active' : ''}`}
+                tab
+                icon={tab.icon}
+                tone={TILE_TONES[tab.value]}
+                value={(isLoading || loadError) && !requests.length ? '—' : counts[tab.value] || 0}
+                label={tab.label}
+                active={statusFilter === tab.value}
                 onClick={() => setStatusFilter(tab.value)}
-              >
-                <Icon className={`ti ${tab.icon}`} />
-                <span className="lt-tab-label">{tab.label}</span>
-                <span className="lt-tab-count">{isLoading && !requests.length ? '…' : counts[tab.value] || 0}</span>
-              </button>
+              />
             ))}
-          </div>
+          </SummaryTiles>
 
           <div className="filter-bar lt-filter-bar">
-            <div className="search-wrapper">
-              <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} aria-hidden="true" />
-              <input aria-label="Search student, parent, mobile, companion or L-ID"
-                type="text"
-                className="search-input"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search student, parent, mobile, companion or L-ID..."
-              />
-            </div>
+            <SearchBar value={search} onChange={setSearch} placeholder="Search student, parent, mobile, companion or L-ID..." />
             <FilterDropdown
               label="All residences"
               ariaLabel="Filter by residence"
@@ -457,7 +449,7 @@ export default function LeaveTrackerPage() {
             />
             <label className={`lt-date ${rangeError ? 'has-error' : ''}`}>
               <span>From</span>
-              <input
+              <DateInput
                 type="date"
                 value={range.from}
                 onChange={(event) => {
@@ -469,7 +461,7 @@ export default function LeaveTrackerPage() {
             </label>
             <label className={`lt-date ${rangeError ? 'has-error' : ''}`}>
               <span>To</span>
-              <input type="date" value={range.to} min={range.from || undefined} onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))} />
+              <DateInput type="date" value={range.to} min={range.from || undefined} onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))} />
             </label>
             {isFiltered && (
               <button type="button" className="filter-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button>
@@ -503,7 +495,7 @@ export default function LeaveTrackerPage() {
                     <th>Curfew</th>
                     <th>Submitted By</th>
                     <th className="center-align">Status</th>
-                    <th className="actions-column center-align">Actions</th>
+                    <th className="actions-column center-align" aria-label="Actions" />
                   </tr>
                 </thead>
                 <tbody>
@@ -516,11 +508,11 @@ export default function LeaveTrackerPage() {
                           <h3>
                             {isPendingView
                               ? 'All caught up. No pending leave requests.'
-                              : requests.length ? 'No leave requests match these filters' : 'No Leave Requests Yet'}
+                              : requests.length ? 'No leave requests match' : 'No leave requests yet'}
                           </h3>
                           <p>{requests.length ? '' : 'Leave requests raised by parents from the parents portal will show up here.'}</p>
-                          {(isFiltered || statusFilter !== 'all') && requests.length > 0 && (
-                            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => { clearFilters(); setStatusFilter('all'); }}>
+                          {(isFiltered || search.trim() || statusFilter !== 'all') && requests.length > 0 && (
+                            <button type="button" className="legacy-btn legacy-btn-default" onClick={() => { clearFilters(); setSearch(''); setStatusFilter('all'); }}>
                               Show all requests
                             </button>
                           )}
@@ -833,18 +825,13 @@ function OccupancyView({ residences, residenceFilter, residenceOptions, onReside
 
   return (
     <>
+      {isLoading && !data && <TileSkeletons />}
       {tonight && (
         <>
           <div className="lt-tiles-title">{tonight.date === today ? 'Tonight' : weekday(tonight.date)}, {shortDate(tonight.date)}</div>
-          <div className="lt-tabs lt-tiles">
-            {tiles.map((tile) => (
-              <div key={tile.key} className={`lt-tab is-${tile.key} active-static`}>
-                <Icon className={`ti ${tile.icon}`} />
-                <span className="lt-tab-label">{tile.label}</span>
-                <span className="lt-tab-count">{tile.value}</span>
-              </div>
-            ))}
-          </div>
+          <SummaryTiles>
+            {tiles.map(({ key, ...tile }) => <SummaryTile key={key} tone={TILE_TONES[key]} {...tile} />)}
+          </SummaryTiles>
         </>
       )}
 
@@ -858,7 +845,7 @@ function OccupancyView({ residences, residenceFilter, residenceOptions, onReside
         />
         <label className={`lt-date ${rangeError && from && to ? 'has-error' : ''}`}>
           <span>From</span>
-          <input
+          <DateInput
             type="date"
             value={from}
             onChange={(event) => {
@@ -871,7 +858,7 @@ function OccupancyView({ residences, residenceFilter, residenceOptions, onReside
         </label>
         <label className={`lt-date ${rangeError && from && to ? 'has-error' : ''}`}>
           <span>To</span>
-          <input type="date" value={to} min={from || undefined} max={from ? addDays(from, RANGE_MAX_DAYS - 1) : undefined} onChange={(event) => setTo(event.target.value)} />
+          <DateInput type="date" value={to} min={from || undefined} max={from ? addDays(from, RANGE_MAX_DAYS - 1) : undefined} onChange={(event) => setTo(event.target.value)} />
         </label>
         <div className="lt-presets" role="group" aria-label="Quick ranges">
           {PRESETS.map((p) => (

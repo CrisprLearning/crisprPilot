@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import DateInput from '../components/DatePicker';
 import FilterDropdown from '../components/FilterDropdown';
 import { getToken } from '../lib/auth';
 import useDebouncedValue from '../hooks/useDebouncedValue';
@@ -15,6 +16,7 @@ import {
   listSessionBatches,
 } from '../lib/mentorSessionsApi';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatInstitute, instituteInputToDate, timeZoneLabel, toInstituteInput } from '../lib/instituteTime';
@@ -561,8 +563,8 @@ export default function MentorSessionsPage() {
       .map((m) => ({ id: String(m.id), name: m.name || `Mentor ${m.id}`, detail: '' }))]
     : mentorOptions;
 
-  const hasActiveFilters = searchQuery || statusFilter;
-  function clearFilters() { setSearchQuery(''); setStatusFilter(''); setCurrentPage(1); }
+  const hasActiveFilters = Boolean(statusFilter);
+  function clearFilters() { setStatusFilter(''); setCurrentPage(1); }
 
   return (
     <section className="courses-list-page exam-attempt-report-page data-table-page" style={{ position: 'relative', minHeight: '100vh', paddingBottom: '40px' }}>
@@ -583,16 +585,7 @@ export default function MentorSessionsPage() {
 
       {/* ── Filters ── */}
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'} search-icon`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} aria-hidden="true" />
-          <input aria-label="Search by title"
-            type="text"
-            className="search-input"
-            placeholder="Search by title..."
-            value={searchQuery}
-            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-          />
-        </div>
+        <SearchBar value={searchQuery} onChange={(text) => { setSearchQuery(text); setCurrentPage(1); }} placeholder="Search by title..." />
         <FilterDropdown
           label="All Statuses"
           ariaLabel="Filter by status"
@@ -614,16 +607,16 @@ export default function MentorSessionsPage() {
 
       {/* ── Table ── */}
       {loadError ? (
-        <div className="ear-empty-state" style={{ background: 'white', border: '1px solid var(--line)', marginTop: '24px' }}>
-          <Icon className="ti ti-alert-triangle" style={{ color: '#d1174a' }} />
-          <h4>Couldn't load mentor sessions</h4>
+        <div className="ear-empty-state" style={{ background: 'var(--panel)', border: '1px solid var(--line)', marginTop: '24px' }}>
+          <Icon className="ti ti-alert-triangle" style={{ color: 'var(--rose-55)' }} />
+          <h4>Could not load mentor sessions</h4>
           <p>{loadError}</p>
           <button type="button" onClick={loadSessions} style={{ marginTop: '8px', background: '#005f73', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}>
             <Icon className="ti ti-reload" /> Retry
           </button>
         </div>
       ) : (loading || sessions.length > 0) ? (
-        <div className="students-table-container" style={{ background: 'white', border: '1px solid var(--line)' }}>
+        <div className="students-table-container" style={{ background: 'var(--panel)', border: '1px solid var(--line)' }}>
           <table className={`students-table ${loading ? 'thead-loading' : ''}`}>
             <thead>
               <tr>
@@ -634,7 +627,7 @@ export default function MentorSessionsPage() {
                 <th>Scheduled Start</th>
                 <th>Duration</th>
                 <th>Engagement</th>
-                <th style={{ width: 50 }}></th>
+                <th style={{ width: 50 }} aria-label="Actions" />
               </tr>
             </thead>
             {loading ? (
@@ -654,7 +647,7 @@ export default function MentorSessionsPage() {
                     <td>
                       <strong>{s.title}</strong>
                       {s.request_to_join && (
-                        <span title="Listeners must request to join the stage" style={{ marginLeft: 6, fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: '#7c3aed', background: '#f3e8ff', padding: '2px 6px', borderRadius: '4px' }}>
+                        <span title="Listeners must request to join the stage" style={{ marginLeft: 6, fontSize: '10px', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--indigo-54)', background: 'var(--violet-95)', padding: '2px 6px', borderRadius: '4px' }}>
                           <Icon className="ti ti-hand-stop" /> Request to Join
                         </span>
                       )}
@@ -670,7 +663,7 @@ export default function MentorSessionsPage() {
                       </div>
                     </td>
                     <td className="ear-td-muted">
-                      <span style={{ display: 'inline-block', background: '#f3f7fa', padding: '4px 8px', borderRadius: '4px', fontSize: '12px' }}>
+                      <span style={{ display: 'inline-block', background: 'var(--bg)', padding: '4px 8px', borderRadius: '4px', fontSize: '12px' }}>
                         {(s.audience_batches || []).length === 0
                           ? '—'
                           : (s.audience_batches.length === 1
@@ -688,25 +681,13 @@ export default function MentorSessionsPage() {
                     <td>{s.duration_label || '—'}</td>
                     <td>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px' }} title="Joined / peak listeners">
-                        <Icon className="ti ti-headphones" style={{ color: '#005f73' }} />
+                        <Icon className="ti ti-headphones" style={{ color: 'var(--brand-ink)' }} />
                         <strong>{s.stats?.joined_count ?? 0}</strong>
                         <span className="ear-td-muted">/ {s.stats?.peak_listeners ?? 0} peak</span>
                       </span>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end' }}>
-                        {s.status === 'live' && (
-                          <button
-                            type="button"
-                            onClick={() => openRoom(s)}
-                            title="Join this live audio room"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: '#005f73', color: 'white', border: 'none', borderRadius: '6px', padding: '5px 11px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
-                          >
-                            <Icon className="ti ti-microphone" /> Join
-                          </button>
-                        )}
-                        <KebabMenu session={s} onAction={handleAction} />
-                      </div>
+                      <KebabMenu session={s} onAction={handleAction} />
                     </td>
                   </tr>
                 ))}
@@ -737,10 +718,10 @@ export default function MentorSessionsPage() {
           </div>
         </div>
       ) : (
-        <div className="ear-empty-state" style={{ background: 'white', border: '1px solid var(--line)', marginTop: '24px' }}>
+        <div className="ear-empty-state" style={{ background: 'var(--panel)', border: '1px solid var(--line)', marginTop: '24px' }}>
           <Icon className="ti ti-microphone" />
-          <h4>No Mentor Sessions Found</h4>
-          <p>{hasActiveFilters ? 'No audio rooms match your current filters.' : 'No audio rooms yet. Schedule one to get started!'}</p>
+          <h4>No mentor sessions found</h4>
+          <p>{hasActiveFilters || searchQuery ? 'No audio rooms match the search and filters.' : 'No audio rooms yet. Schedule one to get started!'}</p>
         </div>
       )}
 
@@ -822,7 +803,7 @@ export default function MentorSessionsPage() {
                 <div className="asset-form-grid">
                   <label className="field-cell">
                     <div className="float-field float-always" style={{ opacity: formIsInstant ? 0.5 : 1 }}>
-                      <input type="datetime-local" className="float-control" value={formScheduledAt} min={toLocalInput(new Date().toISOString())} onChange={(e) => setFormScheduledAt(e.target.value)} disabled={formIsInstant} />
+                      <DateInput type="datetime-local" className="float-control" value={formScheduledAt} min={toLocalInput(new Date().toISOString())} onChange={(e) => setFormScheduledAt(e.target.value)} disabled={formIsInstant} />
                       <span className="float-label">Scheduled Start ({timeZoneLabel()}) {!formIsInstant && <span className="req">*</span>}</span>
                     </div>
                     {editingSession && (

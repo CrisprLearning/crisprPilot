@@ -27,7 +27,9 @@ import {
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import './EbooksPage.css';
 import './AudioRecallPage.css';
@@ -170,7 +172,7 @@ function RecallEditor({ bookId, canEdit, onClose, onSaved, showToast }) {
               <Icon className="ti ti-alert" />
               <h3>Could not be loaded</h3>
               <p>{loadError}</p>
-              <button type="button" className="legacy-btn legacy-btn-default" onClick={load}>Try Again</button>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
             </div>
           </div>
         ) : !book ? (
@@ -426,11 +428,11 @@ export default function AudioRecallPage() {
   };
 
   const courseOptions = useMemo(
-    () => [{ value: '', label: 'All Courses' }, ...batches.map((b) => ({ value: String(b.id), label: b.name }))],
+    () => [{ value: '', label: 'All Courses' }, ...batches.map((b) => ({ value: String(b.id), label: b.label || b.name }))],
     [batches],
   );
-  const filtered = Boolean(searchKey || batchId || hasRecall);
-  const clearFilters = () => { setSearchInput(''); setBatchId(''); setHasRecall(''); };
+  const filtered = Boolean(batchId || hasRecall);
+  const clearFilters = () => { setBatchId(''); setHasRecall(''); };
   const start = (page - 1) * pageSize;
 
   return (
@@ -447,10 +449,7 @@ export default function AudioRecallPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input aria-label="Search books by title" type="text" className="search-input" placeholder="Search books by title..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search books by title..." />
         <FilterDropdown label="All Courses" value={batchId} options={courseOptions} ariaLabel="Filter by course" onChange={setBatchId} />
         <FilterDropdown label="All Books" value={hasRecall} options={RECALL_OPTIONS} ariaLabel="Filter by Audio Recall" onChange={setHasRecall} />
         {filtered ? (
@@ -461,14 +460,14 @@ export default function AudioRecallPage() {
       {loadError ? (
         <div className="eb-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h3>Books could not be loaded</h3>
+          <h3>Could not load books</h3>
           <p>{loadError}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={loadBooks}>Try Again</button>
+          <button type="button" className="legacy-btn legacy-btn-default" onClick={loadBooks}><Icon className="ti ti-reload" /> Retry</button>
         </div>
       ) : !loading && books.length === 0 ? (
         <div className="eb-state">
           <Icon className="ti ti-headphones" />
-          {filtered ? (
+          {filtered || searchKey ? (
             <>
               <h3>No matching books</h3>
               <p>{batchId ? 'This course has no eBooks that match. Give it a book on the eBooks page first.' : 'Try a different search or filter.'}</p>
@@ -490,7 +489,7 @@ export default function AudioRecallPage() {
                 <th>Audio Recall</th>
                 <th>Status</th>
                 <th>Updated</th>
-                <th className="eb-action-column">Actions</th>
+                <th className="eb-action-column" aria-label="Actions" />
               </tr>
             </thead>
             {loading ? <SkeletonRows columns={6} /> : (
@@ -538,21 +537,11 @@ export default function AudioRecallPage() {
                       </td>
                       <td>{recall ? formatDate(recall.lastUpdatedAt) : <span className="eb-muted">—</span>}</td>
                       <td className="eb-action-column">
-                        <div className="eb-row-actions">
-                          <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" onClick={() => setEditing(book)}>
-                            <Icon className={`ti ${recall ? (canEdit ? 'ti-pencil' : 'ti-eye') : 'ti-plus'}`} /> {recall ? (canEdit ? 'Edit' : 'View') : (canEdit ? 'Set Up' : 'View')}
-                          </button>
-                          {canEdit && recall && (
-                            <>
-                              <button type="button" className="legacy-btn legacy-btn-small legacy-btn-default" onClick={() => handleToggle(book)}>
-                                <Icon className="ti ti-power-off" /> {on ? 'Switch Off' : 'Switch On'}
-                              </button>
-                              <button type="button" className="eb-icon-btn" title="Remove Audio Recall" aria-label={`Remove the Audio Recall of ${book.bookTitle}`} onClick={() => handleRemove(book)}>
-                                <Icon className="ti ti-trash" />
-                              </button>
-                            </>
-                          )}
-                        </div>
+                        <ActionMenu label={`Actions for ${book.bookTitle}`} items={[
+                          { icon: canEdit ? (recall ? 'ti-pencil' : 'ti-plus') : 'ti-eye', label: canEdit ? (recall ? 'Edit' : 'Set Up') : 'View', onClick: () => setEditing(book) },
+                          canEdit && recall && { icon: 'ti-power-off', label: on ? 'Switch Off' : 'Switch On', onClick: () => handleToggle(book) },
+                          canEdit && recall && { icon: 'ti-trash', label: 'Remove Audio Recall', danger: true, onClick: () => handleRemove(book) },
+                        ]} />
                       </td>
                     </tr>
                   );

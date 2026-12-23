@@ -1,10 +1,43 @@
-/* Page-level section tabs (Expenses, Reconciliation, Referrals, Daily Digest):
-   the underlined tabs Library and the Staff screens use for the sections of a
-   page. Status filters with counts stay the pill tabs (rf-tabs). */
-.section-tabs { display: flex; gap: 4px; margin: 4px 0 18px; border-bottom: 1px solid #e2e8f0; overflow-x: auto; }
-.section-tabs > button { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: #64748b; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.section-tabs > button:hover { color: #0f172a; }
-.section-tabs > button.is-on { color: var(--brand); border-bottom-color: var(--brand); }
-.section-tabs > button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 6px 6px 0 0; }
-.section-tabs > button > span { padding: 1px 8px; border-radius: 999px; background: #eef2f6; color: #475569; font-size: 12px; font-weight: 700; }
-.section-tabs > button.is-on > span { background: rgba(0, 86, 106, 0.1); color: var(--brand); }
+/* The tabs that split a page into sections or views, under the page header.
+   One look for every page (Support is the reference); loaded once, from
+   main.jsx. Markup: a .section-tabs row (role="tablist") of buttons with
+   role="tab" and aria-selected, which is also what draws the selected tab. A
+   count goes in a plain <span> after the label; is-warn / is-danger tint one
+   that needs attention.
+   Not for these: tabs inside a drawer or a card, tiles that filter, and the
+   status pills (rf-tabs) that sit below another row of tabs. */
+.section-tabs {
+  display: flex; flex-shrink: 0; gap: 4px; margin: 0 0 20px;
+  border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
+}
+.section-tabs::-webkit-scrollbar { display: none; }
+.section-tabs > button {
+  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
+  padding: 11px 14px; margin-bottom: -1px;
+  border: 0; border-bottom: 2px solid transparent; background: none;
+  color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; line-height: 20px;
+  white-space: nowrap; cursor: pointer;
+}
+.section-tabs > button > i { font-size: 15px; }
+.section-tabs > button:hover { color: var(--ink); }
+.section-tabs > button[aria-selected="true"] { color: var(--brand-ink); border-bottom-color: var(--brand-ink); }
+.section-tabs > button:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; border-radius: 6px 6px 0 0; }
+.section-tabs > button > span {
+  min-width: 22px; padding: 0 7px; border-radius: 999px;
+  background: var(--line); color: var(--blue-45); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.section-tabs > button[aria-selected="true"] > span { background: var(--brand); color: #fff; }
+.section-tabs > button > span.is-warn { background: var(--warning-bg); color: var(--warning); }
+.section-tabs > button > span.is-danger { background: var(--danger-bg); color: var(--danger); }
+
+/* Tabs on the left and the page's own controls or a note on the right, over one line. */
+.section-tabs-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px;
+  margin: 0 0 20px; border-bottom: 1px solid var(--line);
+}
+.section-tabs-row > .section-tabs { margin: 0 0 -1px; border-bottom: 0; }
+.section-tabs-row > .section-tabs > button { margin-bottom: 0; }
+
+/* The row sits close under the header it belongs to. */
+.page-header-section:not(#_):has(+ .section-tabs, + .section-tabs-row) { margin-bottom: 12px; }

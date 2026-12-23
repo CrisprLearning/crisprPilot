@@ -15,6 +15,8 @@ import { PERMS } from '../lib/permissions';
 import { confirmDialog } from '../components/DialogHost';
 import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterDateRange } from '../components/MoreFilters';
 import Select from '../components/Select';
 import PhoneField from '../components/PhoneField';
 import { codeDigits, codeKey, formatPhone, mobileProblem, phonePayload } from '../lib/phone';
@@ -27,7 +29,7 @@ const TABS = [
   { key: 'menu', label: 'Menu & Rules', icon: 'ti-list' },
   { key: 'admins', label: 'Admin Numbers', icon: 'ti-shield' },
   { key: 'resources', label: 'Resources', icon: 'ti-folder' },
-  { key: 'logs', label: 'Logs', icon: 'ti-receipt' },
+  { key: 'logs', label: 'Logs', icon: 'ti-view-list' },
 ];
 
 const MESSAGE_FIELDS = [
@@ -150,7 +152,7 @@ function LoadState({ loading = false, error, onRetry, what }) {
       <Icon className="ti ti-alert" />
       <h3>Could not load {what}</h3>
       <p>{error}</p>
-      <button type="button" className="legacy-btn legacy-btn-default" onClick={onRetry}><Icon className="ti ti-reload" /> Try Again</button>
+      <button type="button" className="legacy-btn legacy-btn-default" onClick={onRetry}><Icon className="ti ti-reload" /> Retry</button>
     </div>
   );
 }
@@ -1431,26 +1433,21 @@ function LogsTab() {
     };
   }, [load]);
 
-  const hasFilters = Boolean(search || pool || kind || from || to);
+  const hasFilters = Boolean(pool || kind || from || to);
+  const clearFilters = () => { setPool(''); setKind(''); setFrom(''); setTo(''); setPage(1); };
   const showingStart = result.total === 0 ? 0 : (page - 1) * size + 1;
   const showingEnd = Math.min(page * size, result.total);
 
   return (
     <div>
       <div className="filter-bar wb-log-filters">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input type="text" className="search-input" placeholder="Search by mobile number..." value={search} inputMode="tel" maxLength={20} onChange={(event) => setSearch(event.target.value)} aria-label="Search by mobile number" />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by mobile number..." inputMode="tel" maxLength={20} />
         <FilterDropdown label="Public & Admin" value={pool} options={LOG_POOLS} ariaLabel="Filter by pool" onChange={(value) => { setPool(value); setPage(1); }} />
         <FilterDropdown label="All messages" value={kind} options={LOG_KINDS} ariaLabel="Filter by message type" onChange={(value) => { setKind(value); setPage(1); }} />
-        <label className={`wb-date-range${rangeError ? ' has-error' : ''}`}>
-          <span>From</span>
-          <input type="date" value={from} max={to || undefined} onChange={(event) => { setFrom(event.target.value); setPage(1); }} aria-label="From date" />
-          <span>to</span>
-          <input type="date" value={to} min={from || undefined} onChange={(event) => { setTo(event.target.value); setPage(1); }} aria-label="To date" />
-        </label>
-        {hasFilters ? <button type="button" className="filter-clear-btn" onClick={() => { setSearch(''); setPool(''); setKind(''); setFrom(''); setTo(''); setPage(1); }}><Icon className="ti ti-close" /> Clear</button> : null}
+        <MoreFilters active={[from || to]} onClear={clearFilters} note={rangeError}>
+          <FilterDateRange label="Date" from={from} to={to} onFrom={(value) => { setFrom(value); setPage(1); }} onTo={(value) => { setTo(value); setPage(1); }} />
+        </MoreFilters>
+        {hasFilters ? <button type="button" className="filter-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
       {rangeError ? <p className="wb-form-error" role="alert"><Icon className="ti ti-alert" /> {rangeError}</p> : null}
       {searchError ? <p className="wb-form-error" role="alert"><Icon className="ti ti-alert" /> {searchError}</p> : null}
@@ -1477,15 +1474,15 @@ function LogsTab() {
                   <Icon className="ti ti-alert" />
                   <h3>Could not load the log</h3>
                   <p>{loadError}</p>
-                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}>Try Again</button>
+                  <button type="button" className="legacy-btn legacy-btn-default" onClick={() => load()}><Icon className="ti ti-reload" /> Retry</button>
                 </div>
               </td></tr>
             ) : result.rows.length === 0 ? (
               <tr><td colSpan={6}>
                 <div className="empty-state">
-                  <Icon className="ti ti-receipt" />
+                  <Icon className="ti ti-view-list" />
                   <h3>No messages found</h3>
-                  <p>{hasFilters ? 'Nothing matches the search and filters.' : 'Every message the bot receives or sends is listed here.'}</p>
+                  <p>{hasFilters || search ? 'Nothing matches the search and filters.' : 'Every message the bot receives or sends is listed here.'}</p>
                 </div>
               </td></tr>
             ) : result.rows.map((row) => (
@@ -1573,9 +1570,9 @@ export default function WhatsAppBotPage() {
         ) : null}
       </div>
 
-      <div className="wb-tabs" role="tablist" aria-label="WhatsApp Bot sections">
+      <div className="section-tabs" role="tablist" aria-label="WhatsApp Bot sections">
         {TABS.map((entry) => (
-          <button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key} className={tab === entry.key ? 'active' : ''} onClick={() => setSearchParams(entry.key === 'settings' ? {} : { tab: entry.key }, { replace: true })}>
+          <button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key} onClick={() => setSearchParams(entry.key === 'settings' ? {} : { tab: entry.key }, { replace: true })}>
             <Icon className={`ti ${entry.icon}`} /> {entry.label}
           </button>
         ))}

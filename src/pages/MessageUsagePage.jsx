@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../components/DatePicker';
+import FilterDropdown from '../components/FilterDropdown';
 import Icon from '../components/Icon';
+import StateBlock from '../components/StateBlock';
+import { SummaryTile, SummaryTiles } from '../components/SummaryTile';
 import { apiError } from '../lib/api';
 import { getMessageUsage } from '../lib/messageUsageApi';
 import { instituteToday } from '../lib/instituteTime';
@@ -12,9 +16,9 @@ import './MessageUsagePage.css';
 // channel every module sent. Read only.
 
 const CHANNELS = {
-  email: { label: 'Email', icon: 'ti-email', unit: 'emails' },
-  sms: { label: 'SMS', icon: 'ti-mobile', unit: 'SMS' },
-  whatsapp: { label: 'WhatsApp', icon: 'ti-comment-alt', unit: 'messages' },
+  email: { label: 'Email', icon: 'ti-email', tone: 'teal', sent: 'Emails sent' },
+  sms: { label: 'SMS', icon: 'ti-mobile', tone: 'orange', sent: 'SMS sent' },
+  whatsapp: { label: 'WhatsApp', icon: 'ti-comment-alt', tone: 'green', sent: 'WhatsApp messages sent' },
 };
 const ORDER = ['email', 'sms', 'whatsapp'];
 
@@ -40,47 +44,61 @@ function presets(today) {
 const dayLabel = (day, withYear = false) => parse(day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC', ...(withYear ? { year: 'numeric' } : {}) });
 
 // How the range compares with the same number of days before it.
-function Trend({ sent, previous }) {
-  if (!previous) return <span className="mu-trend is-flat">{sent ? 'Nothing in the days before' : 'No change'}</span>;
-  const change = Math.round(((sent - previous) / previous) * 100);
-  if (change === 0) return <span className="mu-trend is-flat">Same as the days before</span>;
+function trend({ sent, previousSent }) {
+  if (!previousSent) return sent ? 'Nothing in the days before' : 'No change';
+  const change = Math.round(((sent - previousSent) / previousSent) * 100);
+  if (change === 0) return 'Same as the days before';
+  return `${Math.abs(change)}% ${change > 0 ? 'more' : 'less'} than the days before (${number(previousSent)})`;
+}
+
+function ChannelTile({ channelKey, channel }) {
+  const meta = CHANNELS[channelKey];
+  const sub = channel ? <>{trend(channel)}{channel.failed > 0 ? <span className="mu-failed"> · {number(channel.failed)} failed</span> : null}</> : null;
+  return <SummaryTile icon={meta.icon} tone={meta.tone} value={channel ? number(channel.sent) : '—'} label={meta.sent} sub={sub} />;
+}
+
+// One row per module, with what it sent on each channel; the busiest first.
+function moduleRows(channels) {
+  const rows = new Map();
+  channels.forEach((channel) => channel.modules.forEach((module) => {
+    const row = rows.get(module.module) || { key: module.module, label: module.label, total: 0 };
+    row[channel.channel] = module;
+    row.total += module.sent;
+    rows.set(module.module, row);
+  }));
+  return [...rows.values()].sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
+}
+
+function Count({ module }) {
+  if (!module) return <span className="mu-none">—</span>;
   return (
-    <span className={`mu-trend ${change > 0 ? 'is-up' : 'is-down'}`}>
-      <Icon className={`ti ${change > 0 ? 'ti-arrow-up' : 'ti-arrow-down'}`} /> {Math.abs(change)}% {change > 0 ? 'more' : 'less'} than the days before ({number(previous)})
-    </span>
+    <>
+      <strong>{number(module.sent)}</strong> <span className="mu-share">{module.share}%</span>
+      {module.failed > 0 ? <div className="mu-failed">{number(module.failed)} failed</div> : null}
+    </>
   );
 }
 
-function ChannelCard({ channel }) {
-  const meta = CHANNELS[channel.channel];
+function ModulesTable({ rows, loading }) {
   return (
-    <article className={`mu-card mu-${channel.channel}`} data-testid={`mu-card-${channel.channel}`}>
-      <header className="mu-card-head">
-        <span className="mu-card-icon"><Icon className={`ti ${meta.icon}`} /></span>
-        <h3>{meta.label}</h3>
-      </header>
-      <p className="mu-total"><strong>{number(channel.sent)}</strong> <span>{meta.unit} sent</span></p>
-      <p className="mu-sub">
-        <Trend sent={channel.sent} previous={channel.previousSent} />
-        {channel.failed > 0 ? <span className="mu-failed">{number(channel.failed)} failed</span> : null}
-      </p>
-
-      <h4 className="mu-modules-title">By module</h4>
-      {channel.modules.length === 0 ? <p className="mu-none">Nothing was sent in these days.</p> : (
-        <ul className="mu-modules">
-          {channel.modules.map((module) => (
-            <li key={module.module}>
-              <div className="mu-module-line">
-                <span className="mu-module-name">{module.label}</span>
-                <span className="mu-module-count">{number(module.sent)} <em>{module.share}%</em></span>
-              </div>
-              <div className="mu-bar" role="img" aria-label={`${module.label}: ${module.share}% of ${meta.label}`}><span style={{ width: `${Math.max(module.share, module.sent ? 1.5 : 0)}%` }} /></div>
-              {module.failed > 0 ? <p className="mu-module-failed">{number(module.failed)} failed</p> : null}
-            </li>
+    <div className="students-table-container">
+      <table className={`students-table mu-table ${loading ? 'thead-loading' : ''}`}>
+        <thead>
+          <tr><th>Module</th>{ORDER.map((key) => <th key={key} className="mu-num">{CHANNELS[key].label}</th>)}<th className="mu-num">Total</th></tr>
+        </thead>
+        <tbody>
+          {loading ? Array.from({ length: 4 }, (_, i) => (
+            <tr key={i}>{['long', 'short', 'short', 'short', 'short'].map((size, cell) => <td key={cell}><div className={`orders-skeleton ${size}`}><div className="orders-skeleton-shimmer" /></div></td>)}</tr>
+          )) : rows.map((row) => (
+            <tr key={row.key}>
+              <td className="mu-module">{row.label}</td>
+              {ORDER.map((key) => <td key={key} className="mu-num"><Count module={row[key]} /></td>)}
+              <td className="mu-num"><strong>{number(row.total)}</strong></td>
+            </tr>
           ))}
-        </ul>
-      )}
-    </article>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -137,10 +155,14 @@ export default function MessageUsagePage() {
   }, [range, reloadKey]);
 
   const activePreset = quick.find((item) => item.from === range.from && item.to === range.to)?.key;
+  const rangeOptions = [...quick.map((item) => ({ value: item.key, label: item.label })), ...(activePreset ? [] : [{ value: 'custom', label: 'Custom dates' }])];
+  const pickRange = (key) => { const item = quick.find((option) => option.key === key); if (item) setRange({ from: item.from, to: item.to }); };
   const channels = usage ? ORDER.map((key) => usage.channels.find((item) => item.channel === key)).filter(Boolean) : [];
+  const rows = moduleRows(channels);
+  const firstLoad = !usage && !error;
 
   return (
-    <section className="message-usage-page">
+    <section className="message-usage-page data-table-page">
       <div className="page-header-section">
         <div className="page-header-title-group">
           <span className="page-header-icon-box"><Icon className="ti ti-bar-chart" /></span>
@@ -151,34 +173,27 @@ export default function MessageUsagePage() {
         </div>
       </div>
 
-      <div className="mu-filters">
-        <div className="mu-presets" role="group" aria-label="Quick ranges">
-          {quick.map((item) => (
-            <button key={item.key} type="button" className={activePreset === item.key ? 'is-on' : ''} aria-pressed={activePreset === item.key} onClick={() => setRange({ from: item.from, to: item.to })}>{item.label}</button>
-          ))}
-        </div>
+      <SummaryTiles loading={firstLoad}>
+        {ORDER.map((key) => <ChannelTile key={key} channelKey={key} channel={error ? null : channels.find((item) => item.channel === key)} />)}
+      </SummaryTiles>
+
+      <div className="filter-bar">
+        <FilterDropdown label="Period" ariaLabel="Period" value={activePreset || 'custom'} options={rangeOptions} onChange={pickRange} />
         <label className="co-date-filter">From
-          <input type="date" value={range.from} max={range.to || today} onChange={(event) => setRange((current) => ({ ...current, from: event.target.value }))} aria-label="From date" />
+          <DateInput type="date" value={range.from} max={range.to || today} onChange={(event) => setRange((current) => ({ ...current, from: event.target.value }))} aria-label="From date" />
         </label>
         <label className="co-date-filter">To
-          <input type="date" value={range.to} min={range.from || undefined} max={today} onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))} aria-label="To date" />
+          <DateInput type="date" value={range.to} min={range.from || undefined} max={today} onChange={(event) => setRange((current) => ({ ...current, to: event.target.value }))} aria-label="To date" />
         </label>
       </div>
 
-      {error ? (
-        <div className="empty-state" role="alert">
-          <Icon className="ti ti-alert" />
-          <h4>Could Not Load The Usage</h4>
-          <p>{error}</p>
-          <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setReloadKey((key) => key + 1)}><Icon className="ti ti-reload" /> Retry</button>
-        </div>
-      ) : null}
+      {error ? <StateBlock error title="Could not load the usage" onRetry={() => setReloadKey((key) => key + 1)}>{error}</StateBlock> : null}
 
-      {!error && !usage && loading ? <p className="mu-loading" role="status">Loading the usage…</p> : null}
+      {firstLoad ? <ModulesTable rows={[]} loading /> : null}
 
       {!error && usage ? (
-        <div className={loading ? 'mu-body is-loading' : 'mu-body'} aria-busy={loading}>
-          <div className="mu-cards">{channels.map((channel) => <ChannelCard key={channel.channel} channel={channel} />)}</div>
+        <div className={loading ? 'co-table-refreshing' : undefined} aria-busy={loading}>
+          {rows.length > 0 ? <ModulesTable rows={rows} /> : <StateBlock icon="ti-email" title="No messages in these days">Choose another period to see what was sent.</StateBlock>}
 
           {usage.daily.length > 0 ? <DailyChart daily={usage.daily} /> : null}
 

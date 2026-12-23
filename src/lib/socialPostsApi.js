@@ -1,17 +1,15 @@
 import { api } from './api';
 import { formatInstitute } from './instituteTime';
+import { JOURNEY_CODES } from './prepJourneys';
 
 const BASE = '/admin/social-posts';
 
 export const POST_TYPE_GENERIC = 0;
 export const POST_TYPE_JOURNEY = 1;
 
-export const PREP_JOURNEYS = [
-  { code: 1, label: 'IAT' },
-  { code: 2, label: 'NEST' },
-];
-
-export const PREP_JOURNEY_YEARS = [2026, 2027, 2028];
+// The exams a post can be aimed at, as { code, label }. The years come from
+// the configured prep journeys (lib/usePrepJourneys.js).
+export const PREP_JOURNEYS = Object.entries(JOURNEY_CODES).map(([label, code]) => ({ code, label }));
 
 export const MAX_TITLE_LENGTH = 150;
 export const MAX_CONTENT_LENGTH = 5000;

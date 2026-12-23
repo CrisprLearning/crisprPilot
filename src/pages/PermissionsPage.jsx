@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { listRoles, getPermissionTree, extractApiError } from '../lib/rbacApi';
 import PermissionsMatrixTab from './permissions/PermissionsMatrixTab';
 import Icon from '../components/Icon';
+import StateBlock from '../components/StateBlock';
 import DesignatedUsersDrawer from '../components/DesignatedUsersDrawer';
 import { useToast } from '../lib/toast';
 
@@ -28,8 +29,13 @@ export default function PermissionsPage() {
   // The users designated to approve refunds: named users, set beside the role permissions.
   const [designatedOpen, setDesignatedOpen] = useState(false);
 
+  // A failed load must not read as "no roles" or "no permissions".
+  const [rolesError, setRolesError] = useState('');
+  const [treeError, setTreeError] = useState('');
+
   const refetchRoles = useCallback(async () => {
     setRolesLoading(true);
+    setRolesError('');
     try {
       const resp = await listRoles();
       const rs = (resp?.data || []).map(normalizeRole).filter((r) => r.id != null && r.name);
@@ -37,25 +43,26 @@ export default function PermissionsPage() {
     } catch (err) {
       const info = extractApiError(err);
       if (info.status === 401) { navigate('/login', { replace: true }); return; }
-      showToast('error', 'Could not load roles', info.message);
+      setRolesError(info.message || 'Please try again.');
     } finally {
       setRolesLoading(false);
     }
-  }, [navigate, showToast]);
+  }, [navigate]);
 
   const fetchTree = useCallback(async () => {
     setTreeLoading(true);
+    setTreeError('');
     try {
       const resp = await getPermissionTree();
       setTree(Array.isArray(resp?.data) ? resp.data : []);
     } catch (err) {
       const info = extractApiError(err);
       if (info.status === 401) { navigate('/login', { replace: true }); return; }
-      showToast('error', 'Could not load permissions', info.message);
+      setTreeError(info.message || 'Please try again.');
     } finally {
       setTreeLoading(false);
     }
-  }, [navigate, showToast]);
+  }, [navigate]);
 
   useEffect(() => {
     refetchRoles();
@@ -75,13 +82,18 @@ export default function PermissionsPage() {
         <button type="button" className="page-action-button" onClick={() => setDesignatedOpen(true)} data-testid="designated-users-open"><Icon className="ti ti-id-badge" /> Designated Users</button>
       </div>
 
-      <PermissionsMatrixTab
-        roles={roles}
-        tree={tree}
-        showToast={showToast}
-        refetchRoles={refetchRoles}
-        loading={rolesLoading || treeLoading}
-      />
+      {/* After a failed refetch the roles already on screen stay, with any unsaved edits. */}
+      {(rolesError && roles.length === 0) || treeError ? (
+        <StateBlock error title={rolesError ? 'Could not load roles' : 'Could not load permissions'} onRetry={() => { if (rolesError) refetchRoles(); if (treeError) fetchTree(); }}>{rolesError || treeError}</StateBlock>
+      ) : (
+        <PermissionsMatrixTab
+          roles={roles}
+          tree={tree}
+          showToast={showToast}
+          refetchRoles={refetchRoles}
+          loading={rolesLoading || treeLoading}
+        />
+      )}
 
       {designatedOpen ? <DesignatedUsersDrawer onClose={() => setDesignatedOpen(false)} showToast={showToast} /> : null}
 

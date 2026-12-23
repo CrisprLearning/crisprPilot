@@ -4,9 +4,12 @@ import { apiError } from '../lib/api';
 import { listCourseBundles, listCourseEnrollments, setCourseCatalogStatus } from '../lib/coursesApi';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatPhone } from '../lib/phone';
+import { journeyOf } from '../lib/prepJourneys';
+import { PrepJourneyTag } from '../components/PrepJourneyFilter';
 import { formatInstitute } from '../lib/instituteTime';
 import { useToast } from '../lib/toast';
 
@@ -151,6 +154,8 @@ export default function CoursesListPage() {
           photo: enrollment.photo || null,
           enrollmentDate: enrollment.enrollmentDate,
           enrollmentStatusText: enrollment.enrollmentStatusText || '',
+          // The prep journey the enrolment is on ('' when it carries none).
+          journeyLabel: journeyOf(enrollment).label,
         })));
         setStudentsTotalItems(meta.total || 0);
         setStudentsTotalPages(meta.totalPages || 0);
@@ -261,8 +266,7 @@ export default function CoursesListPage() {
   }
 
   function viewStudentProfile(student) {
-    window.localStorage.setItem('selectedStudent', JSON.stringify(student));
-    window.open(`${window.location.origin}/candidate-detail`, '_blank', 'noopener,noreferrer');
+    window.open(`${window.location.origin}/candidate-detail?id=${encodeURIComponent(student.id)}`, '_blank', 'noopener,noreferrer');
   }
 
   function sortIcon(column) {
@@ -297,19 +301,10 @@ export default function CoursesListPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchQuery('')} />
-          <input aria-label="Search courses by name, ID, or category"
-            type="text"
-            className="search-input"
-            placeholder="Search courses by name, ID, or category..."
-            value={searchQuery}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
+        <SearchBar value={searchQuery} onChange={(text) => {
+              setSearchQuery(text);
               setCurrentPage(1);
-            }}
-          />
-        </div>
+            }} placeholder="Search courses by name, ID, or category..." />
       </div>
 
       <div className="students-table-container" ref={kebabRef}>
@@ -330,7 +325,7 @@ export default function CoursesListPage() {
                 <Icon className={`sort-icon ti ${sortIcon('status')}`} />
               </th>
               <th className="center-align">Students</th>
-              <th className="actions-column" />
+              <th className="actions-column" aria-label="Actions" />
             </tr>
           </thead>
           {isLoading ? (
@@ -461,19 +456,10 @@ export default function CoursesListPage() {
           </div>
           <div className="legacy-modal-body">
             <div className="courses-modal-search">
-              <div className="search-wrapper">
-                <Icon className="ti ti-search" />
-                <input aria-label="Search students by name or email"
-                  type="text"
-                  className="search-input"
-                  placeholder="Search students by name or email..."
-                  value={studentSearchQuery}
-                  onChange={(event) => {
-                    setStudentSearchQuery(event.target.value);
+              <SearchBar value={studentSearchQuery} onChange={(text) => {
+                    setStudentSearchQuery(text);
                     setStudentsCurrentPage(1);
-                  }}
-                />
-              </div>
+                  }} placeholder="Search students by name or email..." />
             </div>
 
             {selectedCourseForStudents && paginatedStudentsList.length > 0 ? (
@@ -490,6 +476,7 @@ export default function CoursesListPage() {
                         <Icon className={`ti ${studentSortIcon('email')}`} />
                       </th>
                       <th>Phone</th>
+                      <th>Prep Journey</th>
                       <th onClick={() => changeStudentsSort('enrollmentDate')} className="sortable">
                         Enrollment Date
                         <Icon className={`ti ${studentSortIcon('enrollmentDate')}`} />
@@ -506,6 +493,7 @@ export default function CoursesListPage() {
                         </td>
                         <td><div className="course-student-copy">{student.email || '—'}</div></td>
                         <td><div className="course-student-copy">{student.phone || '—'}</div></td>
+                        <td>{student.journeyLabel ? <PrepJourneyTag label={student.journeyLabel} /> : <div className="course-student-copy">—</div>}</td>
                         <td><div className="course-student-copy">{formatDate(student.enrollmentDate)}</div></td>
                         <td>
                           <span className={`status-badge ${student.enrollmentStatusText === 'Active' ? 'status-active' : 'status-inactive'}`}>
@@ -558,7 +546,7 @@ export default function CoursesListPage() {
             {selectedCourseForStudents && !isStudentsLoading && !studentsError && studentsTotalItems === 0 && !studentSearchQuery ? (
               <div className="courses-students-empty">
                 <Icon className="ti ti-user" />
-                <h4>No Students Enrolled</h4>
+                <h4>No students enrolled</h4>
                 <p>This course doesn't have any enrolled students yet.</p>
               </div>
             ) : null}
@@ -566,7 +554,7 @@ export default function CoursesListPage() {
             {selectedCourseForStudents && !isStudentsLoading && !studentsError && studentsTotalItems === 0 && studentSearchQuery ? (
               <div className="courses-students-empty">
                 <Icon className="ti ti-search" />
-                <h4>No Students Found</h4>
+                <h4>No students found</h4>
                 <p>No students match your search criteria. Try adjusting your search.</p>
               </div>
             ) : null}

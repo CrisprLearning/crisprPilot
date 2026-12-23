@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
+import { batchLabelWithJourney } from '../lib/prepJourneys';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import { listMappings, createMapping, revokeMapping, listUnmappedPunches } from '../lib/attendanceMappingApi';
@@ -13,6 +15,9 @@ import UnmappedPunchesPanel from '../components/attendance/UnmappedPunchesPanel'
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Icon from '../components/Icon';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
+import MoreFilters, { FilterField } from '../components/MoreFilters';
 import { confirmDialog } from '../components/DialogHost';
 import Select from '../components/Select';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
@@ -251,10 +256,9 @@ export default function AttendanceMappingPage() {
   const showingStart = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const showingEnd = Math.min(safePage * pageSize, total);
 
-  const hasActiveFilters = !!searchQuery || !!userTypeFilter || !!filterBy || !!locationFilter || !!batchFilter;
+  const hasActiveFilters = !!userTypeFilter || !!filterBy || !!locationFilter || !!batchFilter;
 
   function clearFilters() {
-    setSearchQuery('');
     setUserTypeFilter('');
     setFilterBy('');
     setLocationFilter('');
@@ -267,7 +271,7 @@ export default function AttendanceMappingPage() {
   ], [locations]);
 
   const batchOptions = useMemo(() => {
-    const opt = (b) => ({ value: String(b.id), label: b.batchName || `Batch ${b.id}` });
+    const opt = (b) => ({ value: String(b.id), label: batchLabelWithJourney(b.batchName || `Batch ${b.id}`, b) });
     const offline = batches.filter((b) => b.type === 'OFFLINE').map(opt);
     const online = batches.filter((b) => b.type !== 'OFFLINE').map(opt);
     return [
@@ -340,9 +344,6 @@ export default function AttendanceMappingPage() {
       <style>{`
         .attendance-mapping-page .am-table-scroll { overflow-x: auto; }
         .attendance-mapping-page .am-table-scroll .students-table { min-width: 1240px; }
-        /* overflow-x:auto forces overflow-y to auto, which clips the kebab dropdown.
-           Let it escape while a menu is open (matches the assets-table pattern). */
-        .attendance-mapping-page .am-table-scroll:has(.kebab-dropdown.active) { overflow: visible; }
         .attendance-mapping-page .cell-active-menu { overflow: visible; }
       `}</style>
 
@@ -363,16 +364,10 @@ export default function AttendanceMappingPage() {
         />
       </div>
 
-      <div className="am-views" role="tablist" aria-label="Attendance mapping views">
-        <style>{`
-          .am-views{display:inline-flex;gap:4px;margin:0 0 14px;padding:4px;border:1px solid var(--line,#e2e8f0);border-radius:10px;background:#f6fafb;}
-          .am-views button{border:none;background:transparent;border-radius:7px;padding:7px 16px;font-size:13.5px;font-weight:600;color:#64748b;cursor:pointer;display:inline-flex;align-items:center;gap:8px;}
-          .am-views button.active{background:#fff;color:#005f73;box-shadow:0 1px 2px rgba(16,24,40,.08);}
-          .am-views .am-view-count{background:#fde8c8;color:#7a4b00;border-radius:999px;font-size:11.5px;padding:1px 8px;}
-        `}</style>
-        <button type="button" role="tab" aria-selected={view === 'mappings'} className={view === 'mappings' ? 'active' : ''} onClick={() => setView('mappings')}>Mappings</button>
-        <button type="button" role="tab" aria-selected={view === 'unmapped'} className={view === 'unmapped' ? 'active' : ''} onClick={() => setView('unmapped')} title="Punches whose biometric ID maps to nobody">
-          Unmapped punches{openUnmapped ? <span className="am-view-count">{openUnmapped}</span> : null}
+      <div className="section-tabs" role="tablist" aria-label="Attendance mapping views">
+        <button type="button" role="tab" aria-selected={view === 'mappings'} onClick={() => setView('mappings')}>Mappings</button>
+        <button type="button" role="tab" aria-selected={view === 'unmapped'} onClick={() => setView('unmapped')} title="Punches whose biometric ID maps to nobody">
+          Unmapped punches{openUnmapped ? <span className="is-warn">{openUnmapped}</span> : null}
         </button>
       </div>
 
@@ -393,45 +388,17 @@ export default function AttendanceMappingPage() {
 
       {/* ── Filter bar ── */}
       <div className="filter-bar" style={view === 'unmapped' ? { display: 'none' } : undefined}>
-        <style>{`
-          .am-combo { display:flex; align-items:stretch; flex:0 1 auto; width:380px; max-width:100%; min-height:40px; border:1px solid var(--line,#e2e8f0); border-radius:8px; background:#fff; overflow:hidden; transition:width .28s ease; }
-          .am-combo.collapsed { width:auto; }
-          .am-combo.collapsed .am-combo-select { border-right:none; border-radius:8px; padding-right:28px; }
-          .am-combo-select { border:none; background:#f3f8f9; border-right:1px solid var(--line,#e2e8f0); padding:0 14px 0 12px; font-size:13px; font-weight:600; color:var(--ink,#1e293b); cursor:pointer; outline:none; max-width:170px; }
-          .am-combo-field { display:flex; flex:1; align-items:stretch; overflow:hidden; animation:amComboReveal .3s ease; }
-          @keyframes amComboReveal { from { opacity:0; max-width:0; transform:translateX(-8px); } to { opacity:1; max-width:300px; transform:none; } }
-          .am-combo-icon { display:flex; align-items:center; padding:0 12px; border:none; background:transparent; color:#94a3b8; }
-          .am-combo-icon.clearable { cursor:pointer; color:#64748b; }
-          .am-combo-input { flex:1; border:none; outline:none; padding:10px 12px; font-size:13px; color:var(--ink,#1e293b); background:transparent; min-width:0; }
-        `}</style>
-        <div className={`am-combo${userTypeFilter ? '' : ' collapsed'}`}>
-          <Select className="am-combo-select" value={userTypeFilter} onChange={(e) => { const v = e.target.value; setUserTypeFilter(v); if (!v) setSearchQuery(''); }}>
-            <option value="">All User Types</option>
-            {Object.entries(USER_TYPES).map(([val, label]) => (
-              <option key={val} value={val}>{label}</option>
-            ))}
-          </Select>
-          {userTypeFilter && (
-            <div className="am-combo-field">
-              <input
-                type="text"
-                className="am-combo-input"
-                placeholder="Search by Biometric ID..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              <button
-                type="button"
-                className={`am-combo-icon${searchQuery ? ' clearable' : ''}`}
-                onClick={() => { if (searchQuery) setSearchQuery(''); }}
-                tabIndex={searchQuery ? 0 : -1}
-                aria-label={searchQuery ? 'Clear search' : 'Search'}
-              >
-                <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} />
-              </button>
-            </div>
-          )}
-        </div>
+        <SearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search by Biometric ID..."
+        />
+        <Select className="fb-select" aria-label="User type" value={userTypeFilter} onChange={(e) => setUserTypeFilter(e.target.value)}>
+          <option value="">All User Types</option>
+          {Object.entries(USER_TYPES).map(([val, label]) => (
+            <option key={val} value={val}>{label}</option>
+          ))}
+        </Select>
         <FilterDropdown
           label="All Status"
           value={filterBy}
@@ -443,20 +410,26 @@ export default function AttendanceMappingPage() {
           ]}
           onChange={(value) => setFilterBy(value)}
         />
-        <FilterDropdown
-          label="All Locations"
-          value={locationFilter}
-          options={locationOptions}
-          maxHeight={320}
-          onChange={(value) => setLocationFilter(value)}
-        />
-        <FilterDropdown
-          label="All Batches"
-          value={batchFilter}
-          options={batchOptions}
-          maxHeight={320}
-          onChange={(value) => setBatchFilter(value)}
-        />
+        <MoreFilters active={[locationFilter, batchFilter]} onClear={clearFilters}>
+          <FilterField label="Location">
+            <FilterDropdown
+              label="All Locations"
+              value={locationFilter}
+              options={locationOptions}
+              maxHeight={320}
+              onChange={(value) => setLocationFilter(value)}
+            />
+          </FilterField>
+          <FilterField label="Batch">
+            <FilterDropdown
+              label="All Batches"
+              value={batchFilter}
+              options={batchOptions}
+              maxHeight={320}
+              onChange={(value) => setBatchFilter(value)}
+            />
+          </FilterField>
+        </MoreFilters>
         {hasActiveFilters && (
           <button type="button" className="page-back-button" onClick={clearFilters}>
             <Icon className="ti ti-close" /> Clear
@@ -491,7 +464,7 @@ export default function AttendanceMappingPage() {
                 <th>Mapped</th>
                 <th>Access Expiry</th>
                 <th>Status</th>
-                <th>Actions</th>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -520,7 +493,7 @@ export default function AttendanceMappingPage() {
                 <th>Mapped</th>
                 <th>Access Expiry</th>
                 <th>Status</th>
-                <th>Actions</th>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody ref={kebabRef}>
@@ -614,9 +587,9 @@ export default function AttendanceMappingPage() {
           </div>
         </div>
       ) : loadError ? (
-        <div className="qar-empty-state">
+        <div className="qar-empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Unable to load mappings</h4>
+          <h4>Could not load mappings</h4>
           <p>{loadError}</p>
           <button type="button" className="qar-btn-export" style={{ marginTop: 12 }} onClick={() => loadMappings()}>
             <Icon className="ti ti-reload" /> Retry
@@ -625,9 +598,9 @@ export default function AttendanceMappingPage() {
       ) : (
         <div className="qar-empty-state">
           <Icon className="ti ti-id-badge" />
-          <h4>No Mappings Found</h4>
-          {hasActiveFilters
-            ? <p>Try adjusting your filters.</p>
+          <h4>No mappings found</h4>
+          {hasActiveFilters || searchQuery
+            ? <NoMatches what="mappings" search={searchQuery} filtered={hasActiveFilters} onClearSearch={() => setSearchQuery('')} onClearFilters={clearFilters} />
             : <p>No Biometric IDs have been mapped yet.</p>}
         </div>
       )}
@@ -771,8 +744,8 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
     });
   }
 
-  const captionStyle = { fontSize: 11, fontWeight: 600, letterSpacing: '0.2px', color: '#64748b' };
-  const fieldErrStyle = { fontSize: 12, color: '#d1174a', marginTop: 4 };
+  const captionStyle = { fontSize: 11, fontWeight: 600, letterSpacing: '0.2px', color: 'var(--muted)' };
+  const fieldErrStyle = { fontSize: 12, color: 'var(--rose-55)', marginTop: 4 };
   const keyError = error && (error.field === 'key' || error.code === 'biometric_key_in_use' || error.code === 'attendance_mapping_exists') ? error.message : '';
   const batchError = error && error.field === 'batchId' ? error.message : '';
   const generalError = error && !keyError && !batchError ? error.message : '';
@@ -794,7 +767,7 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
         <form className="batch-modal-form form-modal" onSubmit={(e) => { e.preventDefault(); if (canSubmit) submit(); }}>
           <div className="legacy-modal-body">
             {generalError && (
-              <div role="alert" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', marginBottom: 12, borderRadius: 8, border: '1px solid #ffd6df', background: '#fff0f3', color: '#b0123f', fontSize: 13 }}>
+              <div role="alert" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', marginBottom: 12, borderRadius: 8, border: '1px solid var(--danger-line)', background: 'var(--danger-bg)', color: 'var(--danger)', fontSize: 13 }}>
                 <Icon className="ti ti-alert" /> <span>{generalError}</span>
               </div>
             )}
@@ -834,10 +807,10 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
                   <div className="field-cell full-span" style={{ position: 'relative' }}>
                     <span style={captionStyle}>{userLabel} <span className="req">*</span></span>
                     {selected ? (
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: 8, background: '#f8fafc' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', border: '1px solid var(--blue-87)', borderRadius: 8, background: 'var(--surface-sunken)' }}>
                         <div>
-                          <div style={{ fontWeight: 600, color: '#1e293b' }}>{selected.name}</div>
-                          <div style={{ fontSize: 12, color: '#64748b' }}>User ID: {selected.userId}</div>
+                          <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{selected.name}</div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>User ID: {selected.userId}</div>
                         </div>
                         <button type="button" className="legacy-btn legacy-btn-default" style={{ padding: '6px 12px' }} onClick={() => { setSelected(null); setQuery(''); onClearError?.(); }}>Change</button>
                       </div>
@@ -855,20 +828,20 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
                           <span className="float-label">Search {userLabel.toLowerCase()} by name, mobile or ID…</span>
                         </div>
                         {open && query.trim().length >= 2 && (
-                          <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 5, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, marginTop: 4, maxHeight: 240, overflowY: 'auto', boxShadow: '0 8px 20px rgba(0,0,0,0.12)' }}>
+                          <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 5, background: 'var(--panel)', border: '1px solid var(--blue-87)', borderRadius: 8, marginTop: 4, maxHeight: 240, overflowY: 'auto', boxShadow: '0 8px 20px rgba(0,0,0,0.12)' }}>
                             {searching ? (
-                              <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>Searching…</div>
+                              <div style={{ padding: '12px 14px', color: 'var(--muted)', fontSize: 13 }}>Searching…</div>
                             ) : results.length === 0 ? (
-                              <div style={{ padding: '12px 14px', color: '#64748b', fontSize: 13 }}>No users found.</div>
+                              <div style={{ padding: '12px 14px', color: 'var(--muted)', fontSize: 13 }}>No users found.</div>
                             ) : results.map((c) => (
                               <button
                                 type="button"
                                 key={c.userId}
                                 onClick={() => pick(c)}
-                                style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 14px', border: 'none', borderBottom: '1px solid #f1f3f5', background: '#fff', cursor: 'pointer' }}
+                                style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 14px', border: 'none', borderBottom: '1px solid var(--panel-soft)', background: 'var(--panel)', cursor: 'pointer' }}
                               >
-                                <div style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>{c.name}</div>
-                                <div style={{ fontSize: 12, color: '#64748b' }}>ID: {c.displayId}{c.sub ? ` · ${c.sub}` : ''}</div>
+                                <div style={{ fontWeight: 600, color: 'var(--ink)', fontSize: 14 }}>{c.name}</div>
+                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>ID: {c.displayId}{c.sub ? ` · ${c.sub}` : ''}</div>
                               </button>
                             ))}
                           </div>
@@ -892,7 +865,7 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
                           {!selected ? 'Pick a student first' : batchesLoading ? 'Loading batches…' : studentBatches.length ? 'No batch' : 'Not in any batch'}
                         </option>
                         {studentBatches.map((b) => (
-                          <option key={b.id} value={String(b.id)}>{b.name}{b.type === 'OFFLINE' ? ' (Offline)' : b.type === 'ONLINE' ? ' (Online)' : ''}</option>
+                          <option key={b.id} value={String(b.id)}>{batchLabelWithJourney(b.name, b)}{b.type === 'OFFLINE' ? ' (Offline)' : b.type === 'ONLINE' ? ' (Online)' : ''}</option>
                         ))}
                       </Select>
                       <span className="float-label">Batch</span>
@@ -963,7 +936,7 @@ function AddMappingModal({ submitting, error, onClearError, onClose, onSubmit, p
                 {expiryMode === 'date' && (
                   <label className="field-cell">
                     <div className="float-field float-always date-custom">
-                      <input
+                      <DateInput
                         type="date"
                         className="float-control"
                         min={minExpiryDate}

@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import { confirmDialog } from '../components/DialogHost';
 import { apiError, apiFieldErrors } from '../lib/api';
 import { usePermission } from '../lib/userStore';
@@ -51,6 +54,7 @@ export default function InventoryPage() {
 
   const [result, setResult] = useState(null);
   const [summary, setSummary] = useState(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -99,16 +103,16 @@ export default function InventoryPage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    setSummaryFailed(false);
     getInventorySummary({ signal: controller.signal }).then(setSummary).catch(() => {
-      if (!controller.signal.aborted) setSummary(null);
+      if (!controller.signal.aborted) { setSummary(null); setSummaryFailed(true); }
     });
     return () => controller.abort();
   }, [reloadKey]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
-  const hasFilters = Boolean(searchQuery || filterType || filterStatus);
+  const hasFilters = Boolean(filterType || filterStatus);
   const clearFilters = () => {
-    setSearchInput('');
     setFilterType('');
     setFilterStatus('');
     setCurrentPage(1);
@@ -135,7 +139,7 @@ export default function InventoryPage() {
   const total = result?.total || 0;
   const totalPages = Math.max(1, result?.lastPage || 1);
   const firstLoad = isLoading && !result;
-  const stat = (value) => (summary ? value : '…');
+  const stat = (value) => (summary ? value : '—');
 
   return (
     <section className="inventory-page orders-page data-table-page">
@@ -153,7 +157,7 @@ export default function InventoryPage() {
         ) : null}
       </div>
 
-      <div className="orders-stats-row">
+      <div className="orders-stats-row" {...tilesLoading(!summary && !summaryFailed)}>
         <StatCard icon="ti-archive" tone="indigo" value={stat(count(summary?.items))} label="Active Items" />
         <StatCard icon="ti-book" tone="teal" value={stat(count(summary?.books))} label="Books" />
         <StatCard icon="ti-package" tone="green" value={stat(count(summary?.merchandise))} label="Merchandise" />
@@ -162,10 +166,7 @@ export default function InventoryPage() {
       </div>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input type="text" className="search-input" placeholder="Search by item name, ISBN, or variant..." value={searchInput} maxLength={80} onChange={(event) => setSearchInput(event.target.value)} aria-label="Search inventory" />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by item name, ISBN, or variant..." maxLength={80} aria-label="Search inventory" />
         <FilterDropdown label="All Types" value={filterType} options={TYPE_OPTIONS} onChange={(value) => { setFilterType(value); setCurrentPage(1); }} />
         <FilterDropdown label="All Status" value={filterStatus} options={STATUS_OPTIONS} onChange={(value) => { setFilterStatus(value); setCurrentPage(1); }} />
         {hasFilters ? <button type="button" className="payments-clear-btn" onClick={clearFilters}><Icon className="ti ti-close" /> Clear</button> : null}
@@ -174,7 +175,7 @@ export default function InventoryPage() {
       {!isLoading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load The Inventory</h4>
+          <h4>Could not load the inventory</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -193,7 +194,7 @@ export default function InventoryPage() {
                 <th>In Stock</th>
                 <th>Sold As</th>
                 <th>Status</th>
-                <th className="actions-column">Actions</th>
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -283,9 +284,9 @@ export default function InventoryPage() {
       {!isLoading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-archive" />
-          <h4>{hasFilters ? 'No Items Found' : 'Nothing In Inventory Yet'}</h4>
-          {hasFilters
-            ? <p>No item matches your search or filters. <button type="button" onClick={clearFilters}>Clear all filters</button></p>
+          <h4>{hasFilters || searchQuery ? 'No items found' : 'Nothing in inventory yet'}</h4>
+          {hasFilters || searchQuery
+            ? <NoMatches what="items" search={searchQuery} filtered={hasFilters} onClearSearch={() => setSearchInput('')} onClearFilters={clearFilters} />
             : <p>Add the books and merchandise you stock, then map each catalog item to what it ships.</p>}
         </div>
       ) : null}
@@ -584,7 +585,7 @@ function ItemDrawer({ item, showToast, onClose, onSaved }) {
                       <input type="text" maxLength={VARIANT_NAME_MAX} value={newVariant.name} disabled={saving} onChange={(event) => setNewVariant((current) => ({ ...current, name: event.target.value }))} placeholder="New variant name" aria-label="New variant name"
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addVariant(); } }} />
                       <input type="number" min="0" max={STOCK_MAX} step="1" inputMode="numeric" value={newVariant.stock} disabled={saving} onChange={(event) => setNewVariant((current) => ({ ...current, stock: event.target.value }))} placeholder="Stock" aria-label="New variant opening stock" />
-                      <button type="button" className="inv-icon-btn" onClick={addVariant} disabled={saving} aria-label="Add variant" title="Add variant" style={{ color: '#146a62' }}><Icon className="ti ti-plus" /></button>
+                      <button type="button" className="inv-icon-btn" onClick={addVariant} disabled={saving} aria-label="Add variant" title="Add variant" style={{ color: 'var(--success)' }}><Icon className="ti ti-plus" /></button>
                     </div>
                   ) : null}
                 </div>

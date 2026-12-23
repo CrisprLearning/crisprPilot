@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import DateInput from '../DatePicker';
 import { TIMING_DAYS, formatClock } from '../../lib/batchModel';
 import './BatchTimings.css';
 import { timeZoneLabel } from '../../lib/instituteTime';
@@ -59,8 +60,8 @@ export default function BatchTimingsEditor({ value, onChange, errors = {}, disab
               </label>
               {day.classDay ? (
                 <>
-                  <input type="time" className={`bt-time ${error ? 'has-error' : ''}`} aria-label={`${name} start time`} value={day.start} disabled={disabled} onChange={(event) => setDay(day.day, { start: event.target.value })} />
-                  <input type="time" className={`bt-time ${error ? 'has-error' : ''}`} aria-label={`${name} end time`} value={day.end} disabled={disabled} onChange={(event) => setDay(day.day, { end: event.target.value })} />
+                  <DateInput type="time" className={`bt-time ${error ? 'has-error' : ''}`} aria-label={`${name} start time`} value={day.start} disabled={disabled} onChange={(event) => setDay(day.day, { start: event.target.value })} />
+                  <DateInput type="time" className={`bt-time ${error ? 'has-error' : ''}`} aria-label={`${name} end time`} value={day.end} disabled={disabled} onChange={(event) => setDay(day.day, { end: event.target.value })} />
                 </>
               ) : <span className="bt-off">No class</span>}
               {error ? <span className="bt-row-error" role="alert">{error}</span> : null}
@@ -73,7 +74,7 @@ export default function BatchTimingsEditor({ value, onChange, errors = {}, disab
       <div className="bt-cutoff">
         <label className="bt-cutoff-label" htmlFor={cutoffId}>Attendance notifying time</label>
         <div>
-          <input
+          <DateInput
             id={cutoffId}
             type="time"
             className={`bt-time ${errors.attendanceCutoff ? 'has-error' : ''}`}

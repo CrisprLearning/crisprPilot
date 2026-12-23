@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import DateInput from './DatePicker';
+import ActionMenu from './ActionMenu';
 import Icon from './Icon';
 import Select from './Select';
 import MultiSelectDropdown from './MultiSelectDropdown';
@@ -297,9 +299,7 @@ export function QuizInstancesDrawer({ quiz, canEdit, onClose, onAdd, onViewRepor
                               </td>
                               {canEdit ? (
                                 <td className="qi-row-actions">
-                                  {!batch.removed ? (
-                                    <button type="button" className="qi-icon-btn is-danger" onClick={() => takeOff(instance, batch)} disabled={busy} aria-label={`Take ${batch.batchName} off`} title="Take off"><Icon className="ti ti-trash" /></button>
-                                  ) : null}
+                                  <ActionMenu label={`Actions for ${batch.batchName}`} disabled={busy} items={[!batch.removed && { icon: 'ti-trash', label: 'Take Off', danger: true, onClick: () => takeOff(instance, batch) }]} />
                                 </td>
                               ) : null}
                             </tr>
@@ -443,6 +443,8 @@ export function AddToBatchDrawer({ quiz, instanceId = null, onClose, onAdded, sh
   useEffect(() => { load(); }, [load]);
 
   const batchName = useMemo(() => new Map((batches || []).map((b) => [b.id, b.name])), [batches]);
+  // In the picker a batch shows with its prep journey.
+  const batchLabel = useMemo(() => new Map((batches || []).map((b) => [b.id, b.label || b.name])), [batches]);
   const selected = batchIds.map((id) => ({ id, name: batchName.get(id) || `Batch ${id}` }));
   const today = instituteToday();
 
@@ -591,7 +593,7 @@ export function AddToBatchDrawer({ quiz, instanceId = null, onClose, onAdded, sh
                   value={batchIds}
                   onChange={(next) => { setBatchIds(next); setError(''); }}
                   options={batches.map((b) => b.id)}
-                  getLabel={(id) => batchName.get(id) || `Batch ${id}`}
+                  getLabel={(id) => batchLabel.get(id) || `Batch ${id}`}
                   allLabel="Pick batches"
                   plural="batches"
                   searchPlaceholder="Search batches…"
@@ -628,19 +630,19 @@ export function AddToBatchDrawer({ quiz, instanceId = null, onClose, onAdded, sh
                     <div className="qi-cell is-wide">
                       <label className="qi-field">
                         <span>Day</span>
-                        <input type="date" className="qi-control" value={date} min={today} onChange={(event) => { setDate(event.target.value); setError(''); }} disabled={saving} aria-label="Day" />
+                        <DateInput type="date" className="qi-control" value={date} min={today} onChange={(event) => { setDate(event.target.value); setError(''); }} disabled={saving} aria-label="Day" />
                       </label>
                     </div>
                     <div className="qi-cell">
                       <label className="qi-field">
                         <span>Opens at</span>
-                        <input type="time" className="qi-control" step={STEP_MIN * 60} value={startTime} onChange={(event) => { changeStart(event.target.value); setError(''); }} disabled={saving} aria-label="Start time" />
+                        <DateInput type="time" className="qi-control" step={STEP_MIN * 60} value={startTime} onChange={(event) => { changeStart(event.target.value); setError(''); }} disabled={saving} aria-label="Start time" />
                       </label>
                     </div>
                     <div className="qi-cell">
                       <label className="qi-field">
                         <span>Closes at</span>
-                        <input type="time" className="qi-control" step={STEP_MIN * 60} value={endTime} onChange={(event) => { setEndTime(event.target.value); setError(''); }} disabled={saving} aria-label="End time" />
+                        <DateInput type="time" className="qi-control" step={STEP_MIN * 60} value={endTime} onChange={(event) => { setEndTime(event.target.value); setError(''); }} disabled={saving} aria-label="End time" />
                       </label>
                     </div>
                   </div>
@@ -650,13 +652,13 @@ export function AddToBatchDrawer({ quiz, instanceId = null, onClose, onAdded, sh
                     <div className="qi-cell">
                       <label className="qi-field">
                         <span>Opens</span>
-                        <input type="datetime-local" className="qi-control" value={windowStart} onChange={(event) => { setWindowStart(event.target.value); setError(''); }} disabled={saving} aria-label="Window opens" />
+                        <DateInput type="datetime-local" className="qi-control" value={windowStart} onChange={(event) => { setWindowStart(event.target.value); setError(''); }} disabled={saving} aria-label="Window opens" />
                       </label>
                     </div>
                     <div className="qi-cell">
                       <label className="qi-field">
                         <span>Closes</span>
-                        <input type="datetime-local" className="qi-control" value={windowEnd} min={windowStart || undefined} onChange={(event) => { setWindowEnd(event.target.value); setError(''); }} disabled={saving} aria-label="Window closes" />
+                        <DateInput type="datetime-local" className="qi-control" value={windowEnd} min={windowStart || undefined} onChange={(event) => { setWindowEnd(event.target.value); setError(''); }} disabled={saving} aria-label="Window closes" />
                       </label>
                     </div>
                   </div>

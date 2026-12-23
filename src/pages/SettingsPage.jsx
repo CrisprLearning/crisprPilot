@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon';
+import StateBlock from '../components/StateBlock';
 import Select from '../components/Select';
 import { confirmDialog } from '../components/DialogHost';
 import { apiError } from '../lib/api';
@@ -13,6 +14,7 @@ import {
 } from '../lib/settingsApi';
 import './SettingsPage.css';
 import PhoneField from '../components/PhoneField';
+import { renderCountry } from '../components/CountryFlag';
 import { currencySymbol, formatMoney, paiseToRupeesInput } from '../lib/money';
 import { CURRENCIES, instituteCountryCode, instituteCurrency, instituteLocale, instituteTimeZone } from '../lib/localisation';
 import { codeDigits, countryOptions, formatPhoneParts } from '../lib/phone';
@@ -364,13 +366,13 @@ function InvoiceSection({ draft, set, errors, readOnly }) {
         <Field label="Address" wide error={errors.addressLines} hint={`One line per row, up to 6 lines (${lines.length} used). Leave empty to print no address.`}>
           <textarea className="st-input st-textarea" rows={4} {...text('address')} placeholder={'Building and street\nCity, State - PIN'} />
         </Field>
-        <Field label="GSTIN" error={errors.gstin} hint="15 characters. Leave empty if not registered.">
+        <Field label="GSTIN" wide error={errors.gstin} hint="15 characters. Leave empty if not registered.">
           <input type="text" className="st-input st-mono" maxLength={15} {...text('gstin')} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} />
         </Field>
-        <Field label="Phone" error={errors.phone || errors.phoneCountryCode} hint="A landline or a mobile, without the country code.">
+        <Field label="Phone" wide error={errors.phone || errors.phoneCountryCode} hint="A landline or a mobile, without the country code.">
           <PhoneField
             countryCode={draft.phoneCountryCode} number={draft.phone} disabled={readOnly} ariaLabel="Invoice phone number"
-            placeholder="Phone number without the country code" invalid={!!(errors.phone || errors.phoneCountryCode)}
+            placeholder="Phone number" invalid={!!(errors.phone || errors.phoneCountryCode)}
             onChange={({ countryCode, number }) => set({ phoneCountryCode: countryCode, phone: number })}
           />
         </Field>
@@ -1097,7 +1099,7 @@ function LocalisationSection({ draft, set, errors, readOnly, values }) {
           </Select>
         </Field>
         <Field label="Country calling code" required error={errors.countryCode} hint="The code of a phone number entered without one, and the one forms start with.">
-          <Select value={code} disabled={readOnly} onChange={(e) => set({ countryCode: e.target.value })} aria-label="Country calling code">
+          <Select value={code} disabled={readOnly} onChange={(e) => set({ countryCode: e.target.value })} aria-label="Country calling code" renderOption={(option, inTrigger) => renderCountry(option, inTrigger, true)}>
             {countryOptions(code).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
         </Field>
@@ -1233,11 +1235,7 @@ export default function SettingsPage() {
       </div>
 
       {loadError ? (
-        <div className="st-load-error" role="alert">
-          <Icon className="ti ti-alert" />
-          <span>{loadError}</span>
-          <button type="button" className="st-btn" onClick={load}><Icon className="ti ti-reload" /> Retry</button>
-        </div>
+        <StateBlock error title="Could not load the settings" onRetry={load}>{loadError}</StateBlock>
       ) : null}
 
       {!loadError ? (

@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import DateInput from '../components/DatePicker';
 import { PreparationJourneys } from '../lib/preparationJourneysApi';
+import { JOURNEY_CODES } from '../lib/prepJourneys';
+import { forgetPrepJourneys } from '../lib/usePrepJourneys';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import StateBlock from '../components/StateBlock';
 import { getAppMetadata, saveAppMetadata } from '../lib/appMetadataApi';
+import { getPyqMaintenance, setPyqMaintenance } from '../lib/pyqAppApi';
 import { apiError, apiErrorMessage } from '../lib/api';
 import Select from '../components/Select';
 import { usePermission } from '../lib/userStore';
@@ -20,7 +26,7 @@ const EDITOR_TITLES = {
 
 /* ── Preparation journeys ─────────────────────────────────────────────── */
 const JOURNEY_STATUSES = ['Active', 'Completed'];
-const JOURNEY_TYPES = ['IAT', 'NEST'];
+const JOURNEY_TYPES = Object.keys(JOURNEY_CODES);
 const JOURNEY_NICKNAMES = { IAT: 'IISER', NEST: 'NISER' };
 
 function formatExamDate(iso) {
@@ -80,6 +86,58 @@ export default function MobileAppSettingsPage() {
   // section is not shown and its list is never requested.
   const canViewJourneys = can(PERMS.PREPARATION_JOURNEY_VIEW);
   const canEditJourneys = canViewJourneys && can(PERMS.PREPARATION_JOURNEY_EDIT);
+  /* ── Maintenance mode ── */
+  // The students app's switch is a block of the app metadata. The PYQ app's is
+  // kept on that app's own server, read and switched through the admin API
+  // (appSettings.edit): { loading, enabled (null = not known), error }.
+  const canSwitchMaintenance = can(PERMS.APP_SETTINGS_EDIT);
+  const studentsMaintenance = metadata?.maintenance?.enabled ?? null;
+  const [pyqMaintenance, setPyqMaintenanceState] = useState({ loading: true, enabled: null, error: '' });
+  const [maintenanceSaving, setMaintenanceSaving] = useState('');
+
+  const loadPyqMaintenance = useCallback(async () => {
+    setPyqMaintenanceState({ loading: true, enabled: null, error: '' });
+    try {
+      const state = await getPyqMaintenance();
+      setPyqMaintenanceState({ loading: false, enabled: state.enabled, error: '' });
+    } catch (err) {
+      setPyqMaintenanceState({ loading: false, enabled: null, error: apiErrorMessage(err, 'Could not read the PYQ app\'s maintenance mode.') });
+    }
+  }, []);
+
+  useEffect(() => { if (canSwitchMaintenance) loadPyqMaintenance(); }, [canSwitchMaintenance, loadPyqMaintenance]);
+
+  // app: 'students' | 'pyq'. Asks first: switching it on locks every user out.
+  async function toggleMaintenance(app) {
+    const name = app === 'students' ? 'Crispr Students App' : 'Crispr PYQ App';
+    const enable = (app === 'students' ? studentsMaintenance : pyqMaintenance.enabled) !== true;
+    if (maintenanceSaving || metaSaving) return;
+    const confirmed = await confirmDialog({
+      title: enable ? `Put the ${name} under maintenance` : `End maintenance of the ${name}`,
+      message: enable
+        ? `Everyone who opens the ${name} will see a maintenance page and will not be able to use the app until you switch this off.`
+        : `Users will be able to use the ${name} again.`,
+      confirmLabel: enable ? 'Switch On' : 'Switch Off',
+      danger: enable,
+    });
+    if (!confirmed) return;
+    const done = `The ${name} is ${enable ? 'now under maintenance' : 'open to users again'}.`;
+    setMaintenanceSaving(app);
+    try {
+      if (app === 'students') {
+        await saveBlocks({ maintenance: { enabled: enable } }, enable ? 'Maintenance Mode On' : 'Maintenance Mode Off', done);
+      } else {
+        const state = await setPyqMaintenance(enable);
+        setPyqMaintenanceState({ loading: false, enabled: state.enabled, error: '' });
+        showToast('success', enable ? 'Maintenance Mode On' : 'Maintenance Mode Off', done);
+      }
+    } catch (err) {
+      showToast('error', 'Could Not Switch', apiErrorMessage(err, 'The maintenance mode could not be changed.'));
+    } finally {
+      setMaintenanceSaving('');
+    }
+  }
+
   // The open editor: { kind: 'versions' | 'country' | 'slider', index (null = new), draft }.
   const [editor, setEditor] = useState(null);
   const [metaSaving, setMetaSaving] = useState(false);
@@ -164,9 +222,9 @@ export default function MobileAppSettingsPage() {
   }, [sliders.length]);
 
   const metaErrorState = (
-    <div className="qar-empty-state" style={{ border: 'none', background: 'transparent', textAlign: 'center', padding: '32px 20px' }}>
+    <div className="qar-empty-state" role="alert" style={{ border: 'none', background: 'transparent', textAlign: 'center', padding: '32px 20px' }}>
       <Icon className="ti ti-alert" />
-      <h4>Could Not Load</h4>
+      <h4>Could not load the app settings</h4>
       <p>{metaError}</p>
       <button type="button" className="wcm-btn wcm-btn-primary-custom" onClick={loadMetadata}>
         <Icon className="ti ti-reload" /> Retry
@@ -177,6 +235,7 @@ export default function MobileAppSettingsPage() {
   // Preparation Journeys
   const [journeys, setJourneys] = useState([]);
   const [journeysLoading, setJourneysLoading] = useState(true);
+  const [journeysError, setJourneysError] = useState('');
   const [journeySaving, setJourneySaving] = useState(false);
   const [journeyFilter, setJourneyFilter] = useState('active'); // 'active' | 'all' | 'completed'
   const [showJourneyModal, setShowJourneyModal] = useState(false);
@@ -198,12 +257,13 @@ export default function MobileAppSettingsPage() {
   /* ── Preparation journeys ── */
   const loadJourneys = useCallback(async (filter) => {
     setJourneysLoading(true);
+    setJourneysError('');
     try {
       const { data } = await PreparationJourneys.list(filter);
       setJourneys(Array.isArray(data) ? data : []);
     } catch (err) {
       setJourneys([]);
-      showToast('error', 'Failed to Load Journeys', err.message || 'Could not fetch preparation journeys.');
+      setJourneysError(err.message || 'Please try again.');
     } finally {
       setJourneysLoading(false);
     }
@@ -256,9 +316,11 @@ export default function MobileAppSettingsPage() {
     try {
       if (editingJourneyId) {
         await PreparationJourneys.update(editingJourneyId, data);
+        forgetPrepJourneys();
         showToast('success', 'Journey Updated', `${data.journey} ${data.year} has been updated.`);
       } else {
         await PreparationJourneys.create(data);
+        forgetPrepJourneys();
         showToast('success', 'Journey Added', `${data.journey} ${data.year} has been added.`);
       }
       setShowJourneyModal(false);
@@ -280,6 +342,7 @@ export default function MobileAppSettingsPage() {
     if (!ok) return;
     try {
       await PreparationJourneys.remove(journey.id);
+      forgetPrepJourneys();
       showToast('success', 'Journey Removed', `${journey.journey} ${journey.year} has been removed.`);
       await loadJourneys(journeyFilter);
     } catch (err) {
@@ -291,103 +354,110 @@ export default function MobileAppSettingsPage() {
     <section className="mobile-app-settings-page data-table-page">
 
       <style>{`
-        .mobile-app-settings-page .mas-version-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #005f73; font-size: 14px; }
+        .mobile-app-settings-page .mas-version-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--brand-ink); font-size: 14px; }
         .mobile-app-settings-page .mas-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-        .mobile-app-settings-page .mas-badge.yes { background: #ffe3ea; color: #d1174a; }
-        .mobile-app-settings-page .mas-badge.no { background: #e7f5f7; color: #005f73; }
-        .mobile-app-settings-page .mas-view-btn { background: none; border: 1px solid #cfe6ec; color: #005f73; padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-        .mobile-app-settings-page .mas-view-btn:hover { background: #e7f5f7; }
+        .mobile-app-settings-page .mas-badge.yes { background: var(--rose-94); color: var(--rose-55); }
+        .mobile-app-settings-page .mas-badge.no { background: var(--brand-50); color: var(--brand-ink); }
+        .mobile-app-settings-page .mas-view-btn { background: none; border: 1px solid var(--brand-200); color: var(--brand-ink); padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .mobile-app-settings-page .mas-view-btn:hover { background: var(--brand-50); }
         .mobile-app-settings-page .mas-field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
-        .mobile-app-settings-page .mas-field label { font-size: 13px; font-weight: 600; color: #334155; display: flex; align-items: center; gap: 6px; }
-        .mobile-app-settings-page .mas-field label i { color: #005f73; }
-        .mobile-app-settings-page .mas-input { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; box-sizing: border-box; }
-        .mobile-app-settings-page .mas-input:focus { outline: none; border-color: #005f73; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
-        .mobile-app-settings-page .mas-input-error { border-color: #d1174a; }
-        .mobile-app-settings-page .mas-error-text { color: #d1174a; font-size: 12px; }
+        .mobile-app-settings-page .mas-field label { font-size: 13px; font-weight: 600; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+        .mobile-app-settings-page .mas-field label i { color: var(--brand-ink); }
+        .mobile-app-settings-page .mas-input { width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; box-sizing: border-box; }
+        .mobile-app-settings-page .mas-input:focus { outline: none; border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
+        .mobile-app-settings-page .mas-input-error { border-color: var(--rose-55); }
+        .mobile-app-settings-page .mas-error-text { color: var(--rose-55); font-size: 12px; }
         .mobile-app-settings-page .mas-hint { color: #94a3b8; font-size: 12px; }
-        .mobile-app-settings-page .static-field-label { display: block; font-size: 12px; font-weight: 600; color: #52606d; margin-bottom: 8px; }
-        .mobile-app-settings-page .mas-toggle { display: inline-flex; background: #f1f5f8; border: 1px solid #e2e8f0; border-radius: 8px; padding: 3px; gap: 3px; }
-        .mobile-app-settings-page .mas-toggle button { border: none; background: transparent; padding: 8px 22px; border-radius: 6px; font-size: 13px; font-weight: 600; color: #52606d; cursor: pointer; transition: all .15s ease; }
+        .mobile-app-settings-page .static-field-label { display: block; font-size: 12px; font-weight: 600; color: var(--slate-48); margin-bottom: 8px; }
+        .mobile-app-settings-page .mas-toggle { display: inline-flex; background: var(--panel-soft); border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 3px; }
+        .mobile-app-settings-page .mas-toggle button { border: none; background: transparent; padding: 8px 22px; border-radius: 6px; font-size: 13px; font-weight: 600; color: var(--slate-48); cursor: pointer; transition: all .15s ease; }
         .mobile-app-settings-page .mas-toggle button.active { background: #005f73; color: #fff; }
         .mobile-app-settings-page .mas-switch { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; }
-        .mobile-app-settings-page .mas-switch-track { position: relative; width: 44px; height: 24px; flex: none; background: #cbd5e1; border-radius: 999px; transition: background .15s ease; }
-        .mobile-app-settings-page .mas-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: #fff; border-radius: 50%; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s ease; }
+        .mobile-app-settings-page .mas-switch-track { position: relative; width: 44px; height: 24px; flex: none; background: var(--blue-87); border-radius: 999px; transition: background .15s ease; }
+        .mobile-app-settings-page .mas-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: var(--panel); border-radius: 50%; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s ease; }
         .mobile-app-settings-page .mas-switch.on .mas-switch-track { background: #005f73; }
         .mobile-app-settings-page .mas-switch.on .mas-switch-track::after { transform: translateX(20px); }
-        .mobile-app-settings-page .mas-switch-label { font-size: 13px; font-weight: 600; color: #52606d; }
+        .mobile-app-settings-page .mas-switch-label { font-size: 13px; font-weight: 600; color: var(--slate-48); }
         .mobile-app-settings-page .field-cell-inline { flex-direction: row; align-items: center; justify-content: space-between; }
         .mobile-app-settings-page .field-cell-inline .static-field-label { margin-bottom: 0; }
         .mobile-app-settings-page .mas-check-row { flex-direction: row; align-items: center; gap: 9px; cursor: pointer; user-select: none; }
         .mobile-app-settings-page .mas-check { width: 17px; height: 17px; flex: none; accent-color: #005f73; cursor: pointer; }
-        .mobile-app-settings-page .mas-check-label { font-size: 13px; font-weight: 600; color: #334155; }
-        .mobile-app-settings-page .mas-rte { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
-        .mobile-app-settings-page .mas-rte-toolbar { display: flex; gap: 2px; padding: 6px 8px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
-        .mobile-app-settings-page .mas-rte-toolbar button { width: 32px; height: 32px; border: none; background: transparent; border-radius: 6px; color: #475569; cursor: pointer; font-size: 15px; }
-        .mobile-app-settings-page .mas-rte-toolbar button:hover { background: #e2e8f0; color: #005f73; }
-        .mobile-app-settings-page .mas-rte-area { min-height: 150px; max-height: 300px; overflow-y: auto; padding: 12px 14px; font-size: 14px; line-height: 1.6; color: #1e293b; }
+        .mobile-app-settings-page .mas-check-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+        .mobile-app-settings-page .mas-rte { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+        .mobile-app-settings-page .mas-rte-toolbar { display: flex; gap: 2px; padding: 6px 8px; background: var(--surface-sunken); border-bottom: 1px solid var(--line); }
+        .mobile-app-settings-page .mas-rte-toolbar button { width: 32px; height: 32px; border: none; background: transparent; border-radius: 6px; color: var(--blue-45); cursor: pointer; font-size: 15px; }
+        .mobile-app-settings-page .mas-rte-toolbar button:hover { background: var(--line); color: var(--brand-ink); }
+        .mobile-app-settings-page .mas-rte-area { min-height: 150px; max-height: 300px; overflow-y: auto; padding: 12px 14px; font-size: 14px; line-height: 1.6; color: var(--ink); }
         .mobile-app-settings-page .mas-rte-area:focus { outline: none; }
         .mobile-app-settings-page .mas-rte-area:empty:before { content: attr(data-placeholder); color: #94a3b8; }
-        .mobile-app-settings-page .mas-summary-html { font-size: 14px; line-height: 1.7; color: #334155; }
+        .mobile-app-settings-page .mas-summary-html { font-size: 14px; line-height: 1.7; color: var(--ink-2); }
         .mobile-app-settings-page .mas-summary-html ul, .mobile-app-settings-page .mas-summary-html ol { padding-left: 22px; }
         .mobile-app-settings-page .wcm-section-header { flex-wrap: wrap; gap: 10px; }
         .mobile-app-settings-page .wcm-section-title { display: inline-flex; align-items: center; }
-        .mobile-app-settings-page .mas-section-sub { font-size: 12px; color: #64748b; margin: 4px 0 0; }
+        .mobile-app-settings-page .mas-section-sub { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
         .mobile-app-settings-page .wcm-btn-primary-custom { display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #005f73 0%, #004a5a 100%); background-image: linear-gradient(135deg, #005f73 0%, #004a5a 100%); color: #fff; border: none; padding: 8px 20px; border-radius: 6px; font-weight: 600; }
         .mobile-app-settings-page .wcm-btn-primary-custom:hover { color: #fff; box-shadow: 0 4px 12px rgba(0,96,115,0.2); }
-        .mobile-app-settings-page .mas-slider-thumb { width: 84px; height: 52px; border-radius: 8px; object-fit: cover; border: 1px solid #e2e8f0; background: #f1f5f8; }
+        .mobile-app-settings-page .mas-slider-thumb { width: 84px; height: 52px; border-radius: 8px; object-fit: cover; border: 1px solid var(--line); background: var(--panel-soft); }
         .mobile-app-settings-page .mas-carousel { display: flex; align-items: center; justify-content: center; gap: 18px; }
-        .mobile-app-settings-page .mas-carousel-nav { width: 42px; height: 42px; border-radius: 50%; border: 1px solid #e2e8f0; background: #fff; color: #005f73; font-size: 18px; cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; transition: all .15s ease; }
+        .mobile-app-settings-page .mas-carousel-nav { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--brand-ink); font-size: 18px; cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; transition: all .15s ease; }
         .mobile-app-settings-page .mas-carousel-nav:hover:not(:disabled) { background: #005f73; color: #fff; border-color: #005f73; }
         .mobile-app-settings-page .mas-carousel-nav:disabled { opacity: .4; cursor: not-allowed; }
         .mobile-app-settings-page .mas-phone { width: 270px; background: #1e293b; border-radius: 34px; padding: 12px 12px 16px; box-shadow: 0 12px 34px rgba(15,23,42,0.28); position: relative; }
         .mobile-app-settings-page .mas-phone-notch { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 110px; height: 20px; background: #1e293b; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; z-index: 2; }
-        .mobile-app-settings-page .mas-phone-screen { background: #fff; border-radius: 24px; padding: 34px 18px 18px; min-height: 360px; display: flex; flex-direction: column; }
+        .mobile-app-settings-page .mas-phone-screen { background: var(--panel); border-radius: 24px; padding: 34px 18px 18px; min-height: 360px; display: flex; flex-direction: column; }
         .mobile-app-settings-page .mas-slide-text { text-align: center; margin-bottom: 16px; }
-        .mobile-app-settings-page .mas-slide-line1 { font-size: 18px; font-weight: 700; color: #1e293b; line-height: 1.3; }
-        .mobile-app-settings-page .mas-slide-line2 { font-size: 13px; color: #64748b; margin-top: 6px; line-height: 1.4; }
-        .mobile-app-settings-page .mas-slide-image { flex: 1; border-radius: 14px; overflow: hidden; background: #f1f5f8; display: flex; align-items: center; justify-content: center; min-height: 180px; }
+        .mobile-app-settings-page .mas-slide-line1 { font-size: 18px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+        .mobile-app-settings-page .mas-slide-line2 { font-size: 13px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+        .mobile-app-settings-page .mas-slide-image { flex: 1; border-radius: 14px; overflow: hidden; background: var(--panel-soft); display: flex; align-items: center; justify-content: center; min-height: 180px; }
         .mobile-app-settings-page .mas-slide-image img { width: 100%; height: 100%; object-fit: cover; }
         .mobile-app-settings-page .mas-slide-dots { display: flex; justify-content: center; gap: 7px; margin-top: 14px; }
-        .mobile-app-settings-page .mas-dot { width: 7px; height: 7px; border-radius: 50%; border: none; background: #cbd5e1; padding: 0; cursor: pointer; transition: all .15s ease; }
+        .mobile-app-settings-page .mas-dot { width: 7px; height: 7px; border-radius: 50%; border: none; background: var(--blue-87); padding: 0; cursor: pointer; transition: all .15s ease; }
         .mobile-app-settings-page .mas-dot.active { background: #005f73; width: 20px; border-radius: 4px; }
         .mobile-app-settings-page .mas-slide-actions { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
         .mobile-app-settings-page .mas-slide-action { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
         .mobile-app-settings-page .mas-slide-action:hover { background: rgba(255,255,255,0.22); }
         .mobile-app-settings-page .mas-slide-action.danger:hover { background: #d1174a; border-color: #d1174a; }
-        .mobile-app-settings-page .mas-cdn-link { color: #005f73; font-size: 12px; word-break: break-all; }
-        .mobile-app-settings-page .mas-flag-thumb { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: #f1f5f8; flex-shrink: 0; }
-        .mobile-app-settings-page .mas-row-strong { font-weight: 600; color: #1e293b; }
-        .mobile-app-settings-page .mas-inline-select { padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; background: #fff; color: #334155; cursor: pointer; }
-        .mobile-app-settings-page .mas-inline-select:focus { outline: none; border-color: #005f73; }
+        .mobile-app-settings-page .mas-cdn-link { color: var(--brand-ink); font-size: 12px; word-break: break-all; }
+        .mobile-app-settings-page .mas-flag-thumb { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--panel-soft); flex-shrink: 0; }
+        .mobile-app-settings-page .mas-row-strong { font-weight: 600; color: var(--ink); }
+        .mobile-app-settings-page .mas-inline-select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; background: var(--panel); color: var(--ink-2); cursor: pointer; }
+        .mobile-app-settings-page .mas-inline-select:focus { outline: none; border-color: var(--brand-ink); }
         .mobile-app-settings-page .mas-switch-wrap { display: inline-flex; align-items: center; gap: 9px; }
-        .mobile-app-settings-page .mas-switch { position: relative; width: 40px; height: 22px; border-radius: 999px; border: none; background: #cbd5e1; cursor: pointer; padding: 0; transition: background .18s ease; flex-shrink: 0; }
+        .mobile-app-settings-page .mas-switch { position: relative; width: 40px; height: 22px; border-radius: 999px; border: none; background: var(--blue-87); cursor: pointer; padding: 0; transition: background .18s ease; flex-shrink: 0; }
         .mobile-app-settings-page .mas-switch.on { background: #146a62; }
-        .mobile-app-settings-page .mas-switch .mas-switch-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: transform .18s ease; }
+        .mobile-app-settings-page .mas-switch .mas-switch-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: transform .18s ease; }
         .mobile-app-settings-page .mas-switch.on .mas-switch-knob { transform: translateX(18px); }
         .mobile-app-settings-page .mas-switch-label { font-size: 12px; font-weight: 600; min-width: 56px; text-align: left; }
-        .mobile-app-settings-page .mas-switch-label.on { color: #146a62; }
+        .mobile-app-settings-page .mas-switch-label.on { color: var(--success); }
         .mobile-app-settings-page .mas-switch-label.off { color: #94a3b8; }
+        .mobile-app-settings-page .mas-switch:disabled { opacity: .55; cursor: not-allowed; }
+        .mobile-app-settings-page .mas-switch.danger.on { background: #d1174a; }
+        .mobile-app-settings-page .mas-maint-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 20px; border-top: 1px solid var(--panel-soft); }
+        .mobile-app-settings-page .mas-maint-name { font-size: 14px; font-weight: 700; color: var(--slate-28); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .mobile-app-settings-page .mas-maint-note { font-size: 13px; color: var(--muted); margin-top: 4px; }
+        .mobile-app-settings-page .mas-maint-note.error { color: var(--red-50); }
+        .mobile-app-settings-page .mas-maint-link { background: none; border: none; padding: 0; margin-left: 8px; color: var(--brand-ink); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: underline; }
         .mobile-app-settings-page .mas-icon-btn { background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 15px; padding: 4px; border-radius: 6px; }
-        .mobile-app-settings-page .mas-icon-btn:hover { color: #d1174a; background: #ffe3ea; }
+        .mobile-app-settings-page .mas-icon-btn:hover { color: var(--rose-55); background: var(--rose-94); }
         .mobile-app-settings-page .mas-minver { position: relative; margin-left: auto; }
-        .mobile-app-settings-page .mas-minver-btn { display: inline-flex; align-items: center; gap: 8px; height: 100%; min-height: 44px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 14px; font-size: 13px; font-weight: 600; color: #334155; cursor: pointer; transition: all .15s ease; }
-        .mobile-app-settings-page .mas-minver-btn:hover, .mobile-app-settings-page .mas-minver-btn.open { border-color: #005f73; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
-        .mobile-app-settings-page .mas-minver-btn > i.ti-shield-check { color: #005f73; font-size: 16px; }
-        .mobile-app-settings-page .mas-minver-label { color: #64748b; font-weight: 600; }
-        .mobile-app-settings-page .mas-minver-value { background: #e7f5f7; color: #005f73; padding: 3px 10px; border-radius: 999px; font-weight: 700; }
-        .mobile-app-settings-page .mas-minver-menu { position: absolute; top: calc(100% + 6px); right: 0; min-width: 220px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 12px 30px rgba(15,23,42,0.16); padding: 6px; z-index: 30; max-height: 280px; overflow-y: auto; }
+        .mobile-app-settings-page .mas-minver-btn { display: inline-flex; align-items: center; gap: 8px; height: 100%; min-height: 44px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0 14px; font-size: 13px; font-weight: 600; color: var(--ink-2); cursor: pointer; transition: all .15s ease; }
+        .mobile-app-settings-page .mas-minver-btn:hover, .mobile-app-settings-page .mas-minver-btn.open { border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
+        .mobile-app-settings-page .mas-minver-btn > i.ti-shield-check { color: var(--brand-ink); font-size: 16px; }
+        .mobile-app-settings-page .mas-minver-label { color: var(--muted); font-weight: 600; }
+        .mobile-app-settings-page .mas-minver-value { background: var(--brand-50); color: var(--brand-ink); padding: 3px 10px; border-radius: 999px; font-weight: 700; }
+        .mobile-app-settings-page .mas-minver-menu { position: absolute; top: calc(100% + 6px); right: 0; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(15,23,42,0.16); padding: 6px; z-index: 30; max-height: 280px; overflow-y: auto; }
         .mobile-app-settings-page .mas-minver-menu-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #94a3b8; padding: 8px 10px 6px; }
-        .mobile-app-settings-page .mas-minver-item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; padding: 9px 10px; border-radius: 7px; font-size: 13px; font-weight: 600; color: #334155; cursor: pointer; text-align: left; }
-        .mobile-app-settings-page .mas-minver-item i.ti-package { color: #005f73; }
-        .mobile-app-settings-page .mas-minver-item:hover { background: #f1f5f8; }
-        .mobile-app-settings-page .mas-minver-item.active { background: #e7f5f7; }
+        .mobile-app-settings-page .mas-minver-item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; padding: 9px 10px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--ink-2); cursor: pointer; text-align: left; }
+        .mobile-app-settings-page .mas-minver-item i.ti-package { color: var(--brand-ink); }
+        .mobile-app-settings-page .mas-minver-item:hover { background: var(--panel-soft); }
+        .mobile-app-settings-page .mas-minver-item.active { background: var(--brand-50); }
         .mobile-app-settings-page .mas-status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-        .mobile-app-settings-page .mas-status-badge.active { background: #e3f5ea; color: #146a62; }
-        .mobile-app-settings-page .mas-status-badge.completed { background: #e2e8f0; color: #475569; }
+        .mobile-app-settings-page .mas-status-badge.active { background: var(--success-bg); color: var(--success); }
+        .mobile-app-settings-page .mas-status-badge.completed { background: var(--line); color: var(--blue-45); }
         .mobile-app-settings-page .mas-status-badge i { font-size: 8px; }
-        .mobile-app-settings-page .mas-jfilter-select { min-height: 44px; padding: 0 38px 0 14px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; font-weight: 600; color: #334155; background-color: #fff; cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23006073' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
-        .mobile-app-settings-page .mas-jfilter-select:focus { outline: none; border-color: #005f73; box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
-        .mobile-app-settings-page .mas-checkbox { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; color: #334155; cursor: pointer; }
+        .mobile-app-settings-page .mas-jfilter-select { min-height: 44px; padding: 0 38px 0 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); background-color: var(--panel); cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23006073' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+        .mobile-app-settings-page .mas-jfilter-select:focus { outline: none; border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgba(0,96,115,0.12); }
+        .mobile-app-settings-page .mas-checkbox { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
         .mobile-app-settings-page .mas-checkbox input { width: 17px; height: 17px; accent-color: #005f73; cursor: pointer; }
       `}</style>
 
@@ -396,7 +466,7 @@ export default function MobileAppSettingsPage() {
           <span className="page-header-icon-box"><Icon className="fa fa-mobile" /></span>
           <div>
             <h2>Mobile App Settings</h2>
-            <p>Version policy, home screen sliders, login methods and preparation journeys of the mobile app.</p>
+            <p>Version policy, maintenance mode, home screen sliders, login methods and preparation journeys of the mobile app.</p>
           </div>
         </div>
       </div>
@@ -440,6 +510,68 @@ export default function MobileAppSettingsPage() {
       )}
 
       </div>
+
+      {/* ── Maintenance Mode ── */}
+      {canSwitchMaintenance && (
+      <div className="wcm-section-card">
+        <div className="wcm-section-header">
+          <div>
+            <h2 className="wcm-section-title"><Icon className="ti ti-settings" style={{ marginRight: '10px' }} />Maintenance Mode</h2>
+            <p className="mas-section-sub">While an app is under maintenance, everyone who opens it sees a maintenance page and cannot use the app until this is switched off.</p>
+          </div>
+        </div>
+        {[
+          {
+            app: 'students', name: 'Crispr Students App',
+            loading: metaLoading, enabled: studentsMaintenance, error: metaError, retry: loadMetadata,
+          },
+          {
+            app: 'pyq', name: 'Crispr PYQ App',
+            loading: pyqMaintenance.loading, enabled: pyqMaintenance.enabled, error: pyqMaintenance.error, retry: loadPyqMaintenance,
+          },
+        ].map((row) => (
+          <div className="mas-maint-row" key={row.app}>
+            <div>
+              <div className="mas-maint-name">
+                {row.name}
+                {row.enabled === true && <span className="mas-badge yes">Under maintenance</span>}
+                {row.enabled === false && <span className="mas-badge no">Open to users</span>}
+              </div>
+              {row.loading ? (
+                <div className="mas-maint-note">Checking…</div>
+              ) : row.error ? (
+                <div className="mas-maint-note error">
+                  {row.error}
+                  <button type="button" className="mas-maint-link" onClick={row.retry}>Retry</button>
+                </div>
+              ) : row.enabled === null ? (
+                <div className="mas-maint-note error">This server does not report a maintenance mode for the app yet.</div>
+              ) : (
+                <div className="mas-maint-note">
+                  {row.enabled ? 'Users see the maintenance page and cannot use the app.' : 'The app works as usual.'}
+                </div>
+              )}
+            </div>
+            <div className="mas-switch-wrap">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={row.enabled === true}
+                aria-label={`${row.name} maintenance mode`}
+                className={`mas-switch danger${row.enabled === true ? ' on' : ''}`}
+                disabled={row.loading || row.enabled === null || !!maintenanceSaving || metaSaving}
+                onClick={() => toggleMaintenance(row.app)}
+              >
+                <span className="mas-switch-knob" />
+              </button>
+              <span className={`mas-switch-label ${row.enabled === true ? 'on' : 'off'}`} style={row.enabled === true ? { color: 'var(--rose-55)' } : undefined}>
+                {maintenanceSaving === row.app ? 'Saving…' : row.enabled === true ? 'On' : 'Off'}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+      )}
 
       {/* ── App Home Screen Sliders ── */}
       <div className="wcm-section-card">
@@ -524,7 +656,7 @@ export default function MobileAppSettingsPage() {
         })() : (
           <div className="qar-empty-state" style={{ border: 'none', background: 'transparent' }}>
             <Icon className="ti ti-image" />
-            <h4>No Sliders Configured</h4>
+            <h4>No sliders configured</h4>
             <p>The app metadata has no home screen sliders.</p>
           </div>
         )}
@@ -567,7 +699,7 @@ export default function MobileAppSettingsPage() {
               <th>Country Name</th>
               <th>Country Code</th>
               <th>Default OTP Mode</th>
-              {canEditSettings && <th style={{ width: 170 }} />}
+              {canEditSettings && <th style={{ width: 64 }} aria-label="Actions" />}
             </tr>
           </thead>
           <tbody>
@@ -585,12 +717,10 @@ export default function MobileAppSettingsPage() {
                 <td>{m.defaultOTPMode || '—'}</td>
                 {canEditSettings && (
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button type="button" className="btn btn-default btn-xs" disabled={metaSaving} onClick={() => setEditor({ kind: 'country', index: i, draft: { ...m } })}>
-                      <Icon className="ti ti-pencil" /> Edit
-                    </button>{' '}
-                    <button type="button" className="btn btn-danger btn-xs" disabled={metaSaving || loginCountries.length <= 1} title={loginCountries.length <= 1 ? 'The app needs at least one country to sign users in' : undefined} onClick={() => removeCountry(i)}>
-                      <Icon className="ti ti-trash" /> Remove
-                    </button>
+                    <ActionMenu label="Country actions" disabled={metaSaving} items={[
+                      { icon: 'ti-pencil', label: 'Edit', onClick: () => setEditor({ kind: 'country', index: i, draft: { ...m } }) },
+                      { icon: 'ti-trash', label: 'Remove', danger: true, disabled: loginCountries.length <= 1, title: loginCountries.length <= 1 ? 'The app needs at least one country to sign users in' : undefined, onClick: () => removeCountry(i) },
+                    ]} />
                   </td>
                 )}
               </tr>
@@ -599,7 +729,7 @@ export default function MobileAppSettingsPage() {
                 <td colSpan={canEditSettings ? 4 : 3} style={{ textAlign: 'center', padding: '40px' }}>
                   <div className="qar-empty-state" style={{ border: 'none', background: 'transparent' }}>
                     <Icon className="ti ti-world" />
-                    <h4>No Login Methods</h4>
+                    <h4>No login methods</h4>
                     <p>The app metadata lists no supported countries.</p>
                   </div>
                 </td>
@@ -649,7 +779,7 @@ export default function MobileAppSettingsPage() {
               <th>Nick Name</th>
               <th>Date of Exam</th>
               <th style={{ textAlign: 'center' }}>Status</th>
-              {canEditJourneys && <th style={{ width: '60px', textAlign: 'center' }}>Actions</th>}
+              {canEditJourneys && <th style={{ width: '60px', textAlign: 'center' }} aria-label="Actions" />}
             </tr>
           </thead>
           {journeysLoading ? (
@@ -692,11 +822,13 @@ export default function MobileAppSettingsPage() {
             )) : (
               <tr>
                 <td colSpan={canEditJourneys ? 6 : 5} style={{ textAlign: 'center', padding: '40px' }}>
-                  <div className="qar-empty-state" style={{ border: 'none', background: 'transparent' }}>
+                  {journeysError ? (
+                    <StateBlock error title="Could not load the preparation journeys" onRetry={() => loadJourneys(journeyFilter)}>{journeysError}</StateBlock>
+                  ) : <div className="qar-empty-state">
                     <Icon className="ti ti-rocket" />
-                    <h4>No Preparation Journeys</h4>
+                    <h4>No preparation journeys</h4>
                     <p>{journeyFilter === 'completed' ? 'No completed journeys yet.' : !canEditJourneys ? 'No preparation journeys to show.' : journeyFilter === 'active' ? 'No active journeys. Add one to get started.' : 'Add a preparation journey to get started.'}</p>
-                  </div>
+                  </div>}
                 </td>
               </tr>
             )}
@@ -834,7 +966,7 @@ export default function MobileAppSettingsPage() {
                   </div>
                   <div className="form-group">
                     <label>Date of Exam <span className="required">*</span></label>
-                    <input type="date" className="form-input" value={journeyExamDate} onChange={(e) => setJourneyExamDate(e.target.value)} />
+                    <DateInput type="date" className="form-input" value={journeyExamDate} onChange={(e) => setJourneyExamDate(e.target.value)} />
                   </div>
                 </div>
                 <div className="form-row full">

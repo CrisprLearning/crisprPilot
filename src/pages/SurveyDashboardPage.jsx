@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
+import DateInput from '../components/DatePicker';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import { Can, usePermission } from '../lib/userStore';
@@ -26,6 +27,8 @@ import {
   surveyFromSchema,
 } from '../lib/surveysApi';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import Select from '../components/Select';
 import { confirmDialog } from '../components/DialogHost';
 import { formatInstitute, instituteDay, instituteToday } from '../lib/instituteTime';
@@ -120,7 +123,7 @@ function BatchMultiSelect({ batches, selected, onChange, disabled }) {
                   onChange={() => toggle(batch.id)}
                   onClick={(e) => e.stopPropagation()}
                 />
-                <span>{batch.name}</span>
+                <span>{batch.label || batch.name}</span>
               </label>
             ))
           )}
@@ -318,9 +321,9 @@ export default function SurveyDashboardPage() {
   const optionsNotice = optionsLoading ? (
     <span className="field-hint">Loading batches…</span>
   ) : optionsError ? (
-    <span className="field-hint" style={{ color: '#b0123f' }}>
+    <span className="field-hint" style={{ color: 'var(--danger)' }}>
       {optionsError}{' '}
-      <button type="button" className="legacy-btn legacy-btn-default" onClick={loadOptions}>Retry</button>
+      <button type="button" className="legacy-btn legacy-btn-default" onClick={loadOptions}><Icon className="ti ti-reload" /> Retry</button>
     </span>
   ) : null;
 
@@ -333,8 +336,10 @@ export default function SurveyDashboardPage() {
   const [listPageSize, setListPageSize] = useState(20);
 
   // ─── Load surveys ──────────────────────────────────────────────────────────
+  const [surveysError, setSurveysError] = useState('');
   const loadSurveys = useCallback(async () => {
     setSurveysLoading(true);
+    setSurveysError('');
     try {
       const resp = await listSurveys({
         status: listStatusFilter === 'all' ? undefined
@@ -345,7 +350,7 @@ export default function SurveyDashboardPage() {
       const rows = resp?.data || resp?.surveys || (Array.isArray(resp) ? resp : []) || [];
       setSurveys(rows.map(surveyFromSchema));
     } catch (error) {
-      showToast('error', 'Load failed', error?.response?.data?.error?.message || error?.response?.data?.message || error.message || 'Could not load surveys.');
+      setSurveysError(error?.response?.data?.error?.message || error?.response?.data?.message || error.message || 'Please try again.');
       setSurveys([]);
     } finally {
       setSurveysLoading(false);
@@ -388,7 +393,7 @@ export default function SurveyDashboardPage() {
     return next;
   }, [surveys, listResponseFilter, listSearch]);
 
-  const hasActiveListFilters = listSearch.trim() !== '' || listStatusFilter !== 'all' || listResponseFilter !== 'all' || listAudienceFilter !== '';
+  const hasActiveListFilters = listStatusFilter !== 'all' || listResponseFilter !== 'all' || listAudienceFilter !== '';
 
   // ─── Survey List Pagination (client-side) ───────────────────────────────────
   const listTotalPages = Math.max(1, Math.ceil(filteredSurveys.length / listPageSize));
@@ -450,7 +455,7 @@ export default function SurveyDashboardPage() {
   // Search, batch and date filters are applied by the API.
   const filteredResponses = activeSurvey?.responses || [];
 
-  const hasActiveRsFilters = rsSearch || rsBatches.length || rsFrom || rsTo;
+  const hasActiveRsFilters = Boolean(rsBatches.length || rsFrom || rsTo);
   const rsModalFilterCount = (rsBatches.length ? 1 : 0) + (rsFrom ? 1 : 0) + (rsTo ? 1 : 0);
   const hasRsModalFilters = rsModalFilterCount > 0;
 
@@ -495,13 +500,8 @@ export default function SurveyDashboardPage() {
   }
 
   function openStudentProfile(r) {
-    if (!r || r.isAnonymous) return;
-    window.localStorage.setItem('selectedStudent', JSON.stringify({
-      id: r.candidateId,
-      name: r.studentName,
-      email: r.studentEmail,
-    }));
-    window.open(`${window.location.origin}/candidate-detail`, '_blank', 'noopener,noreferrer');
+    if (!r || r.isAnonymous || !r.candidateId) return;
+    window.open(`${window.location.origin}/candidate-detail?id=${encodeURIComponent(r.candidateId)}`, '_blank', 'noopener,noreferrer');
   }
 
   // GET /admin/survey/{id}/responses/export streams every response matching
@@ -739,16 +739,7 @@ export default function SurveyDashboardPage() {
           </div>
 
           <div className="filter-bar" style={{ marginBottom: '24px' }}>
-            <div className="search-wrapper">
-              <Icon className={`ti ${listSearch ? 'ti-close' : 'ti-search'}`} onClick={() => setListSearch('')} aria-hidden="true" />
-              <input aria-label="Search surveys by title or brief"
-                type="text"
-                className="search-input"
-                value={listSearch}
-                onChange={(e) => setListSearch(e.target.value)}
-                placeholder="Search surveys by title or brief..."
-              />
-            </div>
+            <SearchBar value={listSearch} onChange={setListSearch} placeholder="Search surveys by title or brief..." />
 
             <FilterDropdown
               label="All Statuses"
@@ -788,7 +779,7 @@ export default function SurveyDashboardPage() {
 
             {hasActiveListFilters && (
               <button type="button" className="filter-clear-btn" onClick={() => {
-                setListSearch(''); setListStatusFilter('all'); setListResponseFilter('all'); setListAudienceFilter('');
+                setListStatusFilter('all'); setListResponseFilter('all'); setListAudienceFilter('');
               }}>
                 <Icon className="ti ti-close" /> Clear
               </button>
@@ -805,7 +796,7 @@ export default function SurveyDashboardPage() {
                   <th>Anonymous</th>
                   <th>Status</th>
                   <th>Responses</th>
-                  <th style={{ width: '80px', textAlign: 'center' }}>Action</th>
+                  <th style={{ width: '80px', textAlign: 'center' }} aria-label="Actions" />
                 </tr>
               </thead>
               {surveysLoading ? (
@@ -836,7 +827,7 @@ export default function SurveyDashboardPage() {
                           <button
                             type="button"
                             onClick={() => setAudienceModalSurvey(s)}
-                            style={{ background: 'none', border: 'none', padding: 0, color: '#005f73', fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' }}
+                            style={{ background: 'none', border: 'none', padding: 0, color: 'var(--brand-ink)', fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' }}
                           >
                             {s.audienceLabel}
                           </button>
@@ -851,12 +842,12 @@ export default function SurveyDashboardPage() {
                         {timeWindowLabel(s)}
                       </div>
                     </td>
-                    <td>{s.anonymousSubmissionsAllowed ? <span style={{ color: '#005f73', fontWeight: 'bold' }}>Yes</span> : <span style={{ color: '#d1174a', fontWeight: 'bold' }}>No</span>}</td>
+                    <td>{s.anonymousSubmissionsAllowed ? <span style={{ color: 'var(--brand-ink)', fontWeight: 'bold' }}>Yes</span> : <span style={{ color: 'var(--rose-55)', fontWeight: 'bold' }}>No</span>}</td>
                     <td>
                       <SurveyStatus survey={s} />
                     </td>
                     <td>
-                      <span className="courses-badge" style={{ fontWeight: 'bold', background: '#f0f5fa', color: '#005f73', padding: '4px 12px', borderRadius: '12px' }}>
+                      <span className="courses-badge" style={{ fontWeight: 'bold', background: 'var(--panel-soft)', color: 'var(--brand-ink)', padding: '4px 12px', borderRadius: '12px' }}>
                         {s.responseCount}
                       </span>
                     </td>
@@ -867,11 +858,11 @@ export default function SurveyDashboardPage() {
                 )) : (
                   <tr>
                     <td colSpan={7} style={{ textAlign: 'center', padding: '40px' }}>
-                      <div className="qar-empty-state" style={{ border: 'none', background: 'transparent' }}>
-                        <Icon className="ti ti-search" />
-                        <h4>No Surveys Found</h4>
-                        <p>Adjust your filters or create a new survey.</p>
-                      </div>
+                      {surveysError ? (
+                        <StateBlock error title="Could not load surveys" onRetry={loadSurveys}>{surveysError}</StateBlock>
+                      ) : (
+                        <StateBlock icon="ti-search" title="No surveys found">{hasActiveListFilters || listSearch.trim() ? 'No survey matches the search and filters.' : 'No survey has been created yet.'}</StateBlock>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -980,7 +971,7 @@ export default function SurveyDashboardPage() {
                   {csWindowType === 'strict' && (
                     <label className="field-cell">
                       <div className="float-field float-always date-custom">
-                        <input
+                        <DateInput
                           type="datetime-local"
                           className="float-control"
                           value={csDeadline}
@@ -1121,8 +1112,8 @@ export default function SurveyDashboardPage() {
           {/* Consolidated summary — aggregated server-side over the whole
               filtered response set (§4.3), so it stays correct across pages. */}
           {summary && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', marginBottom: '20px', fontSize: '13px', color: '#64748b' }}>
-              <span><strong style={{ color: '#005f73', fontSize: '16px' }}>{summary.totalResponses ?? rsTotal}</strong> total responses</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', marginBottom: '20px', fontSize: '13px', color: 'var(--muted)' }}>
+              <span><strong style={{ color: 'var(--brand-ink)', fontSize: '16px' }}>{summary.totalResponses ?? rsTotal}</strong> total responses</span>
               {Number(summary.anonymousCount) > 0 && <span><strong style={{ color: 'var(--ink)' }}>{summary.anonymousCount}</strong> anonymous</span>}
               {summary.lastResponseAt && <span>Last response {formatDateTime(new Date(Number(summary.lastResponseAt) * 1000).toISOString())}</span>}
             </div>
@@ -1131,7 +1122,7 @@ export default function SurveyDashboardPage() {
           {summaryLoading && !summary ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginBottom: '24px' }}>
               {Array.from({ length: 2 }, (_, i) => (
-                <div key={i} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: '12px', padding: '20px' }}>
+                <div key={i} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: '12px', padding: '20px' }}>
                   <div className="table-skeleton medium" style={{ marginBottom: '12px' }} />
                   <div className="table-skeleton medium" />
                 </div>
@@ -1148,17 +1139,17 @@ export default function SurveyDashboardPage() {
                   if (!sq.answered) return null;
                   const avg = Number(sq.average || 0).toFixed(1);
                   return (
-                    <div key={sq.o} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: '12px', padding: '20px' }}>
-                      <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>Avg. Rating on QN #{sq.o}</div>
+                    <div key={sq.o} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: '12px', padding: '20px' }}>
+                      <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>Avg. Rating on QN #{sq.o}</div>
                       <div style={{ fontWeight: 'bold', marginBottom: '16px', color: 'var(--ink)' }}>{q.text}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <span style={{ fontSize: '32px', fontWeight: 'bold', color: '#005f73', lineHeight: 1 }}>{avg}</span>
+                        <span style={{ fontSize: '32px', fontWeight: 'bold', color: 'var(--brand-ink)', lineHeight: 1 }}>{avg}</span>
                         <div style={{ display: 'flex', color: '#ffb703', fontSize: '20px', gap: '2px' }}>
                           {[1, 2, 3, 4, 5].map(star => (
                             <Icon key={star} className="fa fa-star" style={{ color: star <= Math.round(Number(avg)) ? '#ffb703' : '#d6dde0' }} />
                           ))}
                         </div>
-                        <span style={{ fontSize: '12px', color: '#64748b', marginLeft: 'auto' }}>{sq.answered} responses</span>
+                        <span style={{ fontSize: '12px', color: 'var(--muted)', marginLeft: 'auto' }}>{sq.answered} responses</span>
                       </div>
                     </div>
                   );
@@ -1168,8 +1159,8 @@ export default function SurveyDashboardPage() {
                   if (!sq.answered) return null;
                   const options = Array.isArray(sq.options) ? sq.options : [];
                   return (
-                    <div key={sq.o} style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: '12px', padding: '20px' }}>
-                      <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>Summary of QN #{sq.o}</div>
+                    <div key={sq.o} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: '12px', padding: '20px' }}>
+                      <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>Summary of QN #{sq.o}</div>
                       <div style={{ fontWeight: 'bold', marginBottom: '16px', color: 'var(--ink)' }}>{q.text}</div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {options.map((opt) => {
@@ -1178,9 +1169,9 @@ export default function SurveyDashboardPage() {
                             <div key={opt.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                                 <span style={{ fontWeight: '500' }}>{opt.label}</span>
-                                <span style={{ color: '#64748b' }}><strong>{pct}%</strong> <span style={{ opacity: 0.7 }}>({opt.count} responses)</span></span>
+                                <span style={{ color: 'var(--muted)' }}><strong>{pct}%</strong> <span style={{ opacity: 0.7 }}>({opt.count} responses)</span></span>
                               </div>
-                              <div style={{ width: '100%', height: '8px', background: '#f0f5fa', borderRadius: '4px', overflow: 'hidden' }}>
+                              <div style={{ width: '100%', height: '8px', background: 'var(--panel-soft)', borderRadius: '4px', overflow: 'hidden' }}>
                                 <div style={{ width: `${pct}%`, height: '100%', background: '#2e9da1', borderRadius: '4px' }}></div>
                               </div>
                             </div>
@@ -1197,16 +1188,7 @@ export default function SurveyDashboardPage() {
           ) : null}
 
           <div className="filter-bar" style={{ marginBottom: '12px' }}>
-            <div className="search-wrapper">
-              <Icon className={`ti ${rsSearch ? 'ti-close' : 'ti-search'}`} onClick={() => setRsSearch('')} aria-hidden="true" />
-              <input aria-label="Search by student name or email"
-                type="text"
-                className="search-input"
-                value={rsSearch}
-                onChange={(e) => setRsSearch(e.target.value)}
-                placeholder="Search by student name or email..."
-              />
-            </div>
+            <SearchBar value={rsSearch} onChange={setRsSearch} placeholder="Search by student name or email..." />
 
             <button
               type="button"
@@ -1219,7 +1201,7 @@ export default function SurveyDashboardPage() {
 
             {hasActiveRsFilters && (
               <button type="button" className="filter-clear-btn" onClick={() => {
-                setRsSearch(''); setRsCourse(''); setRsBatches([]); setRsFrom(''); setRsTo('');
+                setRsCourse(''); setRsBatches([]); setRsFrom(''); setRsTo('');
               }}>
                 <Icon className="ti ti-close" /> Clear
               </button>
@@ -1255,12 +1237,14 @@ export default function SurveyDashboardPage() {
                     <td className="qar-datetime">{formatDateTime(r.date)}</td>
                     <td>
                       {r.isAnonymous ? (
-                        <span style={{ fontStyle: 'italic', color: '#64748b' }}>Anonymous</span>
+                        <span style={{ fontStyle: 'italic', color: 'var(--muted)' }}>Anonymous</span>
+                      ) : !r.candidateId ? (
+                        r.studentName
                       ) : (
                         <a
-                          href={`${window.location.origin}/candidate-detail`}
+                          href={`${window.location.origin}/candidate-detail?id=${encodeURIComponent(r.candidateId)}`}
                           onClick={(e) => { e.preventDefault(); openStudentProfile(r); }}
-                          style={{ color: '#005f73', fontWeight: 500, cursor: 'pointer', textDecoration: 'none' }}
+                          style={{ color: 'var(--brand-ink)', fontWeight: 500, cursor: 'pointer', textDecoration: 'none' }}
                         >
                           {r.studentName}
                         </a>
@@ -1288,7 +1272,7 @@ export default function SurveyDashboardPage() {
                     <td colSpan={2 + activeSurvey.questions.length} style={{ textAlign: 'center', padding: '40px' }}>
                       <div className="qar-empty-state" style={{ border: 'none', background: 'transparent' }}>
                         <Icon className="ti ti-search" />
-                        <h4>No Responses Found</h4>
+                        <h4>No responses found</h4>
                         <p>Adjust your filters or wait for students to submit.</p>
                       </div>
                     </td>
@@ -1346,7 +1330,7 @@ export default function SurveyDashboardPage() {
                   <div className="asset-form-grid">
                     <label className="field-cell">
                       <div className="float-field float-always date-custom">
-                        <input
+                        <DateInput
                           type="datetime-local"
                           className="float-control"
                           value={rsFrom}
@@ -1362,7 +1346,7 @@ export default function SurveyDashboardPage() {
                     </label>
                     <label className="field-cell">
                       <div className="float-field float-always date-custom">
-                        <input
+                        <DateInput
                           type="datetime-local"
                           className="float-control"
                           value={rsTo}
@@ -1400,7 +1384,7 @@ export default function SurveyDashboardPage() {
                           disabled={optionsLoading}
                         >
                           <option value="">All Batches</option>
-                          {filteredBatchesForCourse.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                          {filteredBatchesForCourse.map((b) => <option key={b.id} value={b.id}>{b.label || b.name}</option>)}
                         </Select>
                         <span className="float-label">Batch</span>
                       </div>
@@ -1468,18 +1452,18 @@ export default function SurveyDashboardPage() {
               </div>
 
               <div>
-                <h4 style={{ color: '#005f73', marginBottom: '16px' }}>Configured Questions ({surveyToView.questions.length})</h4>
+                <h4 style={{ color: 'var(--brand-ink)', marginBottom: '16px' }}>Configured Questions ({surveyToView.questions.length})</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   {surveyToView.questions.map((q, i) => (
-                    <div key={i} style={{ border: '1px solid var(--line)', borderRadius: '12px', padding: '16px', background: '#f8fafc' }}>
+                    <div key={i} style={{ border: '1px solid var(--line)', borderRadius: '12px', padding: '16px', background: 'var(--surface-sunken)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
                         <strong style={{ color: 'var(--ink)', fontSize: '14px' }}>{i + 1}. {q.text}</strong>
-                        {q.required && <span style={{ color: '#d1174a', fontSize: '12px', fontWeight: 'bold' }}>Required</span>}
+                        {q.required && <span style={{ color: 'var(--rose-55)', fontSize: '12px', fontWeight: 'bold' }}>Required</span>}
                       </div>
-                      <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '12px' }}><Icon className="ti ti-info-circle" /> Type: {q.type}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '12px' }}><Icon className="ti ti-info-circle" /> Type: {q.type}</div>
                       
                       {q.type === 'Text Input' && (
-                        <input type="text" disabled placeholder="Text response block..." style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--line)', borderRadius: '6px', background: '#f0f5fa', color: '#a0aab2' }} />
+                        <input type="text" disabled placeholder="Text response block..." style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--line)', borderRadius: '6px', background: 'var(--panel-soft)', color: '#a0aab2' }} />
                       )}
                       {(q.type === 'Star Rating' || q.type === 'Rating') && (
                         <div style={{ display: 'flex', color: '#ffb703', fontSize: '24px', gap: '4px' }}>
@@ -1499,7 +1483,7 @@ export default function SurveyDashboardPage() {
                     </div>
                   ))}
                   {surveyToView.questions.length === 0 && (
-                    <div style={{ color: '#64748b', fontSize: '13px', fontStyle: 'italic' }}>No questions configured for this survey.</div>
+                    <div style={{ color: 'var(--muted)', fontSize: '13px', fontStyle: 'italic' }}>No questions configured for this survey.</div>
                   )}
                 </div>
               </div>
@@ -1519,7 +1503,7 @@ export default function SurveyDashboardPage() {
               <button type="button" className="crispr-modal-close" onClick={() => setAudienceModalSurvey(null)}><Icon className="ti ti-close" /></button>
             </div>
             <div className="crispr-modal-body">
-              <p style={{ margin: '0 0 16px', color: '#64748b', fontSize: '13px' }}>
+              <p style={{ margin: '0 0 16px', color: 'var(--muted)', fontSize: '13px' }}>
                 This survey is targeted to the following {audienceModalSurvey.audienceBatchIds.length === 1 ? 'batch' : `${audienceModalSurvey.audienceBatchIds.length} batches`}:
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -1530,10 +1514,10 @@ export default function SurveyDashboardPage() {
                   const name = named?.name || loaded?.name;
                   const note = !name ? 'This batch no longer exists' : (named && !named.active ? 'Inactive batch' : '');
                   return (
-                    <div key={bid} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', border: '1px solid var(--line)', borderRadius: '8px', background: '#f8fafc' }}>
-                      <Icon className="ti ti-users" style={{ color: '#005f73' }} />
+                    <div key={bid} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', border: '1px solid var(--line)', borderRadius: '8px', background: 'var(--surface-sunken)' }}>
+                      <Icon className="ti ti-users" style={{ color: 'var(--brand-ink)' }} />
                       <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{name || `Batch ID ${bid}`}</span>
-                      {note && <span style={{ marginLeft: 'auto', fontSize: '12px', color: '#64748b' }}>{note}</span>}
+                      {note && <span style={{ marginLeft: 'auto', fontSize: '12px', color: 'var(--muted)' }}>{note}</span>}
                     </div>
                   );
                 })}

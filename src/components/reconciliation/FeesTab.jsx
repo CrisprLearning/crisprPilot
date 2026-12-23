@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import DateInput from '../DatePicker';
 import Icon from '../Icon';
 import FilterDropdown from '../FilterDropdown';
 import { apiError } from '../../lib/api';
@@ -69,16 +70,16 @@ export default function FeesTab({ options, showToast, headerSlot }) {
       <div className="filter-bar payments-filter-bar">
         <FilterDropdown label="All Gateways" value={filters.gateway} options={gatewayOptions} onChange={(value) => setFilter('gateway', value)} />
         <label className="co-date-filter">From
-          <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter('from', e.target.value)} aria-label="Settled from" />
+          <DateInput type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter('from', e.target.value)} aria-label="Settled from" />
         </label>
         <label className="co-date-filter">To
-          <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter('to', e.target.value)} aria-label="Settled until" />
+          <DateInput type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter('to', e.target.value)} aria-label="Settled until" />
         </label>
         {hasFilters ? <button type="button" className="payments-clear-btn" onClick={() => setFilters({ gateway: '', from: '', to: '' })}><Icon className="ti ti-close" /> Clear</button> : null}
       </div>
 
-      {!datesValid ? <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check The Dates</h4><p>The From date is after the To date.</p></div> : null}
-      {datesValid && !loading && error ? <LoadError title="Could Not Load Gateway Fees" message={error} onRetry={() => setReloadKey((n) => n + 1)} /> : null}
+      {!datesValid ? <div className="empty-state" role="alert"><Icon className="ti ti-calendar" /><h4>Check the dates</h4><p>The From date is after the To date.</p></div> : null}
+      {datesValid && !loading && error ? <LoadError title="Could not load gateway fees" message={error} onRetry={() => setReloadKey((n) => n + 1)} /> : null}
 
       {datesValid && !error && (firstLoad || rows.length > 0) ? (
         <div className="students-table-container">
@@ -116,7 +117,7 @@ export default function FeesTab({ options, showToast, headerSlot }) {
       ) : null}
 
       {datesValid && !loading && !error && rows.length === 0 ? (
-        <div className="empty-state"><Icon className="ti ti-receipt" /><h4>No Gateway Fees</h4><p>No settlement {hasFilters ? 'matches the filters' : 'has been brought in yet'}.</p></div>
+        <div className="empty-state"><Icon className="ti ti-receipt" /><h4>No gateway fees</h4><p>No settlement {hasFilters ? 'matches the filters' : 'has been brought in yet'}.</p></div>
       ) : null}
     </>
   );

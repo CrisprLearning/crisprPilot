@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
+import { TileSkeletons } from '../components/SummaryTile';
 import { confirmDialog } from '../components/DialogHost';
 import DigestView, { shortDay } from '../components/digest/DigestView';
 import DigestSettingsDrawer from '../components/digest/DigestSettingsDrawer';
@@ -16,7 +18,6 @@ import { getDailyDigest, getDigestSettings, listDigestDeliveries, sendDigestNow,
 import './OrdersPage.css';
 import '../components/RefundPanels.css';
 import './DailyDigestPage.css';
-import '../components/sectionTabs.css';
 import { useToast } from '../lib/toast';
 
 // Daily Digest (Tools): the owner's morning message. Yesterday's collections,
@@ -31,6 +32,12 @@ function longDay(iso) {
   if (!DAY.test(iso || '')) return '';
   const [y, m, d] = iso.split('-').map(Number);
   return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]}, ${shortDay(iso)} ${y}`;
+}
+
+// The calendar day `by` days from 'YYYY-MM-DD'.
+function shiftDay(iso, by) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + by)).toISOString().slice(0, 10);
 }
 
 // A moment on the institute's clock (the zone is a setting: read on each call).
@@ -64,6 +71,21 @@ function sendSummary(result) {
   if (result.notConfigured) parts.push(`${result.notConfigured} not sent because WhatsApp is not configured`);
   if (result.skipped) parts.push(`${result.skipped} left alone (already sent, or given up on)`);
   return parts.length ? `${parts.join(', ')}.` : 'There was nobody to send to.';
+}
+
+// Whether the digest goes out each morning, in one line.
+function ScheduleStatus({ settings }) {
+  const { enabled, sendTime, channels } = settings.settings;
+  const count = settings.recipients?.length || 0;
+  const by = [channels.email ? 'email' : '', channels.whatsapp ? 'WhatsApp' : ''].filter(Boolean).join(' and ');
+  const people = `${count} ${count === 1 ? 'recipient' : 'recipients'}`;
+  return (
+    <p className={`dg-schedule ${enabled ? 'is-on' : ''}`} data-testid="digest-schedule">
+      <span className="dg-schedule-state">{enabled ? `Sent daily at ${sendTime} ${timeZoneLabel()}` : 'Daily send is off'}</span>
+      <span>{enabled && by ? `${people} by ${by}` : people}</span>
+      {channels.whatsapp && !settings.whatsapp.configured ? <span className="dg-warn" title="WhatsApp is not configured on this server, so nothing goes out by WhatsApp."><Icon className="ti ti-alert" /> WhatsApp not configured</span> : null}
+    </p>
+  );
 }
 
 export default function DailyDigestPage() {
@@ -196,71 +218,62 @@ export default function DailyDigestPage() {
         </div>
       </div>
 
-      {settings ? (
-        <p className={`rf-note rf-banner dg-schedule ${settings.settings.enabled ? 'is-good is-on' : 'is-off'}`} data-testid="digest-schedule">
-          <Icon className={`ti ${settings.settings.enabled ? 'ti-time' : 'ti-lock'}`} />
-          <span>
-            {settings.settings.enabled
-              ? <>Sent every day at <b>{settings.settings.sendTime}</b> {timeZoneLabel()} to <b>{recipients.length}</b> {recipients.length === 1 ? 'recipient' : 'recipients'} by {[settings.settings.channels.email ? 'email' : '', settings.settings.channels.whatsapp ? 'WhatsApp' : ''].filter(Boolean).join(' and ')}.</>
-              : <>The daily send is <b>switched off</b>. {recipients.length} {recipients.length === 1 ? 'recipient is' : 'recipients are'} on the list.</>}
-            {settings.settings.channels.whatsapp && !settings.whatsapp.configured ? <span className="dg-warn"> WhatsApp is not configured on this server, so nothing goes out by WhatsApp.</span> : null}
-          </span>
-        </p>
-      ) : null}
-
-      <div className="section-tabs" role="tablist" aria-label="Daily digest">
-        <button type="button" role="tab" aria-selected={tab === 'digest'} className={tab === 'digest' ? 'is-on' : ''} onClick={() => setParams({ tab: '' })} data-testid="digest-tab-digest"><Icon className="ti ti-layout-list-thumb" /> Digest</button>
-        <button type="button" role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'is-on' : ''} onClick={() => setParams({ tab: 'history' })} data-testid="digest-tab-history"><Icon className="ti ti-time" /> Delivery History</button>
+      {/* The sections of the page, with the state of the daily send beside them. */}
+      <div className="section-tabs-row">
+        <div className="section-tabs" role="tablist" aria-label="Daily digest">
+          <button type="button" role="tab" aria-selected={tab === 'digest'} onClick={() => setParams({ tab: '' })} data-testid="digest-tab-digest"><Icon className="ti ti-layout-list-thumb" /> Digest</button>
+          <button type="button" role="tab" aria-selected={tab === 'history'} onClick={() => setParams({ tab: 'history' })} data-testid="digest-tab-history"><Icon className="ti ti-time" /> Delivery History</button>
+        </div>
+        {settings ? <ScheduleStatus settings={settings} /> : null}
       </div>
 
       {tab === 'digest' ? (
         <>
-          <div className="filter-bar payments-filter-bar">
-            <label className="co-date-filter">Day
-              <input type="date" value={shownDate || ''} max={data?.today || undefined} onChange={(event) => { if (DAY.test(event.target.value)) setParams({ date: event.target.value }); }} aria-label="Day of the digest" data-testid="digest-date" />
-            </label>
+          <div className="filter-bar payments-filter-bar dg-toolbar">
+            <div className="dg-day-nav">
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setParams({ date: shiftDay(shownDate, -1) })} disabled={!DAY.test(shownDate || '')} title="The day before" aria-label="The day before" data-testid="digest-day-prev"><Icon className="ti ti-angle-left" /></button>
+              <label className="co-date-filter">Day
+                <DateInput type="date" value={shownDate || ''} max={data?.today || undefined} onChange={(event) => { if (DAY.test(event.target.value)) setParams({ date: event.target.value }); }} aria-label="Day of the digest" data-testid="digest-date" />
+              </label>
+              <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setParams({ date: shiftDay(shownDate, 1) })} disabled={!DAY.test(shownDate || '') || !data?.today || shownDate >= data.today} title="The day after" aria-label="The day after" data-testid="digest-day-next"><Icon className="ti ti-angle-right" /></button>
+            </div>
             {data && shownDate !== data.yesterday ? <button type="button" className="payments-clear-btn" onClick={() => setParams({ date: '' })} data-testid="digest-yesterday"><Icon className="ti ti-reload" /> Yesterday</button> : null}
             <FilterDropdown label="All Centres" value={centreId} options={centreOptions} maxHeight="300px" onChange={(value) => setParams({ centre: value })} ariaLabel="Centre" />
-            <div className="crp-seg crp-seg-small dg-view-switch" role="group" aria-label="Which numbers">
-              <button type="button" className={!showSent ? 'active' : ''} aria-pressed={!showSent} onClick={() => setView('live')} data-testid="digest-view-live">As it stands now</button>
-              <button type="button" className={showSent ? 'active' : ''} aria-pressed={showSent} disabled={!data?.sent} title={data?.sent ? undefined : 'This day\'s digest was not sent for this choice of centre'} onClick={() => setView('sent')} data-testid="digest-view-sent">As it was sent</button>
-            </div>
+            <span className="dg-spacer" />
+            {/* Only a day that was sent has a second set of numbers to switch to. */}
+            {data?.sent ? (
+              <div className="crp-seg crp-seg-small dg-view-switch" role="group" aria-label="Which numbers">
+                <button type="button" className={!showSent ? 'active' : ''} aria-pressed={!showSent} onClick={() => setView('live')} data-testid="digest-view-live">Live</button>
+                <button type="button" className={showSent ? 'active' : ''} aria-pressed={showSent} onClick={() => setView('sent')} data-testid="digest-view-sent">As sent</button>
+              </div>
+            ) : null}
             <button type="button" className="legacy-btn legacy-btn-default dg-refresh" onClick={() => setReloadKey((key) => key + 1)} disabled={loading} title="Compute again" aria-label="Refresh"><Icon className="ti ti-reload" /></button>
           </div>
 
           {error && !loading ? (
             <div className="empty-state" role="alert">
               <Icon className="ti ti-alert" />
-              <h4>Could Not Load The Digest</h4>
+              <h4>Could not load the digest</h4>
               <p>{error}</p>
               <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setReloadKey((key) => key + 1)}><Icon className="ti ti-reload" /> Retry</button>
             </div>
           ) : null}
 
-          {!error && !data && loading ? <div className="dg-loading" aria-busy="true">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="orders-skeleton medium"><div className="orders-skeleton-shimmer" /></div>)}</div> : null}
+          {!error && !data && loading ? <div className="dg-loading" aria-busy="true"><TileSkeletons count={5} />{Array.from({ length: 3 }).map((_, i) => <div key={i} className="orders-skeleton medium"><div className="orders-skeleton-shimmer" /></div>)}</div> : null}
 
           {!error && data && digest ? (
             <div className={loading ? 'dg-refreshing' : ''}>
-              <div className="crp-result-header dg-headline" data-testid="digest-headline">
-                <div className="crp-result-title">
-                  <span className="crp-result-icon"><Icon className="ti ti-calendar" /></span>
-                  <div>
-                    <h3>{digest.label}</h3>
-                    <div className="crp-chips">
-                      <span className="crp-chip crp-chip-period"><Icon className="ti ti-location-pin" /> {digest.scope ? digest.scope.centreName : 'All centres'}</span>
-                      <span className="crp-chip"><Icon className={`ti ${showSent ? 'ti-email' : 'ti-reload'}`} /> {showSent ? 'As it was sent' : 'As it stands now'}</span>
-                    </div>
-                  </div>
-                </div>
-                <span className="dg-muted">
-                  {showSent
-                    ? `The numbers that were sent, taken on ${instituteTime(data.sent.generatedAt)}.`
+              <DigestView
+                digest={digest}
+                headline={{
+                  title: digest.label,
+                  note: showSent
+                    ? `As sent, with the numbers of ${instituteTime(data.sent.generatedAt)}`
                     : data.sent
-                      ? `Computed now. This day's digest was sent with the numbers of ${instituteTime(data.sent.generatedAt)}.`
-                      : 'Computed now. This day\'s digest has not been sent for this choice of centre.'}
-                </span>
-              </div>
-              <DigestView digest={digest} />
+                      ? `Live now. Sent with the numbers of ${instituteTime(data.sent.generatedAt)}`
+                      : 'Live now. This digest was not sent',
+                }}
+              />
             </div>
           ) : null}
         </>
@@ -307,7 +320,7 @@ function DeliveryHistory() {
     <>
       <div className="filter-bar payments-filter-bar">
         <label className="co-date-filter">Digest of
-          <input type="date" value={filters.date} onChange={(event) => setFilter('date', event.target.value)} aria-label="Day of the digest" data-testid="digest-history-date" />
+          <DateInput type="date" value={filters.date} onChange={(event) => setFilter('date', event.target.value)} aria-label="Day of the digest" data-testid="digest-history-date" />
         </label>
         <FilterDropdown label="All Statuses" value={filters.status} options={STATUS_OPTIONS} onChange={(value) => setFilter('status', value)} ariaLabel="Status" />
         <FilterDropdown label="All Channels" value={filters.channel} options={CHANNEL_OPTIONS} onChange={(value) => setFilter('channel', value)} ariaLabel="Channel" />
@@ -319,7 +332,7 @@ function DeliveryHistory() {
       {error && !loading ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load The History</h4>
+          <h4>Could not load the history</h4>
           <p>{error}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setReloadKey((key) => key + 1)}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -375,7 +388,7 @@ function DeliveryHistory() {
       {!error && !loading && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-email" />
-          <h4>No Deliveries</h4>
+          <h4>No deliveries</h4>
           <p>{hasFilters ? 'No delivery matches the filters.' : 'The digest has not been sent to anyone yet.'}</p>
         </div>
       ) : null}

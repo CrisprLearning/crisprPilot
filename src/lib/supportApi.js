@@ -67,6 +67,23 @@ export async function listTickets({ page = 1, size = 200, status = '', source = 
   };
 }
 
+// One student's tickets, newest first, with the rows of listTickets(): those
+// raised in the app and those on their WhatsApp conversation. Anonymous
+// tickets are never among them.
+export async function listStudentTickets(studentId, { page = 1, size = 20 } = {}) {
+  const { data } = await api.get(`${BASE}/students/${studentId}/tickets`, { params: { page, size } });
+  return {
+    items: Array.isArray(data?.data) ? data.data : [],
+    meta: data?.meta || { page, size, total: 0, totalPages: 1 },
+  };
+}
+
+// The list row (with customerName and lastSender) of one ticket code, or null.
+export async function findTicketByCode(code) {
+  const { items } = await listTickets({ search: code, size: 20 });
+  return items.find((ticket) => ticket.ticketCode === code) || null;
+}
+
 // The thread of a ticket raised in the student app, oldest message first.
 export async function listTicketMessages(ticketId) {
   const { data } = await api.get(`${BASE}/tickets/${ticketId}/messages`);

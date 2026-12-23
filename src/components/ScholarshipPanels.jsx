@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from './DatePicker';
+import { showToast } from '../lib/toast';
 import Icon from './Icon';
 import Select from './Select';
 import { confirmDialog } from './DialogHost';
@@ -101,7 +103,7 @@ export function ScholarshipRequestDrawer({ preset, onClose, onRaised }) {
     if (q.length < 2) { setMatches(null); return undefined; }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      searchScholarshipStudents(q, { signal: controller.signal }).then(setMatches).catch(() => { if (!controller.signal.aborted) setMatches([]); });
+      searchScholarshipStudents(q, { signal: controller.signal }).then(setMatches).catch((err) => { if (!controller.signal.aborted) { setMatches(null); showToast('error', 'Could not search students', apiError(err, 'Please try again.').message); } });
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [term, student]);
@@ -489,7 +491,7 @@ export function ScholarshipDrawer({ request, action, onClose, onDecided, onChang
           <p className="rf-note is-warning"><Icon className="ti ti-alert" /> <span>Reverting puts <strong>{formatMoney(shown.approvedAmount || shown.amount, { currency: shown.currency })}</strong> back on the order as fee to be paid. Where an installment it was taken from has been paid since, it goes onto another unpaid installment, or a new one is made.</span></p>
           <label className="field-cell">
             <div className={`float-field float-always ${errors.dueOn ? 'has-error' : ''}`}>
-              <input type="date" className="float-control" value={dueOn} onChange={(event) => setDueOn(event.target.value)} aria-label="Due date of a new installment" />
+              <DateInput type="date" className="float-control" value={dueOn} onChange={(event) => setDueOn(event.target.value)} aria-label="Due date of a new installment" />
               <span className="float-label">New Installment Due On</span>
             </div>
             {errors.dueOn ? <span className="co-field-error">{errors.dueOn}</span> : <span className="rf-count sch-hint">Only used if a new installment is made.</span>}

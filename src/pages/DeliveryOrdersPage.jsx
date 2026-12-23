@@ -5,6 +5,8 @@ import { dispatchPayload } from '../lib/couriers';
 import { getCachedSettings, useSettings } from '../lib/settingsStore';
 import Select from '../components/Select';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import { fmtDay } from '../components/CommerceOrderPanels';
 import { instituteToday } from '../lib/instituteTime';
 import { formatPhone, telHref } from '../lib/phone';
@@ -243,7 +245,7 @@ export default function DeliveryOrdersPage() {
         </div>
       </div>
 
-      <div className="dlv-tabs" role="tablist" aria-label="Delivery status">
+      <div className="dlv-tabs" role="tablist" aria-label="Delivery status" {...tilesLoading(isLoading && !counts)}>
         {TABS.map((key) => (
           <button
             key={key}
@@ -255,7 +257,7 @@ export default function DeliveryOrdersPage() {
           >
             <span className="stat-icon"><Icon className={`ti ${key === ALL ? 'ti-layout-list' : deliveryStatusMeta(key).icon}`} /></span>
             <span className="stat-info">
-              <span className="dlv-tab-count">{count(key) ?? '…'}</span>
+              <span className="dlv-tab-count">{count(key) ?? '—'}</span>
               <span className="dlv-tab-label">{tabLabel(key)}</span>
             </span>
           </button>
@@ -263,24 +265,13 @@ export default function DeliveryOrdersPage() {
       </div>
 
       <div className="filter-bar dlv-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchInput ? 'ti-close' : 'ti-search'}`} onClick={() => setSearchInput('')} />
-          <input
-            type="text"
-            className="search-input"
-            placeholder="Search by order number, name, phone, or pincode..."
-            value={searchInput}
-            maxLength={80}
-            onChange={(event) => setSearchInput(event.target.value)}
-            aria-label="Search delivery orders"
-          />
-        </div>
+        <SearchBar value={searchInput} onChange={setSearchInput} placeholder="Search by order number, name, phone, or pincode..." maxLength={80} aria-label="Search delivery orders" />
       </div>
 
       {!isLoading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load The Delivery Orders</h4>
+          <h4>Could not load the delivery orders</h4>
           <p>{loadError}</p>
           <button type="button" className="legacy-btn legacy-btn-default" onClick={reload}><Icon className="ti ti-reload" /> Retry</button>
         </div>
@@ -404,7 +395,7 @@ export default function DeliveryOrdersPage() {
       {!isLoading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className={`ti ${tab === ALL ? 'ti-truck' : deliveryStatusMeta(tab).icon}`} />
-          <h4>{searchQuery ? 'No Orders Found' : 'All Clear'}</h4>
+          <h4>{searchQuery ? 'No orders found' : 'All clear'}</h4>
           <p>{emptyText} {searchQuery ? <button type="button" onClick={() => setSearchInput('')}>Clear the search</button> : null}</p>
         </div>
       ) : null}

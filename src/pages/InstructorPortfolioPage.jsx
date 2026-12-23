@@ -19,8 +19,11 @@ import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 import Icon from '../components/Icon';
+import SearchBar from '../components/SearchBar';
+import StateBlock from '../components/StateBlock';
 import Select from '../components/Select';
 import PhoneField from '../components/PhoneField';
+import CachedPhoto from '../components/CachedPhoto';
 import { codeDigits, formatPhone, mobileProblem as mobileNumberProblem, phonePayload, telHref } from '../lib/phone';
 import { instituteCountryCode } from '../lib/localisation';
 import { InstructorBankDrawer } from '../components/PayoutPanels';
@@ -434,19 +437,10 @@ export default function InstructorPortfolioPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`} onClick={() => { setSearchQuery(''); setCurrentPage(1); }} />
-          <input aria-label="Search by name, email, or mobile"
-            type="text"
-            className="search-input"
-            placeholder="Search by name, email, or mobile..."
-            value={searchQuery}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
+        <SearchBar value={searchQuery} onChange={(text) => {
+              setSearchQuery(text);
               setCurrentPage(1);
-            }}
-          />
-        </div>
+            }} placeholder="Search by name, email, or mobile..." />
         <FilterDropdown
           label="All Subjects"
           value={filterSubject}
@@ -476,7 +470,7 @@ export default function InstructorPortfolioPage() {
                 <th>Expert Subject</th>
                 <th>Qualifications</th>
                 <th>Experience</th>
-                <th className="actions-column" />
+                <th className="actions-column" aria-label="Actions" />
               </tr>
             </thead>
             {isLoading ? (
@@ -595,9 +589,9 @@ export default function InstructorPortfolioPage() {
 
       {!isLoading && loadError ? (
         <div className="students-table-container">
-          <div className="empty-state">
+          <div className="empty-state" role="alert">
             <Icon className="ti ti-alert" />
-            <h4>Unable to load instructors</h4>
+            <h4>Could not load instructors</h4>
             <p>{loadError}</p>
             <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => loadInstructors()}>
               <Icon className="ti ti-reload" /> Retry
@@ -608,10 +602,7 @@ export default function InstructorPortfolioPage() {
 
       {!isLoading && !loadError && totalInstructors === 0 ? (
         <div className="students-table-container">
-          <div className="empty-state">
-            <h4>No Portfolios Found</h4>
-            <p>{searchQuery || filterSubject || statusFilter !== 'all' ? 'No Portfolios match your search criteria.' : 'No Portfolios added yet'}</p>
-          </div>
+          <StateBlock icon="ti-user" title="No portfolios found">{searchQuery || filterSubject || statusFilter !== 'all' ? 'No portfolio matches the search and filters.' : 'No portfolio has been added yet.'}</StateBlock>
         </div>
       ) : null}
 
@@ -644,7 +635,7 @@ export default function InstructorPortfolioPage() {
                   <div className="field-static-label">Profile Photo <span className="field-hint-inline">(Optional)</span></div>
                   <div className="mentor-photo-upload">
                     {currentInstructor?.photo || currentInstructor?.photoPreview ? (
-                      <img src={currentInstructor.photoPreview || currentInstructor.photo} alt="Preview" className="mentor-photo-preview" />
+                      <CachedPhoto src={currentInstructor.photoPreview || currentInstructor.photo} alt="Preview" className="mentor-photo-preview" />
                     ) : (
                       <div className="mentor-photo-placeholder"><Icon className="ti ti-camera" /></div>
                     )}
@@ -806,7 +797,7 @@ export default function InstructorPortfolioPage() {
                             {teaching.data.chapters.length} {teaching.data.chapters.length === 1 ? 'chapter' : 'chapters'} assigned
                           </div>
                           {teaching.data.chapters.length > 0 ? (
-                            <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 180, overflowY: 'auto', fontSize: 13, color: '#334155' }}>
+                            <ul style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 180, overflowY: 'auto', fontSize: 13, color: 'var(--ink-2)' }}>
                               {teaching.data.chapters.map((chapter) => (
                                 <li key={`${chapter.bundleId}-${chapter.segment}-${chapter.moduleId}-${chapter.chapterId}`}>
                                   {chapter.chapterTitle || `Chapter ${chapter.chapterId}`}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import DateInput from '../DatePicker';
 import { apiError, apiFieldErrors } from '../../lib/api';
 import useSubmitOnce from '../../lib/useSubmitOnce';
 import {
@@ -10,6 +11,7 @@ import {
   formatDate, formatHours, formatMoment, hoursInputError, hoursInputToMinutes, minutesToHoursInput,
 } from '../../lib/syllabusCoverageModel';
 import { confirmDialog } from '../DialogHost';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
 import Select from '../Select';
 import SelectDropdown from '../SelectDropdown';
@@ -446,8 +448,10 @@ export function EditPlanDrawer({ tracker, onClose, onDone, onChanged }) {
                       <input type="number" min="0" step="0.5" className={`sc-cell-input sc-num ${rowErrors[row.id]?.hours ? 'has-error' : ''}`} value={row.hours} aria-label={`Planned hours of ${row.title}`} disabled={saving} onChange={(event) => setRow(row.id, { hours: event.target.value })} />
                       <FieldError>{rowErrors[row.id]?.hours}</FieldError>
                     </td>
-                    <td><input type="date" className="sc-cell-input" value={row.targetDate} aria-label={`Target date of ${row.title}`} disabled={saving} onChange={(event) => setRow(row.id, { targetDate: event.target.value })} /></td>
-                    <td><button type="button" className="sc-icon-btn is-danger" aria-label={`Remove ${row.title}`} title="Remove from the plan" disabled={saving || busyRow === row.id} onClick={() => remove(row)}><Icon className="ti ti-trash" /></button></td>
+                    <td><DateInput type="date" className="sc-cell-input" value={row.targetDate} aria-label={`Target date of ${row.title}`} disabled={saving} onChange={(event) => setRow(row.id, { targetDate: event.target.value })} /></td>
+                    <td>
+                      <ActionMenu label={`Actions for ${row.title}`} disabled={saving} busy={busyRow === row.id} items={[{ icon: 'ti-trash', label: 'Remove from Plan', danger: true, onClick: () => remove(row) }]} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -572,7 +576,7 @@ function AddUnitForm({ tracker, subjects, onCancel, onAdded }) {
         </label>
         <label className="field-cell">
           <div className={`float-field float-always ${errors.targetDate ? 'has-error' : ''}`}>
-            <input type="date" className="float-control" aria-label="Target date of the new unit" value={targetDate} disabled={saving} onChange={(event) => setTargetDate(event.target.value)} />
+            <DateInput type="date" className="float-control" aria-label="Target date of the new unit" value={targetDate} disabled={saving} onChange={(event) => setTargetDate(event.target.value)} />
             <span className="float-label">Target date</span>
           </div>
           <FieldError>{errors.targetDate}</FieldError>
@@ -634,7 +638,7 @@ export function ExamDateDrawer({ tracker, onClose, onDone }) {
       <div className="sc-form-grid">
         <label className="field-cell">
           <div className={`float-field float-always ${error ? 'has-error' : ''}`}>
-            <input type="date" className="float-control" aria-label="Target exam date" value={date} disabled={saving} onChange={(event) => { setDate(event.target.value); setError(''); }} />
+            <DateInput type="date" className="float-control" aria-label="Target exam date" value={date} disabled={saving} onChange={(event) => { setDate(event.target.value); setError(''); }} />
             <span className="float-label">Exam date for this batch <span className="req">*</span></span>
           </div>
           <FieldError>{error}</FieldError>
@@ -748,7 +752,7 @@ export function MarkCoverageDrawer({ tracker, itemId, onClose, onDone }) {
 
         <label className="field-cell">
           <div className={`float-field float-always ${errors.date ? 'has-error' : ''}`}>
-            <input type="date" className="float-control" aria-label="Date taught" max={tracker.today} value={form.date} disabled={saving} onChange={(event) => setField('date', event.target.value)} />
+            <DateInput type="date" className="float-control" aria-label="Date taught" max={tracker.today} value={form.date} disabled={saving} onChange={(event) => setField('date', event.target.value)} />
             <span className="float-label">Date taught <span className="req">*</span></span>
           </div>
           <FieldError>{errors.date}</FieldError>
@@ -861,9 +865,7 @@ export function CoverageLogDrawer({ tracker, item, canManage, onClose, onChanged
                   {entry.removed ? <span className="sc-sub sc-removed">Taken back by {entry.removedByName || '—'} · {formatMoment(entry.removedAt)}</span> : null}
                 </td>
                 <td>
-                  {entry.kind === 'manual' && !entry.removed && canManage
-                    ? <button type="button" className="legacy-btn legacy-btn-default legacy-btn-small" disabled={busy === entry.id} onClick={() => takeBack(entry)}><Icon className="ti ti-back-left" /> Take back</button>
-                    : null}
+                  <ActionMenu label="Entry actions" busy={busy === entry.id} items={[entry.kind === 'manual' && !entry.removed && canManage && { icon: 'ti-back-left', label: 'Take Back', danger: true, onClick: () => takeBack(entry) }]} />
                 </td>
               </tr>
             ))}

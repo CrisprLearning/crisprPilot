@@ -136,3 +136,23 @@ export async function uploadImage(file) {
   const { data } = await api.post(`${BASE}/upload-image`, fd);
   return data.data.url;
 }
+
+// ── One student's practice ───────────────────────────────────────────
+
+// GET /admin/dpp/students/{id}/progress?page=&size= (students.view) → the
+// chapters the student has answered in, last practised first:
+// { items: [{ chapterId, title, subject, set: { id, title }, questions,
+//     mix: { easy, medium, hard }, attempted, correct, incorrect, skipped,
+//     remaining, seconds, sessions, lastPractisedAt (epoch seconds) }],
+//   total, totalPages, summary: { chapters, attempted, correct, seconds } }
+// `skipped` are questions left unanswered before the last one answered;
+// `remaining` those after it. `summary` covers every chapter, not the page.
+export async function getStudentDppProgress(candidateId, { page = 1, size = 10 } = {}, config = {}) {
+  const { data } = await api.get(`${BASE}/students/${candidateId}/progress`, { ...config, params: { page, size } });
+  return {
+    items: Array.isArray(data?.data) ? data.data : [],
+    total: Number(data?.meta?.total) || 0,
+    totalPages: Math.max(1, Number(data?.meta?.last_page) || 1),
+    summary: data?.meta?.summary || { chapters: 0, attempted: 0, correct: 0, seconds: 0 },
+  };
+}

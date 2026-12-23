@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { journeyLabel } from '../lib/prepJourneys';
 import { useSearchParams } from 'react-router-dom';
 import FilterDropdown from '../components/FilterDropdown';
 import HeaderActions from '../components/HeaderActions';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { tilesLoading, TileSkeletons } from '../components/SummaryTile';
+import NoMatches from '../components/NoMatches';
+import SearchBar from '../components/SearchBar';
 import SelectDropdown from '../components/SelectDropdown';
 import { BuildPlanDrawer, CoverageLogDrawer, EditPlanDrawer, ExamDateDrawer, MarkCoverageDrawer } from '../components/coverage/CoveragePanels';
 import { apiError } from '../lib/api';
@@ -110,8 +115,8 @@ function Overview({ openBatch, toast }) {
   }, [locationId, courseId, instructorId, reloadKey]);
 
   const lists = filterLists.current || { locations: [], courses: [], instructors: [] };
-  const anyFilter = Boolean(search || locationId || courseId || instructorId);
-  const clearAll = () => { setSearch(''); setLocationId(''); setCourseId(''); setInstructorId(''); };
+  const anyFilter = Boolean(locationId || courseId || instructorId);
+  const clearAll = () => { setLocationId(''); setCourseId(''); setInstructorId(''); };
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -178,18 +183,15 @@ function Overview({ openBatch, toast }) {
         />
       </div>
 
-      <div className="orders-stats-row" aria-live="polite">
-        <StatCard icon="ti-layers" tone="teal" value={data ? counts.total : '…'} label="Active batches" note={anyFilter && (locationId || courseId || instructorId) ? 'Matching the filters' : 'That you can see'} />
-        <StatCard icon="ti-check" tone="green" value={data ? counts.onTrack : '…'} label="On track" note="Will finish before the exam" />
-        <StatCard icon="ti-alert" tone="red" value={data ? counts.late : '…'} label="Running late" note="Will finish after the exam" />
-        <StatCard icon="ti-list-check" tone="orange" value={data ? counts.noPlan : '…'} label="No plan yet" note="Open the batch to build one" />
+      <div className="orders-stats-row" aria-live="polite" {...tilesLoading(loading && !data)}>
+        <StatCard icon="ti-layers" tone="teal" value={data ? counts.total : '—'} label="Active batches" note={anyFilter ? 'Matching the filters' : 'That you can see'} />
+        <StatCard icon="ti-check" tone="green" value={data ? counts.onTrack : '—'} label="On track" note="Will finish before the exam" />
+        <StatCard icon="ti-alert" tone="red" value={data ? counts.late : '—'} label="Running late" note="Will finish after the exam" />
+        <StatCard icon="ti-list-check" tone="orange" value={data ? counts.noPlan : '—'} label="No plan yet" note="Open the batch to build one" />
       </div>
 
       <div className="filter-bar payments-filter-bar">
-        <div className="search-wrapper">
-          <Icon className={`ti ${search ? 'ti-close' : 'ti-search'}`} onClick={() => setSearch('')} />
-          <input type="text" className="search-input" placeholder="Search by batch, centre, course or subject..." value={search} maxLength={80} onChange={(event) => setSearch(event.target.value)} aria-label="Search batches" />
-        </div>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by batch, centre, course or subject..." maxLength={80} aria-label="Search batches" />
         <FilterDropdown label="All Centres" ariaLabel="Filter by centre" value={locationId} options={options('All Centres', lists.locations)} onChange={setLocationId} maxHeight="320px" />
         <FilterDropdown label="All Courses" ariaLabel="Filter by course" value={courseId} options={options('All Courses', lists.courses, 'title')} onChange={setCourseId} maxHeight="320px" />
         <FilterDropdown label="All Instructors" ariaLabel="Filter by instructor" value={instructorId} options={options('All Instructors', lists.instructors)} onChange={setInstructorId} maxHeight="320px" />
@@ -199,7 +201,7 @@ function Overview({ openBatch, toast }) {
       {!loading && loadError ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load Syllabus Coverage</h4>
+          <h4>Could not load syllabus coverage</h4>
           <p>{loadError} <button type="button" onClick={() => setReloadKey((n) => n + 1)}>Retry</button></p>
         </div>
       ) : null}
@@ -207,9 +209,9 @@ function Overview({ openBatch, toast }) {
       {!loading && !loadError && rows.length === 0 ? (
         <div className="empty-state">
           <Icon className="ti ti-list-check" />
-          <h4>{anyFilter ? 'No Batches Found' : 'No Active Batches'}</h4>
-          {anyFilter
-            ? <p>No batch matches your search or filters. <button type="button" onClick={clearAll}>Clear all filters</button></p>
+          <h4>{anyFilter || search ? 'No batches found' : 'No active batches'}</h4>
+          {anyFilter || search
+            ? <NoMatches what="batches" search={search} filtered={anyFilter} onClearSearch={() => setSearch('')} onClearFilters={clearAll} />
             : <p>Coverage is tracked for active batches. There is none you can see yet.</p>}
         </div>
       ) : null}
@@ -228,7 +230,7 @@ function Overview({ openBatch, toast }) {
                   {th('verdict', 'Verdict')}
                   {th('behind', 'Units Behind', 'sc-num')}
                   <th>Most-Behind Subject</th>
-                  <th className="center-align actions-column">Actions</th>
+                  <th className="center-align actions-column" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -260,11 +262,7 @@ function Overview({ openBatch, toast }) {
                       {row.mostBehind ? <>{row.mostBehind.subject}<span className="sc-sub">{row.mostBehind.percent}% covered · {row.mostBehind.verdict?.label}</span></> : '—'}
                     </td>
                     <td className="center-align actions-column">
-                      <div className="rf-row-actions">
-                        <button type="button" className="legacy-btn legacy-btn-default" onClick={(event) => { event.stopPropagation(); openBatch(row.batchId); }}>
-                          <Icon className="ti ti-arrow-right" /> {row.hasPlan ? 'Open' : 'Plan'}
-                        </button>
-                      </div>
+                      <ActionMenu label="Batch actions" items={[{ icon: 'ti-arrow-right', label: row.hasPlan ? 'Open' : 'Plan', onClick: () => openBatch(row.batchId) }]} />
                     </td>
                   </tr>
                 ))}
@@ -339,7 +337,7 @@ function Tracker({ batchId, openBatch, toast }) {
             <h2>{tracker ? tracker.batch.name : 'Syllabus Coverage'}</h2>
             <p>
               {tracker
-                ? [tracker.batch.locationName || (tracker.batch.type === 'ONLINE' ? 'Online' : null), (tracker.batch.courses || []).map((c) => c.title).join(', '), `${formatDate(tracker.batch.dateStart)} to ${formatDate(tracker.batch.dateEnd)}`].filter(Boolean).join(' · ')
+                ? [journeyLabel(tracker.batch.journey, tracker.batch.journeyYear), tracker.batch.locationName || (tracker.batch.type === 'ONLINE' ? 'Online' : null), (tracker.batch.courses || []).map((c) => c.title).join(', '), `${formatDate(tracker.batch.dateStart)} to ${formatDate(tracker.batch.dateEnd)}`].filter(Boolean).join(' · ')
                 : 'Planned against taught for one batch.'}
             </p>
           </div>
@@ -364,12 +362,13 @@ function Tracker({ batchId, openBatch, toast }) {
         </div>
       </div>
 
+      {loading && !tracker ? <TileSkeletons /> : null}
       {loading && !tracker ? <div className="empty-state"><Icon className="ti ti-reload" /><h4>Loading…</h4></div> : null}
 
       {!loading && loadError && !tracker ? (
         <div className="empty-state" role="alert">
           <Icon className="ti ti-alert" />
-          <h4>Could Not Load the Batch</h4>
+          <h4>Could not load the batch</h4>
           <p>{loadError}</p>
         </div>
       ) : null}
@@ -388,7 +387,7 @@ function Tracker({ batchId, openBatch, toast }) {
           </div>
           <div className="empty-state" data-testid="sc-no-plan">
             <Icon className="ti ti-list-check" />
-            <h4>No Plan Yet</h4>
+            <h4>No plan yet</h4>
             <p>{canManage ? 'List what this batch will teach and the hours planned for each unit. Start from a syllabus or copy the plan of another batch.' : 'This batch has no coverage plan yet. Someone who can plan coverage has to build one.'}</p>
           </div>
           {canManage ? <div className="sc-empty-actions"><button type="button" className="legacy-btn legacy-btn-success" onClick={() => setDrawer({ kind: 'build' })}><Icon className="ti ti-wand" /> Build the plan</button></div> : null}
@@ -483,7 +482,7 @@ function Tracker({ batchId, openBatch, toast }) {
                           <th>Target Date</th>
                           <th>Started</th>
                           <th>Completed</th>
-                          <th className="center-align actions-column">Actions</th>
+                          <th className="center-align actions-column" aria-label="Actions" />
                         </tr>
                       </thead>
                       <tbody>
@@ -503,10 +502,10 @@ function Tracker({ batchId, openBatch, toast }) {
                               <td>{item.startedOn ? formatDate(item.startedOn) : '—'}</td>
                               <td>{item.completedOn ? <>{formatDate(item.completedOn)}{late ? <span className="sc-sub sc-late">After the target date</span> : null}</> : '—'}</td>
                               <td className="center-align actions-column sc-actions">
-                                <div className="rf-row-actions">
-                                {canManage ? <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setDrawer({ kind: 'mark', item })} aria-label={`Mark coverage of ${item.title}`}><Icon className="ti ti-check-box" /> Mark</button> : null}
-                                <button type="button" className="legacy-btn legacy-btn-default" onClick={() => setDrawer({ kind: 'log', item })} aria-label={`Log of ${item.title}`}><Icon className="ti ti-history" /> Log</button>
-                                </div>
+                                <ActionMenu label={`Actions for ${item.title}`} items={[
+                                  canManage && { icon: 'ti-check-box', label: 'Mark Coverage', onClick: () => setDrawer({ kind: 'mark', item }) },
+                                  { icon: 'ti-history', label: 'Log', onClick: () => setDrawer({ kind: 'log', item }) },
+                                ]} />
                               </td>
                             </tr>
                           );

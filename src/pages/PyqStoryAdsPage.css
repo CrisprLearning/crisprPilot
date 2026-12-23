@@ -1,0 +1,82 @@
+/* Admissions → PYQ Story Ads. Scoped under .psa-*; the form fields and empty
+   states come from SocialPostsPage.css. */
+.psa-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 16px; }
+@media (max-width: 560px) { .psa-list { grid-template-columns: minmax(0, 1fr); } }
+
+.psa-card { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 16px; padding: 14px; border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--panel); box-shadow: var(--shadow-xs); }
+.psa-card.psa-skeleton { min-height: 250px; background: linear-gradient(90deg, var(--panel-soft) 25%, var(--line-soft) 50%, var(--panel-soft) 75%); background-size: 200% 100%; animation: psa-shimmer 1.4s linear infinite; }
+@keyframes psa-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .psa-card.psa-skeleton { animation: none; } }
+
+.psa-card-art { position: relative; align-self: start; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: #0f172a; }
+.psa-card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.psa-count { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; border-radius: 999px; background: rgba(15, 23, 42, 0.72); color: #fff; font-size: 11px; font-weight: 600; }
+
+.psa-card-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.psa-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.psa-card-head h3 { margin: 0; color: var(--ink); font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+
+.psa-status { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--panel-soft); color: var(--blue-45); }
+.psa-status.is-live { background: var(--success-bg); color: var(--green-48); }
+.psa-status.is-scheduled { background: var(--warning-bg); color: var(--amber-52); }
+.psa-status.is-ended { background: var(--panel-soft); color: var(--muted); }
+
+.psa-facts { display: grid; gap: 4px; margin: 0; font-size: 13px; }
+.psa-facts div { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; }
+.psa-facts dt { color: var(--muted); }
+.psa-facts dd { margin: 0; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.psa-facts a { color: var(--brand-ink); }
+
+.psa-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-50); }
+.psa-stats dt { color: var(--muted); font-size: 12px; }
+.psa-stats dd { margin: 0; color: var(--ink); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.psa-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.psa-card-actions .legacy-btn { display: inline-flex; align-items: center; gap: 6px; }
+.psa-card-actions .psa-danger { color: var(--danger); }
+.psa-faint { color: #94a3b8; font-size: 13px; }
+
+/* The form: the phone on the left, its fields on the right. */
+.psa-composer { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 720px) { .psa-composer { grid-template-columns: minmax(0, 1fr); } .psa-stage { max-width: 250px; margin: 0 auto; } }
+.psa-stage { position: sticky; top: 0; display: flex; flex-direction: column; gap: 10px; }
+
+.psa-phone { position: relative; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 22px; background: #0f172a; color: #fff; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.22); }
+.psa-phone > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.psa-phone-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #94a3b8; font-size: 13px; }
+.psa-phone-empty i, .psa-phone-empty svg { font-size: 28px; }
+.psa-phone-bars { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 4px; }
+.psa-phone-bars span { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.35); }
+.psa-phone-bars span.is-done { background: var(--panel); }
+.psa-phone-bars span.is-now { background: linear-gradient(90deg, var(--panel) 55%, rgba(255, 255, 255, 0.35) 55%); }
+.psa-phone-close { position: absolute; top: 22px; right: 10px; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(15, 23, 42, 0.45); font-size: 12px; }
+.psa-phone-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 4px; padding: 48px 14px 14px; background: linear-gradient(180deg, rgba(var(--tint-ink), 0) 0%, rgba(15, 23, 42, 0.82) 62%); }
+.psa-phone-foot strong { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+.psa-phone-foot p { margin: 0; font-size: 12px; line-height: 1.4; opacity: 0.92; overflow-wrap: anywhere; }
+.psa-phone-cta { margin-top: 8px; padding: 9px 10px; border-radius: 12px; background: var(--panel); color: var(--brand-ink-deep, #004a5a); font-size: 13px; font-weight: 700; text-align: center; }
+
+.psa-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+.psa-thumb { width: 42px; aspect-ratio: 9 / 16; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 8px; background: var(--line); cursor: pointer; }
+.psa-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.psa-thumb.is-on { border-color: var(--brand-ink); }
+.psa-thumb:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.psa-thumb.psa-add { display: inline-flex; align-items: center; justify-content: center; border: 1.5px dashed var(--teal-82); background: var(--surface-sunken); color: var(--muted); }
+.psa-thumb.psa-add:hover { border-color: var(--brand-ink); color: var(--brand-ink); }
+
+.psa-slide-fields { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.psa-slide-fields legend { display: flex; align-items: center; gap: 10px; padding: 0 6px; color: var(--ink-2); font-size: 13px; font-weight: 700; }
+.psa-slide-actions { display: inline-flex; gap: 4px; }
+.psa-slide-actions button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--blue-45); cursor: pointer; }
+.psa-slide-actions button:disabled { opacity: 0.4; cursor: default; }
+.psa-slide-actions button:not(:disabled):hover { border-color: var(--brand-ink); color: var(--brand-ink); }
+
+.sp-audience-choice.psa-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.psa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.psa-chips button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink-2); cursor: pointer; font-size: 13px; font-weight: 600; }
+.psa-chips button[aria-pressed='true'] { border-color: var(--brand-ink); background: var(--info-bg); color: var(--brand-ink-deep, #004a5a); }
+/* These open downward: the dropdown rule in SocialPostsPage.css is for the last fields of its own form. */
+.psa-dialog .sp-field input[type='number'] { max-width: 120px; }
+
+.psa-leads-note { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.psa-whatsapp { margin-left: 8px; color: var(--green-48); font-size: 12px; font-weight: 600; }
+.psa-pager { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; color: var(--muted); font-size: 13px; }

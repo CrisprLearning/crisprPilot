@@ -565,7 +565,7 @@
                                     ng-class="{'row-active-menu': student.showKebabMenu}">
                                     <td>
                                        <div class="student-name-cell">
-                                          <img ng-if="student.avatar" ng-src="{{student.avatar}}" alt="{{student.name}}"
+                                          <img ng-if="student.avatar" photo-src="{{student.avatar}}" alt="{{student.name}}"
                                              class="student-avatar">
                                           <div ng-if="!student.avatar" class="student-avatar-placeholder">
                                              {{getInitials(student.name)}}
@@ -707,7 +707,7 @@
             <!-- Candidate Info Header -->
             <div ng-if="selectedStudentForCourses"
                style="margin-bottom: 20px; padding: 15px; background: #f8f9fa; border-radius: 6px; display: flex; align-items: center; gap: 15px;">
-               <img ng-if="selectedStudentForCourses.avatar" ng-src="{{selectedStudentForCourses.avatar}}"
+               <img ng-if="selectedStudentForCourses.avatar" photo-src="{{selectedStudentForCourses.avatar}}"
                   style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover; border: 2px solid #006073;">
                <div ng-if="!selectedStudentForCourses.avatar"
                   style="width: 50px; height: 50px; border-radius: 50%; background: #006073; color: white; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 16px; border: 2px solid #006073;">
@@ -1045,6 +1045,7 @@
    <script type="text/javascript" src="assets/js/jquery-1.10.2.min.js"></script>
    <script type="text/javascript" src="assets/js/jqueryui-1.10.3.min.js"></script>
    <script type="text/javascript" src="assets/js/angular.min.js"></script>
+   <script type="text/javascript" src="assets/js/photo-cache.js"></script>
    <script type="text/javascript" src="assets/js/angular-cookies.min.js"></script>
    <script type="text/javascript" src="assets/js/bootstrap.min.js"></script>
    <script type="text/javascript" src="assets/js/enquire.min.js"></script>

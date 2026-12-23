@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
+import { FilterPopupContext } from './filterPopupContext';
 
 /**
  * Searchable multi-select dropdown — trigger button + fixed-position checkbox
@@ -19,6 +20,8 @@ export default function MultiSelectDropdown({
   searchPlaceholder = 'Search…', disabled = false, buttonClassName = '',
   joinSelected = false, panelZIndex, panelMinWidth = 0,
 }) {
+  const inPopup = useContext(FilterPopupContext);
+  const zIndex = panelZIndex || (inPopup ? 10090 : undefined);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const ref = useRef(null);
@@ -101,7 +104,7 @@ export default function MultiSelectDropdown({
               left: rect.left,
               width: Math.max(rect.width, panelMinWidth),
               maxHeight,
-              ...(panelZIndex ? { zIndex: panelZIndex } : null),
+              ...(zIndex ? { zIndex } : null),
             }}
           >
             <div className="msd-search">

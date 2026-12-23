@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
+import { themedInk } from '../../lib/theme';
 
 /**
  * Chips multi-select for role assignment. Emits role ids.
@@ -68,7 +69,7 @@ export default function MultiRoleSelect({
           padding: '6px 8px',
           border: '1px solid var(--line, #cbd5e1)',
           borderRadius: 8,
-          background: disabled ? '#f8fafc' : '#fff',
+          background: disabled ? 'var(--surface-sunken)' : 'var(--panel)',
         }}
       >
         {selectedRoles.length === 0 && (
@@ -90,7 +91,7 @@ export default function MultiRoleSelect({
                 fontWeight: 600,
                 padding: '3px 8px',
                 borderRadius: 999,
-                color,
+                color: themedInk(color),
                 background: `${color}1a`, // ~10% alpha
                 border: `1px solid ${color}40`,
               }}
@@ -124,9 +125,9 @@ export default function MultiRoleSelect({
             onClick={() => setOpen((v) => !v)}
             style={{
               marginLeft: 'auto',
-              border: '1px dashed #cbd5e1',
+              border: '1px dashed var(--blue-87)',
               background: 'transparent',
-              color: '#4f46e5',
+              color: 'var(--indigo-51)',
               borderRadius: 999,
               fontSize: 12,
               fontWeight: 600,
@@ -149,7 +150,7 @@ export default function MultiRoleSelect({
             right: 0,
             maxHeight: 220,
             overflowY: 'auto',
-            background: '#fff',
+            background: 'var(--panel)',
             border: '1px solid var(--line, #cbd5e1)',
             borderRadius: 10,
             boxShadow: '0 12px 30px rgba(0,0,0,.12)',

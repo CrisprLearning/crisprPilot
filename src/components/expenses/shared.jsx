@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { createPortal } from 'react-dom';
+import ActionMenu from '../ActionMenu';
 import Icon from '../Icon';
+import { tilesLoading } from '../SummaryTile';
 import HeaderActions from '../HeaderActions';
 import { formatInstitute, timeZoneLabel } from '../../lib/instituteTime';
 
@@ -20,59 +22,18 @@ export function actionLabel(text, testId) {
   return <span data-testid={testId}>{text}</span>;
 }
 
-/**
- * A row's actions behind the table's usual three-dot button (the shared kebab
- * classes of the data tables), for a row with more than two of them. Falsy
- * entries are skipped, so a permission check can sit inline; with no action
- * left, `empty` is drawn instead.
- */
-export function RowMenu({ label, actions, empty = null, testId }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef(null);
-  const items = (actions || []).filter(Boolean);
-
-  useEffect(() => {
-    // The open menu's cell sits above the rows below it, as on the other data tables.
-    const cell = rootRef.current?.closest('td');
-    cell?.classList.toggle('cell-active-menu', open);
-    if (!open) return undefined;
-    function onDown(event) { if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false); }
-    function onKey(event) { if (event.key === 'Escape') setOpen(false); }
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      cell?.classList.remove('cell-active-menu');
-    };
-  }, [open]);
-
-  if (!items.length) return empty;
-
-  return (
-    <div className="kebab-menu-container" ref={rootRef}>
-      <button type="button" className="kebab-button" aria-label={label} aria-haspopup="menu" aria-expanded={open} data-testid={testId} onClick={(event) => { event.stopPropagation(); setOpen((current) => !current); }}>
-        <Icon className="ti ti-more-alt" />
-      </button>
-      <div className={`kebab-dropdown ${open ? 'active' : ''}`} role="menu">
-        {items.map((action) => (
-          <button key={action.key} type="button" role="menuitem" className={`kebab-dropdown-item ${action.danger ? 'danger-action' : ''}`} disabled={action.disabled} title={action.title} aria-label={action.ariaLabel} data-testid={action.testId} onClick={() => { setOpen(false); action.onSelect(); }}>
-            <Icon className={`ti ${action.icon}`} />
-            <span className="item-label">{action.label}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+/** The standard row menu (components/ActionMenu.jsx), for actions given as `{ key, icon, label, onSelect }`. */
+export function RowMenu({ actions, ...rest }) {
+  return <ActionMenu {...rest} items={(actions || []).filter(Boolean).map(({ onSelect, ...action }) => ({ ...action, onClick: onSelect }))} />;
 }
 
 export function StatCards({ items, loading = false }) {
   return (
-    <div className="orders-stats-row crp-stats exp-stats">
+    <div className="orders-stats-row crp-stats exp-stats" {...tilesLoading(loading)}>
       {items.map((item) => (
         <div key={item.label} className="stat-card" data-testid={item.testId}>
           <div className={`stat-icon ${item.tone}`}><Icon className={`ti ${item.icon}`} /></div>
-          <div className="stat-info"><h3 className={item.negative ? 'exp-negative' : ''}>{loading ? '…' : item.value}</h3><p>{item.label}</p></div>
+          <div className="stat-info"><h3 className={item.negative ? 'exp-negative' : ''}>{loading ? '—' : item.value}</h3><p>{item.label}</p></div>
         </div>
       ))}
     </div>

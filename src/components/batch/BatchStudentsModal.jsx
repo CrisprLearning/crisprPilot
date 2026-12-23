@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icon';
+import SearchBar from '../SearchBar';
 import { confirmDialog } from '../DialogHost';
 import { apiError } from '../../lib/api';
 import { batchesApi } from '../../lib/batchesApi';
@@ -318,29 +319,20 @@ export default function BatchStudentsModal({ open, batch, canEdit, initialAccess
                 )}
 
                 <div className="batch-students-toolbar">
-                  <div className="search-wrapper">
-                    <Icon className="ti ti-search" />
-                    <input aria-label="Search students" type="text" className="search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search students..." />
-                  </div>
-                  <div className="search-wrapper" style={{ width: 'auto', minWidth: '220px' }}>
-                    <Icon className="ti ti-book" />
-                    <Select className="search-input" aria-label="Course" value={courseId} onChange={(event) => setCourseId(event.target.value)} style={{ paddingLeft: '36px' }}>
-                      <option value="">{courses.length === 0 ? 'No courses linked' : 'All courses'}</option>
-                      {courses.map((course) => (
-                        <option key={course.id} value={course.id}>{course.title}</option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="search-wrapper" style={{ width: 'auto', minWidth: '170px' }}>
-                    <Icon className="ti ti-filter" />
-                    <Select className="search-input" aria-label="Access" value={access} onChange={(event) => setAccess(event.target.value)} style={{ paddingLeft: '36px' }}>
-                      <option value="all">All students</option>
-                      <option value="granted">Has access</option>
-                      <option value="waiting">Waiting for access</option>
-                      <option value="revoked">Access revoked</option>
-                      <option value="expired">Access expired</option>
-                    </Select>
-                  </div>
+                  <SearchBar value={search} onChange={setSearch} placeholder="Search students..." />
+                  <Select aria-label="Course" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
+                    <option value="">{courses.length === 0 ? 'No courses linked' : 'All courses'}</option>
+                    {courses.map((course) => (
+                      <option key={course.id} value={course.id}>{course.title}</option>
+                    ))}
+                  </Select>
+                  <Select aria-label="Access" value={access} onChange={(event) => setAccess(event.target.value)}>
+                    <option value="all">All students</option>
+                    <option value="granted">Has access</option>
+                    <option value="waiting">Waiting for access</option>
+                    <option value="revoked">Access revoked</option>
+                    <option value="expired">Access expired</option>
+                  </Select>
                 </div>
 
                 <table className="legacy-modal-table batch-students-table">

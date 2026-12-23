@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DateInput from '../components/DatePicker';
 import { apiErrorMessage } from '../lib/api';
 import {
   enrollCandidate,
@@ -14,12 +15,17 @@ import FilterDropdown from '../components/FilterDropdown';
 import Avatar from '../components/Avatar';
 import { Can, usePermission } from '../lib/userStore';
 import { PERMS } from '../lib/permissions';
+import ActionMenu from '../components/ActionMenu';
 import Icon from '../components/Icon';
+import { tilesLoading } from '../components/SummaryTile';
+import SearchBar from '../components/SearchBar';
 import Select from '../components/Select';
 import { formatMoney } from '../lib/money';
 import { formatPhone } from '../lib/phone';
 import { formatInstitute, instituteToday } from '../lib/instituteTime';
 import { useToast } from '../lib/toast';
+import { journeyTypes, journeyYears } from '../lib/prepJourneys';
+import { usePrepJourneys } from '../lib/usePrepJourneys';
 
 // A candidate/list row is the stored registered_candidates row plus
 // statusText ('Active' | 'Inactive' | 'Blocked') and the enrollment counts.
@@ -137,6 +143,8 @@ function statusBadgeClass(status) {
 
 export default function StudentManagementPage() {
   const showToast = useToast();
+  // The configured prep journeys: the type and year options of the enrol form.
+  const prepJourneys = usePrepJourneys();
   const { can } = usePermission();
   const [students, setStudents] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -152,6 +160,7 @@ export default function StudentManagementPage() {
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [counts, setCounts] = useState({ total: null, active: null, inactive: null, enrollments: null });
+  const [countsLoading, setCountsLoading] = useState(true);
   const [enrollments, setEnrollments] = useState([]);
   const [isEnrollmentsLoading, setIsEnrollmentsLoading] = useState(false);
   const [enrollmentsError, setEnrollmentsError] = useState('');
@@ -251,7 +260,8 @@ export default function StudentManagementPage() {
     let isCancelled = false;
     getCandidateCounts()
       .then((next) => { if (!isCancelled) setCounts(next); })
-      .catch(() => { if (!isCancelled) setCounts({ total: null, active: null, inactive: null, enrollments: null }); });
+      .catch(() => { if (!isCancelled) setCounts({ total: null, active: null, inactive: null, enrollments: null }); })
+      .finally(() => { if (!isCancelled) setCountsLoading(false); });
     return () => {
       isCancelled = true;
     };
@@ -319,8 +329,7 @@ export default function StudentManagementPage() {
   }
 
   function openStudentDetail(student) {
-    window.localStorage.setItem('selectedStudent', JSON.stringify(student));
-    window.open(`${window.location.origin}/candidate-detail`, '_blank', 'noopener,noreferrer');
+    window.open(`${window.location.origin}/candidate-detail?id=${encodeURIComponent(student.candidateId)}`, '_blank', 'noopener,noreferrer');
     setActiveKebabId(null);
   }
 
@@ -361,7 +370,7 @@ export default function StudentManagementPage() {
     if (enrollDraft.accessLevel === 'Premium' && !enrollDraft.expiry) errors.expiry = 'Premium access needs an expiry date.';
     if (enrollDraft.expiry && enrollDraft.expiry < todayInput()) errors.expiry = 'The expiry date cannot be in the past.';
     if (!enrollDraft.prepJourneyType) errors.prepJourneyType = 'Select a prep journey type.';
-    if (!(Number(enrollDraft.prepJourneyYear) > 0)) errors.prepJourneyYear = 'Enter the prep journey year.';
+    if (!(Number(enrollDraft.prepJourneyYear) > 0)) errors.prepJourneyYear = 'Select the prep journey year.';
     if (Object.keys(errors).length > 0) {
       setEnrollErrors(errors);
       return;
@@ -405,7 +414,7 @@ export default function StudentManagementPage() {
         </div>
       </div>
 
-      <div className="stats-row">
+      <div className="stats-row" {...tilesLoading(countsLoading)}>
         <div className="stat-card">
           <div className="stat-icon teal"><Icon className="ti ti-user" /></div>
           <div className="stat-info">
@@ -437,24 +446,10 @@ export default function StudentManagementPage() {
       </div>
 
       <div className="filter-bar">
-        <div className="search-wrapper">
-          <Icon
-            className={`ti ${searchQuery ? 'ti-close' : 'ti-search'}`}
-            onClick={() => {
-              setSearchQuery('');
+        <SearchBar value={searchQuery} onChange={(text) => {
+              setSearchQuery(text);
               setCurrentPage(1);
-            }} />
-          <input aria-label="Search by name, email or mobile number"
-            type="text"
-            className="search-input"
-            placeholder="Search by name, email or mobile number..."
-            value={searchQuery}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
-              setCurrentPage(1);
-            }}
-          />
-        </div>
+            }} placeholder="Search by name, email or mobile number..." />
 
         <FilterDropdown
           label="All Status"
@@ -492,7 +487,7 @@ export default function StudentManagementPage() {
                 <Icon className={`sort-icon ti ${sortIcon('joined', sortColumn, sortReverse)}`} />
               </th>
               <th>Status</th>
-              <th style={{ width: '50px' }} />
+              <th style={{ width: '50px' }} aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -550,15 +545,15 @@ export default function StudentManagementPage() {
                           {student.name}
                         </button>
                         <div className="student-id">
-                          ID: {student.id}
+                          ID: {student.candidateId}
                           <span
                             className="student-mode-badge"
                             title={student.isOfflineStudent ? 'Offline student: marks biometric attendance at a centre' : 'Online student'}
                             style={{
                               marginLeft: 6, padding: '1px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700,
                               letterSpacing: '.03em', textTransform: 'uppercase', verticalAlign: 'middle',
-                              background: student.isOfflineStudent ? '#fff1c9' : '#e0f2fe',
-                              color: student.isOfflineStudent ? '#7a4a00' : '#075985',
+                              background: student.isOfflineStudent ? 'var(--warning-bg)' : 'var(--info-bg)',
+                              color: student.isOfflineStudent ? 'var(--warning)' : 'var(--sky-44)',
                             }}
                           >
                             {student.isOfflineStudent ? 'Offline' : 'Online'}
@@ -637,7 +632,7 @@ export default function StudentManagementPage() {
                 <td colSpan="7">
                   <div className="empty-state">
                     <Icon className="ti ti-user" />
-                    <h3>No Students Found</h3>
+                    <h3>No students found</h3>
                     <p>{searchQuery || filterStatus ? 'No students match your search criteria.' : 'No students have registered yet.'}</p>
                   </div>
                 </td>
@@ -820,7 +815,7 @@ export default function StudentManagementPage() {
                     </label>
                     <label className="field-cell">
                       <div className={`float-field float-always ${enrollErrors.expiry ? 'has-error' : ''}`}>
-                        <input type="date" className="float-control" min={todayInput()} value={enrollDraft.expiry} onChange={(event) => updateEnrollDraft('expiry', event.target.value)} />
+                        <DateInput type="date" className="float-control" min={todayInput()} value={enrollDraft.expiry} onChange={(event) => updateEnrollDraft('expiry', event.target.value)} />
                         <span className="float-label">Active Till {enrollDraft.accessLevel === 'Premium' ? <span className="req">*</span> : null}</span>
                       </div>
                       {enrollErrors.expiry
@@ -831,16 +826,18 @@ export default function StudentManagementPage() {
                       <div className={`float-field float-always ${enrollErrors.prepJourneyType ? 'has-error' : ''}`}>
                         <Select className="float-control" value={enrollDraft.prepJourneyType} onChange={(event) => updateEnrollDraft('prepJourneyType', event.target.value)}>
                           <option value="">Select type</option>
-                          <option value="IAT">IAT</option>
-                          <option value="NEST">NEST</option>
+                          {journeyTypes(prepJourneys).map((type) => <option key={type} value={type}>{type}</option>)}
                         </Select>
                         <span className="float-label">Prep Journey Type <span className="req">*</span></span>
                       </div>
                       {enrollErrors.prepJourneyType && <span className="field-error">{enrollErrors.prepJourneyType}</span>}
                     </label>
                     <label className="field-cell">
-                      <div className={`float-field ${enrollErrors.prepJourneyYear ? 'has-error' : ''}`}>
-                        <input type="number" min="2000" step="1" className="float-control" placeholder=" " value={enrollDraft.prepJourneyYear} onChange={(event) => updateEnrollDraft('prepJourneyYear', event.target.value)} />
+                      <div className={`float-field float-always ${enrollErrors.prepJourneyYear ? 'has-error' : ''}`}>
+                        <Select className="float-control" value={String(enrollDraft.prepJourneyYear || '')} onChange={(event) => updateEnrollDraft('prepJourneyYear', event.target.value)}>
+                          <option value="">Select year</option>
+                          {journeyYears(prepJourneys).map((year) => <option key={year} value={year}>{year}</option>)}
+                        </Select>
                         <span className="float-label">Prep Journey Year <span className="req">*</span></span>
                       </div>
                       {enrollErrors.prepJourneyYear && <span className="field-error">{enrollErrors.prepJourneyYear}</span>}
@@ -860,21 +857,7 @@ export default function StudentManagementPage() {
           ) : (
             <>
               <div className="legacy-modal-body">
-                <div className="legacy-search-group">
-                  <span className="legacy-input-addon"><Icon className="ti ti-search" /></span>
-                  <input
-                    type="text"
-                    className="legacy-form-control"
-                    placeholder="Search courses by name or code..."
-                    value={courseSearchQuery}
-                    onChange={(event) => setCourseSearchQuery(event.target.value)}
-                  />
-                  {courseSearchQuery ? (
-                    <button type="button" className="legacy-input-clear" onClick={() => setCourseSearchQuery('')}>
-                      <Icon className="ti ti-close" />
-                    </button>
-                  ) : null}
-                </div>
+                <SearchBar style={{ marginBottom: 16 }} value={courseSearchQuery} onChange={setCourseSearchQuery} placeholder="Search courses by name or code..." />
 
                 {catalogError ? (
                   <div className="legacy-empty-modal" role="alert">
@@ -900,7 +883,7 @@ export default function StudentManagementPage() {
                             <th>Code</th>
                             <th style={{ textAlign: 'center' }}>Price</th>
                             <th style={{ textAlign: 'center' }}>Status</th>
-                            <th style={{ textAlign: 'center' }}>Action</th>
+                            <th style={{ textAlign: 'center' }} aria-label="Actions" />
                           </tr>
                         </thead>
                         <tbody>
@@ -912,15 +895,13 @@ export default function StudentManagementPage() {
                               </td>
                               <td>{course.code}</td>
                               <td style={{ textAlign: 'center' }}>
-                                <strong style={{ color: '#005f73' }}>{formatPrice(course.sellingPrice, course.currency)}</strong>
+                                <strong style={{ color: 'var(--brand-ink)' }}>{formatPrice(course.sellingPrice, course.currency)}</strong>
                               </td>
                               <td style={{ textAlign: 'center' }}>
                                 <span className="legacy-inline-active">{course.statusText}</span>
                               </td>
                               <td style={{ textAlign: 'center' }}>
-                                <button type="button" className="legacy-btn legacy-btn-success legacy-btn-small" onClick={() => startEnroll(course)}>
-                                  <Icon className="ti ti-plus" /> Enroll
-                                </button>
+                                <ActionMenu label="Course actions" items={[{ icon: 'ti-plus', label: 'Enroll', onClick: () => startEnroll(course) }]} />
                               </td>
                             </tr>
                           ))}
